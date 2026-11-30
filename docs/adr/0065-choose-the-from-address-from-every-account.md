@@ -70,10 +70,16 @@ Facts that shape a change of account:
     (`compose.NewMessageID`: its domain, or `frostmail.invalid` when the
     domain is not usable). It has no server copy, so the new account's
     actor saves one after the quiet period;
-  - deletes the old draft as `draft.delete` does: it queues the deletion
-    of the old server copy, when there is one and the old account has a
-    Drafts mailbox, as an offline op of the old account, and emits
-    `draft.changed` with `deleted` for the old draft;
+  - deletes the old draft, and emits `draft.changed` with `deleted` for
+    it. It queues the deletion of the old server copy in the old
+    account's Drafts mailbox, as `draft.delete` does, with 1 more check:
+    the replay deletes the copy's UID only while that UID holds the old
+    draft's Message-ID. A mailbox that took the Drafts role since the
+    copy was saved, or a Drafts mailbox with a new UIDVALIDITY, keeps the
+    message at that UID. A copy that maild cannot check this way stays;
+    so does a copy that a save puts on the server while the move runs,
+    unless it holds the old draft's Message-ID (each copy maild saves
+    does);
   - emits `draft.changed` for the new draft.
 
   The result is the new draft, with a new ID. With an identity of the
@@ -95,8 +101,10 @@ Facts that shape a change of account:
   handles a draft that `draft.delete` removed, so a move adds no new case
   to them. A link to the old draft's route finds no draft.
 - A move costs 1 APPEND in the new account and 1 deletion in the old
-  account, as 2 saves of the same draft cost. The deletion is the same op
-  as `draft.delete`'s, with its limits.
+  account, as 2 saves of the same draft cost. The deletion asks the
+  server for the Message-ID first: a user did not ask to delete the old
+  copy, so a move must not delete another message. `draft.delete`'s
+  deletion does not make this check.
 - Offline, the old copy stays in the old account's Drafts mailbox until
   its deletion op runs. If the user opens that copy before then, it
   becomes a separate draft.
