@@ -127,6 +127,18 @@ func TestDeletingKeysTakeRunesAndCharacters(t *testing.T) {
 			t.Fatalf("Delete before a joined emoji left %q", got)
 		}
 	})
+	t.Run("Delete after a broken joined emoji takes only the letter", func(t *testing.T) {
+		e := messageText(t, core.OSLinux, "<p>👩\u200d💻x</p>")
+		e.at(6, 6) // before "x"
+		e.Key("backspace")
+		if got := e.text(); got != "👩\u200dx" {
+			t.Fatalf("Backspace after a joined emoji left %q, want its last rune gone", got)
+		}
+		e.Key("delete")
+		if got := e.text(); got != "👩\u200d" {
+			t.Fatalf("Delete before the letter after an emoji and a joiner left %q, want only the letter gone", got)
+		}
+	})
 	t.Run("Delete inside a flag takes the flag", func(t *testing.T) {
 		e := messageText(t, core.OSLinux, "<p>a🇩🇪b</p>")
 		e.at(4, 4) // between the flag's 2 regional indicators

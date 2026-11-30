@@ -43,8 +43,8 @@ func RuneBefore(text string, offset int) (start, end int) {
 // CharAt is the character of text that holds offset, from start to end in
 // UTF-16 code units: what Delete deletes in the message text. A character
 // is a rune with the marks, variation selectors, skin tones and tag runes
-// that follow it, the runes a zero width joiner joins to it, or a flag's 2
-// regional indicators; a Leaf is a character alone. The characters are
+// that follow it, the pictographs a zero width joiner joins to it, or a
+// flag's 2 regional indicators; a Leaf is a character alone. The characters are
 // counted from the start of text, so an offset inside a character, which
 // the caret can reach, gives the whole of it. At or past the end of text,
 // start and end are both offset.
@@ -76,10 +76,32 @@ func charLen(runes []rune) int {
 	if len(runes) > 1 && regional(runes[0]) && regional(runes[1]) {
 		end = 2
 	}
-	for end < len(runes) && runes[end] != leaf && (extends(runes[end]) || runes[end-1] == zeroWidthJoiner) {
+	// A joiner joins only pictographs, as in 👩‍💻 (Unicode's rule GB11):
+	// a letter after a joiner starts a character of its own.
+	joins := pictograph(runes[0])
+	for end < len(runes) && runes[end] != leaf &&
+		(extends(runes[end]) || joins && runes[end-1] == zeroWidthJoiner && pictograph(runes[end])) {
 		end++
 	}
 	return end
+}
+
+// pictograph reports whether r is an emoji or another pictograph that a
+// zero width joiner can join, by the blocks that hold Unicode's
+// Extended_Pictographic runes; regional indicators and skin tones are not.
+func pictograph(r rune) bool {
+	switch {
+	case regional(r), r >= 0x1f3fb && r <= 0x1f3ff:
+		return false
+	case r >= 0x1f000 && r <= 0x1faff, r >= 0x2600 && r <= 0x27bf, r >= 0x2300 && r <= 0x23ff,
+		r >= 0x2b00 && r <= 0x2bff, r >= 0x2190 && r <= 0x21ff, r >= 0x25a0 && r <= 0x25ff, r >= 0x2900 && r <= 0x297f:
+		return true
+	}
+	switch r {
+	case 0xa9, 0xae, 0x203c, 0x2049, 0x2122, 0x2139, 0x3030, 0x303d, 0x3297, 0x3299:
+		return true
+	}
+	return false
 }
 
 // extends reports whether r belongs to the character before it.

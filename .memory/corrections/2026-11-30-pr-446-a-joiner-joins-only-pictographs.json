@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "compose editor keys",
+  "correction": "The zero width joiner rule joined any rune after a joiner, so after Backspace took the last rune of a joined emoji, Delete before the next letter deleted the emoji, the joiner and the letter; a joiner now joins only pictographs (Unicode's rule GB11), and a test runs Backspace then Delete there and checks that only the letter goes.",
+  "evidence": "frostmail#446 re-review 1 of d96ed2af (openai/gpt-6.2-sol); TestCharAt (a letter after an emoji and a joiner) and TestDeletingKeysTakeRunesAndCharacters/Delete_after_a_broken_joined_emoji_takes_only_the_letter fail without the rule (left \"\")",
+  "promoted_to": "internal/desktop/compose/chars_test.go"
+}
