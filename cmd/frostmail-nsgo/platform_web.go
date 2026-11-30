@@ -132,8 +132,7 @@ func (w *workspace) platformStart() {
 		next := w.location()
 		if next.path != last.path {
 			same := next.place == last.place
-			deeper := same && next.depth && !last.depth
-			replace := same && !deeper
+			replace, deeper := historyStep(last, next)
 			overList = deeper || (overList && same && next.depth)
 			host.Call("report", next.path, next.title, replace)
 		}

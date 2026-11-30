@@ -75,6 +75,8 @@ type draftEditor struct {
 	files          *core.Signal[[]api.DraftAttachment]
 	changed, saved int
 	saving         bool
+	attaching      bool   // an attachment call runs: a move waits for it
+	idle           func() // an attachment call that waits for a save
 	afterSave      func()
 	onFailure      func()
 	timer          func() bool
@@ -110,15 +112,16 @@ func (e *draftEditor) leave(next func()) {
 		return
 	}
 	e.busy.Set(true)
+	id, openedAt := e.id, e.openedAt
 	perform(e.w, func(ctx context.Context, c *api.Client) (struct{}, error) {
-		current, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: e.id})
+		current, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: id})
 		if err != nil {
 			return struct{}{}, err
 		}
-		if !current.UpdatedAt.Equal(e.openedAt) {
+		if !current.UpdatedAt.Equal(openedAt) {
 			return struct{}{}, nil
 		}
-		return struct{}{}, c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: e.id})
+		return struct{}{}, c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: id})
 	}, func(_ struct{}, err error) {
 		if err != nil {
 			e.fail(err)
@@ -159,24 +162,37 @@ func (e *draftEditor) save() {
 		}
 		*v.dest = addresses
 	}
+	// An identity of another account moves the draft there (ADR-0065),
+	// with the account the menu showed it in: maild refuses the move when
+	// the identity is of another account now. A move waits for an
+	// attachment call, which names the draft's ID before the move.
+	var to int64
+	if e.accountOf != nil {
+		if a := e.accountOf(c.IdentityID); a != 0 && a != e.account {
+			to = a
+		}
+	}
+	if to != 0 && e.attaching {
+		return // the attachment call saves when it ends
+	}
 	revision := e.changed
 	e.saving = true
 	e.status.Set("Saving…")
-	// An identity of another account moves the draft there (ADR-0065).
-	move := false
-	if e.accountOf != nil {
-		if to := e.accountOf(c.IdentityID); to != 0 && to != e.account {
-			move = true
-		}
-	}
+	id := e.id
 	perform(e.w, func(ctx context.Context, client *api.Client) (*api.Draft, error) {
-		if move {
-			return client.Draft().Move(ctx, &api.DraftMoveParams{ID: e.id, Content: c})
+		if to != 0 {
+			// After a lost reply, this calls draft.move again with the old
+			// ID: maild updates the draft it moved to.
+			return client.Draft().Move(ctx, &api.DraftMoveParams{ID: id, AccountID: to, Content: c})
 		}
-		return client.Draft().Update(ctx, &api.DraftUpdateParams{ID: e.id, Content: c})
+		return client.Draft().Update(ctx, &api.DraftUpdateParams{ID: id, Content: c})
 	}, func(d *api.Draft, err error) {
 		e.saving = false
 		if err != nil {
+			if e.idle != nil { // the waiting attachment call does not start
+				e.idle = nil
+				e.attaching = false
+			}
 			e.fail(err)
 			return
 		}
@@ -190,6 +206,10 @@ func (e *draftEditor) save() {
 		}
 		e.saved = revision
 		e.status.Set("Saved")
+		if start := e.idle; start != nil {
+			e.idle = nil
+			start()
+		}
 		e.save()
 	})
 }
@@ -266,7 +286,9 @@ func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node 
 	}
 	who := core.NewSignal(cx, d.Content.IdentityID)
 	from := ui.Select[int64]{Label: "From", Placeholder: "From", Style: core.Style{Width: core.Pct(100)}, Disabled: e.busy.Get, Value: who.Get,
-		OnChange: func(id int64) { who.Set(id); e.content.IdentityID = id; e.edit() },
+		// The choice is made in the menu's popup, whose scope ends when it
+		// closes: the edit's save timer runs on the window's scope.
+		OnChange: func(id int64) { who.Set(id); e.content.IdentityID = id; cx.Post(e.edit) },
 		OptionsFunc: func() []ui.Option[int64] {
 			w.state.Get()
 			var out []ui.Option[int64]
@@ -284,8 +306,8 @@ func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node 
 				core.Text{Content: f.Filename, MaxLines: 1, Style: ui.TypeBody.Merge(core.Style{FlexShrink: 1, MinWidth: core.Pt(0)})},
 				figures(cx, mail.FormatSize(f.Size)), ui.Spacer{},
 				ui.IconButton{Label: "Remove " + f.Filename, Icon: lucide.X, Disabled: e.busy.Get, OnPress: func() {
-					e.attachment(func(ctx context.Context, c *api.Client) error {
-						return c.Draft().Detach(ctx, &api.DraftDetachParams{ID: e.id, AttachmentID: f.ID})
+					e.attachment(func(ctx context.Context, c *api.Client, id int64) error {
+						return c.Draft().Detach(ctx, &api.DraftDetachParams{ID: id, AttachmentID: f.ID})
 					})
 				}}}})
 		}
@@ -300,8 +322,9 @@ func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node 
 				e.fail(errors.New("Finish saving the draft before sending"))
 				return
 			}
+			id := e.id
 			perform(w, func(ctx context.Context, c *api.Client) (*api.OutboxItem, error) {
-				return c.Draft().Send(ctx, &api.DraftSendParams{ID: e.id, SendAt: when})
+				return c.Draft().Send(ctx, &api.DraftSendParams{ID: id, SendAt: when})
 			}, func(sent *api.OutboxItem, err error) {
 				if err != nil {
 					e.fail(err)
@@ -408,8 +431,9 @@ func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node 
 					e.timer()
 				}
 				e.busy.Set(true)
+				id := e.id
 				perform(w, func(ctx context.Context, c *api.Client) (struct{}, error) {
-					return struct{}{}, c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: e.id})
+					return struct{}{}, c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: id})
 				}, func(_ struct{}, err error) {
 					if err != nil {
 						e.fail(err)
@@ -577,25 +601,39 @@ func readInline(file core.File) (string, error) {
 	return "data:" + http.DetectContentType(data) + ";base64," + base64.StdEncoding.EncodeToString(data), nil
 }
 
-func (e *draftEditor) attachment(act func(context.Context, *api.Client) error) {
-	if e.busy.GetUntracked() {
+// attachment runs an attachment call on the draft. It names the draft's ID
+// once, when it starts: a move, which gives the draft a new ID, waits for
+// it, and it waits for a save that runs (ADR-0065).
+func (e *draftEditor) attachment(act func(ctx context.Context, c *api.Client, id int64) error) {
+	if e.busy.GetUntracked() || e.attaching {
 		return
 	}
 	e.busy.Set(true)
-	perform(e.w, func(ctx context.Context, c *api.Client) (*api.Draft, error) {
-		if err := act(ctx, c); err != nil {
-			return nil, err
-		}
-		return c.Draft().Get(ctx, &api.DraftGetParams{ID: e.id})
-	}, func(d *api.Draft, err error) {
-		e.busy.Set(false)
-		if err != nil {
-			e.fail(err)
-			return
-		}
-		e.fresh = false
-		e.files.Set(d.Attachments)
-	})
+	e.attaching = true
+	start := func() {
+		id := e.id
+		perform(e.w, func(ctx context.Context, c *api.Client) (*api.Draft, error) {
+			if err := act(ctx, c, id); err != nil {
+				return nil, err
+			}
+			return c.Draft().Get(ctx, &api.DraftGetParams{ID: id})
+		}, func(d *api.Draft, err error) {
+			e.attaching = false
+			e.busy.Set(false)
+			if err != nil {
+				e.fail(err)
+				return
+			}
+			e.fresh = false
+			e.files.Set(d.Attachments)
+			e.save() // a move that waited
+		})
+	}
+	if e.saving {
+		e.idle = start
+		return
+	}
+	start()
 }
 func (e *draftEditor) pick() {
 	e.cx.PickFiles(core.PickFilesOptions{Title: "Attach a file"}, func(files []core.File, err error) {
@@ -607,7 +645,7 @@ func (e *draftEditor) pick() {
 			return
 		}
 		f := files[0]
-		e.attachment(func(ctx context.Context, c *api.Client) error {
+		e.attachment(func(ctx context.Context, c *api.Client, id int64) error {
 			if f.Size <= 0 || f.Size > 25<<20 {
 				return errors.New("Choose a nonempty file of at most 25 MiB")
 			}
@@ -623,7 +661,7 @@ func (e *draftEditor) pick() {
 				if err != nil {
 					return err
 				}
-				result, err := c.Draft().AttachData(ctx, &api.DraftAttachDataParams{ID: e.id, Filename: f.Name, Size: f.Size, Offset: offset, Data: base64.StdEncoding.EncodeToString(buf[:n]), UploadID: upload})
+				result, err := c.Draft().AttachData(ctx, &api.DraftAttachDataParams{ID: id, Filename: f.Name, Size: f.Size, Offset: offset, Data: base64.StdEncoding.EncodeToString(buf[:n]), UploadID: upload})
 				if err != nil {
 					return err
 				}

@@ -17,6 +17,7 @@ import (
 type panel struct {
 	render func(*core.Scope) core.Node
 	route  string
+	place  string // the place in Lodge's history, when not the route
 }
 
 func (w *workspace) routePanel(route string) {
@@ -27,9 +28,14 @@ func (w *workspace) routePanel(route string) {
 
 // rerouteDraft names the shown panel's new route without drawing it again,
 // so a compose window whose draft moved to another account (ADR-0065)
-// keeps its editor, and Lodge's address names the new draft.
+// keeps its editor, and Lodge's address names the new draft. The panel
+// stays at its place, so Lodge replaces the history entry: Back does not
+// go to the moved draft's old route.
 func (w *workspace) rerouteDraft(route string) {
 	if p := w.overlay.GetUntracked(); p != nil {
+		if p.place == "" {
+			p.place = p.route
+		}
 		p.route = route
 		w.rerouted.Set(w.rerouted.GetUntracked() + 1)
 	}

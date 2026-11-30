@@ -45,10 +45,23 @@ type location struct {
 	depth              bool
 }
 
+// historyStep says how Lodge's history takes the step from last to next: a
+// replaced entry within 1 place, unless next goes deeper into it, and a new
+// entry for another place.
+func historyStep(last, next location) (replace, deeper bool) {
+	same := next.place == last.place
+	deeper = same && next.depth && !last.depth
+	return same && !deeper, deeper
+}
+
 func (w *workspace) location() location {
 	w.rerouted.Get()
 	if p := w.overlay.Get(); p != nil && p.route != "" {
-		return location{path: p.route, place: p.route, title: map[string]string{"compose": "Compose", "event": "Event", "reminders": "Reminders"}[strings.Split(p.route, "/")[1]]}
+		place := p.place
+		if place == "" {
+			place = p.route
+		}
+		return location{path: p.route, place: place, title: map[string]string{"compose": "Compose", "event": "Event", "reminders": "Reminders"}[strings.Split(p.route, "/")[1]]}
 	}
 	if m := w.module.Get(); m != "Mail" {
 		return location{path: "/" + strings.ToLower(m), place: m, title: m}
