@@ -973,22 +973,15 @@ func (s *Session) Idle(ctx context.Context, wake <-chan struct{}, max time.Durat
 // Append stores a raw message in mailbox with flags and returns its UID when
 // the server reports it (UIDPLUS), else 0.
 func (s *Session) Append(ctx context.Context, mailbox string, raw []byte, flags []string) (uint32, error) {
-	uid, _, err := s.AppendUID(ctx, mailbox, raw, flags)
-	return uid, err
-}
-
-// AppendUID is Append that also returns the UIDVALIDITY the server reports
-// with the UID (UIDPLUS's APPENDUID); both are 0 without it.
-func (s *Session) AppendUID(ctx context.Context, mailbox string, raw []byte, flags []string) (uid, uidValidity uint32, err error) {
 	if s.readOnly {
-		return 0, 0, ErrReadOnly
+		return 0, ErrReadOnly
 	}
 	fl := make([]imap.Flag, len(flags))
 	for i, f := range flags {
 		fl[i] = imap.Flag(f)
 	}
 	var d *imap.AppendData
-	err = s.run(ctx, func() error {
+	err := s.run(ctx, func() error {
 		cmd := s.c.Append(mailbox, int64(len(raw)), &imap.AppendOptions{Flags: fl})
 		if _, err := cmd.Write(raw); err != nil {
 			return err
@@ -1001,9 +994,9 @@ func (s *Session) AppendUID(ctx context.Context, mailbox string, raw []byte, fla
 		return err
 	})
 	if err != nil {
-		return 0, 0, fmt.Errorf("append to %s: %w", mailbox, err)
+		return 0, fmt.Errorf("append to %s: %w", mailbox, err)
 	}
-	return uint32(d.UID), d.UIDValidity, nil
+	return uint32(d.UID), nil
 }
 
 // Capabilities returns what the server offers, as probed at login.

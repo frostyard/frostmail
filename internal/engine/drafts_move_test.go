@@ -1,7 +1,6 @@
 package engine_test
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,21 +63,12 @@ func TestDraftMove(t *testing.T) {
 	if _, err := c.Draft().Attach(ctx, &api.DraftAttachParams{ID: d.ID, Path: file}); err != nil {
 		t.Fatal(err)
 	}
-	// The draft's server copy is UID 7 in account A's Drafts mailbox, at
-	// UIDVALIDITY 5.
+	// The draft's server copy is UID 7 in account A's Drafts mailbox.
 	err = srv.DB.Tx(ctx, func(tx *store.Tx) error {
-		_, err := tx.ReplaceMailboxes(ctx, a.ID, []store.ServerMailbox{{Path: "Drafts", Role: api.MailboxRoleDrafts, Selectable: true}})
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	draftsA, err := srv.DB.MailboxByRole(ctx, a.ID, api.MailboxRoleDrafts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = srv.DB.Tx(ctx, func(tx *store.Tx) error {
-		return tx.SetDraftServerCopyIn(ctx, d.ID, store.DraftCopy{Mailbox: draftsA.ID, UIDValidity: 5, UID: 7}, time.Now())
+		if _, err := tx.ReplaceMailboxes(ctx, a.ID, []store.ServerMailbox{{Path: "Drafts", Role: api.MailboxRoleDrafts, Selectable: true}}); err != nil {
+			return err
+		}
+		return tx.SetDraftServerCopy(ctx, d.ID, 7, time.Now())
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -157,9 +147,10 @@ func TestDraftMove(t *testing.T) {
 	if after.Attachments[0].BlobID != before.Attachments[0].BlobID {
 		t.Errorf("attachment blob %q, want %q", after.Attachments[0].BlobID, before.Attachments[0].BlobID)
 	}
-	ops, err := srv.DB.QueuedOps(ctx, a.ID, "delete")
-	if err != nil || len(ops) != 1 || !strings.Contains(string(ops[0].Payload), fmt.Sprintf(`{"mailbox":%d,"uid":7,"uidValidity":5}`, draftsA.ID)) {
-		t.Errorf("account A's queued deletions = %+v, %v; want the old copy's (UID 7 at UIDVALIDITY 5 in Drafts)", ops, err)
+	// The old copy stays in A's Drafts mailbox: a move deletes no server
+	// copy.
+	if ops, err := srv.DB.QueuedOps(ctx, a.ID, "delete"); err != nil || len(ops) != 0 {
+		t.Errorf("account A's queued deletions = %+v, %v; want none", ops, err)
 	}
 	if _, err := srv.DB.GetOutbox(ctx, item.ID); err == nil {
 		t.Errorf("outbox row %d is still there; want the failed row gone", item.ID)
@@ -261,9 +252,10 @@ func withSubject(c api.DraftContent, s string) api.DraftContent {
 }
 
 // TestDraftMoveAgainAfterALostReply: a caller whose draft.move reply was
-// lost calls it again with the old ID and the same account; maild updates
-// the draft that holds the content now, also after more moves, and makes
-// no second draft. Another account, or a draft that is gone, is notFound.
+// lost calls it again with the old ID and the same account; maild returns
+// the draft that holds the content now, also after more moves, and
+// changes nothing: no second draft, and no write over newer content.
+// Another account, or a draft that is gone, is notFound.
 func TestDraftMoveAgainAfterALostReply(t *testing.T) {
 	srv := rpctest.Start(t)
 	c := srv.Dial(t)
@@ -295,8 +287,8 @@ func TestDraftMoveAgainAfterALostReply(t *testing.T) {
 	}
 	// The reply was lost: the caller still holds d.ID.
 	again, err := c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: b.ID, Content: withSubject(toB, "Again")})
-	if err != nil || again.ID != first.ID || again.AccountID != b.ID || again.Content.Subject != "Again" {
-		t.Fatalf("move again = %+v, %v; want draft %d updated", again, err, first.ID)
+	if err != nil || again.ID != first.ID || again.AccountID != b.ID || again.Content.Subject != "First" {
+		t.Fatalf("move again = %+v, %v; want draft %d unchanged", again, err, first.ID)
 	}
 	if _, err := c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: a.ID, Content: withSubject(d.Content, "Back")}); code(err) != api.CodeNotFound {
 		t.Errorf("move again into another account = %v; want notFound", err)
@@ -308,8 +300,11 @@ func TestDraftMoveAgainAfterALostReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	late, err := c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: a.ID, Content: withSubject(d.Content, "Late")})
-	if err != nil || late.ID != back.ID || late.Content.Subject != "Late" {
-		t.Fatalf("move again after 2 moves = %+v, %v; want draft %d updated", late, err, back.ID)
+	if err != nil || late.ID != back.ID || late.Content.Subject != "Back" {
+		t.Fatalf("move again after 2 moves = %+v, %v; want draft %d unchanged", late, err, back.ID)
+	}
+	if now, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: back.ID}); err != nil || now.Content.Subject != "Back" {
+		t.Errorf("draft %d after the calls again = %+v, %v; want it unchanged", back.ID, now, err)
 	}
 	if list, err := c.Draft().List(ctx, &api.DraftListParams{}); err != nil || len(list) != 1 {
 		t.Errorf("drafts = %+v, %v; want 1", list, err)
@@ -319,54 +314,5 @@ func TestDraftMoveAgainAfterALostReply(t *testing.T) {
 	}
 	if _, err := c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: a.ID, Content: d.Content}); code(err) != api.CodeNotFound {
 		t.Errorf("move again after the delete = %v; want notFound", err)
-	}
-}
-
-// TestDraftCopyWithoutItsMailboxIsNotDeleted: a copy known by its UID
-// alone (saved before the copy binding) is never deleted: not by a move,
-// not by draft.delete (ADR-0065).
-func TestDraftCopyWithoutItsMailboxIsNotDeleted(t *testing.T) {
-	srv := rpctest.Start(t)
-	c := srv.Dial(t)
-	ctx := t.Context()
-	a, err := c.Account().Create(ctx, createParams("ann@first.test"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := c.Account().Create(ctx, createParams("ann@second.test"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ids, err := c.Identity().List(ctx, &api.IdentityListParams{AccountID: &b.ID})
-	if err != nil || len(ids) == 0 {
-		t.Fatalf("identities of B = %v, %v", ids, err)
-	}
-	err = srv.DB.Tx(ctx, func(tx *store.Tx) error {
-		_, err := tx.ReplaceMailboxes(ctx, a.ID, []store.ServerMailbox{{Path: "Drafts", Role: api.MailboxRoleDrafts, Selectable: true}})
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	unbound := func() api.Draft {
-		t.Helper()
-		d, err := c.Draft().Create(ctx, &api.DraftCreateParams{Kind: api.DraftKindNew, AccountID: &a.ID})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := srv.DB.Tx(ctx, func(tx *store.Tx) error { return tx.SetDraftServerCopy(ctx, d.ID, 7, time.Now()) }); err != nil {
-			t.Fatal(err)
-		}
-		return *d
-	}
-	moved := unbound()
-	if _, err := c.Draft().Move(ctx, &api.DraftMoveParams{ID: moved.ID, AccountID: b.ID, Content: withIdentity(moved.Content, ids[0].ID)}); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: unbound().ID}); err != nil {
-		t.Fatal(err)
-	}
-	if ops, err := srv.DB.QueuedOps(ctx, a.ID, "delete"); err != nil || len(ops) != 0 {
-		t.Errorf("account A's queued deletions = %+v, %v; want none", ops, err)
 	}
 }

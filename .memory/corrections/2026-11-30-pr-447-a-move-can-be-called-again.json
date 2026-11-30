@@ -1,7 +1,7 @@
 {
   "date": "2026-11-30",
   "scope": "maild drafts",
-  "correction": "A method that replaces an object with a new ID must let a caller whose reply was lost find the new object, and must check that the target an ID names is still the one the caller saw: draft.move records the old ID against the new draft (draft_moves), and takes the identity's account as accountId.",
-  "evidence": "frostmail#448 cross-review of de115891 (openai/gpt-6.2-sol): a lost draft.move reply left the window on the deleted draft, and a reused identity ID could move a draft to a third account",
+  "correction": "A method that replaces an object with a new ID must let a caller whose reply was lost find the new object without a write, and must check that the target an ID names is still the one the caller saw: draft.move records the old ID against the new draft (draft_moves) and a call again returns that draft unchanged, and it takes the identity's account as accountId.",
+  "evidence": "frostmail#448 cross-review of de115891 (openai/gpt-6.2-sol): a lost draft.move reply left the window on a deleted draft, and a reused identity ID could move a draft to a third account; frostmail#447 re-review 4 of c9e0e6a1: a call again that updated the moved draft could overwrite newer edits",
   "promoted_to": "TestDraftMoveAgainAfterALostReply and TestDraftMove in internal/engine"
 }

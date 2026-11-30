@@ -873,16 +873,9 @@ func TestGmailDraftCopyIsDeletedThroughTrash(t *testing.T) {
 	e.pass()
 	eq(t, "Drafts", e.subjects("[Gmail]/Drafts"), []string{"Draft v1", "Draft v2"})
 
-	// The saved copy is known by its UID in the Drafts folder, within
-	// the UIDVALIDITY the server gave with it.
-	drafts, err := e.db.MailboxByRole(t.Context(), e.a.acct.ID, api.MailboxRoleDrafts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = e.db.Tx(t.Context(), func(tx *store.Tx) error {
-		return QueueRemoveDraftCopy(t.Context(), tx, e.a.acct.ID, store.DraftCopy{
-			Mailbox: drafts.ID, UIDValidity: 9, UID: g.uidIn(old, "[Gmail]/Drafts"), // a label folder of the model has UIDVALIDITY 9
-		})
+	// The saved copy is known by its UID in the Drafts folder.
+	err := e.db.Tx(t.Context(), func(tx *store.Tx) error {
+		return QueueRemoveDraftCopy(t.Context(), tx, e.a.acct.ID, g.uidIn(old, "[Gmail]/Drafts"))
 	})
 	if err != nil {
 		t.Fatal(err)
