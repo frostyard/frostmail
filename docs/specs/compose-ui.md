@@ -88,6 +88,12 @@ window.
 - **Body:** the TipTap editor, 16px vertical and 20px horizontal padding,
   14/21 `--text-primary`; it scrolls; it fills the space between the header
   (and format bar) and the attachments.
+  - Backspace deletes the character before the caret and Delete the one
+    after it; a character is a rune with its marks, a joined emoji or a
+    flag. At a block's start or end, and over a selection, the editor's
+    own commands act: they join or lift the block, or delete the
+    selection (`cmd/frostmail-nsgo/compose_keys.go`). While the keyboard
+    is in the body, Ctrl+Backspace deletes the word before the caret.
 - **Attachments (`ComposeAttachments`, only when there are any):**
   `--bg-banner`, 1px `--separator` top, 8px vertical and 12px horizontal
   padding, chips wrapping with 8px gaps, then the total pushed to the right.

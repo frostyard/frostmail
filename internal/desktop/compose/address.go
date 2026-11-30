@@ -1,6 +1,7 @@
 // Package compose holds the compose window's logic, with no UI: the
 // recipient fields' addresses, Send Later's choices, the attachment
-// reminder and the links the editor keeps (docs/specs/compose-ui.md).
+// reminder, the links the editor keeps and the characters Backspace and
+// Delete take (docs/specs/compose-ui.md).
 // Outgoing mail itself is internal/compose's.
 package compose
 
