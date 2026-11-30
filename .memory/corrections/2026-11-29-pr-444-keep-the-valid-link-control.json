@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-29",
+  "scope": "plan checks",
+  "correction": "The rewrite of plan 0018's Phase 2 link test kept only refused targets and dropped the valid https link, so a handler that opens no link at all would pass; the phase again requires 1 valid https click to reach the browser stub with its exact URL and open no window, as AGENTS.md (Documentation) asks of a success control.",
+  "evidence": "frostmail#444, cross-review re-review 3 of head 7b62f0a5 (openai/gpt-6.2-sol), its 1 finding (docs/plans/0018-the-windows-installer-on-each-release.md, Phase 2, The link test)",
+  "promoted_to": "AGENTS.md"
+}

@@ -74,7 +74,10 @@ goes through NSGo's maintainers.
   report it, else the test fails.
 - **The link test** checks that links of the reader page go through the
   client's link handler and `internal/desktop/opener`, and that no click
-  makes a window. For each refused target, the test first asserts that
+  makes a window. Its success control: a click on 1 valid `https:`
+  link must reach the system browser (a stub in the test) with that exact
+  URL, and must open no WebView2 window. For each refused target, the
+  test first asserts that
   the handler received the target as the test wrote it, and only then
   that the system browser (a stub in the test) received nothing. A target
   that WebView2 changes before the handler sees it (`https:///no-host`
@@ -84,7 +87,8 @@ goes through NSGo's maintainers.
 - **Done when:**
   - on main, CI's Windows job runs both tests, and its log shows the
     number of hostile files shown (the folder's count), 0 requests, the
-    control's request, and each link case;
+    control's request, and each link case, the valid `https:` link's
+    URL at the browser stub among them;
   - the design section above is merged and names, for each property,
     what the test observes;
   - the pull request records 2 runs that fail on purpose, each on an
