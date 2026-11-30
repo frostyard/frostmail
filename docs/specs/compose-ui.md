@@ -22,7 +22,7 @@ window.
 │      To: (Ann Example) (bob@x.test) typed…                    │  30+
 │      Cc:                                                      │  30+
 │ Subject: Lunch                                                │  30
-│    From: Ann Example <ann@x.test>  ▾                          │  30 (several identities)
+│    From: ann@x.test  ▾                                        │  30
 ├──────────────────────────────────────────────────────────────┤
 │ B I U S │ • 1. ❝ │ 🔗 ⌧                                        │  format bar 32 (toggled)
 ├──────────────────────────────────────────────────────────────┤
@@ -51,14 +51,20 @@ window.
     `--text-secondary`, hover `--selection-inactive`, a tooltip naming the
     action and its shortcut.
 - **Header (`ComposeHeader`):** rows in this order: To, Cc, Bcc (only while
-  Bcc is shown), Subject, From (only when the account has more than one
-  identity). Each row is at least 30 high with a 1px `--separator` bottom,
+  Bcc is shown), Subject, From. Each row is at least 30 high with a 1px `--separator` bottom,
   16px left padding and 16px right padding; a 64px label column holds the
   label ("To:", "Cc:", "Bcc:", "Subject:", "From:") right-aligned in 13/18
   `--text-secondary` with 8px space after it.
   - To, Cc, Bcc: a `RecipientField`.
   - Subject: a borderless text input, 13/18 `--text-primary`.
-  - From: a borderless `select` listing "Name <email>" per identity.
+  - From: a `select` listing the identities of every account that is not
+    read-only, in the order of the accounts, each by its address
+    ([ADR-0065](../adr/0065-choose-the-from-address-from-every-account.md);
+    `internal/desktop/compose.FromOptions`). When 2 listed identities have
+    the same address, each label adds its account's kind and address in
+    parentheses, as "ann@gmail.com (gmail · ann@gmail.com)". The draft's
+    identity is selected, and is listed even when its account is
+    read-only.
 - **Recipient field (`RecipientField`):** the field's addresses as tokens,
   then a borderless text input (minimum 80 wide, flexible), wrapping onto
   more lines as needed with 4px gaps and 4px vertical padding.
@@ -179,7 +185,10 @@ window.
 ### Saving and sending
 
 - Each edit updates the draft (`draft.update`) at most every 500 ms and on
-  close; maild saves the server copy after 5 seconds of quiet. Closing the
+  close. When From names an identity of another account than the draft's,
+  that save is a `draft.move` with the whole content instead, and the
+  window takes the draft's new account from its result (ADR-0065).
+  maild saves the server copy after 5 seconds of quiet. Closing the
   window keeps the draft; Delete Draft (Ctrl+Backspace) discards it, at
   once when it is empty and after a confirmation otherwise.
 - The desktop app closes a window only once its last save has ended, and

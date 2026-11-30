@@ -63,6 +63,8 @@ type draftEditor struct {
 	w              *workspace
 	cx             *core.Scope
 	id             int64
+	account        int64 // the draft's account, as maild last returned it
+	accountOf      func(identity int64) int64
 	fresh          bool
 	openedAt       time.Time
 	content        api.DraftContent
@@ -160,13 +162,26 @@ func (e *draftEditor) save() {
 	revision := e.changed
 	e.saving = true
 	e.status.Set("Saving…")
+	// An identity of another account moves the draft there (ADR-0065).
+	move := false
+	if e.accountOf != nil {
+		if to := e.accountOf(c.IdentityID); to != 0 && to != e.account {
+			move = true
+		}
+	}
 	perform(e.w, func(ctx context.Context, client *api.Client) (*api.Draft, error) {
+		if move {
+			return client.Draft().Move(ctx, &api.DraftMoveParams{ID: e.id, Content: c})
+		}
 		return client.Draft().Update(ctx, &api.DraftUpdateParams{ID: e.id, Content: c})
-	}, func(_ *api.Draft, err error) {
+	}, func(d *api.Draft, err error) {
 		e.saving = false
 		if err != nil {
 			e.fail(err)
 			return
+		}
+		if d != nil {
+			e.account = d.AccountID
 		}
 		e.saved = revision
 		e.status.Set("Saved")
@@ -175,7 +190,7 @@ func (e *draftEditor) save() {
 }
 
 func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node {
-	e := &draftEditor{w: w, cx: cx, fresh: fresh, openedAt: d.UpdatedAt, id: d.ID, content: d.Content, to: addressLine(d.Content.To), cc: addressLine(d.Content.Cc), bcc: addressLine(d.Content.Bcc), status: core.NewSignal(cx, "Saved"), busy: core.NewSignal(cx, false), files: core.NewSignalFunc(cx, d.Attachments, func(_, _ []api.DraftAttachment) bool { return false })}
+	e := &draftEditor{w: w, cx: cx, fresh: fresh, openedAt: d.UpdatedAt, id: d.ID, account: d.AccountID, content: d.Content, to: addressLine(d.Content.To), cc: addressLine(d.Content.Cc), bcc: addressLine(d.Content.Bcc), status: core.NewSignal(cx, "Saved"), busy: core.NewSignal(cx, false), files: core.NewSignalFunc(cx, d.Attachments, func(_, _ []api.DraftAttachment) bool { return false })}
 	var err error
 	e.editor, err = richeditor.NewSession(richeditor.SessionConfig{Extensions: append(richeditor.StarterKit(richeditor.StarterOptions{}), richeditor.TableKit(richeditor.TableOptions{})), HTML: d.Content.HTML})
 	if err != nil {
@@ -226,21 +241,32 @@ func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node 
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{control}}}}
 	}
 	subject := ui.Input{Label: "Subject", DefaultValue: e.content.Subject, Disabled: e.busy.Get, OnChange: func(v string) { e.content.Subject = v; e.edit() }}
+	// From lists the identities of every account that is not read-only
+	// (ADR-0065); the draft moves to the account of the one chosen.
 	identity := core.NewSignalFunc(cx, []api.Identity(nil), func(_, _ []api.Identity) bool { return false })
 	perform(w, func(ctx context.Context, c *api.Client) ([]api.Identity, error) {
-		return c.Identity().List(ctx, &api.IdentityListParams{AccountID: &d.AccountID})
+		return c.Identity().List(ctx, &api.IdentityListParams{})
 	}, func(v []api.Identity, err error) {
 		if err == nil {
 			cx.Post(func() { identity.Set(v) })
 		}
 	})
+	e.accountOf = func(id int64) int64 {
+		for _, i := range identity.GetUntracked() {
+			if i.ID == id {
+				return i.AccountID
+			}
+		}
+		return 0
+	}
 	who := core.NewSignal(cx, d.Content.IdentityID)
 	from := ui.Select[int64]{Label: "From", Placeholder: "From", Style: core.Style{Width: core.Pct(100)}, Disabled: e.busy.Get, Value: who.Get,
 		OnChange: func(id int64) { who.Set(id); e.content.IdentityID = id; e.edit() },
 		OptionsFunc: func() []ui.Option[int64] {
+			w.state.Get()
 			var out []ui.Option[int64]
-			for _, i := range identity.Get() {
-				out = append(out, ui.Option[int64]{Value: i.ID, Label: i.Email})
+			for _, o := range oldcompose.FromOptions(w.store.State().Accounts, identity.Get(), who.Get()) {
+				out = append(out, ui.Option[int64]{Value: o.IdentityID, Label: o.Label})
 			}
 			return out
 		}}
