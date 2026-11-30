@@ -53,41 +53,45 @@ push the tag. The checks after it are an agent's.
 
 ## Phase 2 — The reader on WebView2 (M)
 
-- A Windows test of the NSGo client's reader (`cmd/frostmail-nsgo`, a
-  build tag of its own, in `windows-2025`): it shows each file of
+This phase sets the properties the tests must have, not their design.
+How a test sees WebView2's requests through NSGo is not known yet (see
+Open questions), so the design is this phase's first step: a section of
+`docs/design/testing.md` (Windows), in the phase's first pull request,
+that says for each property below what the test observes and why that
+observation covers it. A hook in NSGo, which frostyard does not own,
+goes through NSGo's maintainers.
+
+- **The reader test** shows each file of
   `internal/render/testdata/hostile` (53 on 2026-11-29), rendered by
-  maild's renderer, in the reader page on WebView2, with the page's CSP,
-  and records every request that leaves the page. It fails on any
-  request, and fails when the number of files it showed is not the number
-  of files in the folder. It prints that number and the request count.
-- A control case proves that the observer sees requests: a test-only
-  page, not passed through the renderer, holds an `<img>` whose source is
-  a loopback server that the test starts. With the page's CSP, the
-  observer and the server count 0 requests; with the CSP off (a test-only
-  option), they must count at least 1, else the test fails.
-- A link test on WebView2, on a test-only page in the reader that is not
-  passed through the renderer, so that each link reaches the client's
-  link handler and `internal/desktop/opener`: a click on
-  `https://example.test/` reaches the system browser (a stub in the test
-  that records what it is given); a click on `ms-settings:display` and on
-  `https:///no-host` reaches the stub with nothing, because
-  `Opener.CheckURL` refuses them; the attachment `invoice.lnk` opens
-  nothing, because `Opener.CheckFile` refuses it; no click makes a
-  window.
-- How the test sees WebView2's requests (WebView2's
-  `WebResourceRequested` through NSGo, or the loopback server's own
-  count) is the first step of this phase.
-  A hook in NSGo, which frostyard does not own, goes through NSGo's
-  maintainers.
-- `ci.yml`'s Windows job runs both tests.
-- **Done when:** on main, CI's Windows job runs both tests, its log
-  shows 53 (or the folder's count at that time) files shown and 0
-  requests, the control case's count with the CSP off, and the link
-  test's cases; and the pull request records 2 runs that fail on
-  purpose: the control case with the observer's count forced to 0 (the
-  observer is wired to nothing), and the link test with the opener's
-  checks off (a test-only option), where `ms-settings:display`,
-  `https:///no-host` and `invoice.lnk` reach the stub.
+  maild's renderer, in the NSGo client's reader page on WebView2, with
+  the page's CSP. Its observer sees every request that the page starts,
+  to any destination (a loopback address, a name such as `canary.test`,
+  any scheme), not only requests to a server of the test. It fails on any
+  request, and when the number of files it showed is not the number of
+  files in the folder. It prints both numbers.
+- **The observer's control:** a test-only page that does start a request
+  to a destination outside the test's own servers. The observer must
+  report it, else the test fails.
+- **The link test** checks that links of the reader page go through the
+  client's link handler and `internal/desktop/opener`, and that no click
+  makes a window. For each refused target, the test first asserts that
+  the handler received the target as the test wrote it, and only then
+  that the system browser (a stub in the test) received nothing. A target
+  that WebView2 changes before the handler sees it (`https:///no-host`
+  can become `https://no-host/`) is tested at the opener's own boundary,
+  in `internal/desktop/opener`'s Go tests, with the exact string.
+- CI's Windows job runs both tests.
+- **Done when:**
+  - on main, CI's Windows job runs both tests, and its log shows the
+    number of hostile files shown (the folder's count), 0 requests, the
+    control's request, and each link case;
+  - the design section above is merged and names, for each property,
+    what the test observes;
+  - the pull request records 2 runs that fail on purpose, each on an
+    assertion of the property it proves: the observer's control with the
+    observer wired to nothing, and the link test with the opener's
+    checks off (a test-only option), where a refused target that the
+    handler received reaches the stub.
 
 ## Phase 3 — The candidate's installer (M)
 
@@ -186,8 +190,10 @@ push the tag. The checks after it are an agent's.
   reads it before he approves or merges it.
 - **Done when:** the pull request's tests pass in CI; each new candidate
   case fails when the annotation's candidate is ignored (the old
-  first-match code), and each digest case fails when the job skips the
-  digest check (both recorded in the pull request); and `make bump`
+  first-match code); the missing-digest and wrong-digest cases fail on
+  their assertions when the job skips the digest check, and the
+  matching-digest case passes in both runs, as the success control (both
+  runs recorded in the pull request); and `make bump`
   without `WINDOWS_SHA256`, or with 63 hex digits, exits with its message
   before it tags (run on a scratch clone with no push; recorded in the
   pull request).
@@ -234,8 +240,10 @@ or none).
 
 ## Open questions
 
-- **How Phase 2's test sees WebView2's requests:** decided at the start
-  of Phase 2 (see there); an ADR if it needs a change in NSGo.
+- **How Phase 2's reader test sees every request of the page, to any
+  destination** (WebView2's `WebResourceRequested` through NSGo, or
+  another observer): decided in Phase 2's design section, its first step;
+  an ADR if it needs a change in NSGo.
 
 ADR-0064 answers #360's 3 questions: unsigned while `v0`; the notifier
 built in the candidate's build job; candidates publish a pre-release

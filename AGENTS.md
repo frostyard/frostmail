@@ -422,6 +422,13 @@ Start new docs from the category's `TEMPLATE.md` and index them in
 design they shape. Frostmail is pre-release: rewrite designs, specs and code
 in place when decisions change.
 
+A plan's "Done when" names, for each check, what the check observes, and
+proves a failure case with an input that reaches the guarded code
+unchanged and fails on an assertion of the guarded behavior; a success
+case stays a success control. A test whose observation method is not
+known yet gets its properties in the plan, and its design in the phase's
+first step.
+
 A check's record (a plan's gate or VM check) states what its evidence
 shows: the observed times, counts and texts. Never state a limit, a cause
 or a pass that the samples do not establish.
