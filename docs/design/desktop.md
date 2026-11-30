@@ -589,6 +589,10 @@ the notifier and the installer.
 
   Releases are unsigned (ADR-0038): SmartScreen asks once per release
   ("More info", "Run anyway").
+  No release carries the installer yet: [plan
+  0018](../plans/0018-the-windows-installer-on-each-release.md) and
+  [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
+  (Proposed) attach it to each release.
 
 ## On a maild behind lodge
 
