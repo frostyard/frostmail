@@ -217,6 +217,11 @@ func (r *heldReader) Close() error { return nil }
 // is due goes on with the draft it started on, and the move waits for it:
 // the moved draft has the whole attachment.
 func TestFromMoveWaitsForAnUpload(t *testing.T) {
+	if nsgotest.Target() != "" {
+		// A target's app reads a picked file in its own process: the held
+		// reader, which stops the upload between chunks, is the test's.
+		t.Skip("headless only: the held file's reader runs in the test's process")
+	}
 	release, held := make(chan struct{}), make(chan struct{})
 	const size = 5<<19 + 7 // 3 chunks
 	f := startFrom(t)
