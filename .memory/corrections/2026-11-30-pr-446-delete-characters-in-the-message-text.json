@@ -1,7 +1,7 @@
 {
   "date": "2026-11-30",
   "scope": "compose editor keys",
-  "correction": "NSGo's rich editor (v0.3.0) takes Backspace and Delete from the platform and runs only its keymap, which deletes a selection or joins or lifts a block at its edge, so with the caret inside a line both keys did nothing in the compose window; the draft's editor adds commands that delete the character before or after the caret, and a test types, presses both keys and checks the text.",
+  "correction": "NSGo's rich editor (v0.3.0) takes Backspace and Delete from the platform and runs only its keymap, which deletes a selection or joins or lifts a block at its edge, so with the caret inside a line both keys did nothing in the compose window; the draft's editor adds commands that delete the rune before the caret and the character at it, and a test types, presses both keys and checks the text.",
   "evidence": "frostmail#446: reported on a Linux desktop (2026-11-30); TestBackspaceAndDeleteEditTheMessageText and TestComposeBackspaceDeletesInTheMessageText fail without deletingKeys (Backspace at the end of \"hello\" left \"hello\")",
   "promoted_to": "cmd/frostmail-nsgo/compose_keys_test.go"
 }

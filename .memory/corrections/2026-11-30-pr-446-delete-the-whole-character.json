@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "compose editor keys",
+  "correction": "Delete counted characters from the caret, but NSGo's arrows can put the caret between a flag's 2 regional indicators, so Delete took half the flag; Delete now counts characters from the block's start and takes the whole character that holds the caret, and tests delete from inside a flag.",
+  "evidence": "frostmail#446 cross-review of b5f93625 (openai/gpt-6.2-sol), finding 2; TestCharAt (inside a flag) and TestDeletingKeysTakeRunesAndCharacters/Delete_inside_a_flag_takes_the_flag",
+  "promoted_to": "internal/desktop/compose/chars_test.go"
+}
