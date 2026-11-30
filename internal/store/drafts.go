@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -40,13 +41,34 @@ type Draft struct {
 	References  []string
 	ServerUID   uint32    // the copy in the Drafts mailbox; 0 before the first save
 	SavedAt     time.Time // when that copy was written; zero before the first save
-	UpdatedAt   time.Time
-	CreatedAt   time.Time
+	// ServerMailbox and ServerUIDValidity bind ServerUID to the mailbox and
+	// the UIDVALIDITY it was saved in (ADR-0065); 0 when not known.
+	ServerMailbox     int64
+	ServerUIDValidity uint32
+	UpdatedAt         time.Time
+	CreatedAt         time.Time
+}
+
+// DraftCopy names a draft's server copy: a UID within 1 UIDVALIDITY of 1
+// mailbox (ADR-0065).
+type DraftCopy struct {
+	Mailbox     int64
+	UIDValidity uint32
+	UID         uint32
+}
+
+// Bound reports whether the copy is known in full. maild deletes only a
+// bound copy: a UID alone can name another message.
+func (c DraftCopy) Bound() bool { return c.Mailbox != 0 && c.UIDValidity != 0 && c.UID != 0 }
+
+// ServerCopy is the draft's server copy, bound or not.
+func (d Draft) ServerCopy() DraftCopy {
+	return DraftCopy{Mailbox: d.ServerMailbox, UIDValidity: d.ServerUIDValidity, UID: d.ServerUID}
 }
 
 // draftCols are the drafts columns scanDraft reads, in order.
 const draftCols = `id, account_id, kind, source_id, content_json, msgid_hdr, in_reply_to,
-	refs_json, server_uid, saved_at, updated_at, created_at`
+	refs_json, server_uid, saved_at, updated_at, created_at, server_mailbox, server_uidvalidity`
 
 // draftSelect is the base SELECT for a full draft row.
 const draftSelect = `SELECT ` + draftCols + ` FROM drafts`
@@ -215,10 +237,19 @@ func (d *DB) DraftsToSave(ctx context.Context, accountID int64, quietBefore time
 }
 
 // SetDraftServerCopy records a draft's server copy UID and the time it was
-// written. A missing draft is an error wrapping ErrNotFound.
+// written, with no mailbox and no UIDVALIDITY: a copy maild never deletes.
+// A missing draft is an error wrapping ErrNotFound.
 func (t *Tx) SetDraftServerCopy(ctx context.Context, id int64, uid uint32, savedAt time.Time) error {
-	res, err := t.ExecContext(ctx, `UPDATE drafts SET server_uid = ?, saved_at = ? WHERE id = ?`,
-		uid, FormatTime(savedAt.Truncate(time.Millisecond)), id)
+	return t.SetDraftServerCopyIn(ctx, id, DraftCopy{UID: uid}, savedAt)
+}
+
+// SetDraftServerCopyIn records a draft's server copy, with the mailbox and
+// the UIDVALIDITY its UID belongs to, and the time it was written. A
+// missing draft is an error wrapping ErrNotFound.
+func (t *Tx) SetDraftServerCopyIn(ctx context.Context, id int64, c DraftCopy, savedAt time.Time) error {
+	res, err := t.ExecContext(ctx, `UPDATE drafts SET server_uid = ?, server_mailbox = ?,
+		server_uidvalidity = ?, saved_at = ? WHERE id = ?`,
+		c.UID, nullInt64(c.Mailbox), nullInt64(int64(c.UIDValidity)), FormatTime(savedAt.Truncate(time.Millisecond)), id)
 	if err != nil {
 		return fmt.Errorf("set draft server copy %d: %w", id, err)
 	}
@@ -307,16 +338,21 @@ func scanDraft(row rowScanner) (Draft, error) {
 		contentJSON string
 		refsJSON    string
 		serverUID   sql.NullInt64
+		serverBox   sql.NullInt64
+		serverValid sql.NullInt64
 		savedAt     sql.NullString
 		updatedAt   string
 		createdAt   string
 	)
 	if err := row.Scan(&dr.ID, &dr.AccountID, &dr.Kind, &sourceID, &contentJSON,
-		&dr.MessageID, &dr.InReplyTo, &refsJSON, &serverUID, &savedAt, &updatedAt, &createdAt); err != nil {
+		&dr.MessageID, &dr.InReplyTo, &refsJSON, &serverUID, &savedAt, &updatedAt, &createdAt,
+		&serverBox, &serverValid); err != nil {
 		return Draft{}, err
 	}
 	dr.SourceID = sourceID.Int64
 	dr.ServerUID = uint32(serverUID.Int64)
+	dr.ServerMailbox = serverBox.Int64
+	dr.ServerUIDValidity = uint32(serverValid.Int64)
 	if err := json.Unmarshal([]byte(contentJSON), &dr.Content); err != nil {
 		return Draft{}, fmt.Errorf("content of draft %d: %w", dr.ID, err)
 	}
@@ -370,4 +406,33 @@ func oneRow(res sql.Result, what string) error {
 		return fmt.Errorf("%s: %w", what, ErrNotFound)
 	}
 	return nil
+}
+
+// RecordDraftMove records that draft.move replaced draft oldID with draft
+// newID (ADR-0065). Call it before oldID is deleted: the IDs that moved to
+// oldID earlier then name newID too, so each old ID names the draft that
+// holds its content now.
+func (t *Tx) RecordDraftMove(ctx context.Context, oldID, newID int64) error {
+	if _, err := t.ExecContext(ctx, `UPDATE draft_moves SET new_id = ? WHERE new_id = ?`, newID, oldID); err != nil {
+		return fmt.Errorf("record draft move %d: %w", oldID, err)
+	}
+	if _, err := t.ExecContext(ctx, `INSERT OR REPLACE INTO draft_moves (old_id, new_id) VALUES (?, ?)`, oldID, newID); err != nil {
+		return fmt.Errorf("record draft move %d: %w", oldID, err)
+	}
+	return nil
+}
+
+// MovedDraft returns the ID of the draft that holds a moved draft's
+// content now. It wraps ErrNotFound when id was never moved, or when that
+// draft is gone (deleted or sent: its rows go with it).
+func (t *Tx) MovedDraft(ctx context.Context, id int64) (int64, error) {
+	var next int64
+	err := t.QueryRowContext(ctx, `SELECT new_id FROM draft_moves WHERE old_id = ?`, id).Scan(&next)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("draft %d was not moved: %w", id, ErrNotFound)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("moved draft %d: %w", id, err)
+	}
+	return next, nil
 }

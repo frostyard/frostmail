@@ -13,6 +13,7 @@ import (
 	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 	"github.com/frostyard/frostmail/internal/smtpx/smtpxtest"
+	"github.com/frostyard/frostmail/internal/store"
 )
 
 // TestMovedDraftCopyMovesToTheNewAccount: after draft.move, the old
@@ -47,7 +48,7 @@ func TestMovedDraftCopyMovesToTheNewAccount(t *testing.T) {
 	content := d.Content
 	content.IdentityID = ids[0].ID
 	content.Subject = "After"
-	if _, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, Content: content}); err != nil {
+	if _, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: b.ID, Content: content}); err != nil {
 		t.Fatal(err)
 	}
 	h.waitServer("Drafts", "the first account's copy deleted", func(raws [][]byte) bool { return len(raws) == 0 })
@@ -90,7 +91,7 @@ func TestMovedReplyKeepsItsContext(t *testing.T) {
 	}
 	content := reply.Content
 	content.IdentityID = ids[0].ID
-	moved, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: reply.ID, Content: content})
+	moved, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: reply.ID, AccountID: b.ID, Content: content})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,46 +107,56 @@ func TestMovedReplyKeepsItsContext(t *testing.T) {
 	}
 }
 
-// TestMovedDraftCopyDeletesNoOtherMail: the old copy's deletion after a
-// move checks that its UID still holds the draft's Message-ID. A mailbox
-// that took the Drafts role since the copy was saved, or a Drafts
-// mailbox with a new UIDVALIDITY, keeps the message at that UID
-// (ADR-0065).
-func TestMovedDraftCopyDeletesNoOtherMail(t *testing.T) {
-	const other = "From: Carol <carol@x.test>\r\nTo: ann@x.test\r\nSubject: Keep me\r\n" +
-		"Message-ID: <keep@x.test>\r\n\r\nNot a draft.\r\n"
-	for _, tc := range []struct {
-		name    string
-		mailbox string // where the unrelated message is at the copy's UID
-		change  func(h *sendHarness)
-	}{
-		{"the Drafts role moved", "Archive", func(h *sendHarness) {
-			if _, err := h.mem.User.Append("Archive", strings.NewReader(other), &imap.AppendOptions{}); err != nil {
-				t.Fatal(err)
-			}
-			boxes, err := h.c.Mailbox().List(t.Context(), &api.MailboxListParams{AccountID: &h.acct})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, b := range boxes {
-				if b.Path == "Archive" {
-					if _, err := h.c.Mailbox().SetRole(t.Context(), &api.MailboxSetRoleParams{ID: b.ID, Role: api.MailboxRoleDrafts}); err != nil {
-						t.Fatal(err)
-					}
+// TestDraftCopyIsDeletedOnlyWhereItWasSaved: a draft's server copy is
+// bound to the mailbox and the UIDVALIDITY it was saved in (ADR-0065).
+// After the Drafts role moves to another mailbox, a move or a delete
+// deletes the copy in the mailbox that holds it, and the message at the
+// same UID in the new Drafts mailbox stays. After a new UIDVALIDITY, the
+// UID names another message, which stays, also when its Message-ID
+// contains the draft's.
+func TestDraftCopyIsDeletedOnlyWhereItWasSaved(t *testing.T) {
+	keep := func(msgid string) string {
+		return "From: Carol <carol@x.test>\r\nTo: ann@x.test\r\nSubject: Keep me\r\n" +
+			"Message-ID: <" + msgid + ">\r\n\r\nNot a draft.\r\n"
+	}
+	roleToArchive := func(t *testing.T, h *sendHarness, d store.Draft) {
+		if _, err := h.mem.User.Append("Archive", strings.NewReader(keep("keep@x.test")), &imap.AppendOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		boxes, err := h.c.Mailbox().List(t.Context(), &api.MailboxListParams{AccountID: &h.acct})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, b := range boxes {
+			if b.Path == "Archive" {
+				if _, err := h.c.Mailbox().SetRole(t.Context(), &api.MailboxSetRoleParams{ID: b.ID, Role: api.MailboxRoleDrafts}); err != nil {
+					t.Fatal(err)
 				}
 			}
-		}},
-		{"a new UIDVALIDITY", "Drafts", func(h *sendHarness) {
-			if err := h.mem.User.Delete("Drafts"); err != nil {
-				t.Fatal(err)
-			}
-			if err := h.mem.User.Create("Drafts", &imap.CreateOptions{SpecialUse: []imap.MailboxAttr{imap.MailboxAttrDrafts}}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := h.mem.User.Append("Drafts", strings.NewReader(other), &imap.AppendOptions{}); err != nil {
-				t.Fatal(err)
-			}
-		}},
+		}
+	}
+	newValidity := func(t *testing.T, h *sendHarness, d store.Draft) {
+		if err := h.mem.User.Delete("Drafts"); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.mem.User.Create("Drafts", &imap.CreateOptions{SpecialUse: []imap.MailboxAttr{imap.MailboxAttrDrafts}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.mem.User.Append("Drafts", strings.NewReader(keep("other-"+d.MessageID)), &imap.AppendOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		change  func(*testing.T, *sendHarness, store.Draft)
+		other   string // the mailbox that holds a message at the copy's UID
+		gone    string // the mailbox the copy is deleted from; "" when it stays
+		discard bool   // draft.delete, not draft.move
+	}{
+		{"a move after the Drafts role moved", roleToArchive, "Archive", "Drafts", false},
+		{"a delete after the Drafts role moved", roleToArchive, "Archive", "Drafts", true},
+		{"a move after a new UIDVALIDITY", newValidity, "Drafts", "", false},
+		{"a delete after a new UIDVALIDITY", newValidity, "Drafts", "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newSendHarness(t, 0)
@@ -163,25 +174,33 @@ func TestMovedDraftCopyDeletesNoOtherMail(t *testing.T) {
 				t.Fatalf("identities of the second account = %v, %v", ids, err)
 			}
 			d := h.draft("Before", []api.Address{bob}, nil, nil)
-			h.waitServer("Drafts", "the draft's copy", func(raws [][]byte) bool { return len(raws) == 1 })
-			saved, err := h.srv.DB.GetDraft(ctx, d.ID)
-			if err != nil || saved.ServerUID == 0 {
-				t.Fatalf("draft = %+v, %v; want its copy's UID", saved, err)
-			}
+			var saved store.Draft
+			waitUntil(t, 10*time.Second, "the draft's copy bound in the store", func() bool {
+				saved, err = h.srv.DB.GetDraft(ctx, d.ID)
+				return err == nil && saved.ServerCopy().Bound()
+			})
 
-			tc.change(h)
-			if uids := memUIDs(t, h.mem, tc.mailbox); !slices.Contains(uids, saved.ServerUID) {
-				t.Fatalf("UIDs of %s = %v; the test needs UID %d there", tc.mailbox, uids, saved.ServerUID)
+			tc.change(t, h, saved)
+			if uids := memUIDs(t, h.mem, tc.other); !slices.Contains(uids, saved.ServerUID) {
+				t.Fatalf("UIDs of %s = %v; the test needs UID %d there", tc.other, uids, saved.ServerUID)
 			}
-			content := d.Content
-			content.IdentityID = ids[0].ID
-			if _, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, Content: content}); err != nil {
+			if tc.discard {
+				err = h.c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d.ID})
+			} else {
+				content := d.Content
+				content.IdentityID = ids[0].ID
+				_, err = h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: b.ID, Content: content})
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
+			if tc.gone != "" {
+				h.waitServer(tc.gone, "the copy deleted where it was saved", func(raws [][]byte) bool { return len(raws) == 0 })
+			}
 			h.waitReplayed()
-			raws := memMessages(t, h.mem, tc.mailbox)
+			raws := memMessages(t, h.mem, tc.other)
 			if !slices.ContainsFunc(raws, func(raw []byte) bool { return bytes.Contains(raw, []byte("Subject: Keep me")) }) {
-				t.Errorf("%s after the move holds %d messages, without the unrelated one", tc.mailbox, len(raws))
+				t.Errorf("%s holds %d messages, without the unrelated one", tc.other, len(raws))
 			}
 		})
 	}

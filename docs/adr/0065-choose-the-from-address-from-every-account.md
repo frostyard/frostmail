@@ -26,6 +26,14 @@ Facts that shape a change of account:
 
 - The server copy lives in the old account's Drafts mailbox. Only that
   account's IMAP actor can delete it, as an offline op of that account.
+- maild stored a copy only as its UID (`drafts.server_uid`), and queued
+  its deletion in the account's Drafts mailbox at that time. A UID names a
+  message only within 1 mailbox and 1 UIDVALIDITY: after the user gives
+  the Drafts role to another mailbox (Use This Mailbox For), or after the
+  server renumbers the mailbox, the same UID can name another message.
+- Identity IDs can be given again (`identities.id` is an `INTEGER PRIMARY
+  KEY` without `AUTOINCREMENT`), so an identity ID that a client read
+  earlier can name an identity of another account now.
 - The draft's Message-ID is chosen at creation from the identity's domain
   (`compose.NewMessageID`). The Drafts list matches a draft to its stored
   copy by Message-ID within the draft's account (`draft.unsaved`,
@@ -50,10 +58,12 @@ Facts that shape a change of account:
 - **An identity of the draft's own account changes the draft as now,**
   with `draft.update`.
 - **An identity of another account moves the draft,** with a new method,
-  `draft.move` (`id`, `content`). It is additive within protocol 1. Its
+  `draft.move` (`id`, `accountId`, `content`). It is additive within protocol 1. Its
   callers are local and session (the default): `/mcp/mail`'s tools do not
   change a draft's account. `content.identityId` names the target
-  account's identity.
+  account's identity, and `accountId` is that identity's account as the
+  caller saw it: maild refuses the move (conflict) when the identity is of
+  another account now.
 - **A move is a create and a delete, in 1 transaction. A draft's account
   never changes in place.** maild checks the content as `draft.update`
   does, against the target account. In the transaction, it reads again
@@ -70,21 +80,37 @@ Facts that shape a change of account:
     (`compose.NewMessageID`: its domain, or `frostmail.invalid` when the
     domain is not usable). It has no server copy, so the new account's
     actor saves one after the quiet period;
-  - deletes the old draft, and emits `draft.changed` with `deleted` for
-    it. It queues the deletion of the old server copy in the old
-    account's Drafts mailbox, as `draft.delete` does, with 1 more check:
-    the replay deletes the copy's UID only while that UID holds the old
-    draft's Message-ID. A mailbox that took the Drafts role since the
-    copy was saved, or a Drafts mailbox with a new UIDVALIDITY, keeps the
-    message at that UID. A copy that maild cannot check this way stays;
-    so does a copy that a save puts on the server while the move runs,
-    unless it holds the old draft's Message-ID (each copy maild saves
-    does);
+  - records that the old ID moved to the new draft (`draft_moves`);
+  - deletes the old draft as `draft.delete` does: it queues the deletion
+    of the old server copy (below), and emits `draft.changed` with
+    `deleted` for it;
   - emits `draft.changed` for the new draft.
 
   The result is the new draft, with a new ID. With an identity of the
   draft's own account, `draft.move` acts as `draft.update`, and the draft
   keeps its ID.
+- **A call again after a lost reply updates the moved draft.** When the
+  `id` of `draft.move` is not a draft, but moved to a draft that still
+  exists in `accountId`, maild acts as `draft.update` of that draft. A
+  move records each old ID against the newest draft, so a chain of moves
+  ends at 1 draft. The record goes with that draft (a delete or a send).
+- **A copy is bound to the mailbox and the UIDVALIDITY it was saved in,
+  and maild never deletes a copy by its UID alone.** This holds for every
+  deletion of a draft copy: a replaced copy, `draft.delete`, a sent
+  draft and a move.
+  - A save records the mailbox, the UIDVALIDITY and the UID of the copy
+    (`drafts.server_mailbox`, `server_uidvalidity`, `server_uid`): the
+    UIDVALIDITY of UIDPLUS's `APPENDUID`, or the one the server gives
+    when maild selects the mailbox to search for the copy.
+    `draft.open` binds the message it adopts to its Drafts mailbox and
+    the UIDVALIDITY of that mailbox's last sync.
+  - The deletion op names that mailbox, not the account's Drafts mailbox
+    at the time. Its replay selects the mailbox and deletes the UID only
+    when the UIDVALIDITY is the same. Else the op deletes nothing.
+  - A copy without a mailbox or a UIDVALIDITY (saved before this change,
+    or adopted from a mailbox that was never synced) is never deleted,
+    and nor is a deletion op queued before this change. Such a copy stays
+    in the Drafts mailbox, where the user can delete it.
 - **The compose window calls `draft.move` with its whole content,** in
   place of the save that would send `draft.update`. Saves are serial, so
   no `draft.update` with the old identity runs after the move. The window
@@ -99,12 +125,15 @@ Facts that shape a change of account:
   finds no draft after it: a window's save, an agent's call, a send being
   built, an attachment upload, the actor saving a copy. Each already
   handles a draft that `draft.delete` removed, so a move adds no new case
-  to them. A link to the old draft's route finds no draft.
+  to them. Only `draft.move` with the account the draft moved to reaches
+  the new draft. A link to the old draft's route finds no draft.
 - A move costs 1 APPEND in the new account and 1 deletion in the old
-  account, as 2 saves of the same draft cost. The deletion asks the
-  server for the Message-ID first: a user did not ask to delete the old
-  copy, so a move must not delete another message. `draft.delete`'s
-  deletion does not make this check.
+  account, as 2 saves of the same draft cost.
+- After a change of the Drafts role or of the UIDVALIDITY, maild deletes
+  no other message. After a change of the Drafts role, it deletes the old
+  copies in the mailbox that holds them. After a new UIDVALIDITY, the
+  old copies stay, as they do after an update from a version before
+  this change.
 - Offline, the old copy stays in the old account's Drafts mailbox until
   its deletion op runs. If the user opens that copy before then, it
   becomes a separate draft.
@@ -129,6 +158,11 @@ Facts that shape a change of account:
 - **`draft.update` accepts another account's identity and moves the
   draft:** it changes the meaning of an existing method, and an update
   that was sent before the user's choice would move the draft back.
+- **Check the copy's Message-ID before a deletion, without a binding:**
+  IMAP's `SEARCH HEADER` matches a substring, so `<a@x>` also finds
+  `<other-a@x>`; a copy that `draft.open` adopted can lack the header; and
+  a copy of the draft that the user put in another mailbox has the same
+  Message-ID.
 - **The client makes a new draft in the target account and deletes the
   old one:** the attachments must be copied through the client, and a
   failure between the 2 calls leaves 2 drafts or none.
