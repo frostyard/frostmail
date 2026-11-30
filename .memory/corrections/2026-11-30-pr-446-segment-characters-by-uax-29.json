@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "compose editor keys",
+  "correction": "Delete's character rules were written by hand, and each review round found another case they broke (half a flag, a line break joined to a letter, a joiner joining a letter or an arrow, a split spacing mark); Delete now takes the grapheme clusters of Unicode's text segmentation (UAX #29) from github.com/clipperhouse/uax29/v2, already in the module graph, with each inline leaf a character alone, and tests hold an arrow after a joiner and a spacing mark.",
+  "evidence": "frostmail#446 re-review 2 of 3a469579 (openai/gpt-6.2-sol): Backspace before the arrow of 👩‍💻→ then Delete removed the whole text; TestCharAt cases an arrow after an emoji and a joiner, a spacing mark, a mark after a leaf",
+  "promoted_to": "internal/desktop/compose/chars_test.go"
+}

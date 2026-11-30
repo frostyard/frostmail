@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "compose editor keys",
+  "correction": "The zero width joiner rule joined an inline leaf, such as a line break, to the character before it, so Delete before a letter and a trailing joiner also deleted the line break; a leaf is now a character alone, and a test deletes before such a letter and checks that the line break stays.",
+  "evidence": "frostmail#446 cross-review of b5f93625 (openai/gpt-6.2-sol), finding 3; TestDeletingKeysTakeRunesAndCharacters/Delete_keeps_a_line_break_after_a_joiner fails without the rule (left <p>b</p>)",
+  "promoted_to": "cmd/frostmail-nsgo/compose_keys_test.go"
+}

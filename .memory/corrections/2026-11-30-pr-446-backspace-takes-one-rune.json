@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "compose editor keys",
+  "correction": "Backspace first deleted a whole character, but NSGo's rich editor also sends Backspace once for each rune that an input method takes back from its hidden field, so taking back an accented letter of 2 runes also deleted the letter before it; Backspace now deletes exactly 1 rune, and a test types into the field, empties it and checks that only the typed runes go.",
+  "evidence": "frostmail#446 cross-review of b5f93625 (openai/gpt-6.2-sol), finding 1; TestBackspaceUndoesWhatAnInputMethodTakesBack fails with a whole-character Backspace (the text is \"a\", want \"ab\")",
+  "promoted_to": "cmd/frostmail-nsgo/compose_keys_test.go"
+}

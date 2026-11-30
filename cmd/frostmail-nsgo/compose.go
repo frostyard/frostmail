@@ -177,7 +177,7 @@ func (e *draftEditor) save() {
 func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node {
 	e := &draftEditor{w: w, cx: cx, fresh: fresh, openedAt: d.UpdatedAt, id: d.ID, content: d.Content, to: addressLine(d.Content.To), cc: addressLine(d.Content.Cc), bcc: addressLine(d.Content.Bcc), status: core.NewSignal(cx, "Saved"), busy: core.NewSignal(cx, false), files: core.NewSignalFunc(cx, d.Attachments, func(_, _ []api.DraftAttachment) bool { return false })}
 	var err error
-	e.editor, err = richeditor.NewSession(richeditor.SessionConfig{Extensions: append(richeditor.StarterKit(richeditor.StarterOptions{}), richeditor.TableKit(richeditor.TableOptions{})), HTML: d.Content.HTML})
+	e.editor, err = draftSession(d.Content.HTML)
 	if err != nil {
 		return w.dialog("Open draft", []core.Node{core.Text{Content: err.Error()}})
 	}
