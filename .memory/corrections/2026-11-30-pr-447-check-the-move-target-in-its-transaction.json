@@ -1,7 +1,0 @@
-{
-  "date": "2026-11-30",
-  "scope": "maild drafts",
-  "correction": "draft.move read the target identity and the account's read-only state before its transaction, so a change in between could move a draft to a read-only account or to a deleted identity; every check of the move now reads the store in the transaction that writes (store.Tx.GetIdentity, AccountReadOnly).",
-  "evidence": "frostmail#447, cross-review of head b6aa38ff (openai/gpt-6.2-sol), finding 5 (internal/engine/compose.go Move); guard TestDraftMove (read-only account, unknown identity)",
-  "promoted_to": "internal/engine/drafts_move_test.go"
-}

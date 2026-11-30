@@ -228,47 +228,6 @@ func (t *Tx) SetDraftServerCopy(ctx context.Context, id int64, uid uint32, saved
 	return nil
 }
 
-// SetSavedDraftCopy records, as SetDraftServerCopy does, the UID of a
-// server copy built from d, but only while the draft is still in d's
-// account with d's Message-ID. A copy of a draft that was deleted, or that
-// moved to another account (MoveDraft), while the copy was saved is stale:
-// then, as for a missing draft, it returns an error wrapping ErrNotFound.
-func (t *Tx) SetSavedDraftCopy(ctx context.Context, d Draft, uid uint32, savedAt time.Time) error {
-	res, err := t.ExecContext(ctx, `UPDATE drafts SET server_uid = ?, saved_at = ?
-		WHERE id = ? AND account_id = ? AND msgid_hdr = ?`,
-		uid, FormatTime(savedAt.Truncate(time.Millisecond)), d.ID, d.AccountID, d.MessageID)
-	if err != nil {
-		return fmt.Errorf("set draft server copy %d: %w", d.ID, err)
-	}
-	if err := oneRow(res, fmt.Sprintf("draft %d in account %d", d.ID, d.AccountID)); err != nil {
-		return err
-	}
-	return nil
-}
-
-// MoveDraft moves a draft to another account (ADR-0065): it sets the
-// account, the content and the Message-ID, clears the server copy (the old
-// account's; the caller queues its deletion), sets updated_at to the
-// transaction clock (see bumpUpdatedAt), and returns the draft as stored.
-// A missing draft is an error wrapping ErrNotFound.
-func (t *Tx) MoveDraft(ctx context.Context, id, accountID int64, c DraftContent, messageID string) (Draft, error) {
-	content, err := json.Marshal(c)
-	if err != nil {
-		return Draft{}, fmt.Errorf("move draft %d: %w", id, err)
-	}
-	now := FormatTime(t.Now().Truncate(time.Millisecond))
-	res, err := t.ExecContext(ctx, `UPDATE drafts SET account_id = ?, content_json = ?, msgid_hdr = ?,
-		server_uid = NULL, saved_at = NULL, `+bumpUpdatedAt+` WHERE id = ?`,
-		accountID, string(content), messageID, now, now, id)
-	if err != nil {
-		return Draft{}, fmt.Errorf("move draft %d: %w", id, err)
-	}
-	if err := oneRow(res, fmt.Sprintf("move draft %d", id)); err != nil {
-		return Draft{}, err
-	}
-	return getDraftRow(ctx, t, id)
-}
-
 // getDraftRow reads one draft by ID with its attachments, closing the
 // drafts rows before loading them. A missing draft wraps ErrNotFound.
 func getDraftRow(ctx context.Context, q querier, id int64) (Draft, error) {
