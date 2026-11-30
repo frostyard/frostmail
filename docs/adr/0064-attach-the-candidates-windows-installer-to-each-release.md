@@ -113,7 +113,10 @@ release attaches those same bytes, as Promote does for the Flatpak.
   The clean-install check on Windows takes the `.exe` from the candidate's
   pre-release page, not a CI artifact, and its record names the
   candidate tag and the `.exe`'s SHA-256. Brian runs `make bump` on that
-  candidate only after the gate passed.
+  candidate only after the gate passed, and gives it that SHA-256
+  (`WINDOWS_SHA256`), which `make bump` writes into the release tag's
+  annotation, on a line `windows-installer-sha256: <hex>` after the
+  candidate's line.
 - **The release takes the candidate that `make bump` named.**
   `release.yml`'s candidate job reads the candidate from the release
   tag's annotation, and refuses a release tag with no such annotation, or
@@ -121,10 +124,14 @@ release attaches those same bytes, as Promote does for the Flatpak.
   longer takes the first candidate it finds.
 - **The release attaches the candidate's installer.** A new job of
   `release.yml` downloads the `.exe` from that candidate's pre-release and
-  runs `gh attestation verify` with `--signer-workflow` set to
-  `windows-candidate.yml`, `--source-ref` set to the candidate tag and
-  `--source-digest` set to the release tag's commit. It fails, and the
-  release is not made, when the check fails. The release job attaches the
+  checks 2 things before the release is made. The `.exe`'s SHA-256 must
+  be the one in the release tag's annotation: an annotation without it,
+  or a different digest, fails the job, even when the attestation is
+  valid, since an attestation proves where the bytes were built, not
+  that the gate installed them. And `gh attestation verify` must pass
+  with `--signer-workflow` set to `windows-candidate.yml`, `--source-ref`
+  set to the candidate tag and `--source-digest` set to the release tag's
+  commit. The release job attaches the
   `.exe` and the `.deb` in the same `gh release create`. It does not build
   or attest the `.exe` again: the candidate's attestation is the `.exe`'s.
 - **The notifier is built in the candidate's build job, from the tag's
@@ -161,7 +168,9 @@ release attaches those same bytes, as Promote does for the Flatpak.
   on main has none, or gets the old `release.yml`: the first release with
   an installer needs a new candidate whose commit holds both.
 - A release tag made by hand, without `make bump`'s annotation, is
-  refused. `make bump` stays the only way to tag a release (ADR-0048).
+  refused. `make bump` stays the only way to tag a release (ADR-0048),
+  and it needs the gate's SHA-256 of the installer, so every release,
+  a fix for the server only too, waits for a Windows gate.
 - The NSGo client's reader gets a WebView2 test that it does not have
   today. Building it is work of its own, and may need a hook in NSGo,
   which frostyard does not own.

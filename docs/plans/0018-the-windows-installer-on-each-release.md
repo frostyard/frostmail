@@ -27,7 +27,9 @@ push the tag. The checks after it are an agent's.
 
 - Move the step "Install and uninstall" of `ci.yml`'s job "Windows app
   (installer, native e2e)" into `scripts/windows-install-check.ps1`. It
-  does what the step does today, and takes 2 more parameters:
+  does what the step does today. Its parameters:
+  - `-Installer` (required): the path of the `.exe` to check, which the
+    step finds today with `Get-Item build/windows-installer/*-setup.exe`;
   - `-Version` (required): after the install, it reads `DisplayVersion`
     under
     `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\org.frostyard.Frostmail`
@@ -58,20 +60,34 @@ push the tag. The checks after it are an agent's.
   and records every request that leaves the page. It fails on any
   request, and fails when the number of files it showed is not the number
   of files in the folder. It prints that number and the request count.
-- A link test on WebView2: a click on an `https:` link of a message goes
-  through `internal/desktop/opener` to the system browser (a stub in the
-  test); `javascript:`, `file:` and a link to a Windows type that never
-  opens (`.lnk`) open nothing; no click makes a window.
+- A control case proves that the observer sees requests: a test-only
+  page, not passed through the renderer, holds an `<img>` whose source is
+  a loopback server that the test starts. With the page's CSP, the
+  observer and the server count 0 requests; with the CSP off (a test-only
+  option), they must count at least 1, else the test fails.
+- A link test on WebView2, on a test-only page in the reader that is not
+  passed through the renderer, so that each link reaches the client's
+  link handler and `internal/desktop/opener`: a click on
+  `https://example.test/` reaches the system browser (a stub in the test
+  that records what it is given); a click on `ms-settings:display` and on
+  `https:///no-host` reaches the stub with nothing, because
+  `Opener.CheckURL` refuses them; the attachment `invoice.lnk` opens
+  nothing, because `Opener.CheckFile` refuses it; no click makes a
+  window.
 - How the test sees WebView2's requests (WebView2's
-  `WebResourceRequested` through NSGo, or a loopback proxy that the test
-  starts) is the first step of this phase. A hook in NSGo, which
-  frostyard does not own, goes through NSGo's maintainers.
+  `WebResourceRequested` through NSGo, or the loopback server's own
+  count) is the first step of this phase.
+  A hook in NSGo, which frostyard does not own, goes through NSGo's
+  maintainers.
 - `ci.yml`'s Windows job runs both tests.
 - **Done when:** on main, CI's Windows job runs both tests, its log
   shows 53 (or the folder's count at that time) files shown and 0
-  requests, and the link test's cases pass; and the pull request records
-  2 runs that fail on purpose: the reader test on a page without the CSP
-  (a test-only option), and the link test with the opener's check off.
+  requests, the control case's count with the CSP off, and the link
+  test's cases; and the pull request records 2 runs that fail on
+  purpose: the control case with the observer's count forced to 0 (the
+  observer is wired to nothing), and the link test with the opener's
+  checks off (a test-only option), where `ms-settings:display`,
+  `https:///no-host` and `invoice.lnk` reach the stub.
 
 ## Phase 3 — The candidate's installer (M)
 
@@ -123,6 +139,13 @@ push the tag. The checks after it are an agent's.
 
 ## Phase 4 — The release takes the gated candidate (M)
 
+- `Makefile`, `bump`: a second required variable, `WINDOWS_SHA256`, the
+  SHA-256 of the `.exe` that the gate installed (64 lowercase hex
+  digits; any other value is refused before the tag is made). The tag's
+  annotation becomes 2 paragraphs: the line it has today, `Version vX.Y.Z
+  (candidate vX.Y.Z-rc.N)`, then a line `windows-installer-sha256:
+  <WINDOWS_SHA256>`. Only Brian runs `make bump`, so the annotation is
+  the gate's record in a place that `release.yml` can read.
 - `release.yml`:
   - the candidate job reads the release tag's annotation (`Version vX.Y.Z
     (candidate vX.Y.Z-rc.N)`, which `make bump` writes), and refuses a
@@ -133,9 +156,12 @@ push the tag. The checks after it are an agent's.
   - a new job "The candidate's Windows installer" (`needs: candidate`,
     `ubuntu-24.04`, `contents: read`, `attestations: read`) downloads
     `frostmail-X.Y.Z-windows-x64-setup.exe` from that candidate's
-    pre-release with `gh release download`, runs Phase 3's `gh
-    attestation verify` command with the candidate tag and the release
-    tag's commit, and uploads the `.exe` as an artifact;
+    pre-release with `gh release download`, refuses a release tag whose
+    annotation has no `windows-installer-sha256:` line of 64 lowercase
+    hex digits, refuses an `.exe` whose SHA-256 is not that value, runs
+    Phase 3's `gh attestation verify` command with the candidate tag and
+    the release tag's commit, and uploads the `.exe` as an artifact. Each
+    refusal comes before the release job, so no release is made;
   - the release job needs it too, downloads both artifacts, attests the
     `.deb` only, and passes `dist/*.deb` and the `.exe` to the same `gh
     release create`;
@@ -143,7 +169,11 @@ push the tag. The checks after it are an agent's.
 - `scripts/release_candidate_test.go` (the dry run of the candidate job)
   gets cases: 2 candidates on 1 commit, with the annotation naming
   `rc.2`, give `rc.2`; a lightweight tag is refused; an annotation that
-  names a candidate of another commit is refused. `internal/workflowcheck`
+  names a candidate of another commit is refused. A dry run of the
+  installer job (the same way, with `gh` played by a stub) gets cases: an
+  annotation without the digest line is refused; a digest that differs
+  from the `.exe`'s is refused, with the attestation stub passing; the
+  matching digest passes. `internal/workflowcheck`
   holds that the release job needs the installer job, and that the
   installer job verifies with `--signer-workflow` `windows-candidate.yml`.
 - `README.md`: the Windows row names the release page as the place to
@@ -151,12 +181,16 @@ push the tag. The checks after it are an agent's.
   step ("More info", "Run anyway"). `docs/design/desktop.md` (Windows) and
   `docs/design/testing.md` (Windows): the candidate's workflow, the
   release's installer, the install check's script and Phase 2's tests.
-- `release.yml` is `L1` in `.github/risk-paths.json`: the pull request is
-  `risk:high`, and Brian reads it before he approves or merges it.
-- **Done when:** the pull request's tests pass in CI, and each new case
-  of `scripts/release_candidate_test.go` fails when the annotation's
-  candidate is ignored (the old first-match code; recorded in the pull
-  request).
+- `release.yml` is `L1` and `Makefile` is `L2` in
+  `.github/risk-paths.json`: the pull request is `risk:high`, and Brian
+  reads it before he approves or merges it.
+- **Done when:** the pull request's tests pass in CI; each new candidate
+  case fails when the annotation's candidate is ignored (the old
+  first-match code), and each digest case fails when the job skips the
+  digest check (both recorded in the pull request); and `make bump`
+  without `WINDOWS_SHA256`, or with 63 hex digits, exits with its message
+  before it tags (run on a scratch clone with no push; recorded in the
+  pull request).
 
 ## Phase 5 — The first release with the installer (S)
 
@@ -175,10 +209,13 @@ or none).
      -version` in the install folder prints `maild X.Y.Z (<commit>)`. The
      record names the candidate tag and the `.exe`'s SHA-256, and states
      what was seen.
-  2. After Brian's `make bump CANDIDATE=` that candidate, the release
+  2. After Brian's `make bump CANDIDATE=<that candidate>
+     WINDOWS_SHA256=<the recorded SHA-256>`, the release
      page of `vX.Y.Z` lists `frostyard-maild_X.Y.Z_amd64.deb` and
      `frostmail-X.Y.Z-windows-x64-setup.exe`.
-  3. The release's `.exe` has the SHA-256 that the gate's record names.
+  3. The release's `.exe` has the SHA-256 that the gate's record and the
+     release tag's annotation name, and the run's log shows the
+     installer job's digest check.
   4. Phase 3's `gh attestation verify` command passes on the release's
      `.exe`, with `--source-ref refs/tags/<the gated candidate>` and
      `--source-digest "$(git rev-list -n1 vX.Y.Z)"`.

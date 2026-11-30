@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-29",
+  "scope": "release plans",
+  "correction": "Plan 0018 compared the gated installer's SHA-256 with the release only after publication, and its WebView2 tests proved their failure cases with inputs that the renderer and the sanitizer remove before the observer or the opener sees them; the gate's digest now goes into make bump's annotation, which release.yml checks before it publishes, and each failing proof uses a test-only page that reaches the observer and the opener.",
+  "evidence": "frostmail#444, cross-review re-review 1 of head b3dad3e1 (openai/gpt-6.2-sol), findings 1 and 2 (docs/plans/0018-the-windows-installer-on-each-release.md, Phases 2, 4 and 5)",
+  "promoted_to": "AGENTS.md"
+}

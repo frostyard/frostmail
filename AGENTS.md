@@ -300,8 +300,10 @@ sandbox.
   that commit `vX.Y.Z` and pushes the tag; Brian runs it.
 - A plan or ADR that adds to what a release publishes says how the release finds
   the candidate that passed the gate (`make bump`'s annotated tag names it:
-  `Version vX.Y.Z (candidate vX.Y.Z-rc.N)`), and that the release ships the
-  bytes the gate installed. It keeps every pre-release check of an Accepted ADR
+  `Version vX.Y.Z (candidate vX.Y.Z-rc.N)`), and how the release checks,
+  before it publishes, that it ships the bytes the gate installed: an
+  attestation proves where bytes were built, not that a gate installed them.
+  It keeps every pre-release check of an Accepted ADR
   (ADR-0038's reader checks on WebView2 for a Windows artifact), or an ADR
   supersedes that check.
 - Internal Go modules (`go.mod`): `github.com/frostyard/clix` v0.5.0,
