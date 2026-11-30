@@ -3,7 +3,6 @@
 package main
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -59,30 +58,36 @@ func TestFromListsEveryAccountAndMovesTheDraft(t *testing.T) {
 		t.Error("From lists the identity of a read-only account")
 	}
 	a.Press("role:option ann@second.test")
+	// The next save moves the draft: a new draft in the second account,
+	// and the first one deleted. (In this suite, a choice in From alone
+	// did not start the timed save; an edit in a field does.)
 	a.Type("label:To", "bob@example.test")
+	a.Advance(time.Second)
+	drafts := func(what string, ok func([]api.Draft) bool) []api.Draft {
+		t.Helper()
+		var list []api.Draft
+		a.WaitUntil(5*time.Second, func() bool {
+			var err error
+			list, err = c.Draft().List(ctx, &api.DraftListParams{})
+			return err == nil && ok(list)
+		})
+		return list
+	}
+	moved := drafts("1 draft in the second account", func(list []api.Draft) bool {
+		return len(list) == 1 && list[0].AccountID == second.ID
+	})[0]
+	if moved.Content.IdentityID != ids[0].ID {
+		t.Errorf("the moved draft's identity = %d, want %d", moved.Content.IdentityID, ids[0].ID)
+	}
+
+	// The window goes on with the new draft.
 	a.Type("label:Subject", "From the second account")
 	a.Press("label:Save and close")
 	a.WaitUntil(5*time.Second, func() bool { return !a.Exists("label:Subject") })
-
-	var drafts []api.Draft
-	deadline, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	for {
-		drafts, err = c.Draft().List(deadline, &api.DraftListParams{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(drafts) == 1 && drafts[0].Content.Subject == "From the second account" {
-			break
-		}
-		select {
-		case <-deadline.Done():
-			t.Fatalf("drafts = %+v; want the saved draft", drafts)
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-	if d := drafts[0]; d.AccountID != second.ID || d.Content.IdentityID != ids[0].ID {
-		t.Errorf("the draft is in account %d with identity %d; want account %d (not %d) with identity %d",
-			d.AccountID, d.Content.IdentityID, second.ID, work.ID, ids[0].ID)
+	saved := drafts("the saved draft", func(list []api.Draft) bool {
+		return len(list) == 1 && list[0].Content.Subject == "From the second account"
+	})[0]
+	if saved.ID != moved.ID || saved.AccountID != second.ID || len(saved.Content.To) != 1 {
+		t.Errorf("the saved draft = %+v; want draft %d in account %d (not %d) with its recipient", saved, moved.ID, second.ID, work.ID)
 	}
 }

@@ -84,6 +84,7 @@ type workspace struct {
 	generation      int
 	undo            *mail.Undo
 	overlay         *core.Signal[*panel]
+	rerouted        *core.Signal[int] // the shown panel's route changed in place
 	acting          *core.Signal[bool]
 	appearance      *core.Signal[core.Appearance]
 	online          *core.Signal[bool]
@@ -174,6 +175,7 @@ func rootView(cx *core.Scope, o clientOptions) core.Node {
 	w.switching = core.NewSignal(cx, false)
 	w.module = core.NewSignal(cx, "Mail")
 	w.overlay = core.NewSignal(cx, (*panel)(nil))
+	w.rerouted = core.NewSignal(cx, 0)
 	w.acting = core.NewSignal(cx, false)
 	w.undo = &mail.Undo{}
 	w.store = live.NewMail(func() { cx.Post(func() { invalidate(w.state) }) })

@@ -186,8 +186,10 @@ window.
 
 - Each edit updates the draft (`draft.update`) at most every 500 ms and on
   close. When From names an identity of another account than the draft's,
-  that save is a `draft.move` with the whole content instead, and the
-  window takes the draft's new account from its result (ADR-0065).
+  that save is a `draft.move` with the whole content instead. Its result
+  is a new draft in the other account: the window goes on with its ID,
+  account and attachments, and in Lodge its route becomes
+  `/compose/<new id>` (ADR-0065).
   maild saves the server copy after 5 seconds of quiet. Closing the
   window keeps the draft; Delete Draft (Ctrl+Backspace) discards it, at
   once when it is empty and after a confirmation otherwise.

@@ -46,6 +46,7 @@ type location struct {
 }
 
 func (w *workspace) location() location {
+	w.rerouted.Get()
 	if p := w.overlay.Get(); p != nil && p.route != "" {
 		return location{path: p.route, place: p.route, title: map[string]string{"compose": "Compose", "event": "Event", "reminders": "Reminders"}[strings.Split(p.route, "/")[1]]}
 	}

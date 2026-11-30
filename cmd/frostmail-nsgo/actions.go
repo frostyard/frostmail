@@ -25,6 +25,16 @@ func (w *workspace) routePanel(route string) {
 	}
 }
 
+// rerouteDraft names the shown panel's new route without drawing it again,
+// so a compose window whose draft moved to another account (ADR-0065)
+// keeps its editor, and Lodge's address names the new draft.
+func (w *workspace) rerouteDraft(route string) {
+	if p := w.overlay.GetUntracked(); p != nil {
+		p.route = route
+		w.rerouted.Set(w.rerouted.GetUntracked() + 1)
+	}
+}
+
 func (w *workspace) show(render func(*core.Scope) core.Node) { w.overlay.Set(&panel{render: render}) }
 func (w *workspace) closePanel()                             { w.overlay.Set(nil) }
 func (w *workspace) dialog(title string, children []core.Node, footer ...core.Node) ui.Dialog {

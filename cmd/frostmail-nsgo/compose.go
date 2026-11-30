@@ -182,6 +182,11 @@ func (e *draftEditor) save() {
 		}
 		if d != nil {
 			e.account = d.AccountID
+			if d.ID != e.id { // moved: a new draft in the other account
+				e.id = d.ID
+				e.files.Set(d.Attachments) // the new draft's attachment IDs
+				e.w.rerouteDraft(fmt.Sprintf("/compose/%d", d.ID))
+			}
 		}
 		e.saved = revision
 		e.status.Set("Saved")
@@ -280,7 +285,7 @@ func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node 
 				figures(cx, mail.FormatSize(f.Size)), ui.Spacer{},
 				ui.IconButton{Label: "Remove " + f.Filename, Icon: lucide.X, Disabled: e.busy.Get, OnPress: func() {
 					e.attachment(func(ctx context.Context, c *api.Client) error {
-						return c.Draft().Detach(ctx, &api.DraftDetachParams{ID: d.ID, AttachmentID: f.ID})
+						return c.Draft().Detach(ctx, &api.DraftDetachParams{ID: e.id, AttachmentID: f.ID})
 					})
 				}}}})
 		}
@@ -296,7 +301,7 @@ func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node 
 				return
 			}
 			perform(w, func(ctx context.Context, c *api.Client) (*api.OutboxItem, error) {
-				return c.Draft().Send(ctx, &api.DraftSendParams{ID: d.ID, SendAt: when})
+				return c.Draft().Send(ctx, &api.DraftSendParams{ID: e.id, SendAt: when})
 			}, func(sent *api.OutboxItem, err error) {
 				if err != nil {
 					e.fail(err)

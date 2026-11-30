@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "repository boundary",
+  "correction": "`go build .` in cmd/frostmail-nsgo writes the binary `frostmail-nsgo` beside the sources, and `git add -A` committed it (38 MB) in frostmail#446 and again in frostmail#448; .gitignore now ignores /cmd/frostmail-nsgo/frostmail-nsgo. Check a build with `go build -o /dev/null .`.",
+  "evidence": "frostmail#446 commit af3c9ed2 and frostmail#448 commit b670850e each added cmd/frostmail-nsgo/frostmail-nsgo; both PRs need a squash merge so that it never reaches main",
+  "promoted_to": ".gitignore"
+}
