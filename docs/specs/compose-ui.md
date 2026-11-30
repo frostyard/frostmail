@@ -92,8 +92,9 @@ window.
     runes (a letter and its accent, a joined emoji, a flag) goes 1 rune at
     a time, as an input method counts when it takes back what it typed.
     Delete deletes the whole character at the caret, also from inside it;
-    a character is a rune with its marks, a joined emoji or a flag, and an
-    inline image or line break is one alone. At a block's start or end,
+    a character is a grapheme cluster of Unicode's text segmentation
+    (UAX #29), such as a letter with its marks, a joined emoji or a flag,
+    and an inline image or line break is one alone. At a block's start or end,
     and over a selection, the editor's own commands act: they join or lift
     the block, or delete the selection
     (`cmd/frostmail-nsgo/compose_keys.go`). While the keyboard is in the

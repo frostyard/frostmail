@@ -36,8 +36,8 @@ func TestRuneBefore(t *testing.T) {
 }
 
 // TestCharAt checks what Delete takes in the message text, in UTF-16 code
-// units: the whole character that holds the offset, never a part of one,
-// and never a leaf with the character before it.
+// units: the whole grapheme cluster that holds the offset, never a part of
+// one, and never a leaf with a character beside it.
 func TestCharAt(t *testing.T) {
 	for _, c := range []struct {
 		name       string
@@ -64,6 +64,12 @@ func TestCharAt(t *testing.T) {
 		{"an emoji and a joiner before a letter", "👩\u200dx", 0, 0, 3},
 		{"a letter after an emoji and a joiner", "👩\u200dx", 3, 3, 4},
 		{"a joined heart", "❤\ufe0f\u200d🔥x", 0, 0, 5},
+		{"an emoji and a joiner before an arrow", "👩\u200d→", 0, 0, 3},
+		{"an arrow after an emoji and a joiner", "👩\u200d→", 3, 3, 4},
+		{"a spacing mark", "का", 0, 0, 2},
+		{"inside a spacing mark", "काx", 1, 0, 2},
+		{"a mark after a leaf", compose.Leaf + "\u0301", 0, 0, 1},
+		{"the mark after a leaf", compose.Leaf + "\u0301", 1, 1, 2},
 		{"a joiner before a leaf", "a\u200d" + compose.Leaf + "b", 0, 0, 2},
 		{"the leaf after a joiner", "a\u200d" + compose.Leaf + "b", 2, 2, 3},
 		{"a flag", "🇩🇪x", 0, 0, 4},
