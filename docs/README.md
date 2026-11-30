@@ -128,7 +128,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0015 — The desktop app in MyGo](plans/0015-mygo-desktop.md): the native desktop app, its window and console, the spikes and the parity gate
 - [0016 — A shared look for the NSGo apps](plans/0016-a-shared-look-for-the-nsgo-apps.md): the kit FrostMail, Frostnotes and PocketGo share, the standard window and FrostMail's restyle
 - [0017 — NSGo as the only client](plans/0017-nsgo-as-the-only-client.md): from 2 desktop clients to 1 in FrostMail, Frostnotes and PocketGo, and a release of each; accepted in its order and answers (2026-11-24); FrostMail's Phase 2 done on Brian's report of its gate (the plan's Phase 2, The gate, names what it lacks), Phases 3 and 3.5 built and not released; Frostnotes (2026-11-25) and PocketGo, retired (2026-11-26), left it
-- [0018 — The Windows installer on each release](plans/0018-the-windows-installer-on-each-release.md): the installer built and attested at the candidate, gated, and attached to the release; proposed (2026-11-29)
+- [0018 — The Windows installer on each release](plans/0018-the-windows-installer-on-each-release.md): the installer built and attested at the candidate, its reader checked on WebView2, gated before `make bump`, and attached to the release; proposed (2026-11-29)
 
 ## Conventions
 

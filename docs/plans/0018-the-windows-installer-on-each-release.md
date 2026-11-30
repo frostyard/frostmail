@@ -7,11 +7,13 @@
 Each GitHub release `vX.Y.Z` gets the Windows installer
 `frostmail-X.Y.Z-windows-x64-setup.exe`, beside the `.deb`. The installer
 is built and attested once, at the candidate `vX.Y.Z-rc.N`, the
-clean-install gate installs it from the candidate's pre-release, and the
-release attaches the same bytes
+clean-install gate installs it from the candidate's pre-release before
+`make bump`, and the release attaches the same bytes
 ([ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)).
-It stays unsigned
-([ADR-0038](../adr/0038-windows-as-a-second-platform.md)). The M7 trial
+It stays unsigned while Frostmail is `v0`
+([ADR-0038](../adr/0038-windows-as-a-second-platform.md)). Before any
+release carries it, the NSGo client's reader passes ADR-0038's checks on
+WebView2. The M7 trial
 ([#320](https://github.com/frostyard/frostmail/issues/320), plan 0010's
 old Phase 6) takes its installer from a release made by this plan. This
 plan replaces the plan stub in issue
@@ -24,46 +26,82 @@ push the tag. The checks after it are an agent's.
 ## Phase 1 — The install check as 1 script (S)
 
 - Move the step "Install and uninstall" of `ci.yml`'s job "Windows app
-  (installer, native e2e)" into `scripts/windows-install-check.ps1`, which
-  takes the installer's path and the version the install must show. The
-  script does what the step does today, and also reads `DisplayVersion`
-  under
-  `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\org.frostyard.Frostmail`
-  after the install, and fails when it is not that version.
-- `ci.yml` calls the script with the version of
-  `cmd/frostmail-nsgo/nsgo.yaml`, which is what its unstamped build
-  carries.
+  (installer, native e2e)" into `scripts/windows-install-check.ps1`. It
+  does what the step does today, and takes 2 more parameters:
+  - `-Version` (required): after the install, it reads `DisplayVersion`
+    under
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\org.frostyard.Frostmail`
+    and fails when it is not this version;
+  - `-BinaryVersion` and `-Commit` (optional, together): the installed
+    `maild.exe -version` must print `maild <BinaryVersion> (<Commit>)`,
+    and `mailctl.exe --version` must name both.
+  It prints each value it read.
+- `ci.yml` calls it with `-Version` set to the version of
+  `cmd/frostmail-nsgo/nsgo.yaml`, which its unstamped build carries, and
+  without `-BinaryVersion`.
 - The pull request touches `.github/workflows/ci.yml` (`L2`, `risk:high`).
   The job's display name does not change, so the main branch rulesets do
   not change.
 - **Done when:** on that pull request and on main after the merge, the
   job "Windows app (installer, native e2e)" passes, its log shows the
-  script's line with the `DisplayVersion` it read, and `ci.yml` holds no
-  inline install check.
+  `DisplayVersion` that the script read, and `ci.yml` holds no inline
+  install check; and a run of the script with a wrong `-Version`, on the
+  pull request's branch, fails on that check (recorded in the pull
+  request).
 
-## Phase 2 — The candidate's installer (M)
+## Phase 2 — The reader on WebView2 (M)
+
+- A Windows test of the NSGo client's reader (`cmd/frostmail-nsgo`, a
+  build tag of its own, in `windows-2025`): it shows each file of
+  `internal/render/testdata/hostile` (53 on 2026-11-29), rendered by
+  maild's renderer, in the reader page on WebView2, with the page's CSP,
+  and records every request that leaves the page. It fails on any
+  request, and fails when the number of files it showed is not the number
+  of files in the folder. It prints that number and the request count.
+- A link test on WebView2: a click on an `https:` link of a message goes
+  through `internal/desktop/opener` to the system browser (a stub in the
+  test); `javascript:`, `file:` and a link to a Windows type that never
+  opens (`.lnk`) open nothing; no click makes a window.
+- How the test sees WebView2's requests (WebView2's
+  `WebResourceRequested` through NSGo, or a loopback proxy that the test
+  starts) is the first step of this phase. A hook in NSGo, which
+  frostyard does not own, goes through NSGo's maintainers.
+- `ci.yml`'s Windows job runs both tests.
+- **Done when:** on main, CI's Windows job runs both tests, its log
+  shows 53 (or the folder's count at that time) files shown and 0
+  requests, and the link test's cases pass; and the pull request records
+  2 runs that fail on purpose: the reader test on a page without the CSP
+  (a test-only option), and the link test with the opener's check off.
+
+## Phase 3 — The candidate's installer (M)
 
 - `scripts/windows-installer.sh`: with `FROSTMAIL_VERSION` set, stamp
   `maild.exe` and `mailctl.exe` with `-X main.version=X.Y.Z` and
-  `-X main.commit=` the commit, as `packaging/flatpak/stamp-version.sh`
-  does for the Flatpak. Without it, keep `git describe`.
+  `-X main.commit=` the short commit, as
+  `packaging/flatpak/stamp-version.sh` does for the Flatpak. Without it,
+  keep `git describe`.
 - `.github/workflows/windows-candidate.yml`, on `push` of tags
   `v*-rc.*`, as ADR-0064 says:
   - a check that the tag is `^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$`;
-  - the build job on `windows-2025` (`contents: read`): the notifier's
-    `cargo test` and `cargo build --release --locked` on `ci.yml`'s
-    `RUST_TOOLCHAIN`, the installer with `FROSTMAIL_VERSION=X.Y.Z`,
-    Phase 1's script with `X.Y.Z`, and an upload of the `.exe`; no
-    `actions/cache`;
+  - the build job on `windows-2025` (`contents: read`, no `id-token`):
+    `actions/setup-go` with `cache: false` and no `actions/cache`; the
+    notifier's `cargo test` and `cargo build --release --locked` on
+    `ci.yml`'s `RUST_TOOLCHAIN`; Phase 2's tests; the installer with
+    `FROSTMAIL_VERSION=X.Y.Z`; Phase 1's script with `-Version X.Y.Z
+    -BinaryVersion X.Y.Z -Commit` the short commit; and an upload of the
+    `.exe`;
   - the publish job on `ubuntu-24.04` (`contents: write`,
-    `id-token: write`, `attestations: write`):
-    `actions/attest-build-provenance` on the `.exe`, then `gh release
+    `id-token: write`, `attestations: write`): first a refusal when the
+    tag's release already has an asset of the `.exe`'s name; then
+    `actions/attest-build-provenance` on the `.exe`; then `gh release
     create "$TAG" --verify-tag --prerelease` with the `.exe` when the tag
-    has no release, else `gh release upload "$TAG"` without `--clobber`,
-    which fails on an asset of the same name.
-- `internal/workflowcheck` holds the new workflow to frostyard/core
-  ADR-0021 as it holds the others (pinned actions, least permissions),
-  and a new test fails when its `RUST_TOOLCHAIN` differs from `ci.yml`'s.
+    has no release, else `gh release upload "$TAG"` without `--clobber`.
+- `internal/workflowcheck`: the new workflow follows frostyard/core
+  ADR-0021 as the others do (pinned actions, `permissions: {}` at the
+  top); new tests fail when its build job has a permission other than
+  `contents: read`, when it uses `actions/cache` or `actions/setup-go`
+  without `cache: false`, and when its `RUST_TOOLCHAIN` differs from
+  `ci.yml`'s.
 - `.github/risk-paths.json`: the `L1` publication glob becomes
   `.github/workflows/{release,flatpak,promote,windows-candidate}.yml`.
 - The pull request touches `.github/workflows/**`,
@@ -71,82 +109,100 @@ push the tag. The checks after it are an agent's.
   `risk:high`, and its body names each path and why the change is safe.
 - **Done when:** after the merge, Brian's next candidate tag
   `vX.Y.Z-rc.N` gives a GitHub pre-release that lists
-  `frostmail-X.Y.Z-windows-x64-setup.exe`, and on a download of it:
-  - `gh attestation verify frostmail-X.Y.Z-windows-x64-setup.exe --repo
-    frostyard/frostmail --signer-workflow
+  `frostmail-X.Y.Z-windows-x64-setup.exe`, and:
+  - on a download of it, `gh attestation verify
+    frostmail-X.Y.Z-windows-x64-setup.exe --repo frostyard/frostmail
+    --signer-workflow
     frostyard/frostmail/.github/workflows/windows-candidate.yml
     --source-ref refs/tags/vX.Y.Z-rc.N --source-digest "$(git rev-list -n1
     vX.Y.Z-rc.N)" --deny-self-hosted-runners` exits 0;
-  - the run's log shows Phase 1's script with `DisplayVersion` `X.Y.Z`;
-  - a re-run of the publish job fails, and the asset's SHA-256 is the
-    same before and after it.
+  - the run's log shows Phase 2's tests passed, and Phase 1's script
+    read `DisplayVersion` `X.Y.Z` and `maild X.Y.Z (<commit>)`;
+  - a re-run of the publish job fails on the existing asset, and the
+    asset's SHA-256 is the same before and after it.
 
-## Phase 3 — The release attaches it (M)
+## Phase 4 — The release takes the gated candidate (M)
 
 - `release.yml`:
-  - the candidate job adds `candidate` (the tag it found) to its
-    `outputs`;
+  - the candidate job reads the release tag's annotation (`Version vX.Y.Z
+    (candidate vX.Y.Z-rc.N)`, which `make bump` writes), and refuses a
+    lightweight tag, an annotation without a candidate, and a candidate
+    that is not a `vX.Y.Z-rc.N` tag of the release tag's commit; it puts
+    `candidate` beside `commit` in its `outputs`, and no longer takes the
+    first matching candidate;
   - a new job "The candidate's Windows installer" (`needs: candidate`,
     `ubuntu-24.04`, `contents: read`, `attestations: read`) downloads
     `frostmail-X.Y.Z-windows-x64-setup.exe` from that candidate's
-    pre-release with `gh release download`, runs Phase 2's `gh attestation
-    verify` command with the candidate's tag and the release tag's commit,
-    and uploads the `.exe` as an artifact;
+    pre-release with `gh release download`, runs Phase 3's `gh
+    attestation verify` command with the candidate tag and the release
+    tag's commit, and uploads the `.exe` as an artifact;
   - the release job needs it too, downloads both artifacts, attests the
     `.deb` only, and passes `dist/*.deb` and the `.exe` to the same `gh
     release create`;
   - the header comment says what the release holds now.
-- `internal/workflowcheck` holds that the release job needs the
-  installer job and that the installer job verifies with
-  `--signer-workflow` `windows-candidate.yml`.
+- `scripts/release_candidate_test.go` (the dry run of the candidate job)
+  gets cases: 2 candidates on 1 commit, with the annotation naming
+  `rc.2`, give `rc.2`; a lightweight tag is refused; an annotation that
+  names a candidate of another commit is refused. `internal/workflowcheck`
+  holds that the release job needs the installer job, and that the
+  installer job verifies with `--signer-workflow` `windows-candidate.yml`.
+- `README.md`: the Windows row names the release page as the place to
+  get the installer, says that it is unsigned, and names the SmartScreen
+  step ("More info", "Run anyway"). `docs/design/desktop.md` (Windows) and
+  `docs/design/testing.md` (Windows): the candidate's workflow, the
+  release's installer, the install check's script and Phase 2's tests.
 - `release.yml` is `L1` in `.github/risk-paths.json`: the pull request is
   `risk:high`, and Brian reads it before he approves or merges it.
-- **Done when:** after Brian's `make bump CANDIDATE=vX.Y.Z-rc.N` on a
-  candidate of Phase 2:
-  - the release page of `vX.Y.Z` lists `frostyard-maild_X.Y.Z_amd64.deb`
-    and `frostmail-X.Y.Z-windows-x64-setup.exe`;
-  - the `.exe` of the release and the `.exe` of the candidate's
-    pre-release have the same SHA-256 (`gh release download` of both,
-    `sha256sum`);
-  - Phase 2's `gh attestation verify` command passes on the release's
-    `.exe`, with `--source-digest "$(git rev-list -n1 vX.Y.Z)"`;
-  - the release notes' "Full Changelog" compares the previous `vX.Y.Z`
-    tag, not a candidate.
+- **Done when:** the pull request's tests pass in CI, and each new case
+  of `scripts/release_candidate_test.go` fails when the annotation's
+  candidate is ignored (the old first-match code; recorded in the pull
+  request).
 
-## Phase 4 — The clean install and the docs (S)
+## Phase 5 — The first release with the installer (S)
 
-- `README.md`: the Windows row names the release page as the place to
-  get the installer, and the SmartScreen step ("More info", "Run
-  anyway").
-- `docs/design/desktop.md` (Windows) and `docs/design/testing.md`
-  (Windows): the candidate's workflow, the release's installer and the
-  install check's script.
-- Issue #320's "Waits for" points to the release.
-- **Done when:** on a Windows 11 machine with no FrostMail install (the
-  Windows VM restored to a state from before any install, or a new
-  Windows user on it), the release's `.exe`, downloaded from the release
-  page in a browser that is not signed in to GitHub:
-  - installs after SmartScreen's "More info" and "Run anyway", and needs
-    no administrator rights;
-  - shows in Settings > Apps as FrostMail with version `X.Y.Z`;
-  - opens FrostMail's window, and `maild.exe -version` in the install
-    folder prints `X.Y.Z`.
-  The record states what was seen: the release, the machine and the
-  texts.
+No code. Brian pushes a new candidate whose commit holds Phases 3 and 4
+(a candidate tagged before them gives a release without the installer,
+or none).
+
+- **Done when:**
+  1. The gate passed before `make bump`: on a Windows 11 machine with no
+     FrostMail install (the Windows VM restored to a state from before
+     any install, or a new Windows user on it), the `.exe` of the
+     candidate's pre-release, downloaded in a browser that is not signed
+     in to GitHub, installs after SmartScreen's "More info" and "Run
+     anyway", with no administrator rights; Settings > Apps shows
+     FrostMail `X.Y.Z`; FrostMail's window opens; and `maild.exe
+     -version` in the install folder prints `maild X.Y.Z (<commit>)`. The
+     record names the candidate tag and the `.exe`'s SHA-256, and states
+     what was seen.
+  2. After Brian's `make bump CANDIDATE=` that candidate, the release
+     page of `vX.Y.Z` lists `frostyard-maild_X.Y.Z_amd64.deb` and
+     `frostmail-X.Y.Z-windows-x64-setup.exe`.
+  3. The release's `.exe` has the SHA-256 that the gate's record names.
+  4. Phase 3's `gh attestation verify` command passes on the release's
+     `.exe`, with `--source-ref refs/tags/<the gated candidate>` and
+     `--source-digest "$(git rev-list -n1 vX.Y.Z)"`.
+  5. The release notes' "Full Changelog" compares the previous `vX.Y.Z`
+     tag, not a candidate. If not, a fix sets `--notes-start-tag`, and
+     this item waits for the next release.
+- Issue #320's "Waits for" then points to the release.
 
 ## Later / ideas
 
-- Signing the installer: a new ADR (certificate or signing service,
-  where the secret lives, who renews it), which supersedes ADR-0064's
-  unsigned bullet and ADR-0038's.
+- Signing the installer: the signing ADR that ADR-0064 requires before
+  the first `v1` release or a public offer of Windows (certificate or
+  signing service, where the secret lives, who renews it).
 - Automatic updates on Windows (ADR-0038: later).
 - An installer for Windows on Arm (NSGo's `windows_arm64` target).
 
 ## Open questions
 
-- None. ADR-0064 answers #360's 3 questions: unsigned at first; the
-  notifier built in the candidate's build job; candidates publish a
-  pre-release installer.
+- **How Phase 2's test sees WebView2's requests:** decided at the start
+  of Phase 2 (see there); an ADR if it needs a change in NSGo.
+
+ADR-0064 answers #360's 3 questions: unsigned while `v0`; the notifier
+built in the candidate's build job; candidates publish a pre-release
+installer.
 
 ## References
 
