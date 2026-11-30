@@ -2,6 +2,7 @@ package mailsync_test
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 	"time"
 
@@ -53,5 +54,50 @@ func TestMovedDraftCopyMovesToTheNewAccount(t *testing.T) {
 	}
 	if !moved() {
 		h.waitFor(10*time.Second, "the second account's copy", func(api.EventEnvelope, api.Event) bool { return moved() })
+	}
+}
+
+// TestMovedReplyKeepsItsContext: a reply that moves to another account
+// stays a reply to the same message: its kind, its source and its
+// In-Reply-To and References (ADR-0065).
+func TestMovedReplyKeepsItsContext(t *testing.T) {
+	h := newSendHarness(t, 0)
+	ctx := t.Context()
+	src := h.deliver("INBOX", plansMessage, "Plans")
+	reply, err := h.c.Draft().Create(ctx, &api.DraftCreateParams{Kind: api.DraftKindReply, SourceID: &src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := h.srv.DB.GetDraft(ctx, reply.ID)
+	if err != nil || before.InReplyTo == "" || len(before.References) == 0 {
+		t.Fatalf("reply = %+v, %v; want its reply context", before, err)
+	}
+	b, err := h.c.Account().Create(ctx, &api.AccountCreateParams{
+		Kind: api.AccountKindIMAP, Email: "ann@y.test", DisplayName: "Ann Other", Auth: api.AuthKindPassword,
+		IMAP: &api.ServerConfig{Host: "127.0.0.1", Port: 1, TLS: api.TLSModeTLS, Username: "ann"},
+		SMTP: &api.ServerConfig{Host: "127.0.0.1", Port: 1, TLS: api.TLSModeTLS, Username: "ann"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := h.c.Identity().List(ctx, &api.IdentityListParams{AccountID: &b.ID})
+	if err != nil || len(ids) == 0 {
+		t.Fatalf("identities of the second account = %v, %v", ids, err)
+	}
+	content := reply.Content
+	content.IdentityID = ids[0].ID
+	moved, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: reply.ID, Content: content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.Kind != api.DraftKindReply || moved.SourceID == nil || *moved.SourceID != src {
+		t.Errorf("moved reply = %+v; want a reply to message %d", moved, src)
+	}
+	after, err := h.srv.DB.GetDraft(ctx, moved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.InReplyTo != before.InReplyTo || !slices.Equal(after.References, before.References) {
+		t.Errorf("moved reply In-Reply-To %q References %v; want %q %v", after.InReplyTo, after.References, before.InReplyTo, before.References)
 	}
 }
