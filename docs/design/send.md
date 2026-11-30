@@ -44,7 +44,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   draft's failed rows, makes a new draft in the target account (the
   content, the attachments' blobs, the kind and the reply context, a new
   Message-ID made from the new identity's address), and deletes the old
-  draft as `draft.delete` does. The result is the new draft. Work that
+  draft as `draft.delete` does, except that the old copy's deletion
+  checks first that its UID still holds the draft's Message-ID (a role
+  that moved, or a new UIDVALIDITY, keeps the mail at that UID). A copy
+  saved while the draft was deleted or moved is checked the same way.
+  The result is the new draft. Work that
   holds the old ID finds no draft, as after a delete. The new account's
   actor saves a copy as for any edited draft. With an identity of the
   draft's own account, `draft.move` is `draft.update`.

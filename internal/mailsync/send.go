@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/frostyard/frostmail/api"
@@ -38,16 +39,34 @@ type appendSentOp struct {
 }
 
 // removeCopyOp deletes one message from a mailbox by UID: a draft's
-// replaced or discarded server copy.
+// replaced or discarded server copy. With MessageID, the message goes only
+// when the UID still holds that Message-ID in the mailbox, so a mailbox
+// that took the Drafts role, or a new UIDVALIDITY, keeps its mail.
 type removeCopyOp struct {
-	Mailbox int64  `json:"mailbox"`
-	UID     uint32 `json:"uid"`
+	Mailbox   int64  `json:"mailbox"`
+	UID       uint32 `json:"uid"`
+	MessageID string `json:"messageId,omitzero"`
 }
 
 // QueueRemoveDraftCopy queues, in tx, the deletion of a draft's server copy
 // at uid in the account's Drafts mailbox. It does nothing for uid 0 or an
 // account without a Drafts mailbox. Kick the account afterwards.
 func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, uid uint32) error {
+	return queueRemoveCopy(ctx, tx, accountID, uid, "")
+}
+
+// QueueRemoveDraftCopyOf is QueueRemoveDraftCopy for a copy that holds
+// messageID: the replay deletes uid only while it holds that Message-ID.
+// It queues nothing for an empty messageID: a copy it cannot check stays
+// (ADR-0065).
+func QueueRemoveDraftCopyOf(ctx context.Context, tx *store.Tx, accountID int64, uid uint32, messageID string) error {
+	if messageID == "" {
+		return nil
+	}
+	return queueRemoveCopy(ctx, tx, accountID, uid, messageID)
+}
+
+func queueRemoveCopy(ctx context.Context, tx *store.Tx, accountID int64, uid uint32, messageID string) error {
 	if uid == 0 {
 		return nil
 	}
@@ -58,7 +77,7 @@ func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, ui
 	if err != nil {
 		return err
 	}
-	_, err = tx.QueueOp(ctx, accountID, opRemoveCopy, removeCopyOp{Mailbox: mb.ID, UID: uid}, nil)
+	_, err = tx.QueueOp(ctx, accountID, opRemoveCopy, removeCopyOp{Mailbox: mb.ID, UID: uid, MessageID: messageID}, nil)
 	return err
 }
 
@@ -502,6 +521,15 @@ func (a *actor) replayRemoveCopy(ctx context.Context, cmd conn, op store.Op) err
 	}
 	if _, err := cmd.Select(ctx, path); err != nil {
 		return err
+	}
+	if p.MessageID != "" {
+		have, err := cmd.SearchMessageID(ctx, p.MessageID)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(have, p.UID) {
+			return nil // another message, or the copy is gone: nothing to delete
+		}
 	}
 	uids := []uint32{p.UID}
 	if a.gmail {

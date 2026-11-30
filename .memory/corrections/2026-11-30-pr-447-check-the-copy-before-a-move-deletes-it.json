@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "maild drafts",
+  "correction": "A draft's server copy is known only by its UID in the account's current Drafts mailbox, so its queued deletion can expunge unrelated mail after a Drafts role change or a new UIDVALIDITY. A deletion the user did not ask for (a move, a copy saved while its draft went away) now deletes the UID only while it holds the draft's Message-ID.",
+  "evidence": "frostmail#447, re-review 2 of 2d3db478 (finding 1), openai/gpt-6.2-sol: move queued the old copy's UID against the current Drafts mailbox",
+  "promoted_to": "TestMovedDraftCopyDeletesNoOtherMail in internal/mailsync"
+}

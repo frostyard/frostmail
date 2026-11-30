@@ -618,7 +618,9 @@ func (d drafts) Move(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, e
 		if _, err := tx.DeleteDraft(ctx, old.ID); err != nil {
 			return err
 		}
-		if err := mailsync.QueueRemoveDraftCopy(ctx, tx, old.AccountID, old.ServerUID); err != nil {
+		// A move asks for no deletion the user did not: the old copy goes
+		// only where its UID still holds the draft's Message-ID.
+		if err := mailsync.QueueRemoveDraftCopyOf(ctx, tx, old.AccountID, old.ServerUID, old.MessageID); err != nil {
 			return err
 		}
 		if err := tx.Emit(ctx, api.DraftChanged{ID: old.ID, AccountID: old.AccountID, Deleted: true}); err != nil {

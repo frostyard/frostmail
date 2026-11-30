@@ -97,8 +97,8 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		saved++
 		err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
 			err := tx.SetDraftServerCopy(ctx, d.ID, uid, d.UpdatedAt)
-			if errors.Is(err, store.ErrNotFound) { // discarded while saving
-				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, uid)
+			if errors.Is(err, store.ErrNotFound) { // discarded or moved while saving
+				return QueueRemoveDraftCopyOf(ctx, tx, a.acct.ID, uid, d.MessageID)
 			}
 			if err != nil {
 				return err

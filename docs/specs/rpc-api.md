@@ -1134,7 +1134,7 @@ An agent's scope must grant `write`.
 
 ### `draft.move`
 
-Replace a draft's content, as draft.update does, where content.identityId is an identity of another account: the draft moves to that account (ADR-0065). In 1 transaction maild makes a new draft there with the content, the attachments and a new Message-ID from the identity's address, and deletes the old draft as draft.delete does, with its failed Outbox rows; the result is the new draft, with a new ID. The new account's sync saves its server copy later, as for any edit. With an identity of the draft's own account, it acts as draft.update and the draft keeps its ID. Fails with conflict when the new account is read-only or the draft is being sent.
+Replace a draft's content, as draft.update does, where content.identityId is an identity of another account: the draft moves to that account (ADR-0065). In 1 transaction maild makes a new draft there with the content, the attachments and a new Message-ID from the identity's address, and deletes the old draft as draft.delete does, with its failed Outbox rows (the old server copy goes only while its UID still holds the draft's Message-ID); the result is the new draft, with a new ID. The new account's sync saves its server copy later, as for any edit. With an identity of the draft's own account, it acts as draft.update and the draft keeps its ID. Fails with conflict when the new account is read-only or the draft is being sent.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

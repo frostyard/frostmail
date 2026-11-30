@@ -3,10 +3,14 @@ package mailsync_test
 import (
 	"bytes"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/emersion/go-imap/v2"
+
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 	"github.com/frostyard/frostmail/internal/smtpx/smtpxtest"
 )
@@ -100,4 +104,103 @@ func TestMovedReplyKeepsItsContext(t *testing.T) {
 	if after.InReplyTo != before.InReplyTo || !slices.Equal(after.References, before.References) {
 		t.Errorf("moved reply In-Reply-To %q References %v; want %q %v", after.InReplyTo, after.References, before.InReplyTo, before.References)
 	}
+}
+
+// TestMovedDraftCopyDeletesNoOtherMail: the old copy's deletion after a
+// move checks that its UID still holds the draft's Message-ID. A mailbox
+// that took the Drafts role since the copy was saved, or a Drafts
+// mailbox with a new UIDVALIDITY, keeps the message at that UID
+// (ADR-0065).
+func TestMovedDraftCopyDeletesNoOtherMail(t *testing.T) {
+	const other = "From: Carol <carol@x.test>\r\nTo: ann@x.test\r\nSubject: Keep me\r\n" +
+		"Message-ID: <keep@x.test>\r\n\r\nNot a draft.\r\n"
+	for _, tc := range []struct {
+		name    string
+		mailbox string // where the unrelated message is at the copy's UID
+		change  func(h *sendHarness)
+	}{
+		{"the Drafts role moved", "Archive", func(h *sendHarness) {
+			if _, err := h.mem.User.Append("Archive", strings.NewReader(other), &imap.AppendOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			boxes, err := h.c.Mailbox().List(t.Context(), &api.MailboxListParams{AccountID: &h.acct})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, b := range boxes {
+				if b.Path == "Archive" {
+					if _, err := h.c.Mailbox().SetRole(t.Context(), &api.MailboxSetRoleParams{ID: b.ID, Role: api.MailboxRoleDrafts}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		}},
+		{"a new UIDVALIDITY", "Drafts", func(h *sendHarness) {
+			if err := h.mem.User.Delete("Drafts"); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.mem.User.Create("Drafts", &imap.CreateOptions{SpecialUse: []imap.MailboxAttr{imap.MailboxAttrDrafts}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := h.mem.User.Append("Drafts", strings.NewReader(other), &imap.AppendOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newSendHarness(t, 0)
+			ctx := t.Context()
+			b, err := h.c.Account().Create(ctx, &api.AccountCreateParams{
+				Kind: api.AccountKindIMAP, Email: "ann@y.test", DisplayName: "Ann Other", Auth: api.AuthKindPassword,
+				IMAP: &api.ServerConfig{Host: "127.0.0.1", Port: 1, TLS: api.TLSModeTLS, Username: "ann"},
+				SMTP: &api.ServerConfig{Host: "127.0.0.1", Port: 1, TLS: api.TLSModeTLS, Username: "ann"},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids, err := h.c.Identity().List(ctx, &api.IdentityListParams{AccountID: &b.ID})
+			if err != nil || len(ids) == 0 {
+				t.Fatalf("identities of the second account = %v, %v", ids, err)
+			}
+			d := h.draft("Before", []api.Address{bob}, nil, nil)
+			h.waitServer("Drafts", "the draft's copy", func(raws [][]byte) bool { return len(raws) == 1 })
+			saved, err := h.srv.DB.GetDraft(ctx, d.ID)
+			if err != nil || saved.ServerUID == 0 {
+				t.Fatalf("draft = %+v, %v; want its copy's UID", saved, err)
+			}
+
+			tc.change(h)
+			if uids := memUIDs(t, h.mem, tc.mailbox); !slices.Contains(uids, saved.ServerUID) {
+				t.Fatalf("UIDs of %s = %v; the test needs UID %d there", tc.mailbox, uids, saved.ServerUID)
+			}
+			content := d.Content
+			content.IdentityID = ids[0].ID
+			if _, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, Content: content}); err != nil {
+				t.Fatal(err)
+			}
+			h.waitReplayed()
+			raws := memMessages(t, h.mem, tc.mailbox)
+			if !slices.ContainsFunc(raws, func(raw []byte) bool { return bytes.Contains(raw, []byte("Subject: Keep me")) }) {
+				t.Errorf("%s after the move holds %d messages, without the unrelated one", tc.mailbox, len(raws))
+			}
+		})
+	}
+}
+
+// memUIDs lists the UIDs of a mailbox on the test server.
+func memUIDs(t *testing.T, mem *imapxtest.Mem, mailbox string) []uint32 {
+	t.Helper()
+	s, err := imapx.Open(t.Context(), mem.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Select(t.Context(), mailbox); err != nil {
+		t.Fatal(err)
+	}
+	uids, err := s.UIDs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return uids
 }
