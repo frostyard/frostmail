@@ -18,7 +18,9 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
 - A **draft** is structured content in the `drafts` table: account,
   identity, To/Cc/Bcc, subject, HTML body, the attachments (blob ID, name,
   type, size), the reply context (`In-Reply-To`, `References`, the source
-  message), a Message-ID chosen at creation, and the server copy's UID.
+  message), a Message-ID chosen at creation, and the server copy: its
+  mailbox, UIDVALIDITY and UID
+  ([ADR-0065](../adr/0065-choose-the-from-address-from-every-account.md)).
 - `draft.create` makes an empty draft with the identity's signature, or a
   reply, reply-all or forward of a message (below). `draft.update` replaces
   the content and moves `updated_at` forward: to the clock, or 1 ms past its
@@ -29,11 +31,16 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   seconds whose server copy is older than their content (`saved_at <
   updated_at`); it builds the message (Bcc kept, half-typed recipients left
   out), APPENDs it to the Drafts mailbox with `\Draft` and `\Seen`, records
-  the new UID (UIDPLUS `APPENDUID`, else a search for the Message-ID) with
+  the mailbox, the UIDVALIDITY and the new UID (UIDPLUS `APPENDUID`, else
+  the UIDVALIDITY of a SELECT and a search for the Message-ID) with
   `saved_at` = the `updated_at` it built from, and queues the previous
   copy's deletion (`\Deleted`, then `UID EXPUNGE` with UIDPLUS) as an
-  offline op. Offline, it waits. A new draft counts as saved until its first
-  edit, so drafts opened and closed untouched never reach the server.
+  offline op. The op names the copy's own mailbox and UIDVALIDITY; its
+  replay deletes nothing when the mailbox has another UIDVALIDITY now,
+  and a copy without both is never deleted (a UID alone can name another
+  message after a change of the Drafts role or a renumbering). Offline,
+  it waits. A new draft counts as saved until its first edit, so drafts
+  opened and closed untouched never reach the server.
   Deleting a draft queues its copy's deletion the same way. A copy the
   server refuses is retried after the draft changes again.
 - **Moving a draft** ([ADR-0065](../adr/0065-choose-the-from-address-from-every-account.md)):
@@ -44,12 +51,12 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   draft's failed rows, makes a new draft in the target account (the
   content, the attachments' blobs, the kind and the reply context, a new
   Message-ID made from the new identity's address), and deletes the old
-  draft as `draft.delete` does, except that the old copy's deletion
-  checks first that its UID still holds the draft's Message-ID (a role
-  that moved, or a new UIDVALIDITY, keeps the mail at that UID). A copy
-  saved while the draft was deleted or moved is checked the same way.
-  The result is the new draft. Work that
-  holds the old ID finds no draft, as after a delete. The new account's
+  draft as `draft.delete` does. `accountId` names the identity's account
+  as the caller saw it: an identity of another account now is a conflict.
+  `draft_moves` records the old ID against the new draft, so a call again
+  with the old ID and the same account, after a lost reply, updates the
+  new draft. The result is the new draft. Other work that holds the old
+  ID finds no draft, as after a delete. The new account's
   actor saves a copy as for any edited draft. With an identity of the
   draft's own account, `draft.move` is `draft.update`.
 - **Before the copy:** `draft.unsaved` lists the drafts no stored message

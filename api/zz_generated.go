@@ -2129,8 +2129,11 @@ type DraftUpdateParams struct {
 
 // DraftMoveParams holds the params of draft.move.
 type DraftMoveParams struct {
-	ID      int64        `json:"id"`
-	Content DraftContent `json:"content"`
+	ID int64 `json:"id"`
+	// The account of content.identityId, as the caller saw it: maild refuses the
+	// move when the identity is of another account now.
+	AccountID int64        `json:"accountId"`
+	Content   DraftContent `json:"content"`
 }
 
 // DraftAttachParams holds the params of draft.attach.
@@ -2209,12 +2212,13 @@ type DraftService interface {
 	// moves to that account (ADR-0065). In 1 transaction maild makes a new draft
 	// there with the content, the attachments and a new Message-ID from the
 	// identity's address, and deletes the old draft as draft.delete does, with
-	// its failed Outbox rows (the old server copy goes only while its UID still
-	// holds the draft's Message-ID); the result is the new draft, with a new ID.
-	// The new account's sync saves its server copy later, as for any edit. With
-	// an identity of the draft's own account, it acts as draft.update and the
-	// draft keeps its ID. Fails with conflict when the new account is read-only
-	// or the draft is being sent.
+	// its failed Outbox rows; the result is the new draft, with a new ID. The new
+	// account's sync saves its server copy later, as for any edit. With an
+	// identity of the draft's own account, it acts as draft.update and the draft
+	// keeps its ID. A call again with the old ID and the same accountId (after a
+	// lost reply) acts as draft.update of the new draft. Fails with conflict when
+	// the identity is not of accountId, the new account is read-only or the draft
+	// is being sent.
 	Move(ctx context.Context, p *DraftMoveParams) (*Draft, error)
 	// Attach implements draft.attach. Attach a local file; maild copies it, so
 	// later changes to the file do not matter.
@@ -2291,7 +2295,7 @@ func registerDraft(r *Router, s DraftService) {
 	})
 	r.handle("draft.move", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p DraftMoveParams
-		if err := decodeParams(raw, &p, []string{"id", "content"}); err != nil {
+		if err := decodeParams(raw, &p, []string{"id", "accountId", "content"}); err != nil {
 			return nil, err
 		}
 		return s.Move(ctx, &p)

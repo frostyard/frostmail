@@ -70,7 +70,7 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 			a.unsaved[d.ID] = d.UpdatedAt
 			continue
 		}
-		uid, err := cmd.Append(ctx, mb.Path, raw, []string{`\Draft`, `\Seen`})
+		uid, validity, err := cmd.AppendUID(ctx, mb.Path, raw, []string{`\Draft`, `\Seen`})
 		if imapx.IsServerError(err) {
 			a.m.log.Warn("server refused a draft copy", "account", a.acct.ID, "draft", d.ID, "err", err)
 			a.unsaved[d.ID] = d.UpdatedAt
@@ -79,10 +79,13 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		if err != nil {
 			return err
 		}
-		if uid == 0 { // no UIDPLUS: find the copy by its Message-ID
-			if _, err := cmd.Select(ctx, mb.Path); err != nil {
+		if uid == 0 || validity == 0 { // no UIDPLUS: find the copy by its Message-ID
+			uid = 0
+			sel, err := cmd.Select(ctx, mb.Path)
+			if err != nil {
 				return err
 			}
+			validity = sel.UIDValidity
 			uids, err := cmd.SearchMessageID(ctx, d.MessageID)
 			if err != nil {
 				return err
@@ -96,15 +99,16 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		delete(a.unsaved, d.ID)
 		saved++
 		err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
-			err := tx.SetDraftServerCopy(ctx, d.ID, uid, d.UpdatedAt)
+			saved := store.DraftCopy{Mailbox: mb.ID, UIDValidity: validity, UID: uid}
+			err := tx.SetDraftServerCopyIn(ctx, d.ID, saved, d.UpdatedAt)
 			if errors.Is(err, store.ErrNotFound) { // discarded or moved while saving
-				return QueueRemoveDraftCopyOf(ctx, tx, a.acct.ID, uid, d.MessageID)
+				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, saved)
 			}
 			if err != nil {
 				return err
 			}
-			if d.ServerUID != 0 && d.ServerUID != uid {
-				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, d.ServerUID)
+			if old := d.ServerCopy(); old.UID != 0 && old != saved {
+				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, old)
 			}
 			return nil
 		})

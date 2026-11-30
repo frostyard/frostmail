@@ -96,7 +96,7 @@ func (d drafts) Create(ctx context.Context, p *api.DraftCreateParams) (*api.Draf
 			return nil, err
 		}
 	}
-	out, err := d.insertDraft(ctx, dr, attach, 0)
+	out, err := d.insertDraft(ctx, dr, attach, store.DraftCopy{})
 	if err != nil {
 		return nil, err
 	}
@@ -275,9 +275,9 @@ func attachmentsOf(raw []byte) ([]mimePart, error) {
 }
 
 // insertDraft stores a new draft and its attachments, marks its server copy
-// current (serverUID 0 means there is none yet: nothing to save until it is
+// current (a zero copy means there is none yet: nothing to save until it is
 // edited), and announces it.
-func (d drafts) insertDraft(ctx context.Context, dr store.Draft, attach []mimePart, serverUID uint32) (*api.Draft, error) {
+func (d drafts) insertDraft(ctx context.Context, dr store.Draft, attach []mimePart, serverCopy store.DraftCopy) (*api.Draft, error) {
 	stored := make([]store.DraftAttachment, 0, len(attach))
 	for _, a := range attach {
 		if d.Blobs == nil {
@@ -302,7 +302,7 @@ func (d drafts) insertDraft(ctx context.Context, dr store.Draft, attach []mimePa
 				return err
 			}
 		}
-		if err := tx.SetDraftServerCopy(ctx, created.ID, serverUID, created.UpdatedAt); err != nil {
+		if err := tx.SetDraftServerCopyIn(ctx, created.ID, serverCopy, created.UpdatedAt); err != nil {
 			return err
 		}
 		if out, err = tx.GetDraft(ctx, created.ID); err != nil {
@@ -377,7 +377,7 @@ func (d drafts) Open(ctx context.Context, p *api.DraftOpenParams) (*api.Draft, e
 	if err != nil {
 		return nil, err
 	}
-	return d.insertDraft(ctx, dr, attach, d.draftsUID(ctx, src))
+	return d.insertDraft(ctx, dr, attach, d.draftsCopy(ctx, src))
 }
 
 // identityFor returns the account's identity with that address.
@@ -394,23 +394,36 @@ func (d drafts) identityFor(ctx context.Context, accountID int64, addr string) (
 	return store.Identity{}, store.ErrNotFound
 }
 
-// draftsUID is the message's UID in its account's Drafts mailbox, or 0.
-func (d drafts) draftsUID(ctx context.Context, m store.MessageDetail) uint32 {
+// draftsCopy is a message's copy in its account's Drafts mailbox, with that
+// mailbox and the UIDVALIDITY its stored UID belongs to; zero when the
+// message is not there.
+func (d drafts) draftsCopy(ctx context.Context, m store.MessageDetail) store.DraftCopy {
 	mb, err := d.DB.MailboxByRole(ctx, m.AccountID, api.MailboxRoleDrafts)
 	if err != nil {
-		return 0
+		return store.DraftCopy{}
 	}
-	var uid uint32
+	validity := func() uint32 {
+		st, ok, err := d.DB.MailboxSyncState(ctx, mb.ID)
+		if err != nil || !ok {
+			return 0
+		}
+		return st.UIDValidity
+	}
+	before := validity()
+	var c store.DraftCopy
 	_ = d.DB.Tx(ctx, func(tx *store.Tx) error {
 		mems, err := tx.Memberships(ctx, []int64{m.ID})
 		for _, mem := range mems {
 			if mem.MailboxID == mb.ID {
-				uid = mem.UID
+				c = store.DraftCopy{Mailbox: mb.ID, UIDValidity: before, UID: mem.UID}
 			}
 		}
 		return err
 	})
-	return uid
+	if validity() != before {
+		c.UIDValidity = 0 // renumbered meanwhile: the UID may be another message's
+	}
+	return c
 }
 
 // bccOf reads the Bcc field a draft copy keeps.
@@ -532,9 +545,15 @@ func (d drafts) Update(ctx context.Context, p *api.DraftUpdateParams) (*api.Draf
 // address) and deletes the old one as Delete does, with its failed Outbox
 // rows. Work that holds the old draft's ID then finds no draft, as after a
 // Delete. The result is the new draft. With an identity of the draft's own
-// account, Move is Update.
+// account, Move is Update. p.AccountID is the identity's account as the
+// caller saw it: an identity of another account now is a conflict. A call
+// with a moved draft's old ID and the account it moved to, after a lost
+// reply, is Update of the draft that holds its content now.
 func (d drafts) Move(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, error) {
 	cur, err := d.DB.GetDraft(ctx, p.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return d.moveAgain(ctx, p)
+	}
 	if err != nil {
 		return nil, apiError(err, fmt.Sprintf("draft %d", p.ID))
 	}
@@ -547,6 +566,9 @@ func (d drafts) Move(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, e
 	}
 	if err != nil {
 		return nil, err
+	}
+	if ident.AccountID != p.AccountID {
+		return nil, api.Conflict("identity %d is not of account %d", ident.ID, p.AccountID)
 	}
 	if ident.AccountID == cur.AccountID {
 		return d.Update(ctx, &api.DraftUpdateParams{ID: p.ID, Content: p.Content})
@@ -566,8 +588,11 @@ func (d drafts) Move(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, e
 			return api.Conflict("draft %d changed while it was moved", p.ID)
 		}
 		target, err := tx.GetIdentity(ctx, ident.ID)
-		if errors.Is(err, store.ErrNotFound) || err == nil && target.AccountID != ident.AccountID {
+		if errors.Is(err, store.ErrNotFound) {
 			return api.InvalidParams("identity %d does not exist", ident.ID)
+		}
+		if err == nil && target.AccountID != p.AccountID {
+			return api.Conflict("identity %d is not of account %d", ident.ID, p.AccountID)
 		}
 		if err != nil {
 			return err
@@ -615,12 +640,13 @@ func (d drafts) Move(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, e
 				return err
 			}
 		}
+		if err := tx.RecordDraftMove(ctx, old.ID, created.ID); err != nil {
+			return err
+		}
 		if _, err := tx.DeleteDraft(ctx, old.ID); err != nil {
 			return err
 		}
-		// A move asks for no deletion the user did not: the old copy goes
-		// only where its UID still holds the draft's Message-ID.
-		if err := mailsync.QueueRemoveDraftCopyOf(ctx, tx, old.AccountID, old.ServerUID, old.MessageID); err != nil {
+		if err := mailsync.QueueRemoveDraftCopy(ctx, tx, old.AccountID, old.ServerCopy()); err != nil {
 			return err
 		}
 		if err := tx.Emit(ctx, api.DraftChanged{ID: old.ID, AccountID: old.AccountID, Deleted: true}); err != nil {
@@ -645,6 +671,36 @@ func (d drafts) Move(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, e
 // checkContent refuses what a draft can never hold: another account's
 // identity, and line breaks in the subject or in an address or name (a
 // half-typed address is fine until sending).
+// moveAgain is Move for an ID that is not a draft: a draft that moved,
+// when the caller names the account it moved to, is updated where it is
+// now. Any other ID is not found.
+func (d drafts) moveAgain(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, error) {
+	var next int64
+	err := d.DB.Tx(ctx, func(tx *store.Tx) error {
+		var err error
+		next, err = tx.MovedDraft(ctx, p.ID)
+		return err
+	})
+	notFound := api.NotFound("draft %d does not exist", p.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, notFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	now, err := d.DB.GetDraft(ctx, next)
+	if errors.Is(err, store.ErrNotFound) || err == nil && now.AccountID != p.AccountID {
+		return nil, notFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := admitDraft(ctx, now.ID, now.AccountID); err != nil {
+		return nil, err
+	}
+	return d.Update(ctx, &api.DraftUpdateParams{ID: now.ID, Content: p.Content})
+}
+
 func (d drafts) checkContent(ctx context.Context, accountID int64, c api.DraftContent) error {
 	ident, err := d.DB.GetIdentity(ctx, c.IdentityID)
 	if errors.Is(err, store.ErrNotFound) || err == nil && ident.AccountID != accountID {
@@ -772,7 +828,7 @@ func (d drafts) Delete(ctx context.Context, p *api.DraftDeleteParams) error {
 			return err
 		}
 		acct = dr.AccountID
-		if err := mailsync.QueueRemoveDraftCopy(ctx, tx, dr.AccountID, dr.ServerUID); err != nil {
+		if err := mailsync.QueueRemoveDraftCopy(ctx, tx, dr.AccountID, dr.ServerCopy()); err != nil {
 			return err
 		}
 		return tx.Emit(ctx, api.DraftChanged{ID: dr.ID, AccountID: dr.AccountID, Deleted: true})
