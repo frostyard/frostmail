@@ -298,6 +298,14 @@ sandbox.
 - Brian tags and promotes. Agents never tag, push tags, release or run Promote.
   `make bump CANDIDATE=vX.Y.Z-rc.N` runs `make verify` on the candidate's commit, tags
   that commit `vX.Y.Z` and pushes the tag; Brian runs it.
+- A plan or ADR that adds to what a release publishes says how the release finds
+  the candidate that passed the gate (`make bump`'s annotated tag names it:
+  `Version vX.Y.Z (candidate vX.Y.Z-rc.N)`), and how the release checks,
+  before it publishes, that it ships the bytes the gate installed: an
+  attestation proves where bytes were built, not that a gate installed them.
+  It keeps every pre-release check of an Accepted ADR
+  (ADR-0038's reader checks on WebView2 for a Windows artifact), or an ADR
+  supersedes that check.
 - Internal Go modules (`go.mod`): `github.com/frostyard/clix` v0.5.0,
   `github.com/frostyard/lodge/kit` v0.6.0, `github.com/frostyard/std` v0.5.0 (direct:
   `problems`; clix needs it too). Neither `go.mod` requires MyGo
@@ -413,6 +421,13 @@ Start new docs from the category's `TEMPLATE.md` and index them in
 `docs/README.md`. Record repo-local decisions as ADRs before changing the
 design they shape. Frostmail is pre-release: rewrite designs, specs and code
 in place when decisions change.
+
+A plan's "Done when" names, for each check, what the check observes, and
+proves a failure case with an input that reaches the guarded code
+unchanged and fails on an assertion of the guarded behavior; a success
+case stays a success control. A test whose observation method is not
+known yet gets its properties in the plan, and its design in the phase's
+first step.
 
 A check's record (a plan's gate or VM check) states what its evidence
 shows: the observed times, counts and texts. Never state a limit, a cause

@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-29",
+  "scope": "plan checks",
+  "correction": "Plan 0018's WebView2 phase designed its tests before the way to observe WebView2's requests was known, and 3 review rounds found checks whose result claimed more than they observed (a loopback count for every destination, a link that WebView2 changes before the opener sees it, a success case required to fail); the phase now states the properties, its first step writes the test design, and AGENTS.md (Documentation) says what a Done when check must observe.",
+  "evidence": "frostmail#444, cross-review re-review 2 of head 5abcfbb3 (openai/gpt-6.2-sol), findings 1 to 3 (docs/plans/0018-the-windows-installer-on-each-release.md, Phases 2 and 4); stopping-runaway-prs audit at round 3",
+  "promoted_to": "AGENTS.md"
+}

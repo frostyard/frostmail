@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-29",
+  "scope": "release plans",
+  "correction": "ADR-0064 and plan 0018, as first written, let release.yml attach the installer of the first candidate tag on the release commit, not the candidate that make bump names in its annotation, put the Windows clean install after the release, and left out ADR-0038's reader checks on WebView2; the ADR and the plan now take the annotated candidate, gate the candidate's bytes before make bump, and add a phase for the WebView2 checks, and AGENTS.md (Releases) says that a plan which adds to a release keeps these.",
+  "evidence": "frostmail#444, cross-review of head 8fa06197 (openai/gpt-6.2-sol), findings 1 to 3 (docs/plans/0018-the-windows-installer-on-each-release.md, Phases 2 to 4; release.yml candidate job; Makefile bump)",
+  "promoted_to": "AGENTS.md"
+}
