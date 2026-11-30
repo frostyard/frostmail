@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "maild drafts",
+  "correction": "A draft's account must not change in place: the copy saver, draft.send, the sender's acceptance, draft.update, draft.delete and the attachment calls each read the draft and then write for its account. draft.move makes a new draft in the target account and deletes the old one in 1 transaction, so work that holds the old ID meets a deleted draft, a case each step already handles.",
+  "evidence": "frostmail#447, cross-review of b6aa38ff (findings 1, 2, 4, 5) and re-review 1 of c285f400 (findings 1 to 3), openai/gpt-6.2-sol: each round found another step that wrote with an account read before a move in place; stopping-runaway-prs audit after re-review 1",
+  "promoted_to": "docs/adr/0065-choose-the-from-address-from-every-account.md; TestMovedDraftIsGoneForItsOldID in internal/engine"
+}
