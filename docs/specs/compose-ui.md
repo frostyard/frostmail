@@ -186,10 +186,18 @@ window.
 
 - Each edit updates the draft (`draft.update`) at most every 500 ms and on
   close. When From names an identity of another account than the draft's,
-  that save is a `draft.move` with the whole content instead. Its result
-  is a new draft in the other account: the window goes on with its ID,
-  account and attachments, and in Lodge its route becomes
-  `/compose/<new id>` (ADR-0065).
+  that save is a `draft.move` with the whole content instead, and with
+  `accountId`, the identity's account as the menu shows it: maild
+  refuses the move when the identity is of another account now. A choice
+  in From starts the timed save as an edit does. Its result is a new
+  draft in the other account: the window goes on with its ID, account and
+  attachments, and in Lodge its route becomes `/compose/<new id>` in
+  place of the old entry of the history, so Back does not go to the old
+  draft. When the reply is lost, the window's next save calls
+  `draft.move` again with the old ID, which updates the moved draft. A
+  move waits for an attachment call that runs, and an attachment call
+  waits for a save that runs; each attachment call names the draft's ID
+  once, when it starts (ADR-0065).
   maild saves the server copy after 5 seconds of quiet. Closing the
   window keeps the draft; Delete Draft (Ctrl+Backspace) discards it, at
   once when it is empty and after a confirmation otherwise.
