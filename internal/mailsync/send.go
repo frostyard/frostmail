@@ -38,25 +38,27 @@ type appendSentOp struct {
 }
 
 // removeCopyOp deletes one message from a mailbox by UID: a draft's
-// replaced or discarded server copy. The replay deletes it only while the
-// mailbox keeps UIDValidity: after a change, the UID names another message
-// (ADR-0065). An op without UIDValidity, from before the copy binding,
-// deletes nothing.
+// replaced or discarded server copy.
 type removeCopyOp struct {
-	Mailbox     int64  `json:"mailbox"`
-	UID         uint32 `json:"uid"`
-	UIDValidity uint32 `json:"uidValidity,omitzero"`
+	Mailbox int64  `json:"mailbox"`
+	UID     uint32 `json:"uid"`
 }
 
 // QueueRemoveDraftCopy queues, in tx, the deletion of a draft's server copy
-// in the account's mailbox that holds it. It queues nothing for a copy that
-// is not bound to a mailbox and a UIDVALIDITY (store.DraftCopy.Bound): maild
-// never deletes by a UID alone. Kick the account afterwards.
-func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, c store.DraftCopy) error {
-	if !c.Bound() {
+// at uid in the account's Drafts mailbox. It does nothing for uid 0 or an
+// account without a Drafts mailbox. Kick the account afterwards.
+func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, uid uint32) error {
+	if uid == 0 {
 		return nil
 	}
-	_, err := tx.QueueOp(ctx, accountID, opRemoveCopy, removeCopyOp{Mailbox: c.Mailbox, UID: c.UID, UIDValidity: c.UIDValidity}, nil)
+	mb, err := tx.MailboxByRole(ctx, accountID, api.MailboxRoleDrafts)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.QueueOp(ctx, accountID, opRemoveCopy, removeCopyOp{Mailbox: mb.ID, UID: uid}, nil)
 	return err
 }
 
@@ -307,7 +309,7 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 			case err != nil:
 				return err
 			default:
-				if err := QueueRemoveDraftCopy(ctx, tx, a.acct.ID, d.ServerCopy()); err != nil {
+				if err := QueueRemoveDraftCopy(ctx, tx, a.acct.ID, d.ServerUID); err != nil {
 					return err
 				}
 				if err := tx.Emit(ctx, api.DraftChanged{ID: d.ID, AccountID: d.AccountID, Deleted: true}); err != nil {
@@ -498,15 +500,8 @@ func (a *actor) replayRemoveCopy(ctx context.Context, cmd conn, op store.Op) err
 	if err != nil {
 		return err
 	}
-	if p.UIDValidity == 0 {
-		return nil // a UID alone: it can name another message now
-	}
-	sel, err := cmd.Select(ctx, path)
-	if err != nil {
+	if _, err := cmd.Select(ctx, path); err != nil {
 		return err
-	}
-	if sel.UIDValidity != p.UIDValidity {
-		return fmt.Errorf("mailbox %d: uidvalidity %d, op %d: %w", p.Mailbox, sel.UIDValidity, p.UIDValidity, errUIDValidityChanged)
 	}
 	uids := []uint32{p.UID}
 	if a.gmail {

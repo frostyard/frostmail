@@ -1,7 +1,7 @@
 {
   "date": "2026-11-30",
   "scope": "maild drafts",
-  "correction": "A draft's server copy must be bound to the mailbox and the UIDVALIDITY it was saved in, and maild must never delete a copy by its UID alone: after a Drafts role change or a renumbering, the UID names another message. A check of the Message-ID by SEARCH HEADER is no guard: it matches a substring.",
-  "evidence": "frostmail#447, re-reviews 2 and 3 (openai/gpt-6.2-sol) of 2d3db478 and debc2974: draft.move queued the old copy's UID against the account's current Drafts mailbox, and the Message-ID check that followed matched <other-draft@x.test> for <draft@x.test>",
-  "promoted_to": "docs/adr/0065-choose-the-from-address-from-every-account.md; TestDraftCopyIsDeletedOnlyWhereItWasSaved in internal/mailsync; TestDraftCopyWithoutItsMailboxIsNotDeleted in internal/engine"
+  "correction": "maild knows a draft's server copy by its UID alone, which can name another message after a Drafts role change, a renumbering, a changed IMAP server or a substring Message-ID search; a binding to the mailbox and UIDVALIDITY did not close every case. A draft move must therefore not add a deletion: it leaves the old copy in the old account's Drafts mailbox, and copy deletion waits for a plan of its own.",
+  "evidence": "frostmail#447, re-reviews 2 to 4 (openai/gpt-6.2-sol) of 2d3db478, debc2974 and c9e0e6a1: the move's deletion of the old copy, then a Message-ID check (SEARCH HEADER matches a substring), then a mailbox and UIDVALIDITY binding (no UIDPLUS, changed server, Gmail Trash, draft.open during a resync) each left a way to delete another message",
+  "promoted_to": "docs/adr/0065-choose-the-from-address-from-every-account.md; frostyard/frostmail#449; TestDraftMove and TestMovedDraftCopyMovesToTheNewAccount (a move queues no deletion)"
 }
