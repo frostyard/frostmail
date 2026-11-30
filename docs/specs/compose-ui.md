@@ -194,7 +194,10 @@ window.
   attachments, and in Lodge its route becomes `/compose/<new id>` in
   place of the old entry of the history, so Back does not go to the old
   draft. When the reply is lost, the window's next save calls
-  `draft.move` again with the old ID, which updates the moved draft. A
+  `draft.move` again with the old ID, which returns the moved draft
+  unchanged; the window goes on with it and saves its content with
+  `draft.update`. The old draft's server copy stays in the old account's
+  Drafts mailbox. A
   move waits for an attachment call that runs, and an attachment call
   waits for a save that runs; each attachment call names the draft's ID
   once, when it starts (ADR-0065).

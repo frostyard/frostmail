@@ -132,8 +132,9 @@ func TestFromListsEveryAccountAndMovesTheDraft(t *testing.T) {
 
 // TestFromMovesAgainAfterALostReply: maild moved the draft, but the window
 // did not get the reply (here the test moves it). The window's next save
-// calls draft.move again with the old ID and the same account, and it
-// goes on with the moved draft.
+// calls draft.move again with the old ID and the same account, which
+// returns the moved draft unchanged; the window goes on with it and saves
+// its own content into it with draft.update.
 func TestFromMovesAgainAfterALostReply(t *testing.T) {
 	f := startFrom(t)
 	content := f.opened.Content

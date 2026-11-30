@@ -12,6 +12,7 @@ import (
 	_ "image/png"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -196,6 +197,7 @@ func (e *draftEditor) save() {
 			e.fail(err)
 			return
 		}
+		saved := true
 		if d != nil {
 			e.account = d.AccountID
 			if d.ID != e.id { // moved: a new draft in the other account
@@ -203,15 +205,27 @@ func (e *draftEditor) save() {
 				e.files.Set(d.Attachments) // the new draft's attachment IDs
 				e.w.rerouteDraft(fmt.Sprintf("/compose/%d", d.ID))
 			}
+			// A move called again after a lost reply returns the moved
+			// draft as it is: the next save writes this content to it.
+			saved = to == 0 || sameContent(d.Content, c)
 		}
-		e.saved = revision
-		e.status.Set("Saved")
+		if saved {
+			e.saved = revision
+			e.status.Set("Saved")
+		}
 		if start := e.idle; start != nil {
 			e.idle = nil
 			start()
 		}
 		e.save()
 	})
+}
+
+// sameContent reports whether 2 contents are the same draft text: identity,
+// recipients, subject and body.
+func sameContent(a, b api.DraftContent) bool {
+	return a.IdentityID == b.IdentityID && a.Subject == b.Subject && a.HTML == b.HTML &&
+		slices.Equal(a.To, b.To) && slices.Equal(a.Cc, b.Cc) && slices.Equal(a.Bcc, b.Bcc)
 }
 
 func (w *workspace) compose(cx *core.Scope, d *api.Draft, fresh bool) core.Node {

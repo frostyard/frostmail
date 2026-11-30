@@ -1,7 +1,7 @@
 {
   "date": "2026-11-30",
   "scope": "frostmail-nsgo compose window",
-  "correction": "A compose window whose draft can get a new ID (draft.move) must name the ID once per call on the UI goroutine, must not move the draft while an attachment call runs, must send the account it showed the identity in, must call draft.move again after a lost reply, and must replace Lodge's history entry for the old route.",
+  "correction": "A compose window whose draft can get a new ID (draft.move) must name the ID once per call on the UI goroutine, must not move the draft while an attachment call runs, must send the account it showed the identity in, must call draft.move again after a lost reply and then save its content with draft.update, and must replace Lodge's history entry for the old route.",
   "evidence": "frostmail#448 cross-review of de115891 (openai/gpt-6.2-sol): a stale From menu could move a draft to a third account, a move between upload chunks broke the upload, a lost move reply left the window on a deleted draft, and Lodge's Back went to the deleted draft",
   "promoted_to": "TestFromRefusesAStaleAccount, TestFromMoveWaitsForAnUpload, TestFromMovesAgainAfterALostReply and TestMovedDraftReplacesItsHistoryEntry in cmd/frostmail-nsgo"
 }
