@@ -2206,11 +2206,12 @@ type DraftService interface {
 	Update(ctx context.Context, p *DraftUpdateParams) (*Draft, error)
 	// Move implements draft.move. Replace a draft's content, as draft.update
 	// does, where content.identityId is an identity of another account: the draft
-	// moves to that account (ADR-0065). maild gives it a new Message-ID, saves a
-	// new server copy in the new account's Drafts mailbox, deletes the copy in
-	// the old account's, and deletes the draft's failed Outbox rows. With an
-	// identity of the draft's own account, it acts as draft.update. Fails with
-	// conflict when the new account is read-only or the draft is being sent.
+	// moves to that account (ADR-0065). maild gives it a new Message-ID from the
+	// identity's address, deletes the draft's failed Outbox rows, and queues the
+	// deletion of its server copy, if it has one, in the old account's Drafts
+	// mailbox; the new account's sync saves a new copy later, as for any edit.
+	// With an identity of the draft's own account, it acts as draft.update. Fails
+	// with conflict when the new account is read-only or the draft is being sent.
 	Move(ctx context.Context, p *DraftMoveParams) (*Draft, error)
 	// Attach implements draft.attach. Attach a local file; maild copies it, so
 	// later changes to the file do not matter.

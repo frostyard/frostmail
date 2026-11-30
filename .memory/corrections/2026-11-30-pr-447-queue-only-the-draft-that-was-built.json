@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "maild drafts",
+  "correction": "Once a draft can change account (draft.move), work that read the draft earlier must check it again where it writes: draft.send queues its built message only while the draft is still in that account with that Message-ID (store.Tx.QueueDraftOutbox), and the sender deletes a sent message's draft only while the draft matches the message (sentDraft).",
+  "evidence": "frostmail#447, cross-review of head b6aa38ff (openai/gpt-6.2-sol), finding 1 (internal/engine/compose.go Send, internal/mailsync/send.go accepted); guards TestQueueDraftOutboxRefusesAStaleDraft and TestSentMessageLeavesADraftThatMoved",
+  "promoted_to": "internal/store/drafts_move_test.go"
+}

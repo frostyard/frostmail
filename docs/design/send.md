@@ -44,12 +44,17 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   identity of another account. In 1 transaction maild refuses a read-only
   target account and a draft with a queued, sending or accepted Outbox row
   (conflict), deletes the draft's failed rows, sets the account, the
-  content and a new Message-ID from the new identity's domain, clears the
+  content and a new Message-ID made from the new identity's address, clears the
   server copy, moves `updated_at` forward, queues the old copy's deletion
   in the old account, and emits `draft.changed` for both accounts. The new
   account's actor then saves a copy as for any edited draft. The draft
   keeps its ID, kind, attachments and reply context. With an identity of
-  its own account, `draft.move` is `draft.update`.
+  its own account, `draft.move` is `draft.update`. Because a draft's
+  account can change, `draft.update` and `draft.delete` read the draft
+  and check the caller's scope in the transaction that writes;
+  `draft.send` queues its built message only while the draft is still in
+  that account with that Message-ID (`QueueDraftOutbox`); and the sender
+  deletes a sent message's draft only while it matches the message.
 - **Before the copy:** `draft.unsaved` lists the drafts no stored message
   of their account holds (by Message-ID) and the Outbox does not hold.
   The Drafts list shows them, marked Not Saved, until their copy arrives

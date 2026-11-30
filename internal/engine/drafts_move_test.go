@@ -193,3 +193,50 @@ func withSubject(c api.DraftContent, s string) api.DraftContent {
 	c.Subject = s
 	return c
 }
+
+// TestDraftMoveLeavesNoStaleWrite: after a draft moves, a caller that read
+// it in the old account cannot change it there. An update with the old
+// account's identity is refused and leaves the moved content, and an agent
+// whose scope holds only the old account cannot delete or update it.
+func TestDraftMoveLeavesNoStaleWrite(t *testing.T) {
+	srv := rpctest.Start(t)
+	c := srv.Dial(t)
+	ctx := t.Context()
+	a, err := c.Account().Create(ctx, createParams("ann@first.test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := c.Account().Create(ctx, createParams("ann@second.test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindAgent, Token: "t", Scope: api.Scope{Accounts: []int64{a.ID}, Write: true}})
+	d, err := agent.Draft().Create(ctx, &api.DraftCreateParams{Kind: api.DraftKindNew, AccountID: &a.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale := d.Content // as a window or the agent read it in account A
+	ids, err := c.Identity().List(ctx, &api.IdentityListParams{AccountID: &b.ID})
+	if err != nil || len(ids) == 0 {
+		t.Fatalf("identities of B = %v, %v", ids, err)
+	}
+	moved := withSubject(withIdentity(d.Content, ids[0].ID), "Moved")
+	if _, err := c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, Content: moved}); err != nil {
+		t.Fatal(err)
+	}
+
+	stale.Subject = "Stale"
+	if _, err := c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: stale}); code(err) != api.CodeInvalidParams {
+		t.Errorf("update with the old account's identity = %v; want invalidParams", err)
+	}
+	if _, err := agent.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: moved}); code(err) != api.CodeNotFound {
+		t.Errorf("update by an agent of account A = %v; want notFound", err)
+	}
+	if err := agent.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d.ID}); code(err) != api.CodeNotFound {
+		t.Errorf("delete by an agent of account A = %v; want notFound", err)
+	}
+	got, err := srv.DB.GetDraft(ctx, d.ID)
+	if err != nil || got.AccountID != b.ID || got.Content.Subject != "Moved" || got.Content.IdentityID != ids[0].ID {
+		t.Fatalf("the moved draft = %+v, %v; want it unchanged in account %d", got, err, b.ID)
+	}
+}

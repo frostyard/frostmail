@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "maild drafts",
+  "correction": "draft.update checked the scope and the identity against a read before its transaction, so an update could write the old account's identity into a draft that had moved; updateDraft now reads the draft and checks the scope and the content in the transaction that writes.",
+  "evidence": "frostmail#447, cross-review of head b6aa38ff (openai/gpt-6.2-sol), finding 4 (internal/engine/compose.go Update); guard TestDraftMoveLeavesNoStaleWrite",
+  "promoted_to": "internal/engine/drafts_move_test.go"
+}

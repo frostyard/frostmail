@@ -95,3 +95,49 @@ func TestSetSavedDraftCopyRefusesAStaleCopy(t *testing.T) {
 		t.Errorf("a copy of a deleted draft = %v; want ErrNotFound", err)
 	}
 }
+
+// TestQueueDraftOutboxRefusesAStaleDraft: a message built from a draft is
+// queued only while the draft is in the message's account with its
+// Message-ID, so a draft that moved after Send built it is not sent from
+// the old account.
+func TestQueueDraftOutboxRefusesAStaleDraft(t *testing.T) {
+	d, acct, source := draftFixture(t)
+	other := addAccount(t, d, "b@mailtest.test")
+	ctx := t.Context()
+	dr := createDraft(t, d, sampleDraft(acct, source))
+	queueDraft := func(account int64, msgid string) error {
+		return d.Tx(ctx, func(tx *Tx) error {
+			_, err := tx.QueueDraftOutbox(ctx, OutboxItem{AccountID: account, DraftID: dr.ID, SendAt: testNow,
+				BlobID: "b", MessageID: msgid, From: "a@mailtest.test", Recipients: []string{"x@y.test"}})
+			return err
+		})
+	}
+	if err := queueDraft(acct, dr.MessageID); err != nil {
+		t.Fatalf("a current draft = %v; want it queued", err)
+	}
+	if err := d.Tx(ctx, func(tx *Tx) error {
+		_, err := tx.MoveDraft(ctx, dr.ID, other, dr.Content, "moved@b.test")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		account int64
+		msgid   string
+	}{
+		{"the old account", acct, dr.MessageID},
+		{"the new account with the old Message-ID", other, dr.MessageID},
+		{"the old account with the new Message-ID", acct, "moved@b.test"},
+	} {
+		if err := queueDraft(c.account, c.msgid); !errors.Is(err, ErrNotFound) {
+			t.Errorf("a draft that moved, queued in %s = %v; want ErrNotFound", c.name, err)
+		}
+	}
+	if err := d.Tx(ctx, func(tx *Tx) error { _, err := tx.DeleteDraft(ctx, dr.ID); return err }); err != nil {
+		t.Fatal(err)
+	}
+	if err := queueDraft(other, "moved@b.test"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a deleted draft = %v; want ErrNotFound", err)
+	}
+}

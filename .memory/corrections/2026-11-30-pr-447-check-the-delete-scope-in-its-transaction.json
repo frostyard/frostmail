@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "scope": "maild drafts",
+  "correction": "draft.delete checked an agent's scope on a read before its transaction, so a draft that moved to another account in between could be deleted by an agent that does not reach that account; it now reads the draft and checks the scope in the transaction that deletes.",
+  "evidence": "frostmail#447, cross-review of head b6aa38ff (openai/gpt-6.2-sol), finding 2 (internal/engine/compose.go Delete); guard TestDraftMoveLeavesNoStaleWrite",
+  "promoted_to": "internal/engine/drafts_move_test.go"
+}

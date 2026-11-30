@@ -35,6 +35,25 @@ const outboxCols = `id, account_id, draft_id, state, send_at, blob_id, msgid_hdr
 // outboxSelect is the base SELECT for a full outbox row.
 const outboxSelect = `SELECT ` + outboxCols + ` FROM outbox`
 
+// QueueDraftOutbox queues, as QueueOutbox does, the message built from a
+// draft (o.DraftID), but only while the draft is still in o.AccountID with
+// o.MessageID: a draft that moved to another account (MoveDraft) or was
+// deleted after its message was built is not sent from the old account.
+// Else the error wraps ErrNotFound.
+func (t *Tx) QueueDraftOutbox(ctx context.Context, o OutboxItem) (OutboxItem, error) {
+	var n int
+	err := t.QueryRowContext(ctx, `SELECT count(*) FROM drafts WHERE id = ? AND account_id = ? AND msgid_hdr = ?`,
+		o.DraftID, o.AccountID, o.MessageID).Scan(&n)
+	if err != nil {
+		return OutboxItem{}, fmt.Errorf("queue draft %d: %w", o.DraftID, err)
+	}
+	if n == 0 {
+		return OutboxItem{}, fmt.Errorf("queue draft %d: not in account %d with Message-ID %q: %w",
+			o.DraftID, o.AccountID, o.MessageID, ErrNotFound)
+	}
+	return t.QueueOutbox(ctx, o)
+}
+
 // QueueOutbox inserts a queued message with state queued, attempts 0 and an
 // empty last_error; created_at and updated_at are the transaction clock.
 // o.ID, State, Attempts, LastError and the times are ignored; Scheduled

@@ -292,6 +292,21 @@ func blobSize(r io.Reader) (int64, error) {
 	return st.Size(), nil
 }
 
+// sentDraft deletes the draft of a message the server took and returns it
+// as it was, but only while the draft is in the message's account with its
+// Message-ID: a draft that moved to another account (ADR-0065) is not the
+// message's, and stays. Else the error wraps store.ErrNotFound.
+func sentDraft(ctx context.Context, tx *store.Tx, it store.OutboxItem) (store.Draft, error) {
+	d, err := tx.GetDraft(ctx, it.DraftID)
+	if err != nil {
+		return store.Draft{}, err
+	}
+	if d.AccountID != it.AccountID || d.MessageID != it.MessageID {
+		return store.Draft{}, fmt.Errorf("draft %d is not message %q of account %d: %w", d.ID, it.MessageID, it.AccountID, store.ErrNotFound)
+	}
+	return tx.DeleteDraft(ctx, it.DraftID)
+}
+
 // accepted records that the server took a message: the row moves to
 // accepted, the draft and its server copy go, the recipients are counted
 // for suggestions, and the Sent copy is queued (Gmail and Outlook.com file
@@ -303,7 +318,7 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 			return err
 		}
 		if it.DraftID != 0 {
-			d, err := tx.DeleteDraft(ctx, it.DraftID)
+			d, err := sentDraft(ctx, tx, it)
 			switch {
 			case errors.Is(err, store.ErrNotFound):
 			case err != nil:

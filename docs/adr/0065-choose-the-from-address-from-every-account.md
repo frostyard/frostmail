@@ -62,23 +62,35 @@ Facts that shape a change of account:
     (conflict), and deletes its failed rows, as `draft.send` does: their
     built message has the old account's From;
   - sets the draft's account and content, and gives it a new Message-ID
-    from the new identity's domain;
+    made from the new identity's address (`compose.NewMessageID`: its
+    domain, or `frostmail.invalid` when the domain is not usable);
   - clears the server copy (`server_uid`, `saved_at`) and moves
     `updated_at` forward, so the new account's actor saves a copy after
     the quiet period;
-  - queues the deletion of the old server copy as an offline op of the old
+  - queues the deletion of the old server copy, when the draft has one and
+    the old account has a Drafts mailbox, as an offline op of the old
     account, as `draft.delete` does;
   - emits `draft.changed` for the old account and for the new account.
 
+  Every check of the move reads the store in the transaction that writes
+  it: the draft, the caller's scope, the identity and the target account.
   With an identity of the draft's own account, `draft.move` acts as
   `draft.update`. The draft keeps its ID, its kind, its attachments (blobs
   belong to no account), and its reply context (`In-Reply-To`,
   `References` and the source message).
-- **A copy records its UID only for the draft it was built from.** The
-  actor records a saved copy's UID only while the draft has the account
-  and the Message-ID that the actor read. Else the copy is stale (the
-  draft moved, or was discarded, while the copy was saved), and the actor
-  queues its deletion in its own account.
+- **Work that read the draft before a move does not act on it after.** A
+  draft's account can now change, so each step that read the draft earlier
+  checks it again where it writes:
+  - The actor records a saved copy's UID only while the draft has the
+    account and the Message-ID that the actor read. Else the copy is stale
+    (the draft moved, or was discarded, while the copy was saved), and the
+    actor queues its deletion in its own account.
+  - `draft.send` builds the message, then queues it only while the draft
+    is still in that account with that Message-ID (conflict otherwise).
+  - When the server takes a message, the sender deletes its draft only
+    while the draft is in the message's account with its Message-ID.
+  - `draft.update` and `draft.delete` read the draft, check the caller's
+    scope and the identity, and write in 1 transaction.
 - **The compose window calls `draft.move` with its whole content.** The
   content names the new identity, so no `draft.update` of the old account
   runs after the move. The window then takes the draft's new account from
@@ -93,7 +105,8 @@ Facts that shape a change of account:
 - Offline, the old copy stays in the old account's Drafts mailbox until
   its deletion op runs. If the user opens that copy before then, it
   becomes a separate draft: its Message-ID is not the moved draft's.
-- The new Message-ID does not name the old account's domain. A reply that
+- The new Message-ID does not name the old account's domain, unless the 2
+  accounts share it. A reply that
   moves keeps `In-Reply-To` and `References`, so it threads as before.
 - The signature is not replaced when the identity changes. This is the
   same as a change of identity within 1 account now.

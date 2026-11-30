@@ -45,6 +45,12 @@ func (d *DB) GetIdentity(ctx context.Context, id int64) (Identity, error) {
 	return getIdentity(ctx, d.db, id)
 }
 
+// GetIdentity is DB.GetIdentity inside the transaction: a write that
+// checks an identity reads it where it writes.
+func (t *Tx) GetIdentity(ctx context.Context, id int64) (Identity, error) {
+	return getIdentity(ctx, t, id)
+}
+
 // DefaultIdentity returns an account's default identity, or its first one
 // when none is marked default; an account without identities wraps
 // ErrNotFound.
