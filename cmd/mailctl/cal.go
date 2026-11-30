@@ -105,10 +105,7 @@ func newCalAgendaCmd(opts *rootOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if written, err := clix.OutputJSON(rows); err != nil || written {
-				return err
-			}
-			return printAgenda(cmd.OutOrStdout(), rows, loc, ids)
+			return outputAgenda(cmd, rows, loc, ids)
 		},
 	}
 	cmd.Flags().StringVar(&from, "from", "", "first day (YYYY-MM-DD; default: today)")
@@ -147,16 +144,20 @@ func newCalSearchCmd(opts *rootOptions) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if written, err := clix.OutputJSON(rows); err != nil || written {
-				return err
-			}
-			return printAgenda(cmd.OutOrStdout(), rows, loc, ids)
+			return outputAgenda(cmd, rows, loc, ids)
 		},
 	}
 	cmd.Flags().StringVar(&zone, "zone", "", "time zone (IANA; default: the local zone)")
 	cmd.Flags().Int64Var(&limit, "limit", 0, "at most this many, the nearest to now (default: maild's, 100)")
 	cmd.Flags().BoolVar(&ids, "ids", false, "show event and occurrence IDs")
 	return cmd
+}
+
+func outputAgenda(cmd *cobra.Command, rows []api.Occurrence, loc *time.Location, ids bool) error {
+	if written, err := clix.OutputJSON(rows); err != nil || written {
+		return err
+	}
+	return printAgenda(cmd.OutOrStdout(), rows, loc, ids)
 }
 
 func printAgenda(w io.Writer, rows []api.Occurrence, loc *time.Location, ids bool) error {
