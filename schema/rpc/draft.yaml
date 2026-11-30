@@ -112,6 +112,21 @@ methods:
     errors: [notFound, invalidParams]
     callers: [local, session, agent]
     scope: write
+  - name: move
+    doc: >-
+      Replace a draft's content, as draft.update does, where
+      content.identityId is an identity of another account: the draft moves
+      to that account (ADR-0065). maild gives it a new Message-ID, saves a
+      new server copy in the new account's Drafts mailbox, deletes the copy
+      in the old account's, and deletes the draft's failed Outbox rows. With
+      an identity of the draft's own account, it acts as draft.update. Fails
+      with conflict when the new account is read-only or the draft is being
+      sent.
+    params:
+      - {name: id, type: int}
+      - {name: content, type: DraftContent}
+    result: Draft
+    errors: [notFound, invalidParams, conflict]
   - name: attach
     doc: Attach a local file; maild copies it, so later changes to the file do not matter.
     params:
@@ -167,7 +182,7 @@ methods:
     scope: send
 events:
   - name: changed
-    doc: A draft was created, changed or deleted.
+    doc: A draft was created, changed or deleted. A move (draft.move) emits it for the old account and for the new account.
     durable: true
     fields:
       - {name: id, type: int}

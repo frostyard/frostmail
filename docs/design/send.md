@@ -35,7 +35,21 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   offline op. Offline, it waits. A new draft counts as saved until its first
   edit, so drafts opened and closed untouched never reach the server.
   Deleting a draft queues its copy's deletion the same way. A copy the
-  server refuses is retried after the draft changes again.
+  server refuses is retried after the draft changes again. The actor
+  records a copy's UID only while the draft still has the account and the
+  Message-ID it was built from (`SetSavedDraftCopy`); else it queues the
+  stale copy's deletion in its own account.
+- **Moving a draft** ([ADR-0065](../adr/0065-choose-the-from-address-from-every-account.md)):
+  `draft.move` replaces the content, as `draft.update` does, with an
+  identity of another account. In 1 transaction maild refuses a read-only
+  target account and a draft with a queued, sending or accepted Outbox row
+  (conflict), deletes the draft's failed rows, sets the account, the
+  content and a new Message-ID from the new identity's domain, clears the
+  server copy, moves `updated_at` forward, queues the old copy's deletion
+  in the old account, and emits `draft.changed` for both accounts. The new
+  account's actor then saves a copy as for any edited draft. The draft
+  keeps its ID, kind, attachments and reply context. With an identity of
+  its own account, `draft.move` is `draft.update`.
 - **Before the copy:** `draft.unsaved` lists the drafts no stored message
   of their account holds (by Message-ID) and the Outbox does not hold.
   The Drafts list shows them, marked Not Saved, until their copy arrives

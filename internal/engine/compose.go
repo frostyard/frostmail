@@ -524,6 +524,94 @@ func (d drafts) Update(ctx context.Context, p *api.DraftUpdateParams) (*api.Draf
 	return &r, nil
 }
 
+// Move replaces a draft's content, as Update does, with an identity of
+// another account: the draft moves to that account (ADR-0065). It gets a
+// new Message-ID from the identity's domain and loses its server copy,
+// whose deletion is queued in the old account; the new account's actor
+// saves a new copy. The draft's failed Outbox rows go, as in Send. With an
+// identity of the draft's own account, Move is Update.
+func (d drafts) Move(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, error) {
+	cur, err := d.DB.GetDraft(ctx, p.ID)
+	if err != nil {
+		return nil, apiError(err, fmt.Sprintf("draft %d", p.ID))
+	}
+	if err := admitDraft(ctx, cur.ID, cur.AccountID); err != nil {
+		return nil, err
+	}
+	ident, err := d.DB.GetIdentity(ctx, p.Content.IdentityID)
+	if errors.Is(err, store.ErrNotFound) || err == nil && !admits(ctx, ident.AccountID) {
+		return nil, api.InvalidParams("identity %d does not exist", p.Content.IdentityID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if ident.AccountID == cur.AccountID {
+		return d.Update(ctx, &api.DraftUpdateParams{ID: p.ID, Content: p.Content})
+	}
+	if err := d.checkContent(ctx, ident.AccountID, p.Content); err != nil {
+		return nil, err
+	}
+	acct, err := d.DB.GetAccount(ctx, ident.AccountID)
+	if err != nil {
+		return nil, apiError(err, fmt.Sprintf("account %d", ident.AccountID))
+	}
+	if acct.ReadOnly {
+		return nil, api.Conflict("account %d is read-only", acct.ID)
+	}
+	content := store.DraftContent{
+		IdentityID: p.Content.IdentityID,
+		To:         fromAPIAddresses(p.Content.To),
+		Cc:         fromAPIAddresses(p.Content.Cc),
+		Bcc:        fromAPIAddresses(p.Content.Bcc),
+		Subject:    p.Content.Subject,
+		HTML:       p.Content.HTML,
+	}
+	var old, out store.Draft
+	err = d.DB.Tx(ctx, func(tx *store.Tx) error {
+		var err error
+		if old, err = tx.GetDraft(ctx, p.ID); err != nil {
+			return err
+		}
+		if old.AccountID != cur.AccountID {
+			return api.Conflict("draft %d moved to another account", p.ID)
+		}
+		prior, err := tx.OutboxOfDraft(ctx, old.ID)
+		if err != nil {
+			return err
+		}
+		for _, o := range prior {
+			if o.State != "failed" {
+				return api.Conflict("draft %d is being sent", old.ID)
+			}
+			if err := tx.DeleteOutbox(ctx, o.ID); err != nil {
+				return err
+			}
+			if err := tx.Emit(ctx, api.OutboxChanged{ID: o.ID, AccountID: o.AccountID, State: api.OutboxStateFailed, Deleted: true}); err != nil {
+				return err
+			}
+		}
+		if out, err = tx.MoveDraft(ctx, old.ID, ident.AccountID, content, compose.NewMessageID(ident.Email)); err != nil {
+			return err
+		}
+		if err := mailsync.QueueRemoveDraftCopy(ctx, tx, old.AccountID, old.ServerUID); err != nil {
+			return err
+		}
+		if err := tx.Emit(ctx, api.DraftChanged{ID: old.ID, AccountID: old.AccountID}); err != nil {
+			return err
+		}
+		return tx.Emit(ctx, api.DraftChanged{ID: out.ID, AccountID: out.AccountID})
+	})
+	if err != nil {
+		return nil, apiError(err, fmt.Sprintf("draft %d", p.ID))
+	}
+	if d.Sync != nil {
+		d.Sync.Kick(old.AccountID)
+	}
+	d.draftsChanged(out.AccountID)
+	r := toAPIDraft(out)
+	return &r, nil
+}
+
 // checkContent refuses what a draft can never hold: another account's
 // identity, and line breaks in the subject or in an address or name (a
 // half-typed address is fine until sending).

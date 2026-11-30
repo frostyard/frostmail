@@ -1132,6 +1132,18 @@ Errors: `notFound`, `invalidParams`.
 Callers of this method: `local`, `session`, `agent`.
 An agent's scope must grant `write`.
 
+### `draft.move`
+
+Replace a draft's content, as draft.update does, where content.identityId is an identity of another account: the draft moves to that account (ADR-0065). maild gives it a new Message-ID, saves a new server copy in the new account's Drafts mailbox, deletes the copy in the old account's, and deletes the draft's failed Outbox rows. With an identity of the draft's own account, it acts as draft.update. Fails with conflict when the new account is read-only or the draft is being sent.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` |  |
+| `content` | `DraftContent` |  |
+
+Result: `Draft`.
+Errors: `notFound`, `invalidParams`, `conflict`.
+
 ### `draft.attach`
 
 Attach a local file; maild copies it, so later changes to the file do not matter.
@@ -1202,7 +1214,7 @@ An agent's scope must grant `send`.
 
 ### Event `draft.changed` (durable)
 
-A draft was created, changed or deleted.
+A draft was created, changed or deleted. A move (draft.move) emits it for the old account and for the new account.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

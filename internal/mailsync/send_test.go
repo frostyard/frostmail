@@ -113,18 +113,24 @@ func (h *sendHarness) outboxStates(id int64) []api.OutboxState {
 // serverMessages returns the raw messages in a mailbox on the IMAP server.
 func (h *sendHarness) serverMessages(mailbox string) [][]byte {
 	h.t.Helper()
-	ctx := h.t.Context()
-	s, err := imapx.Open(ctx, h.mem.DialOptions())
+	return memMessages(h.t, h.mem, mailbox)
+}
+
+// memMessages returns the raw messages in a mailbox on an IMAP server.
+func memMessages(t *testing.T, mem *imapxtest.Mem, mailbox string) [][]byte {
+	t.Helper()
+	ctx := t.Context()
+	s, err := imapx.Open(ctx, mem.DialOptions())
 	if err != nil {
-		h.t.Fatal(err)
+		t.Fatal(err)
 	}
 	defer s.Close()
 	if _, err := s.Select(ctx, mailbox); err != nil {
-		h.t.Fatal(err)
+		t.Fatal(err)
 	}
 	uids, err := s.UIDs(ctx)
 	if err != nil {
-		h.t.Fatal(err)
+		t.Fatal(err)
 	}
 	var out [][]byte
 	for _, u := range uids {
@@ -133,7 +139,7 @@ func (h *sendHarness) serverMessages(mailbox string) [][]byte {
 			continue // expunged while we read (a replaced draft copy)
 		}
 		if err != nil {
-			h.t.Fatal(err)
+			t.Fatal(err)
 		}
 		out = append(out, raw)
 	}

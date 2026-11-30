@@ -2127,6 +2127,12 @@ type DraftUpdateParams struct {
 	Content DraftContent `json:"content"`
 }
 
+// DraftMoveParams holds the params of draft.move.
+type DraftMoveParams struct {
+	ID      int64        `json:"id"`
+	Content DraftContent `json:"content"`
+}
+
 // DraftAttachParams holds the params of draft.attach.
 type DraftAttachParams struct {
 	ID int64 `json:"id"`
@@ -2198,6 +2204,14 @@ type DraftService interface {
 	// Update implements draft.update. Replace a draft's content; maild stores it
 	// at once and updates the server copy later.
 	Update(ctx context.Context, p *DraftUpdateParams) (*Draft, error)
+	// Move implements draft.move. Replace a draft's content, as draft.update
+	// does, where content.identityId is an identity of another account: the draft
+	// moves to that account (ADR-0065). maild gives it a new Message-ID, saves a
+	// new server copy in the new account's Drafts mailbox, deletes the copy in
+	// the old account's, and deletes the draft's failed Outbox rows. With an
+	// identity of the draft's own account, it acts as draft.update. Fails with
+	// conflict when the new account is read-only or the draft is being sent.
+	Move(ctx context.Context, p *DraftMoveParams) (*Draft, error)
 	// Attach implements draft.attach. Attach a local file; maild copies it, so
 	// later changes to the file do not matter.
 	Attach(ctx context.Context, p *DraftAttachParams) (*DraftAttachment, error)
@@ -2270,6 +2284,13 @@ func registerDraft(r *Router, s DraftService) {
 			return nil, err
 		}
 		return s.Update(ctx, &p)
+	})
+	r.handle("draft.move", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p DraftMoveParams
+		if err := decodeParams(raw, &p, []string{"id", "content"}); err != nil {
+			return nil, err
+		}
+		return s.Move(ctx, &p)
 	})
 	r.handle("draft.attach", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p DraftAttachParams
@@ -2380,6 +2401,16 @@ func (x DraftClient) Update(ctx context.Context, p *DraftUpdateParams) (*Draft, 
 	return &r, nil
 }
 
+// Move calls draft.move.
+func (x DraftClient) Move(ctx context.Context, p *DraftMoveParams) (*Draft, error) {
+	var r Draft
+	err := x.c.Call(ctx, "draft.move", p, &r)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
 // Attach calls draft.attach.
 func (x DraftClient) Attach(ctx context.Context, p *DraftAttachParams) (*DraftAttachment, error) {
 	var r DraftAttachment
@@ -2420,7 +2451,8 @@ func (x DraftClient) Send(ctx context.Context, p *DraftSendParams) (*OutboxItem,
 	return &r, nil
 }
 
-// DraftChanged: A draft was created, changed or deleted.
+// DraftChanged: A draft was created, changed or deleted. A move (draft.move)
+// emits it for the old account and for the new account.
 type DraftChanged struct {
 	ID        int64 `json:"id"`
 	AccountID int64 `json:"accountId"`
@@ -6293,6 +6325,7 @@ var methodCallers = map[string][]CallerKind{
 	"draft.list":              {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"draft.unsaved":           {CallerKindLocal, CallerKindSession},
 	"draft.update":            {CallerKindLocal, CallerKindSession, CallerKindAgent},
+	"draft.move":              {CallerKindLocal, CallerKindSession},
 	"draft.attach":            {CallerKindLocal},
 	"draft.attachData":        {CallerKindLocal, CallerKindSession},
 	"draft.detach":            {CallerKindLocal, CallerKindSession},
@@ -6445,6 +6478,7 @@ var Methods = []string{
 	"draft.list",
 	"draft.unsaved",
 	"draft.update",
+	"draft.move",
 	"draft.attach",
 	"draft.attachData",
 	"draft.detach",

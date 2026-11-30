@@ -80,6 +80,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0062 — Give the NSGo client the Frostyard look from the shared kit](adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md) (Accepted)
 - [0063 — Make the NSGo client the only client](adr/0063-make-the-nsgo-client-the-only-client.md) (Accepted)
 - [0064 — Attach the candidate's Windows installer to each release](adr/0064-attach-the-candidates-windows-installer-to-each-release.md) (Proposed)
+- [0065 — Choose the From address from every account; the draft moves with it](adr/0065-choose-the-from-address-from-every-account.md) (Proposed)
 
 ### Design
 
