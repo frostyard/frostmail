@@ -21,6 +21,7 @@ import (
 	"github.com/frostyard/frostui/workspaceui"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
+	"github.com/nsgo-dev/nsgo/base/toast"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -675,19 +676,13 @@ func (w *workspace) outbox() {
 	})
 }
 
+// queued tells of an outbox item. One that waits out its undo window shows
+// the toast queuedToast makes, whose end closes it: a timeout would pause
+// while the app is in the background and outlive the window, when maild has
+// already sent the message.
 func (w *workspace) queued(item *api.OutboxItem) {
-	title := "Message queued"
-	delay := time.Duration(0)
-	if item.SendAt != nil {
-		delay = time.Until(*item.SendAt)
-	}
-	if item.Scheduled {
-		title = "Send scheduled"
-	}
-	notice := ui.ToastContent{Title: title, Description: item.Subject, Type: ui.ToastSuccess}
-	if item.DraftID != nil && delay > 0 {
-		notice.Action = "Undo send"
-		notice.Duration = min(delay, 30*time.Second)
+	notice, window := queuedToast(item)
+	if window > 0 {
 		target := w.session.Target()
 		notice.OnAction = func() {
 			if !w.session.Target().Same(target) {
@@ -704,6 +699,44 @@ func (w *workspace) queued(item *api.OutboxItem) {
 				cancel()
 			}
 		}
+		// The app's own clock closes the window, whatever the app's
+		// lifecycle: a backgrounded app keeps its timers, and the toast's
+		// timeout would not move.
+		stop := w.cx.AfterFunc(window, func() { w.toaster.Dismiss(notice.ID) })
+		notice.OnClose = func() { stop() }
 	}
 	w.toaster.Show(notice)
+}
+
+// queuedToast is an outbox item's toast and, when its send can be taken
+// back, how long the undo window stays open. A scheduled send offers Undo
+// for 30 seconds, as the Outbox cancels it after; a message in its undo
+// window offers it until maild sends, which is the window's end.
+func queuedToast(item *api.OutboxItem) (ui.ToastContent, time.Duration) {
+	title := "Message queued"
+	if item.Scheduled {
+		title = "Send scheduled"
+	}
+	notice := ui.ToastContent{Title: title, Description: item.Subject, Type: ui.ToastSuccess}
+	if item.SendAt == nil || item.DraftID == nil {
+		return notice, 0
+	}
+	delay := time.Until(*item.SendAt)
+	if delay <= 0 {
+		return notice, 0
+	}
+	window := delay
+	if item.Scheduled && window > 30*time.Second {
+		window = 30 * time.Second
+	}
+	// A named toast, so that its window's end dismisses this one, whatever
+	// else shows beside it.
+	notice.ID = fmt.Sprintf("send-%d", item.ID)
+	notice.Action = "Undo send"
+	// NSGo's queue shows the highest priorities first, so the undo shows at
+	// once even behind the 3 toasts it shows at a time.
+	notice.Priority = toast.PriorityHigh
+	// It stays until queued dismisses it, not for a timeout of its own.
+	notice.Duration = -1
+	return notice, window
 }

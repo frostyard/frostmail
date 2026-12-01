@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "scope": "undo send toast",
+  "correction": "NSGo v0.4.0's toast queue shows 3 toasts, gives the highest priority the first places, and starts a queued toast's timeout only when it shows, pausing it while the app is in the background. The Undo send toast therefore waited behind 3 earlier toasts and outlived its window. It is now high priority, so it shows at once, and stays until the app's clock reaches the send time (30 seconds for a scheduled send), when the client dismisses it, so a backgrounded app cannot keep offering a take-back that maild has already sent past.",
+  "evidence": "Mohiam's blocker 3; with the old toast the 2 tests fail: TestUndoSendShowsBehindThreeToasts (\"the undo send toast waits behind 3 earlier toasts\") and TestUndoSendEndsWithItsWindowInTheBackground (\"nsgotest: the condition did not hold after 5s\"); with the fix both pass",
+  "promoted_to": "cmd/frostmail-nsgo/undo_send_test.go"
+}
