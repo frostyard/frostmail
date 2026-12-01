@@ -56,6 +56,9 @@ type workspace struct {
 	routeGeneration int
 	trayAvailable   bool
 	toaster         *ui.Toaster
+	// sends shows the outbox items' toasts, each undo send in a slot of
+	// its own.
+	sends           sendToasts
 	searchInput     *core.Ref
 	trayChoice      *core.Signal[bool]
 	listState       mail.ListState
@@ -161,6 +164,7 @@ func rootView(cx *core.Scope, o clientOptions) core.Node {
 	w.showPhotos = core.NewSignal(cx, photos)
 	w.textScale = core.NewSignal(cx, float32(1))
 	w.toaster = ui.NewToaster(cx)
+	w.sends = sendToasts{toaster: w.toaster, cx: cx}
 	w.searchInput = &core.Ref{}
 	w.trayChoice = core.NewSignal(cx, false)
 	w.selection = ui.NewSelection(cx, true)

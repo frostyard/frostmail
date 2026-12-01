@@ -677,9 +677,9 @@ func (w *workspace) outbox() {
 }
 
 // queued tells of an outbox item. One that waits out its undo window shows
-// the toast queuedToast makes, whose end closes it: a timeout would pause
-// while the app is in the background and outlive the window, when maild has
-// already sent the message.
+// the toast queuedToast makes, through sendToasts, whose end closes it: a
+// timeout would pause while the app is in the background and outlive the
+// window, when maild has already sent the message.
 func (w *workspace) queued(item *api.OutboxItem) {
 	notice, window := queuedToast(item)
 	if window > 0 {
@@ -699,13 +699,45 @@ func (w *workspace) queued(item *api.OutboxItem) {
 				cancel()
 			}
 		}
-		// The app's own clock closes the window, whatever the app's
-		// lifecycle: a backgrounded app keeps its timers, and the toast's
-		// timeout would not move.
-		stop := w.cx.AfterFunc(window, func() { w.toaster.Dismiss(notice.ID) })
-		notice.OnClose = func() { stop() }
 	}
-	w.toaster.Show(notice)
+	w.sends.show(notice, window)
+}
+
+// toastShown is how many toasts Frostmail's queue shows at once: NSGo's
+// default, which an empty Toaster.Limit means, made explicit here so that
+// an undo send can be given a slot of its own beside them.
+const toastShown = 3
+
+// sendToasts shows the outbox items' toasts. An undo send shows at once,
+// whatever else shows: NSGo's queue takes 3 toasts and fills its last places
+// by priority and then age, so a fourth undo send of the same priority would
+// wait behind 3 earlier ones. Each live undo send therefore widens the queue
+// by one, and the queue narrows again as its window ends; the send it stood
+// for is cancelled from the Outbox.
+type sendToasts struct {
+	toaster *ui.Toaster
+	cx      *core.Scope
+	// live is how many undo sends' toasts are showing or leaving.
+	live int
+}
+
+// show shows a queued item's toast, and for an undo send (window > 0)
+// closes it when the window ends, on the app's clock: a backgrounded app
+// keeps its timers, and the toast's own timeout would not move.
+func (s *sendToasts) show(notice ui.ToastContent, window time.Duration) {
+	if window <= 0 {
+		s.toaster.Show(notice)
+		return
+	}
+	s.live++
+	s.toaster.Limit = toastShown + s.live
+	stop := s.cx.AfterFunc(window, func() { s.toaster.Dismiss(notice.ID) })
+	notice.OnClose = func() {
+		stop()
+		s.live--
+		s.toaster.Limit = toastShown + s.live
+	}
+	s.toaster.Show(notice)
 }
 
 // queuedToast is an outbox item's toast and, when its send can be taken
