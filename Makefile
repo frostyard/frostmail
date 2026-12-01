@@ -346,7 +346,7 @@ task-finish: ## Verify, move the card to done/ and commit the task's work
 clean: ## Remove build output
 	rm -rf build dist coverage.out coverage.html
 
-.PHONY: nsgo-build nsgo-build-windows nsgo-test nsgo-live nsgo-pictures nsgo-lodge-app
+.PHONY: nsgo-build nsgo-build-windows nsgo-test nsgo-live nsgo-pictures webkit-check nsgo-lodge-app
 nsgo-build: ## Build the desktop app, the NSGo client, into build/frostmail-nsgo
 	scripts/build-nsgo-native.sh build/frostmail-nsgo
 
@@ -371,9 +371,22 @@ nsgo-live: ## Run the shared client's workflows in a real Linux window, under Xv
 	@command -v xvfb-run >/dev/null 2>&1 || { echo "make nsgo-live needs xvfb-run (the xvfb package)"; exit 1; }
 	cd cmd/frostmail-nsgo && $(NSGO_LIVE) .
 
-nsgo-pictures: ## Take the kept pictures of the client's main views again (cmd/frostmail-nsgo/comparison/linux)
+nsgo-pictures: webkit-check ## Take the kept pictures of the client's main views again (cmd/frostmail-nsgo/comparison/linux)
 	@command -v xvfb-run >/dev/null 2>&1 || { echo "make nsgo-pictures needs xvfb-run (the xvfb package)"; exit 1; }
 	cd cmd/frostmail-nsgo && $(NSGO_LIVE) -run '^TestPictures' -screenshots comparison/linux .
+
+# A message's page is HTML in WebKitGTK 6.0. Without it the page shows
+# "WebView is not available on Linux", and a picture of it is not the app's
+# rendering, so a run without it cannot be the evidence a look change is
+# committed from. CI installs libwebkitgtk-6.0-4; LD_LIBRARY_PATH is where a
+# run from an extracted root finds it, the multiarch directories where an
+# install does, and ld.so.cache knows a library installed elsewhere.
+webkit-check:
+	@for d in $$(printf '%s' "$$LD_LIBRARY_PATH" | tr ':' ' ') /usr/lib/x86_64-linux-gnu /usr/local/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu; do \
+		[ -e "$$d/libwebkitgtk-6.0.so.4" ] && exit 0; \
+	done; \
+	echo "make nsgo-pictures needs WebKitGTK 6.0 (libwebkitgtk-6.0-4): without it a message's page is a placeholder, not the app's rendering, and pictures taken then are not evidence"; \
+	exit 1
 
 # nsgo-lodge-app stages the web build as Lodge's mail app directory in
 # build/nsgo-lodge/apps/mail, which dev/lodge/nsgo-smoke.py --staged copies

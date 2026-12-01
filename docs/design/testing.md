@@ -53,7 +53,12 @@ The shared client has one suite, run two ways
   820 and 620 by 820, taken on Xvfb's X11.
   (The first set, of 2026-11-24, was 781 high and in the desktop's font:
   it was taken on a Wayland desktop, as above.) `make nsgo-pictures` takes
-  them again. A change of
+  them again. A message's page is HTML in WebKitGTK 6.0, so a picture run
+  needs it (`libwebkitgtk-6.0-4`, as CI installs): without it the page shows
+  "WebView is not available on Linux", and such a run's pictures are not
+  the app's rendering. `make nsgo-pictures` therefore refuses to run
+  without WebKitGTK 6.0 (`webkit-check`), so a picture set taken without it
+  cannot be the evidence a look change is committed from. A change of
   the look commits its changed pictures. No test compares pixels: the
   fixture's dates follow the day it is generated, so the list's dates and
   the Calendar differ from day to day, and fonts differ between hosts. A
