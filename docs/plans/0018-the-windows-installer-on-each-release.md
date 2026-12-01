@@ -13,6 +13,17 @@
   build their own workflows. The removal and its guard are recorded in
   `.memory/corrections/2026-12-01-windows-installer-ci-retired.json`.
 
+  **The reference cannot run with NSGo v0.4.0 (checked 2026-12-01).**
+  NSGo's build writes its own installer and no `.nsi` script now, so
+  `scripts/windows-installer.sh` stops at `nsgo build wrote no …
+  /FrostMail.nsi`, and `tools/nsgoinstaller`, which patches that script,
+  has nothing to patch. Replacing that generator dependency is the first
+  prerequisite for resuming: this plan's phases need a build step that
+  writes the installer's script again, or NSGo's own installer made to
+  take Frostmail's steps. `scripts/windows-installer.sh` keeps its refusal
+  and `internal/workflowcheck` holds it, so a run cannot pass for an
+  installer build.
+
 Each GitHub release `vX.Y.Z` gets the Windows installer
 `frostmail-X.Y.Z-windows-x64-setup.exe`, beside the `.deb`. The installer
 is built and attested once, at the candidate `vX.Y.Z-rc.N`, the

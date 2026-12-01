@@ -1,6 +1,8 @@
 package workflowcheck
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -74,5 +76,31 @@ func TestWindowsJobOpensTheClientWindow(t *testing.T) {
 	}
 	if !probes {
 		t.Error("ci.yml: the Windows job waits for no client window")
+	}
+}
+
+// TestWindowsInstallerReferenceNeedsAnNSIGenerator holds the reference's
+// refusal and the prerequisite the docs state: NSGo v0.4.0 writes its own
+// installer and no .nsi script, so scripts/windows-installer.sh stops before
+// it can hand anything to tools/nsgoinstaller, and plan 0018's work waits on
+// a new generator. Without this, a run that builds nothing could pass for an
+// installer build, and the docs could promise a script that cannot work.
+func TestWindowsInstallerReferenceNeedsAnNSIGenerator(t *testing.T) {
+	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "windows-installer.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(script), `[ -f "$nsi" ] || die "nsgo build wrote no $nsi"`) {
+		t.Error("windows-installer.sh no longer refuses a build without the .nsi script it patches")
+	}
+	for _, f := range []string{"docs/design/desktop.md", "docs/plans/0018-the-windows-installer-on-each-release.md"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(f)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(string(data)), " ")
+		if !strings.Contains(text, "Replacing that generator dependency is the first prerequisite") {
+			t.Errorf("%s does not name the first prerequisite: a generator of the installer's script", f)
+		}
 	}
 }

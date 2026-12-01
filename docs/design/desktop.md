@@ -535,6 +535,16 @@ the notifier and the installer.
   protection and the upgrade and uninstall requirements. The reference is
   `scripts/windows-installer.sh` and `packaging/windows/`. Until
   `v0.10.0` the installer was MyGo's, and its program the MyGo client.
+  - **The reference cannot run with NSGo v0.4.0 (2026-12-01).** NSGo's
+    own build now writes its installer without an NSIS script: on this
+    branch `scripts/windows-installer.sh`, whose program is the NSGo
+    client, stops at `nsgo build wrote no
+    build/windows-installer/FrostMail-windows_x64/FrostMail.nsi`.
+    `tools/nsgoinstaller` patches that script, so both wait on a new
+    generator. Replacing that generator dependency is the first
+    prerequisite for resuming the installer work: a build step that
+    writes the installer's script (or NSGo's own installer made to take
+    Frostmail's steps) before plan 0018's phases can build anything.
   - **How it is built.** NSGo's tool builds the client and writes the
     installer's NSIS script (`go tool nsgo build -target windows_x64` in
     `cmd/frostmail-nsgo`), into `build/windows-installer`. The script builds
