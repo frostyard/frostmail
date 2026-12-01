@@ -123,7 +123,7 @@ Linux, Windows and Lodge can run the same Go workspace against maild. Mail, draf
 | --- | --- |
 | Linux checkout | Run `make nsgo-build`, start maild, then run `build/frostmail-nsgo`. |
 | Flatpak | It is the app the Flatpak opens. |
-| Windows installer | It is the installer's program, `FrostMail.exe` (`make windows-installer`, or CI's `frostmail-windows-installer` artifact). |
+| Windows | The NSGo client builds for Windows (`make nsgo-build-windows`). The trial installer (`make windows-installer`) is suspended until plan 0018: no CI job builds or uploads it. |
 | Lodge | `make web-build`, then `make deb`, builds `frostyard-maild`'s `.deb` with it; `make nsgo-lodge-app` stages it as `build/nsgo-lodge/apps/mail`, the Mail app directory of a test Lodge. It uses the signed-in Lodge session. |
 
 For a disposable local trial, `make nsgo-test` runs the workspace against generated mailboxes and a loopback SMTP server. The authenticated Firefox test (`dev/lodge/nsgo-smoke.py`) is described in [the app in Lodge](docs/design/app.md#dev-and-test), and host-specific behavior in [the NSGo design decision](docs/adr/0061-share-the-mail-client-with-nsgo.md).

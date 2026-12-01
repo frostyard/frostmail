@@ -4,6 +4,15 @@
   [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
   (Proposed). No phase has started.
 
+  **2026-12-01:** Brian decided to drop the trial installer CI. `ci.yml`'s
+  job "Windows app (installer, native e2e)" no longer builds, uploads or
+  checks an installer; it is now "Windows app (native window)", which
+  builds the client and maild on the runner and opens the client's window.
+  `scripts/windows-installer.sh`, `packaging/windows/` and
+  `tools/nsgoinstaller` stay as this plan's reference, and the phases below
+  build their own workflows. The removal and its guard are recorded in
+  `.memory/corrections/2026-12-01-windows-installer-ci-retired.json`.
+
 Each GitHub release `vX.Y.Z` gets the Windows installer
 `frostmail-X.Y.Z-windows-x64-setup.exe`, beside the `.deb`. The installer
 is built and attested once, at the candidate `vX.Y.Z-rc.N`, the
@@ -25,11 +34,14 @@ push the tag. The checks after it are an agent's.
 
 ## Phase 1 — The install check as 1 script (S)
 
-- Move the step "Install and uninstall" of `ci.yml`'s job "Windows app
-  (installer, native e2e)" into `scripts/windows-install-check.ps1`. It
-  does what the step does today. Its parameters:
+- Move the removed step "Install and uninstall" of `ci.yml`'s old job
+  "Windows app (installer, native e2e)" into
+  `scripts/windows-install-check.ps1`. The step is gone from `ci.yml`
+  (2026-12-01, the status note above); its last version is the reference
+  in this branch's history, and it did what the script must do. Its
+  parameters:
   - `-Installer` (required): the path of the `.exe` to check, which the
-    step finds today with `Get-Item build/windows-installer/*-setup.exe`;
+    old step found with `Get-Item build/windows-installer/*-setup.exe`;
   - `-Version` (required): after the install, it reads `DisplayVersion`
     under
     `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\org.frostyard.Frostmail`
@@ -38,15 +50,17 @@ push the tag. The checks after it are an agent's.
     `maild.exe -version` must print `maild <BinaryVersion> (<Commit>)`,
     and `mailctl.exe --version` must name both.
   It prints each value it read.
-- `ci.yml` calls it with `-Version` set to the version of
-  `cmd/frostmail-nsgo/nsgo.yaml`, which its unstamped build carries, and
+- The check runs where an installer is built, which is Phase 3's
+  candidate workflow once it exists; until then a person runs it on a
+  scratch install. It is called with `-Version` set to the version of
+  `cmd/frostmail-nsgo/nsgo.yaml`, which an unstamped build carries, and
   without `-BinaryVersion`.
-- The pull request touches `.github/workflows/ci.yml` (`L2`, `risk:high`).
-  The job's display name does not change, so the main branch rulesets do
-  not change.
+- The pull request touches `scripts/windows-install-check.ps1` and,
+  once Phase 3's workflow exists, that workflow (`L2`, `risk:high`). No
+  job's display name changes, so the main branch rulesets do not.
 - **Done when:** on that pull request and on main after the merge, the
-  job "Windows app (installer, native e2e)" passes, its log shows the
-  `DisplayVersion` that the script read, and `ci.yml` holds no inline
+  job that builds an installer passes, its log shows the
+  `DisplayVersion` that the script read, and no workflow holds an inline
   install check; and a run of the script with a wrong `-Version`, on the
   pull request's branch, fails on that check (recorded in the pull
   request).

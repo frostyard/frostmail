@@ -50,8 +50,16 @@ build-windows: ## Cross-compile maild.exe (a GUI program: no console at sign-in)
 # frostmail-notify.exe, which cargo builds in app/notify.
 # FROSTMAIL_INSTALLER_CHECK=1 builds it under a check's names, into
 # build/windows-installer-check.
+#
+# SUSPENDED 2026-12-01: Brian decided to stop the trial installer builds
+# until plan 0018 is built, so no CI job runs this target or uploads an
+# installer. The target and the files it builds stay as plan 0018's
+# reference (its mail-directory protection and its upgrade and uninstall
+# steps); it is unsupported meanwhile, and running it changes nothing in
+# CI. `.github/workflows/ci.yml` builds the client and maild natively
+# instead and opens the client's window.
 NOTIFIER ?= build/frostmail-notify.exe
-windows-installer: ## Build the Windows installer into build/windows-installer (NOTIFIER=path to frostmail-notify.exe)
+windows-installer: ## Build the Windows installer (SUSPENDED until plan 0018; NOTIFIER=path to frostmail-notify.exe)
 	scripts/windows-installer.sh $(NOTIFIER)
 
 PREFIX ?= $(HOME)/.local

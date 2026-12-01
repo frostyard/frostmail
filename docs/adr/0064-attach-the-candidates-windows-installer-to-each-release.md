@@ -21,6 +21,11 @@ read at `origin/main` on 2026-11-29.
   the merge queue, a nightly schedule and by hand, never on a tag. It sets
   no `FROSTMAIL_VERSION`, so its installer carries `nsgo.yaml`'s version
   (`0.9.0` today), not the release's.
+  - **Changed 2026-12-01:** Brian stopped the trial installer builds
+    until plan 0018 is built. The job builds no installer and uploads no
+    artifact; it is now "Windows app (native window)" and opens the
+    client's window alone ([testing.md](../design/testing.md#windows),
+    plan 0018's status). The facts above stay as they were read.
 - **The version.** `scripts/windows-installer.sh` takes
   `FROSTMAIL_VERSION` (`MAJOR.MINOR.PATCH`) as the installer's version and
   the client's. It stamps `maild.exe` and `mailctl.exe` with `git describe

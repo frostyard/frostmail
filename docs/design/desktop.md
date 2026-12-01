@@ -527,11 +527,14 @@ the notifier and the installer.
   `.hta`, `.reg` and the like; `internal/desktop/opener`).
 - **The installer** ([plan 0017](../plans/0017-nsgo-as-the-only-client.md),
   Phase 3) is NSGo's NSIS installer, whose program is the NSGo client,
-  per user (no administrator rights). `make windows-installer`
-  (`scripts/windows-installer.sh`) and the Windows CI job build it
-  (`frostmail-windows-installer`), and CI checks an install of it
-  ([testing.md](testing.md#ci)). Until `v0.10.0` the installer was MyGo's,
-  and its program the MyGo client.
+  per user (no administrator rights). Its trial build is suspended: Brian
+  decided on 2026-12-01 to stop the trial installer builds until plan
+  0018 is built, so no CI job builds, uploads or checks an installer, and
+  `make windows-installer` is unsupported meanwhile. What follows is the
+  reference plan 0018 builds on: its steps carry the mail-directory
+  protection and the upgrade and uninstall requirements. The reference is
+  `scripts/windows-installer.sh` and `packaging/windows/`. Until
+  `v0.10.0` the installer was MyGo's, and its program the MyGo client.
   - **How it is built.** NSGo's tool builds the client and writes the
     installer's NSIS script (`go tool nsgo build -target windows_x64` in
     `cmd/frostmail-nsgo`), into `build/windows-installer`. The script builds
@@ -565,9 +568,8 @@ the notifier and the installer.
     registrations and the Run value, and ask whether to delete `Data` and
     `Cache`, which a silent uninstall keeps.
   - **A check of it** is built with `FROSTMAIL_INSTALLER_CHECK=1 make
-    windows-installer`, into `build/windows-installer-check` (CI:
-    `frostmail-windows-installer-check`), and installs beside a real
-    install: it is `FrostMail Check`
+    windows-installer`, into `build/windows-installer-check`, and installs
+    beside a real install: it is `FrostMail Check`
     (`%LOCALAPPDATA%\Programs\FrostMail Check`, `FrostMail Check.exe`, the
     uninstall entry and AppUserModelID `org.frostyard.Frostmail.Check`),
     with the names of `packaging/windows/installer-check.nsh`: the scheme
@@ -592,7 +594,9 @@ the notifier and the installer.
   No release carries the installer yet: [plan
   0018](../plans/0018-the-windows-installer-on-each-release.md) and
   [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
-  (Proposed) attach it to each release.
+  (Proposed) attach it to each release. The trial builds stopped on
+  2026-12-01 and return with that plan's phases, whose checks are
+  described in [testing.md](testing.md#windows).
 
 ## On a maild behind lodge
 
