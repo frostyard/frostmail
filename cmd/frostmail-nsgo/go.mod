@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/emersion/go-imap/v2 v2.0.0-beta.8
 	github.com/frostyard/frostmail v0.0.0
-	github.com/frostyard/frostui/workspaceui v0.5.1
+	github.com/frostyard/frostui/workspaceui v0.6.0
 	github.com/frostyard/std v0.5.1
 	github.com/nsgo-dev/nsgo v0.4.0
 )

@@ -314,7 +314,7 @@ the reader frame's own sandbox is next.
   (`github.com/egoist/mygo`) or frostui's root module
   (`github.com/frostyard/frostui`) since plan 0017's Phase 3.
 - The NSGo client's own module (`cmd/frostmail-nsgo/go.mod`) also requires
-  `github.com/frostyard/frostui/workspaceui` v0.5.1, the kit it shared with
+  `github.com/frostyard/frostui/workspaceui` v0.6.0, the kit it shared with
   Frostnotes and PocketGo before Frostnotes dropped its desktop window
   and PocketGo was retired (plan 0017), and `github.com/nsgo-dev/nsgo`
   v0.4.0, which frostyard does not own. The kit is a module of its own in

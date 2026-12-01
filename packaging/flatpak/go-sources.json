@@ -829,14 +829,14 @@
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/frostyard/frostui/workspaceui/@v/v0.5.1.mod",
-    "sha256": "9bdb61e6f027cef4a5014032e70fc5e369d2bef936d61b1121c686c9a337a1ea",
+    "url": "https://proxy.golang.org/github.com/frostyard/frostui/workspaceui/@v/v0.6.0.mod",
+    "sha256": "917f5c3c51051de01b08e2640f9b665b3c2189a60c38c178b2a12809f7fbeca0",
     "dest": "goproxy/github.com/frostyard/frostui/workspaceui/@v"
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/frostyard/frostui/workspaceui/@v/v0.5.1.zip",
-    "sha256": "99ac6f19de27fc4827fc426c981be34a11561a0ea69f32969add980b100d2a4b",
+    "url": "https://proxy.golang.org/github.com/frostyard/frostui/workspaceui/@v/v0.6.0.zip",
+    "sha256": "39283831350bb058bf4ae39632551667f8b8079100b2a843126c42472ac9c1f0",
     "dest": "goproxy/github.com/frostyard/frostui/workspaceui/@v"
   },
   {
