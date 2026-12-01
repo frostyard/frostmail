@@ -708,11 +708,17 @@ drops them.
   new mail by the notification scope, and fired Remind Me reminders. The
   client shows each note with the Notification API, tagged by the
   connection and the message so one replaces its own, once the user
-  allows it in Settings → Notifications. A click focuses the page and
-  opens the message, or All Inboxes for a group; it does not call
-  `lodge.open`, so it does not bring mail forward in the shell (Phase
-  3.5's gaps). A due calendar reminder shows a notice in the client with
-  "View reminders"; a hidden page does not notify it (Phase 3.5's gaps).
+  allows it in Settings → Notifications. A click calls `lodge.open`
+  with `/mail` and the route it opens, through the bridge's `show`: the
+  message's `/message/<id>`, `/` (All Inboxes) for a group, or
+  `/reminders`. The shell makes mail current and sends it `navigate`
+  when the route differs from mail's current one. A due calendar
+  reminder shows a notice in the client with "View reminders". While
+  the page is hidden (the bridge's `hidden`: the tab is hidden, or
+  lodge's `visible` is false because another app is in front), the
+  `calendar.reminders` event also shows each due reminder that the page
+  has not announced before as a notification: its summary, and
+  "Reminder" with its location; its click opens `/reminders`.
   A browser with no `Notification` constructor (Android's Chrome) shows
   no notification; with no page open, nothing notifies until lodge
   decides on Web Push (plan 0011's decisions, 2026-10-19).

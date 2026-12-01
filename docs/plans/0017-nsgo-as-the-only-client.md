@@ -496,22 +496,65 @@ name MyGo.
   under `app/src/`, as on main at `29e5865f`) and the NSGo client's
   (`cmd/frostmail-nsgo`), against
   [lodge-app.md's web build](../specs/lodge-app.md#the-web-build) as it was.
-  None of these was built here; the first 3 are the ones a person would
-  miss most.
-  1. **A calendar reminder does not notify a hidden page.** The React app
-     showed each new due reminder as a browser notification while the page
-     was hidden, and its click opened the reminders (`app/announce.ts`,
-     `remind`). The NSGo client shows a notice in its own window, "View
-     reminders" (`commands.go`, `reminderNotice`), which a person in
-     another tab does not see.
-  2. **A notification's click does not bring Mail forward in Lodge.** The
-     React app called `lodge.open("/mail" + route)` on a click
-     (`app/announce.ts`, `show`). The NSGo client's click focuses the page
-     (NSGo's `showWebNotification`) and opens the message in the mail
-     frame (`commands.go`, `OnNotificationPress`); its `OrderFront` has no
-     web implementation in NSGo v0.3.0, and nothing calls `lodge.open`.
-     With another Lodge app in front, the message opens in the frame
-     behind it. Not tried in a browser.
+  None of these was built with the switch; the first 3 are the ones a
+  person would miss most. Items 1 and 2 are built since (2026-11-30,
+  below).
+  1. **Built (2026-11-30): a calendar reminder notifies a hidden page.**
+     The React app showed each new due reminder as a browser notification
+     while the page was hidden, and its click opened the reminders
+     (`app/announce.ts`, `remind`). The NSGo client showed only a notice
+     in its own window, "View reminders" (`commands.go`,
+     `reminderNotice`), which a person in another tab does not see. Now,
+     while the page is hidden (the bridge's `hidden`: the tab's
+     `visibilityState` is not `visible`, or lodge's `visible` is false
+     because another app is in front), a `calendar.reminders` event with
+     a count above 0 also reads `calendar.reminders` and shows each due
+     reminder that the page has not announced before, as the React app
+     did (`commands.go`, `announceReminders`; the decision is
+     `internal/desktop/announce`, `Reminders.Fresh`). The notice stays.
+     Its click opens `/reminders`. On the desktop nothing changes
+     (`notify_native.go`: never hidden).
+  2. **Built (2026-11-30): a notification's click brings Mail forward in
+     Lodge.** The React app called `lodge.open("/mail" + route)` on a
+     click (`app/announce.ts`, `show`). The NSGo client's click focused
+     the page (NSGo's `showWebNotification`) and opened the message in
+     the mail frame (`commands.go`, `OnNotificationPress`); its
+     `OrderFront` has no web implementation in NSGo v0.3.0. Now, in
+     Lodge, the click calls the bridge's `show` with the route it opens
+     (`/message/<id>`, `/` for All Inboxes, `/reminders`;
+     `announce.Press.Route`), which calls `lodge.open("/mail" + route)`
+     (`app/src/notices.ts`, `notify_web.go`). The shell makes mail
+     current, and sends it `navigate` when mail's route differs, which
+     opens the route. The desktop still orders its window front and
+     opens the message in place.
+  - **The evidence of items 1 and 2 (2026-11-30, before the commit, on
+    main at `af171d3f` with this change).**
+    - `internal/desktop/announce`'s tests: a hidden page gets the fresh
+      reminders; a visible page gets none and remembers none; a second
+      hidden call with the same rows gets none, and with 1 new row only
+      that row; a press's ID gives its route.
+    - `app/src/notices.test.ts`: `show("/message/42")`,
+      `show("/reminders")` and `show("/")` call `lodge.open` with
+      `/mail/message/42`, `/mail/reminders` and `/mail/`; `hidden` is
+      true when the tab is hidden or lodge's `visible` is false.
+    - Each exiting 0: `make check` (70 packages ok, 0 failed, "0 issues"
+      twice), `make nsgo-test` (the integration suite and the `js/wasm` build), `make ui-check`
+      (2 test files, 5 tests passed), `make web-build` and `make deb`
+      ("is ok").
+    - `dev/lodge/nsgo-smoke.py` gains a step: in the mail frame, the
+      bridge's `hidden()` answers false, and `show("/reminders")` moves
+      the shell's address to `/mail/reminders` and the frame shows
+      "Calendar reminders". On this change's `.deb`, run 2 times: each
+      printed its PASS line and exited 0. The failure case: the same
+      script on main's own `.deb` (`af171d3f`, without this change)
+      passed the old steps and then stopped at `hidden()`, a WebDriver
+      error (HTTP 500) because main's bridge has no `hidden`, and exited
+      1.
+    - **Not tried:** a real notification's click (headless Firefox shows
+      no notification without a permission), a due reminder in a
+      browser (the fixture has none due), another Lodge app in front,
+      any browser but headless Firefox, a real Lodge host, and the
+      desktop (its code path is unchanged).
   3. **The reader frame's own sandbox is wider.** The React app's iframe
      set `sandbox="allow-popups allow-popups-to-escape-sandbox"` and
      `referrerpolicy="no-referrer"` (`features/reader/ContentFrame.tsx`).

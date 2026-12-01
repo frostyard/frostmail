@@ -90,7 +90,13 @@ The client calls the bridge from `platform_web.go`:
   bridge. There are no thumbnails, no server panel and no tray.
 - **Notifications** of `message.announced` go through NSGo's notification
   call, which in a browser is the Notification API; Settings →
-  Notifications asks for the permission.
+  Notifications asks for the permission. While the page is hidden, a
+  `calendar.reminders` event also announces each due reminder once
+  (`commands.go`, `announceReminders`; `internal/desktop/announce`
+  decides). A click goes to the bridge's `show`, which calls
+  `lodge.open("/mail" + route)` so that the shell brings mail forward
+  (`notify_web.go`, `app/src/notices.ts`); the desktop orders its own
+  window front (`notify_native.go`).
 - **Storage** is NSGo's: local storage under `nsgo:org.frostyard.Frostmail:`.
 
 ## Dev and test
@@ -121,7 +127,8 @@ move into the desktop's keyring (docs/design/accounts.md, Secrets);
 - `dev/lodge/nsgo-smoke.py TOOLS --deb DEB` runs a disposable Lodge on
   what the `.deb` installs, maild and the web build, and drives it in
   headless Firefox: the inbox, the reader's frame, Settings, Back, a
-  reload and a draft's route. Without `--deb` it runs on `make
+  reload, a draft's route, and the bridge's `show("/reminders")`, which
+  must move the shell to `/mail/reminders` and open the reminders. Without `--deb` it runs on `make
   nsgo-lodge-app`'s staged directory and a maild built from the tree.
 - `make nsgo-test` builds the client for `js/wasm` too.
 - `make ui-check` runs Biome, the TypeScript check and Vitest on the
