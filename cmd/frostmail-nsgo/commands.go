@@ -4,10 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"strconv"
-	"strings"
 
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/desktop/announce"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 )
@@ -36,12 +35,12 @@ func (w *workspace) commands() {
 		}
 	}
 	cx.OnNotificationPress(func(key string) {
-		origin, arg, ok := strings.Cut(key, "/")
-		if !ok || origin != w.notificationKey() {
+		origin := w.notificationKey()
+		p, ok := announce.ParsePress(key, origin)
+		if !ok {
 			return
 		}
-		id, err := strconv.ParseInt(arg, 10, 64)
-		if err != nil {
+		if showInLodge(p.Route()) {
 			return
 		}
 		cx.OrderFront()
@@ -49,9 +48,13 @@ func (w *workspace) commands() {
 			if origin != w.notificationKey() {
 				return
 			}
+			if p.Reminders {
+				w.openReminders()
+				return
+			}
 			w.module.Set("Mail")
-			if id > 0 {
-				w.openMessage(id, false)
+			if p.Message > 0 {
+				w.openMessage(p.Message, false)
 			} else {
 				w.navigate("all-inboxes")
 			}
@@ -71,6 +74,9 @@ func (w *workspace) commands() {
 			cx.Post(func() {
 				if w.session.Target().Same(target) {
 					w.reminderNotice(n.Count)
+					if n.Count > 0 && pageHidden() {
+						w.announceReminders()
+					}
 				}
 			})
 			return
@@ -88,7 +94,7 @@ func (w *workspace) commands() {
 				if m.MessageID != nil {
 					id = *m.MessageID
 				}
-				_ = cx.ShowNotification(core.Notification{ID: w.notificationKey() + "/" + strconv.FormatInt(id, 10), Title: m.Title, Body: m.Body}, nil)
+				_ = cx.ShowNotification(core.Notification{ID: announce.MessageID(w.notificationKey(), id), Title: m.Title, Body: m.Body}, nil)
 			}
 		})
 	}))
@@ -118,6 +124,23 @@ func (w *workspace) checkReminders() {
 		}
 	})
 }
+
+func (w *workspace) announceReminders() {
+	target := w.session.Target()
+	key := w.notificationKey()
+	perform(w, func(ctx context.Context, c *api.Client) ([]api.Reminder, error) {
+		return c.Calendar().Reminders(ctx, &api.CalendarRemindersParams{})
+	}, func(rows []api.Reminder, err error) {
+		if err != nil || !w.session.Target().Same(target) {
+			return
+		}
+		for _, r := range w.announced.Fresh(pageHidden(), rows) {
+			title, body := announce.ReminderNote(r)
+			_ = w.cx.ShowNotification(core.Notification{ID: announce.ReminderID(key, r.ID), Title: title, Body: body}, nil)
+		}
+	})
+}
+
 func (w *workspace) reminderNotice(count int64) {
 	const id = "calendar-reminders"
 	if count == 0 {
@@ -133,12 +156,16 @@ func (w *workspace) reminderNotice(count int64) {
 		if key != w.notificationKey() {
 			return
 		}
-		if save := w.beforeRoute; save != nil {
-			save(w.reminders, func() {})
-		} else {
-			w.reminders()
-		}
+		w.openReminders()
 	}})
+}
+
+func (w *workspace) openReminders() {
+	if save := w.beforeRoute; save != nil {
+		save(w.reminders, func() {})
+	} else {
+		w.reminders()
+	}
 }
 
 func (w *workspace) moduleKey(cx *core.Scope, key string, run func()) {

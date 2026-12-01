@@ -3,6 +3,7 @@
 // (window.frostmailLodge, which cmd/frostmail-nsgo/platform_web.go calls),
 // then mounts the client's Wasm build from assets/.
 import { connectLodge } from "@frostyard/lodge-client";
+import { noticeBridge } from "./notices";
 import { permalink } from "./permalink";
 
 async function openPreview() {
@@ -16,6 +17,7 @@ async function openPreview() {
   });
   Object.assign(window, {
     frostmailLodge: {
+      ...noticeBridge(lodge, document),
       onRoute(callback?: (route: string) => void) {
         receive = callback;
         return current;

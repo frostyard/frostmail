@@ -151,9 +151,9 @@ web-build` builds the client for `js/wasm` and its loader (`app/`) into
 files, the React app and rpcgen's TypeScript output are gone, and
 `dev/lodge/nsgo-smoke.py --deb` passed 2 times on a snapshot `.deb`
 (2026-11-26). Plan 0017's Phase 3.5 lists 11 things the React app did
-that the web build does not, first a hidden page's calendar reminders, a
-notification's click in Lodge's shell, and the reader frame's own
-sandbox.
+that the web build does not; the first 2, a hidden page's calendar
+reminders and a notification's click in Lodge's shell, are built, and
+the reader frame's own sandbox is next.
 
 ## Two kinds of agent work
 
@@ -213,13 +213,15 @@ sandbox.
   NSGo nor frostui: `conn` (the maild connection, local or through lodge),
   `live` (the state kept current from maild), `mail` (the models, the
   reader's page and its CSP, thumbnails), `compose`, `organize` and
-  `settings` (their logic), `opener` (what a link or an attachment may
-  open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
+  `settings` (their logic), `announce` (the notifications' IDs, what a
+  click opens, and which due reminders a hidden page announces),
+  `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
   icon) and `launcher`, which shows the All Inboxes count on the launcher
   icon on Linux (Unity's LauncherEntry signal; no Flatpak permission).
 - `app/`: the loader of the NSGo client's web build in lodge's frame
   (`index.html`, `src/nsgo-lodge.ts`, the bridge `window.frostmailLodge`
-  that `cmd/frostmail-nsgo/platform_web.go` calls). `make web-build` builds
+  that `cmd/frostmail-nsgo/platform_web.go` and `notify_web.go` call;
+  `src/notices.ts`, its `hidden` and `show`). `make web-build` builds
   the client for `js/wasm` with NSGo's tool and the loader with Vite into
   `build/web`, which `make deb` installs and `make deb-check` checks
   ([docs/design/app.md](docs/design/app.md)); it runs in lodge's development

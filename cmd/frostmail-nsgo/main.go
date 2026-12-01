@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/desktop/announce"
 	"github.com/frostyard/frostmail/internal/desktop/conn"
 	"github.com/frostyard/frostmail/internal/desktop/live"
 	"github.com/frostyard/frostmail/internal/desktop/mail"
@@ -87,6 +88,8 @@ type workspace struct {
 	acting          *core.Signal[bool]
 	appearance      *core.Signal[core.Appearance]
 	online          *core.Signal[bool]
+	// announced tracks the due reminders a hidden page announced.
+	announced announce.Reminders
 	// connected says the last report of the connection was a live one, so
 	// that its end is a loss.
 	connected bool

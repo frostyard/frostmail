@@ -170,7 +170,18 @@ def smoke(tools, root, cleanup, deb=None):
         """const root=document.querySelector('[aria-label="Subject"]');
         const el=root && (root.matches('input,textarea') ? root : root.querySelector('input,textarea'));
         return el && el.value === 'Edited in the Lodge browser'"""))
-    print("PASS: inbox, isolated reader, settings, Back, refresh and editable draft permalink")
+    # A notification's click calls the bridge's show: lodge.open brings mail
+    # forward at the route, and the shell's navigate opens it. A shown frame
+    # is not hidden, so it announces no reminder.
+    if script("return window.frostmailLodge.hidden()") is not False:
+        raise RuntimeError("the shown mail frame reports hidden")
+    script('window.frostmailLodge.show("/reminders")')
+    post("/frame", {"id": None})
+    wait("reminders URL", lambda: request(browser+"/url").endswith("/mail/reminders"))
+    enter_mail()
+    wait("reminders panel", lambda: script("return document.body.innerText.includes('Calendar reminders')"))
+    print("PASS: inbox, isolated reader, settings, Back, refresh, editable draft permalink"
+          " and a notification's lodge.open")
 
 
 if __name__ == "__main__":
