@@ -59,7 +59,10 @@ The shared client has one suite, run two ways
   the Calendar differ from day to day, and fonts differ between hosts. A
   message of today shows its time of day, so every picture with the list
   in it changes with each take: a count of changed pictures says little
-  of what a change touched.
+  of what a change touched. A dependency bump is compared at its merge
+  base and at the head on one host, with a second run at the head for the
+  host's own noise, which is a few pixels: only a picture that differs
+  beyond that noise is one the bump changed, and is committed.
 - **What the real window found** (2 workflows skipped on a target from
   2026-11-24 until plan 0016's Phase 3b, the same day):
   - `TestMessageRowQuickActions` (frostyard/frostmail#391): no quick

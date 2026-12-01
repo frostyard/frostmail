@@ -1,7 +1,7 @@
 {
   "date": "2026-12-01",
   "scope": "NSGo client pictures",
-  "correction": "The client's kept pictures were claimed as kept without being retaken at the base and at the head on one runner, so a look change could not be told from a host's own rendering. They are now taken with make nsgo-pictures at the base and at the head on the same host, compared picture by picture, and only a PNG whose rendering changed is committed; a picture that two runs of the same head also disagree on is that host's noise, not the change.",
-  "evidence": "Mohiam's blocker 2 on 3ef91598; make nsgo-pictures at 3ef91598 (41 pictures) and twice at the head, then byte comparison: 27 of 41 pictures are identical base to head, and the other 14 differ by 217 to 702 bytes of 3149620, as much as 2 runs of the same head differ (214 to 620 bytes), so no picture changed; no PNG was committed",
-  "promoted_to": ""
+  "correction": "The client's pictures were first compared at 3ef91598, a head that already held NSGo v0.4.0 and WorkspaceUI v0.6.0, so the comparison could not see the dependency upgrade and wrongly said that no rendering changed. They are now taken with make nsgo-pictures at the pre-upgrade merge base 7d1c18f (NSGo v0.3.0, WorkspaceUI v0.5.1) and at the head (v0.4.0, v0.6.0) on one host, and a second head run measures repeat-run noise, so a real change is told from the host's noise; the changed pictures are committed.",
+  "evidence": "At 7d1c18f and twice at eb24ae7f on this host: repeat-run noise is 0 to 97 pixels of 1049600, while 38 of 41 pictures differ from the base run by 410 to 190627 pixels, the whole content area among them (the date control now reads Tue Dec 1 where it read 2026-12-01, and surfaces and text render differently), so the upgrade changed 38 pictures and left dark-narrow-message, narrow-message and narrow-navigation identical; those 38 are committed from the head run",
+  "promoted_to": "cmd/frostmail-nsgo/comparison/linux"
 }
