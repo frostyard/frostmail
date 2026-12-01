@@ -317,7 +317,7 @@ the reader frame's own sandbox is next.
   `github.com/frostyard/frostui/workspaceui` v0.5.1, the kit it shared with
   Frostnotes and PocketGo before Frostnotes dropped its desktop window
   and PocketGo was retired (plan 0017), and `github.com/nsgo-dev/nsgo`
-  v0.3.0, which frostyard does not own. The kit is a module of its own in
+  v0.4.0, which frostyard does not own. The kit is a module of its own in
   frostui (tags `workspaceui/vX.Y.Z`; frostui's `docs/design/workspaceui.md`).
 - Internal UI packages (`app/package.json`, github tags): `@frostyard/lodge-client`
   `client/v0.3.2`, the loader's.
