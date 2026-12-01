@@ -142,9 +142,13 @@ packages the NSGo client shares are split so that neither `go.mod` names
 MyGo or frostui's root module, the Flatpak holds the NSGo client alone
 (`FROSTMAIL_UI=mygo` is ignored, with a line on the launcher's error
 output), and Windows' installer is the NSGo client's (`make
-windows-installer`), which CI's Windows job builds and installs. Its
-installer was checked on the Windows VM over a Tauri and a MyGo install
-(2026-11-26); the release is still to do (plan 0017, Phase 3). Phase 3.5,
+windows-installer`), which CI's Windows job built and installed until
+2026-12-01. Brian decided that day to stop the trial installer builds
+until plan 0018 is built, so CI now builds the client and maild on
+Windows and opens the client's window instead, and no CI job builds or
+uploads an installer. Its installer was checked on the Windows VM over a
+Tauri and a MyGo install (2026-11-26); the release is still to do (plan
+0017, Phase 3). Phase 3.5,
 **the NSGo web build in Lodge,** is built and not released: `make
 web-build` builds the client for `js/wasm` and its loader (`app/`) into
 `build/web`, the `.deb` holds it, `make deb-check` refuses a React app's
@@ -244,6 +248,9 @@ the reader frame's own sandbox is next.
   `scripts/windows-installer.sh`), which NSGo's tool builds and
   `tools/nsgoinstaller` writes them into; `installer-check.nsh` holds a
   check's names ([design/desktop.md](docs/design/desktop.md#windows)).
+  These are the reference for plan 0018: since Brian's decision of
+  2026-12-01 no CI job builds or uploads an installer, and the make target
+  is suspended (its help line says so).
   `packaging/icons`: the app's icons.
 - `dev/`: the nsl machine (`dev/nsl/provision.sh`) and the incus test mail
   server (`dev/incus/mailtest.sh`).
@@ -314,10 +321,10 @@ the reader frame's own sandbox is next.
   (`github.com/egoist/mygo`) or frostui's root module
   (`github.com/frostyard/frostui`) since plan 0017's Phase 3.
 - The NSGo client's own module (`cmd/frostmail-nsgo/go.mod`) also requires
-  `github.com/frostyard/frostui/workspaceui` v0.5.1, the kit it shared with
+  `github.com/frostyard/frostui/workspaceui` v0.6.0, the kit it shared with
   Frostnotes and PocketGo before Frostnotes dropped its desktop window
   and PocketGo was retired (plan 0017), and `github.com/nsgo-dev/nsgo`
-  v0.3.0, which frostyard does not own. The kit is a module of its own in
+  v0.4.0, which frostyard does not own. The kit is a module of its own in
   frostui (tags `workspaceui/vX.Y.Z`; frostui's `docs/design/workspaceui.md`).
 - Internal UI packages (`app/package.json`, github tags): `@frostyard/lodge-client`
   `client/v0.3.2`, the loader's.

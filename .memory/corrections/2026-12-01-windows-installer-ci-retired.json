@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "scope": "Windows CI",
+  "correction": "CI's Windows job built the trial installer under 2 sets of names, uploaded both as artifacts and checked an install, but Brian decided on 2026-12-01 to stop the trial installer builds until plan 0018 is built. The job, now \"Windows app (native window)\", builds the notifier, the client, maild and mailctl on the runner and opens the client's window, with no installer and no artifact; a workflowcheck test fails if an installer job, its script or its artifact comes back, and another fails if the window check goes.",
+  "evidence": "Mohiam's blocker 1 on 3ef91598; TestWindowsInstallerStaysOutOfCI fails on a job added back (named \"Windows app (installer, native e2e)\", running scripts/windows-installer.sh and uploading build/windows-installer/*-setup.exe), and TestWindowsJobOpensTheClientWindow fails with the job gone; plan 0018's status note of 2026-12-01 and docs/design/testing.md name the decision",
+  "promoted_to": "internal/workflowcheck/windows_test.go"
+}

@@ -4,9 +4,10 @@
 # checked by internal/workflowcheck); tools come from go.mod, mise.lock and
 # the app's manifests (ADR-0043). The web app's targets normally run in the
 # nsl machine; here IN_NSL runs them on the runner. The Windows jobs run the
-# Go suite on Windows, which `make verify` only vets, and build the Windows
-# installer of the NSGo client and check an install of it (ADR-0038,
-# ADR-0063). Job display names also name required checks; coordinate
+# Go suite on Windows, which `make verify` only vets, and build the NSGo
+# client there and check that its window opens (ADR-0038, ADR-0063). They
+# build no installer: that work waits for plan 0018 (Brian's decision of
+# 2026-12-01). Job display names also name required checks; coordinate
 # renames with the main branch rulesets.
 name: CI
 
@@ -254,12 +255,14 @@ jobs:
       - name: The snapshot .deb (deb-check runs inside)
         run: make deb
 
-  # The notifier, the installer, and an install of it whose client opens a
-  # native window. The name is a required check's.
+  # The notifier and the NSGo client, built on Windows, and the client's own
+  # window on the maild it starts beside it. No installer and no artifact:
+  # the trial installer build waits for plan 0018 (Brian's decision of
+  # 2026-12-01), and its reference build stays in scripts/windows-installer.sh.
   windows-app:
-    name: Windows app (installer, native e2e)
+    name: Windows app (native window)
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 30
     permissions:
       contents: read
     defaults:
@@ -294,96 +297,36 @@ jobs:
           cd app/notify
           cargo test --release --locked
           cargo build --release --locked
-      # The installer, whose program is the NSGo client (plan 0017, Phase
-      # 3), and the same installer under a check's names, which installs
-      # beside a real install: the checks of an install on a Windows desktop
-      # take it there.
-      - name: The installer
-        run: scripts/windows-installer.sh "$CARGO_TARGET_DIR/release/frostmail-notify.exe"
-      - name: The installer, under a check's names
-        env:
-          FROSTMAIL_INSTALLER_CHECK: "1"
-        run: scripts/windows-installer.sh "$CARGO_TARGET_DIR/release/frostmail-notify.exe"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: frostmail-windows-installer
-          path: build/windows-installer/*-setup.exe
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: frostmail-windows-installer-check
-          path: build/windows-installer-check/*-setup.exe
-          if-no-files-found: error
-          retention-days: 14
-      # A silent install, what it leaves, the installed app's window, and a
-      # silent uninstall.
-      - name: Install and uninstall
+      # The client beside the maild it starts when no pipe is there, as the
+      # Flatpak carries both; make is not on the image, so the recipes of
+      # `make build-windows nsgo-build-windows` run here as they are.
+      - name: Build the client, maild and mailctl for Windows
+        run: |
+          set -euo pipefail
+          version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+          commit=$(git rev-parse --short HEAD 2>/dev/null || echo none)
+          ldflags="-s -w -X main.version=$version -X main.commit=$commit"
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags -H=windowsgui" -o build/windows/maild.exe ./cmd/maild
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o build/windows/mailctl.exe ./cmd/mailctl
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 scripts/build-nsgo-native.sh build/windows/frostmail.exe
+          cp "$CARGO_TARGET_DIR/release/frostmail-notify.exe" build/windows/
+      # The client's first run, on the fresh runner's own maild: its window,
+      # then it and the maild it leaves are stopped.
+      - name: The client's window
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $setup = (Get-Item build/windows-installer/*-setup.exe).FullName
-          $dir = Join-Path $env:RUNNER_TEMP 'frostmail-install'
-          $mail = Join-Path $env:LOCALAPPDATA 'Frostmail'
-          $entry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\org.frostyard.Frostmail'
-          $keys = 'HKCU:\Software\Classes\AppUserModelId\org.frostyard.Frostmail', 'HKCU:\Software\Classes\frostmail-toast'
-          # The uninstaller can delete the folder with the mail, so the
-          # installer refuses it.
-          $refused = Start-Process -PassThru -FilePath $setup -ArgumentList '/S', "/D=$mail"
-          [void]$refused.Handle
-          $refused.WaitForExit()
-          if ($refused.ExitCode -eq 0) { throw 'the installer took the folder with the mail' }
-          if (Test-Path (Join-Path $mail 'FrostMail.exe')) { throw 'the refused install left files' }
-          # The folder holds what MyGo's installer of v0.10.0 leaves beside the
-          # files this one replaces, as an upgrade finds it.
-          New-Item -Force -ItemType Directory $dir | Out-Null
-          $mygo = '.mygo-files', 'frostmail-nsgo.exe'
-          foreach ($f in $mygo) { New-Item -Force -ItemType File (Join-Path $dir $f) | Out-Null }
-          # Not Start-Process -Wait, which also waits for the maild it leaves running.
-          $install = Start-Process -PassThru -FilePath $setup -ArgumentList '/S', "/D=$dir"
-          [void]$install.Handle
-          $install.WaitForExit()
-          if ($install.ExitCode -ne 0) { throw "the installer exited with $($install.ExitCode)" }
-          foreach ($f in 'FrostMail.exe', 'maild.exe', 'mailctl.exe', 'frostmail-notify.exe', 'frostmail.png', 'Uninstall.exe') {
-            if (-not (Test-Path (Join-Path $dir $f))) { throw "the install has no $f" }
-          }
-          foreach ($k in @($entry) + $keys) {
-            if (-not (Test-Path $k)) { throw "the install has no $k" }
-          }
-          # The installed client opens a window, on the maild the install started.
-          $client = Start-Process -PassThru -FilePath (Join-Path $dir 'FrostMail.exe')
+          $client = Start-Process -PassThru -FilePath (Resolve-Path 'build/windows/frostmail.exe').Path
           try {
-            $deadline = [DateTime]::UtcNow.AddSeconds(45)
+            $deadline = [DateTime]::UtcNow.AddSeconds(60)
             do {
               Start-Sleep -Milliseconds 250
               $client.Refresh()
-              if ($client.HasExited) { throw "FrostMail.exe exited with $($client.ExitCode)" }
+              if ($client.HasExited) { throw "frostmail.exe exited with $($client.ExitCode)" }
             } while ($client.MainWindowHandle -eq 0 -and [DateTime]::UtcNow -lt $deadline)
-            if ($client.MainWindowHandle -eq 0) { throw 'FrostMail.exe did not open a window' }
+            if ($client.MainWindowHandle -eq 0) { throw 'frostmail.exe did not open a window' }
+            'frostmail.exe opened a window'
           } finally {
             if (-not $client.HasExited) { $client.Kill(); $client.WaitForExit() }
-          }
-          # A silent uninstall keeps the mail. It runs as a user's does, from
-          # the copy NSIS makes of the uninstaller outside the install folder,
-          # since the uninstaller stops whatever runs from that folder: so
-          # wait for what it removes, not for the process.
-          $probe = Join-Path $mail 'Data\probe'
-          New-Item -Force -ItemType File $probe | Out-Null
-          (Start-Process -PassThru -FilePath (Join-Path $dir 'Uninstall.exe') -ArgumentList '/S').WaitForExit()
-          $deadline = [DateTime]::UtcNow.AddSeconds(60)
-          while ((Test-Path (Join-Path $dir 'Uninstall.exe')) -and [DateTime]::UtcNow -lt $deadline) {
-            Start-Sleep -Milliseconds 250
-          }
-          foreach ($f in 'FrostMail.exe', 'maild.exe', 'mailctl.exe', 'frostmail-notify.exe', 'frostmail.png', 'Uninstall.exe') {
-            if (Test-Path (Join-Path $dir $f)) { throw "the uninstall left $f" }
-          }
-          foreach ($f in $mygo) {
-            if (Test-Path (Join-Path $dir $f)) { throw "the uninstall left MyGo's $f" }
-          }
-          $deadline = [DateTime]::UtcNow.AddSeconds(10)
-          while ((Test-Path $dir) -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 250 }
-          if (Test-Path $dir) { throw "the uninstall left the folder: $((Get-ChildItem -Force $dir -Name) -join ', ')" }
-          if (-not (Test-Path $probe)) { throw 'the silent uninstall deleted the mail' }
-          foreach ($k in @($entry) + $keys) {
-            if (Test-Path $k) { throw "the uninstall left $k" }
+            Get-Process maild -ErrorAction SilentlyContinue | Stop-Process -Force
           }

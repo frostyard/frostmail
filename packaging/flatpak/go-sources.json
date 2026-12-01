@@ -769,6 +769,18 @@
   },
   {
     "type": "file",
+    "url": "https://proxy.golang.org/cloud.google.com/go/compute/metadata/@v/v0.3.0.mod",
+    "sha256": "66600c448d2b5c547706734890ed18189c8280b208d86b9af2ab0810d5b61d21",
+    "dest": "goproxy/cloud.google.com/go/compute/metadata/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/cloud.google.com/go/compute/metadata/@v/v0.3.0.zip",
+    "sha256": "c0ab79c30870c1aa9912fb0fdcb043e0044782825988e40f59401d227976b677",
+    "dest": "goproxy/cloud.google.com/go/compute/metadata/@v"
+  },
+  {
+    "type": "file",
     "url": "https://proxy.golang.org/github.com/andybalholm/brotli/@v/v1.3.0.mod",
     "sha256": "9836ed7059e6b6be9d42e666c866deea8646d5815216fcf6216966074744cb1f",
     "dest": "goproxy/github.com/andybalholm/brotli/@v"
@@ -817,14 +829,14 @@
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/frostyard/frostui/workspaceui/@v/v0.5.1.mod",
-    "sha256": "9bdb61e6f027cef4a5014032e70fc5e369d2bef936d61b1121c686c9a337a1ea",
+    "url": "https://proxy.golang.org/github.com/frostyard/frostui/workspaceui/@v/v0.6.0.mod",
+    "sha256": "917f5c3c51051de01b08e2640f9b665b3c2189a60c38c178b2a12809f7fbeca0",
     "dest": "goproxy/github.com/frostyard/frostui/workspaceui/@v"
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/frostyard/frostui/workspaceui/@v/v0.5.1.zip",
-    "sha256": "99ac6f19de27fc4827fc426c981be34a11561a0ea69f32969add980b100d2a4b",
+    "url": "https://proxy.golang.org/github.com/frostyard/frostui/workspaceui/@v/v0.6.0.zip",
+    "sha256": "39283831350bb058bf4ae39632551667f8b8079100b2a843126c42472ac9c1f0",
     "dest": "goproxy/github.com/frostyard/frostui/workspaceui/@v"
   },
   {
@@ -901,14 +913,14 @@
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/nsgo-dev/nsgo/@v/v0.3.0.mod",
-    "sha256": "8b0c77644a54f902e90f6c3b4d1876616ab60e51ebea7cd4c28b6b8c7dfc6cbb",
+    "url": "https://proxy.golang.org/github.com/nsgo-dev/nsgo/@v/v0.4.0.mod",
+    "sha256": "f367757a2ea27d72022b151bebb043f7ff80a94a62086b0cc06fff9172cafc6a",
     "dest": "goproxy/github.com/nsgo-dev/nsgo/@v"
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/nsgo-dev/nsgo/@v/v0.3.0.zip",
-    "sha256": "274abcdeb14a266c46854dfe10cd7c6316c79664de604b4d73e7cdb7f6e30b12",
+    "url": "https://proxy.golang.org/github.com/nsgo-dev/nsgo/@v/v0.4.0.zip",
+    "sha256": "ef9c1404658690f4d3813572e42e2746088ab60ca374fe326080c15c9c552cc8",
     "dest": "goproxy/github.com/nsgo-dev/nsgo/@v"
   },
   {
@@ -946,6 +958,18 @@
     "url": "https://proxy.golang.org/golang.org/x/crypto/@v/v0.59.0.zip",
     "sha256": "b5cff645013a39d6b3348dce3c53eb452de71309f9a6831c5b12b3f8d6caf1d2",
     "dest": "goproxy/golang.org/x/crypto/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/golang.org/x/mod/@v/v0.43.0.mod",
+    "sha256": "5d7532210906b985f7a3eb81f3f1ee248aa7e7cf1e179fdd8c2b7715671e522c",
+    "dest": "goproxy/golang.org/x/mod/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/golang.org/x/mod/@v/v0.43.0.zip",
+    "sha256": "11b3093d75f4fccd371a6f87f8739eb61671b293ad1e8fa1f33ba5d9206fb717",
+    "dest": "goproxy/golang.org/x/mod/@v"
   },
   {
     "type": "file",

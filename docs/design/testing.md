@@ -53,13 +53,21 @@ The shared client has one suite, run two ways
   820 and 620 by 820, taken on Xvfb's X11.
   (The first set, of 2026-11-24, was 781 high and in the desktop's font:
   it was taken on a Wayland desktop, as above.) `make nsgo-pictures` takes
-  them again. A change of
+  them again. A message's page is HTML in WebKitGTK 6.0, so a picture run
+  needs it (`libwebkitgtk-6.0-4`, as CI installs): without it the page shows
+  "WebView is not available on Linux", and such a run's pictures are not
+  the app's rendering. `make nsgo-pictures` therefore refuses to run
+  without WebKitGTK 6.0 (`webkit-check`), so a picture set taken without it
+  cannot be the evidence a look change is committed from. A change of
   the look commits its changed pictures. No test compares pixels: the
   fixture's dates follow the day it is generated, so the list's dates and
   the Calendar differ from day to day, and fonts differ between hosts. A
   message of today shows its time of day, so every picture with the list
   in it changes with each take: a count of changed pictures says little
-  of what a change touched.
+  of what a change touched. A dependency bump is compared at its merge
+  base and at the head on one host, with a second run at the head for the
+  host's own noise, which is a few pixels: only a picture that differs
+  beyond that noise is one the bump changed, and is committed.
 - **What the real window found** (2 workflows skipped on a target from
   2026-11-24 until plan 0016's Phase 3b, the same day):
   - `TestMessageRowQuickActions` (frostyard/frostmail#391): no quick
@@ -96,9 +104,9 @@ from `mise.lock`), **Race detector** (`make race`, in shards; see below), **App 
 (`make ui-check`, the loader), **Desktop app** (the NSGo client: `make nsgo-test
 nsgo-build`, then `make nsgo-live` under Xvfb, whose pictures it uploads,
 the Windows build and the Lodge build), **Windows** (`go test ./...` on
-Windows) and **Windows app** (the installer and a check of an install;
-see below). The MyGo client's real-window suite (`internal/desktop/e2e`)
-went with it (plan 0017, Phase 3).
+Windows) and **Windows app** (the notifier, the client built on Windows,
+and its window; see below). The MyGo client's real-window suite
+(`internal/desktop/e2e`) went with it (plan 0017, Phase 3).
 The app targets normally run in the nsl machine; CI installs the same
 Node, pnpm (corepack, from `app/package.json`), Rust and system libraries
 as `dev/nsl/provision.sh` and runs them with `IN_NSL='sh -c'`. CI sets
@@ -181,21 +189,22 @@ too:
   app-check-windows` in the nsl machine; its tests run with `make
   app-test` in the nsl machine, its toast XML, activation URIs and RPC
   calls being the same on Linux.
-- CI's **Windows app** job tests and builds the notifier, builds the
-  installer, whose program is the NSGo client (`scripts/windows-installer.sh`,
-  [desktop.md](desktop.md#windows)), under the product's names and under a
-  check's, and uploads them as the `frostmail-windows-installer` and
-  `frostmail-windows-installer-check` artifacts (kept 14 days). It
-  installs the first silently: an install into the mail's folder is
-  refused; the install has its files (`FrostMail.exe`, maild, mailctl, the
-  notifier, the toast's icon, the uninstaller), its uninstall entry and
-  its 2 registrations; the installed `FrostMail.exe` opens a window within
-  45 s in the runner's interactive session; and a silent uninstall, run as
-  a user's is from NSIS's copy of the uninstaller, removes the files and
-  keys and keeps the mail. Installs and trials take the installer to the
-  VM or one of the user's machines.
-  `tools/nsgoinstaller`'s tests, on the script NSGo's build wrote, hold
-  where Frostmail's steps go in it.
+- CI's **Windows app** job tests and builds the notifier, builds the NSGo
+  client, `maild.exe` and `mailctl.exe` on the Windows runner (the
+  recipes of `make build-windows nsgo-build-windows`, which needs no
+  `make` there; the client sits beside the maild it starts), and starts
+  the client, which must open a window within 60 s in the runner's
+  interactive session; `internal/workflowcheck` holds that the job keeps
+  the window check. It builds no installer and uploads no artifact: the
+  trial installer build is suspended until plan 0018 is built (Brian's
+  decision of 2026-12-01), and `scripts/windows-installer.sh`,
+  `packaging/windows/` and `tools/nsgoinstaller` stay as that plan's
+  reference. What the suspended job checked, and `windows-install-check.ps1`
+  and `windows-candidate.yml` when plan 0018's phases build them, is
+  [desktop.md](desktop.md#windows): a silent install's files, uninstall
+  entry and registrations, the installed client's window, and a silent
+  uninstall that keeps the mail. `tools/nsgoinstaller`'s tests, on the
+  script NSGo's build wrote, hold where Frostmail's steps go in it.
 - Tests that need a socket take one from `rpctest.SocketPath`: a short
   private path on Linux, a fresh named pipe on Windows. Contract tests
   that check Unix file modes (the blob store, the plain secrets file) or
