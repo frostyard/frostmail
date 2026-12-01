@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "scope": "NSGo client pictures",
+  "correction": "The client's kept pictures were claimed as kept without being retaken at the base and at the head on one runner, so a look change could not be told from a host's own rendering. They are now taken with make nsgo-pictures at the base and at the head on the same host, compared picture by picture, and only a PNG whose rendering changed is committed; a picture that two runs of the same head also disagree on is that host's noise, not the change.",
+  "evidence": "Mohiam's blocker 2 on 3ef91598; make nsgo-pictures at 3ef91598 (41 pictures) and twice at the head, then byte comparison: 27 of 41 pictures are identical base to head, and the other 14 differ by 217 to 702 bytes of 3149620, as much as 2 runs of the same head differ (214 to 620 bytes), so no picture changed; no PNG was committed",
+  "promoted_to": ""
+}
