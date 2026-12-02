@@ -743,9 +743,15 @@ func TestSaveRecordsAndClearsThePendingCopy(t *testing.T) {
 		t.Fatalf("while held: path %q tag %q pending %q %q", path, tag, pendingPath, pendingTag)
 	}
 	close(hold.Release)
-	h.waitServer("Drafts", "the recorded copy", func(raws [][]byte) bool { return len(raws) == 1 })
+	// The raw copy can be readable before maild receives APPEND's completion
+	// and commits the row; wait for that commit, then keep the server check.
+	waitUntil(t, 10*time.Second, "the APPEND commit records the copy and clears pending", func() bool {
+		_, p, tg, pp, pt := draftCopyFields(t, h, d.ID)
+		return p == "Drafts" && tg != "" && pp == "" && pt == ""
+	})
 	_, path, tag, pendingPath, pendingTag = draftCopyFields(t, h, d.ID)
 	if pendingPath != "" || pendingTag != "" || path != "Drafts" || tag == "" {
 		t.Fatalf("after APPEND: path %q tag %q pending %q %q", path, tag, pendingPath, pendingTag)
 	}
+	h.waitServer("Drafts", "the recorded copy", func(raws [][]byte) bool { return len(raws) == 1 })
 }
