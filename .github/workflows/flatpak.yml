@@ -104,6 +104,13 @@ jobs:
             exit 1
           fi
           packaging/flatpak/stamp-version.sh "${BASH_REMATCH[1]}" "${COMMIT::12}"
+      # A download timeout or an HTTP/2 reset in the source phase (issue #445)
+      # gets a bounded retry before the build. The pinned build action still
+      # runs once, with the same .flatpak-builder state, so a build, smoke or
+      # test failure is not retried.
+      - name: Fetch the Flatpak sources
+        run: scripts/flatpak-fetch-sources.sh
+
       - name: Build and test
         uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
