@@ -170,12 +170,13 @@ func TestProvenCopyIsDeleted(t *testing.T) {
 
 func TestCopyFoundByTagWhenItsUIDMoved(t *testing.T) {
 	a, _ := copyActor()
-	cmd := newCopyConn(exact(8, "draft@x", "tag"), exact(9, "other@x", "x"))
+	// The recorded UID 8 now holds another message; the copy moved to 9.
+	cmd := newCopyConn(exact(8, "other@x", "other"), exact(9, "draft@x", "tag"))
 	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 8, "draft@x", "tag")); err != nil {
 		t.Fatal(err)
 	}
-	if len(cmd.expunged) != 1 || cmd.expunged[0] != 8 {
-		t.Fatalf("expunged = %v", cmd.expunged)
+	if len(cmd.expunged) != 1 || cmd.expunged[0] != 9 {
+		t.Fatalf("expunged = %v, want the moved copy 9", cmd.expunged)
 	}
 }
 
@@ -579,5 +580,105 @@ func TestReplayRefusalMatrixThroughActor(t *testing.T) {
 				t.Fatalf("deferred op has no attempt: %+v", ops[0])
 			}
 		})
+	}
+}
+
+func queueProofOp(t *testing.T, env *gmailEnv, tag string) {
+	t.Helper()
+	if err := env.db.Tx(t.Context(), func(tx *store.Tx) error {
+		return QueueRemoveDraftCopy(t.Context(), tx, env.a.acct.ID, store.DraftCopy{Path: "Drafts", UID: 7, MessageID: "wanted@x", Tag: tag})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExactMessageIDProofKeepsDifferentMessageIDCopies(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	queueProofOp(t, env, "tag")
+	// UID 7 is the recorded UID and UID 8 is a tag-search hit; both carry the
+	// exact tag but another Message-ID. UID 9 is unrelated mail.
+	cmd := newCopyConn(exact(7, "different@x", "tag"), exact(8, "another@x", "tag"), exact(9, "unrelated@x", "other"))
+	if err := env.a.replay(t.Context(), cmd); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.deleted) != 0 || len(cmd.expunged) != 0 || cmd.moveDest != "" {
+		t.Fatalf("a different Message-ID was proven: deleted %v expunged %v move %q", cmd.deleted, cmd.expunged, cmd.moveDest)
+	}
+}
+
+func TestExactTagProofRejectsASubstringSearchHit(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	queueProofOp(t, env, "tag")
+	// The correct Message-ID carries tag-extra, which SEARCH returns for tag.
+	cmd := newCopyConn(exact(7, "wanted@x", "tag-extra"), exact(8, "unrelated@x", "other"))
+	if err := env.a.replay(t.Context(), cmd); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.deleted) != 0 || len(cmd.expunged) != 0 || cmd.moveDest != "" {
+		t.Fatalf("a substring tag was proven: deleted %v expunged %v move %q", cmd.deleted, cmd.expunged, cmd.moveDest)
+	}
+}
+
+func TestNonUIDPlusDeletesByStoreOnly(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	queueProofOp(t, env, "tag")
+	cmd := newCopyConn(exact(7, "wanted@x", "tag"))
+	cmd.caps.UIDPlus = false
+	if err := env.a.replay(t.Context(), cmd); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.deleted) != 1 || len(cmd.expunged) != 0 {
+		t.Fatalf("non-UIDPLUS deleted %v expunged %v; want STORE only", cmd.deleted, cmd.expunged)
+	}
+	if ops, err := env.db.QueuedOps(t.Context(), env.a.acct.ID, opRemoveCopy); err != nil || len(ops) != 0 {
+		t.Fatalf("non-UIDPLUS op did not settle: %v, %v", ops, err)
+	}
+}
+
+func TestDeferBackoffDoublesAndCapsAtAnHour(t *testing.T) {
+	env := newGmailEnv(t)
+	ctx := t.Context()
+	for _, tc := range []struct {
+		attempts int
+		want     time.Duration
+	}{
+		{0, time.Minute}, {1, 2 * time.Minute}, {6, time.Hour},
+	} {
+		op := store.Op{ID: 1, Attempts: tc.attempts}
+		before := time.Now()
+		if err := env.a.deferDraftCopy(ctx, op); err != nil {
+			t.Fatal(err)
+		}
+		var next string
+		if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT next_try_at FROM pending_ops WHERE id = 1`).Scan(&next)
+		}); err != nil {
+			// Queue an op for the first iteration.
+			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+				_, err := tx.QueueOp(ctx, env.a.acct.ID, opRemoveCopy, deleteCopyOp{Path: "Drafts", UID: 7, MessageID: "wanted@x", Tag: "tag"}, nil)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.a.deferDraftCopy(ctx, op); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+				return tx.QueryRowContext(ctx, `SELECT next_try_at FROM pending_ops WHERE id = 1`).Scan(&next)
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		at, err := store.ParseTime(next)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := at.Sub(before)
+		if got < tc.want-5*time.Second || got > tc.want+5*time.Second {
+			t.Fatalf("attempts %d backoff = %v, want %v", tc.attempts, got, tc.want)
+		}
 	}
 }
