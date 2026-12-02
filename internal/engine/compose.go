@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net/http"
 	netmail "net/mail"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"slices"
@@ -96,7 +97,7 @@ func (d drafts) Create(ctx context.Context, p *api.DraftCreateParams) (*api.Draf
 			return nil, err
 		}
 	}
-	out, err := d.insertDraft(ctx, dr, attach, 0)
+	out, err := d.insertDraft(ctx, dr, attach, 0, "", "")
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +278,7 @@ func attachmentsOf(raw []byte) ([]mimePart, error) {
 // insertDraft stores a new draft and its attachments, marks its server copy
 // current (serverUID 0 means there is none yet: nothing to save until it is
 // edited), and announces it.
-func (d drafts) insertDraft(ctx context.Context, dr store.Draft, attach []mimePart, serverUID uint32) (*api.Draft, error) {
+func (d drafts) insertDraft(ctx context.Context, dr store.Draft, attach []mimePart, serverUID uint32, serverPath, serverTag string) (*api.Draft, error) {
 	stored := make([]store.DraftAttachment, 0, len(attach))
 	for _, a := range attach {
 		if d.Blobs == nil {
@@ -302,7 +303,7 @@ func (d drafts) insertDraft(ctx context.Context, dr store.Draft, attach []mimePa
 				return err
 			}
 		}
-		if err := tx.SetDraftServerCopy(ctx, created.ID, serverUID, created.UpdatedAt); err != nil {
+		if err := tx.SetDraftServerCopyDetails(ctx, created.ID, serverPath, serverUID, serverTag, created.UpdatedAt); err != nil {
 			return err
 		}
 		if out, err = tx.GetDraft(ctx, created.ID); err != nil {
@@ -377,7 +378,31 @@ func (d drafts) Open(ctx context.Context, p *api.DraftOpenParams) (*api.Draft, e
 	if err != nil {
 		return nil, err
 	}
-	return d.insertDraft(ctx, dr, attach, d.draftsUID(ctx, src))
+	path, uid := d.draftsCopy(ctx, src)
+	if tag, untagged, provable := copyTag(raw); !provable || uid == 0 {
+		path, uid = "", 0
+	} else if !untagged {
+		dr.ServerTag = tag
+	}
+	return d.insertDraft(ctx, dr, attach, uid, path, dr.ServerTag)
+}
+
+// copyTag reads the X-Frostmail-Copy fields from a copy's raw header. Exactly
+// one field is tagged; no field is untagged; more than one, or a header that
+// does not parse, is unprovable.
+func copyTag(raw []byte) (tag string, untagged, provable bool) {
+	msg, err := netmail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return "", false, false
+	}
+	values := msg.Header[textproto.CanonicalMIMEHeaderKey("X-Frostmail-Copy")]
+	if len(values) == 0 {
+		return "", true, true
+	}
+	if len(values) > 1 {
+		return "", false, false
+	}
+	return strings.TrimSpace(values[0]), false, true
 }
 
 // identityFor returns the account's identity with that address.
@@ -394,23 +419,25 @@ func (d drafts) identityFor(ctx context.Context, accountID int64, addr string) (
 	return store.Identity{}, store.ErrNotFound
 }
 
-// draftsUID is the message's UID in its account's Drafts mailbox, or 0.
-func (d drafts) draftsUID(ctx context.Context, m store.MessageDetail) uint32 {
+// draftsCopy is the message's Drafts mailbox path and UID; the UID is 0 when
+// the message is not in that mailbox.
+func (d drafts) draftsCopy(ctx context.Context, m store.MessageDetail) (string, uint32) {
 	mb, err := d.DB.MailboxByRole(ctx, m.AccountID, api.MailboxRoleDrafts)
 	if err != nil {
-		return 0
+		return "", 0
 	}
+	var path string
 	var uid uint32
 	_ = d.DB.Tx(ctx, func(tx *store.Tx) error {
 		mems, err := tx.Memberships(ctx, []int64{m.ID})
 		for _, mem := range mems {
 			if mem.MailboxID == mb.ID {
-				uid = mem.UID
+				path, uid = mb.Path, mem.UID
 			}
 		}
 		return err
 	})
-	return uid
+	return path, uid
 }
 
 // bccOf reads the Bcc field a draft copy keeps.

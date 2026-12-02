@@ -41,6 +41,9 @@ type Message struct {
 	// WriteBcc writes the Bcc header field. Only the Drafts copy sets it, so
 	// its recipients survive on the server; a sent message never does.
 	WriteBcc bool
+	// CopyTag writes X-Frostmail-Copy. Only a Drafts copy sets it, so a later
+	// deletion can prove the message is that copy; a sent message never does.
+	CopyTag string
 	// Calendar, when set, is an iTIP object sent as mail (RFC 6047): the
 	// last part of the alternative.
 	Calendar *Calendar
@@ -139,6 +142,9 @@ func (m Message) header() mail.Header {
 		h.SetMsgIDList("In-Reply-To", []string{m.InReplyTo})
 	}
 	h.SetMessageID(m.MessageID)
+	if m.CopyTag != "" {
+		h.Set("X-Frostmail-Copy", m.CopyTag)
+	}
 	h.SetSubject(m.Subject)
 	if m.WriteBcc {
 		h.SetAddressList("Bcc", mailAddresses(m.Bcc))

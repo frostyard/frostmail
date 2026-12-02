@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft.open: a tagged message outside Drafts",
+  "correction": "draft.open must record a server path and tag only when the opened message has a nonzero UID membership in the account's Drafts mailbox. A tagged message opened from Inbox must save UID 0, an empty path and no tag, or P2 cleanup could later search for a copy that was never on the server.",
+  "evidence": "Cross-review blocking finding on head 3d7efa1b59666733e7a69086a93b7ae71005acfa; TestDraftOpenReadsTheCopyTag/tagged outside Drafts fails when draftsCopy returns the Drafts path without membership.",
+  "promoted_to": ""
+}

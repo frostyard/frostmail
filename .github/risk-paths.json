@@ -103,6 +103,21 @@
       "why": "destructive operations: schema migrations of the user's mail database"
     },
     {
+      "glob": "internal/mailsync/drafts.go",
+      "level": "L1",
+      "why": "destructive operations: data loss: draft copies, ADR-0065"
+    },
+    {
+      "glob": "internal/engine/compose.go",
+      "level": "L1",
+      "why": "destructive operations: data loss: draft copies, ADR-0065"
+    },
+    {
+      "glob": "internal/imapx/copyheader.go",
+      "level": "L1",
+      "why": "destructive operations: data loss: draft copies, ADR-0065"
+    },
+    {
       "glob": "internal/render/sanitize.go",
       "level": "L1",
       "why": "secrets and credentials: filtering untrusted mail links before the browser or an external mail client opens them"

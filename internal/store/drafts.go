@@ -39,6 +39,10 @@ type Draft struct {
 	InReplyTo   string
 	References  []string
 	ServerUID   uint32    // the copy in the Drafts mailbox; 0 before the first save
+	ServerPath  string    // the Drafts mailbox path of that copy
+	ServerTag   string    // the copy's X-Frostmail-Copy value; empty when untagged
+	PendingPath string    // the path of a copy being APPENDed; empty otherwise
+	PendingTag  string    // that copy's tag; empty otherwise
 	SavedAt     time.Time // when that copy was written; zero before the first save
 	UpdatedAt   time.Time
 	CreatedAt   time.Time
@@ -46,7 +50,8 @@ type Draft struct {
 
 // draftCols are the drafts columns scanDraft reads, in order.
 const draftCols = `id, account_id, kind, source_id, content_json, msgid_hdr, in_reply_to,
-	refs_json, server_uid, saved_at, updated_at, created_at`
+	refs_json, server_uid, server_path, server_tag, pending_path, pending_tag,
+	saved_at, updated_at, created_at`
 
 // draftSelect is the base SELECT for a full draft row.
 const draftSelect = `SELECT ` + draftCols + ` FROM drafts`
@@ -215,10 +220,18 @@ func (d *DB) DraftsToSave(ctx context.Context, accountID int64, quietBefore time
 }
 
 // SetDraftServerCopy records a draft's server copy UID and the time it was
-// written. A missing draft is an error wrapping ErrNotFound.
+// written, with no path or tag. A missing draft is an error wrapping
+// ErrNotFound.
 func (t *Tx) SetDraftServerCopy(ctx context.Context, id int64, uid uint32, savedAt time.Time) error {
-	res, err := t.ExecContext(ctx, `UPDATE drafts SET server_uid = ?, saved_at = ? WHERE id = ?`,
-		uid, FormatTime(savedAt.Truncate(time.Millisecond)), id)
+	return t.SetDraftServerCopyDetails(ctx, id, "", uid, "", savedAt)
+}
+
+// SetDraftServerCopyDetails records a draft's server copy path, UID and tag,
+// and the time it was written. A missing draft is an error wrapping
+// ErrNotFound.
+func (t *Tx) SetDraftServerCopyDetails(ctx context.Context, id int64, path string, uid uint32, tag string, savedAt time.Time) error {
+	res, err := t.ExecContext(ctx, `UPDATE drafts SET server_uid = ?, server_path = ?, server_tag = ?,
+		saved_at = ? WHERE id = ?`, uid, path, tag, FormatTime(savedAt.Truncate(time.Millisecond)), id)
 	if err != nil {
 		return fmt.Errorf("set draft server copy %d: %w", id, err)
 	}
@@ -226,6 +239,41 @@ func (t *Tx) SetDraftServerCopy(ctx context.Context, id int64, uid uint32, saved
 		return err
 	}
 	return nil
+}
+
+// SetDraftPendingCopy records the copy a save is about to APPEND: its path and
+// tag. A missing draft is an error wrapping ErrNotFound.
+func (t *Tx) SetDraftPendingCopy(ctx context.Context, id int64, path, tag string) error {
+	res, err := t.ExecContext(ctx, `UPDATE drafts SET pending_path = ?, pending_tag = ? WHERE id = ?`,
+		path, tag, id)
+	if err != nil {
+		return fmt.Errorf("set draft pending copy %d: %w", id, err)
+	}
+	if err := oneRow(res, fmt.Sprintf("draft %d", id)); err != nil {
+		return err
+	}
+	return nil
+}
+
+// RecordDraftServerCopy reads the draft in this transaction, records the saved
+// copy's path, UID and tag, clears the pending pair, and returns the draft as
+// it was before the update, for the caller to queue its old copy. A missing
+// draft is an error wrapping ErrNotFound.
+func (t *Tx) RecordDraftServerCopy(ctx context.Context, id int64, path string, uid uint32, tag string, savedAt time.Time) (Draft, error) {
+	prev, err := getDraftRow(ctx, t, id)
+	if err != nil {
+		return Draft{}, err
+	}
+	res, err := t.ExecContext(ctx, `UPDATE drafts SET server_uid = ?, server_path = ?, server_tag = ?,
+		pending_path = '', pending_tag = '', saved_at = ? WHERE id = ?`,
+		uid, path, tag, FormatTime(savedAt.Truncate(time.Millisecond)), id)
+	if err != nil {
+		return Draft{}, fmt.Errorf("record draft server copy %d: %w", id, err)
+	}
+	if err := oneRow(res, fmt.Sprintf("draft %d", id)); err != nil {
+		return Draft{}, err
+	}
+	return prev, nil
 }
 
 // getDraftRow reads one draft by ID with its attachments, closing the
@@ -307,16 +355,23 @@ func scanDraft(row rowScanner) (Draft, error) {
 		contentJSON string
 		refsJSON    string
 		serverUID   sql.NullInt64
+		serverPath  string
+		serverTag   string
+		pendingPath string
+		pendingTag  string
 		savedAt     sql.NullString
 		updatedAt   string
 		createdAt   string
 	)
 	if err := row.Scan(&dr.ID, &dr.AccountID, &dr.Kind, &sourceID, &contentJSON,
-		&dr.MessageID, &dr.InReplyTo, &refsJSON, &serverUID, &savedAt, &updatedAt, &createdAt); err != nil {
+		&dr.MessageID, &dr.InReplyTo, &refsJSON, &serverUID, &serverPath, &serverTag,
+		&pendingPath, &pendingTag, &savedAt, &updatedAt, &createdAt); err != nil {
 		return Draft{}, err
 	}
 	dr.SourceID = sourceID.Int64
 	dr.ServerUID = uint32(serverUID.Int64)
+	dr.ServerPath, dr.ServerTag = serverPath, serverTag
+	dr.PendingPath, dr.PendingTag = pendingPath, pendingTag
 	if err := json.Unmarshal([]byte(contentJSON), &dr.Content); err != nil {
 		return Draft{}, fmt.Errorf("content of draft %d: %w", dr.ID, err)
 	}
