@@ -115,7 +115,7 @@ func (w *workspace) syncAll() {
 
 // getMailButton is the toolbar's Get Mail: an icon button whose slot shows
 // the work, or an account's problem, and that stays pressable throughout.
-func getMailButton(preview mailSync, onPress func(), tint func() core.Color) base.Button {
+func getMailButton(preview mailSync, onPress func(), tint func() core.Color, focus *core.Style) base.Button {
 	var slot core.Node = ui.Icon(lucide.RefreshCw, 16, tint)
 	switch {
 	case preview.syncing:
@@ -127,7 +127,7 @@ func getMailButton(preview mailSync, onPress func(), tint func() core.Color) bas
 		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOff},
 		Style:   core.Style{Width: core.Pt(28), Height: core.Pt(28), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: ui.RadiusControl},
 		StyleFunc: func() core.Style {
-			return core.Style{Hover: &core.Style{Background: ui.Alpha(tint(), 0.08)}, Active: &core.Style{Background: ui.Alpha(tint(), 0.14)}}
+			return core.Style{Hover: &core.Style{Background: ui.Alpha(tint(), 0.08)}, Active: &core.Style{Background: ui.Alpha(tint(), 0.14)}, FocusVisible: focus}
 		},
 		Children: []core.Node{slot}}
 }
@@ -138,7 +138,7 @@ func (w *workspace) getMailNode(cx *core.Scope) core.Node {
 	preview := getMailSync(st.Accounts, st.Sync)
 	colors := ui.ColorsOf(cx)
 	return ui.Tooltip{TextFunc: func() string { return preview.tooltip(time.Now()) }, Trigger: getMailButton(preview, w.syncAll,
-		func() core.Color { return colors.Text() })}
+		func() core.Color { return colors.Text() }, ui.FocusRing(cx, -2))}
 }
 
 // getMailButtonNode is the toolbar's Get Mail, reactive to the live state.

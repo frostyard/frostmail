@@ -20,6 +20,8 @@ func TestPicturesOfMail(t *testing.T) {
 	const subject = "Your trip to Lisbon: itinerary"
 	a.WaitFor("label:"+subject, 8*time.Second)
 	a.Screenshot("mail-list")
+	a.Focus("label:Get Mail")
+	a.Screenshot("get-mail-focused")
 	// The To-Do Bar is taken beside the list alone. With a message open,
 	// the picture of the Xvfb window is blank from about a second after
 	// the bar opens (seen 2026-11-24, before this tour's order changed).

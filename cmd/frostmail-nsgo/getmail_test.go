@@ -100,7 +100,8 @@ func TestGetMailShowsSyncState(t *testing.T) {
 	}
 
 	pressed := 0
-	button := getMailButton(state, func() { pressed++ }, func() core.Color { return 0 })
+	focus := &core.Style{OutlineWidth: 2}
+	button := getMailButton(state, func() { pressed++ }, func() core.Color { return 0 }, focus)
 	if _, ok := button.Children[0].(ui.Spinner); !ok {
 		t.Fatalf("the busy icon slot holds %T, want ui.Spinner", button.Children[0])
 	}
@@ -111,8 +112,11 @@ func TestGetMailShowsSyncState(t *testing.T) {
 	if pressed != 1 {
 		t.Fatalf("a press while busy called sync %d times, want 1", pressed)
 	}
+	if got := button.StyleFunc().FocusVisible; got != focus {
+		t.Fatalf("the toolbar button's focus ring = %v, want the kit's ring", got)
+	}
 
-	alert := getMailButton(getMailSync(accounts, problem), func() {}, func() core.Color { return 0 })
+	alert := getMailButton(getMailSync(accounts, problem), func() {}, func() core.Color { return 0 }, focus)
 	icon, ok := alert.Children[0].(core.Icon)
 	if !ok || icon.SVG != lucide.CircleAlert() {
 		t.Fatalf("the problem icon slot holds %T, want the alert glyph", alert.Children[0])

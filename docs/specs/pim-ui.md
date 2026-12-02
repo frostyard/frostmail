@@ -233,7 +233,7 @@ pane, since a person's contacts live in different address books.
 The main toolbar keeps its three segments and its right end (search field,
 Settings, window controls); `Toolbar`'s `mode` is `"people"`:
 
-- over the sidebar: the sidebar toggle, without Get Mail;
+- over the sidebar: the sidebar toggle;
 - over the list: the title ("All Contacts", or the book's name), the
   subtitle ("1 contact", "N contacts", or "N results" while searching),
   **New Contact** (`UserPlus`, "New Contact (Ctrl+N)"; disabled when no

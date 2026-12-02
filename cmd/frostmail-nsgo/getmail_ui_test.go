@@ -16,6 +16,10 @@ import (
 func TestGetMailInToolbarAndNarrowMenu(t *testing.T) {
 	a := fixtureWorkspace(t)
 	a.WaitFor("label:Get Mail", 10*time.Second)
+	a.Focus("label:Get Mail")
+	if !a.Find("label:Get Mail").Focused {
+		t.Fatal("Tab focus did not reach Get Mail")
+	}
 	a.Press("label:Get Mail")
 
 	narrow := fixtureSized(t, "", 600, 700)
@@ -28,12 +32,21 @@ func TestGetMailInToolbarAndNarrowMenu(t *testing.T) {
 // failure does not keep the second from running. The second account is the
 // fixture's own, so maild really answers it.
 func TestGetMailToolbarSyncsEveryAccount(t *testing.T) {
-	results := make(chan []accountSyncError, 1)
+	type press struct {
+		inputs int
+		out    []accountSyncError
+	}
+	results := make(chan press, 1)
 	hook := func(ctx context.Context, c *api.Client, accounts []api.Account) []accountSyncError {
-		// A missing account fails sync.now; the fixture's account follows.
+		if len(accounts) < 2 {
+			results <- press{inputs: len(accounts)}
+			return nil
+		}
+		// The live state's first account follows a missing one, which fails
+		// sync.now in a real RPC.
 		run := append([]api.Account{{ID: 1 << 30, Email: "broken@x.test"}}, accounts[0])
 		out := syncEach(ctx, c, run)
-		results <- out
+		results <- press{inputs: len(accounts), out: out}
 		return out
 	}
 	smtp := smtpxtest.Start(t, "")
@@ -43,14 +56,17 @@ func TestGetMailToolbarSyncsEveryAccount(t *testing.T) {
 
 	select {
 	case got := <-results:
-		if len(got) != 2 {
-			t.Fatalf("one press reached %d accounts, want 2", len(got))
+		if got.inputs < 2 {
+			t.Fatalf("the live state gave the toolbar %d accounts, want at least 2", got.inputs)
 		}
-		if got[0].email != "broken@x.test" || got[0].err == nil {
-			t.Fatalf("the first account = %+v, want its RPC error", got[0])
+		if len(got.out) != 2 {
+			t.Fatalf("one press reached %d accounts, want 2", len(got.out))
 		}
-		if got[1].err != nil {
-			t.Fatalf("the second account = %+v, want it reached after the first error", got[1])
+		if got.out[0].email != "broken@x.test" || got.out[0].err == nil {
+			t.Fatalf("the first account = %+v, want its RPC error", got.out[0])
+		}
+		if got.out[1].err != nil {
+			t.Fatalf("the second account = %+v, want it reached after the first error", got.out[1])
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("a press on Get Mail never reached the sync action")

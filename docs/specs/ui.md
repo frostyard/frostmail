@@ -200,7 +200,9 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     is "Get Mail (Ctrl+Shift+N) · Last synced <time>", using the oldest
     last successful sync over all accounts, and plain "Get Mail
     (Ctrl+Shift+N)" before any succeeds. The palette's Sync accounts and
-    Ctrl+Shift+N call the same action. A window under 720 wide keeps the
+    Ctrl+Shift+N call the same action. A press during a pass asks again
+    rather than being disabled, and asks alongside every other toolbar
+    action; maild coalesces the requests it already holds. A window under 720 wide keeps the
     Compose icon and the More menu, and Get Mail is an item of that menu
     for Mail.
   - Buttons are 28 × 28 with 16px Lucide icons in `--text-secondary`;
