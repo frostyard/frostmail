@@ -737,12 +737,14 @@ No rerun and no promotion is claimed here. One notification navigation
 issue is recorded as
 [#462](https://github.com/frostyard/frostmail/issues/462).
 
-The VM: a clean disposable Incus VM running Debian 13, GNOME Shell 48.7
-on Wayland, Flatpak 1.16.6, real GNOME and GTK portals, and the
-user-installed GNOME 51 runtimes. The preflight machine had no Lodge,
-host maild, Tailscale, suite app or sysext. The mail fixture was restored
-separately, and its certificate was trusted with a per-app CA bundle; the
-disposable guest sessions held only mailtest accounts.
+The VM: a reusable Incus desktop VM, restored to its `clean` snapshot,
+running Debian 13, GNOME Shell 48.7 on Wayland, Flatpak 1.16.6, real GNOME
+and GTK portals, and the user-installed GNOME 51 runtimes. The preflight
+machine had no Lodge, host maild, Tailscale, suite app or sysext. The mail
+fixture was restored to its `clean` snapshot separately, and its
+certificate was trusted with a per-app CA bundle; the guest login sessions
+were disposable and held only mailtest accounts. After the gate both
+fixtures were restored to their clean snapshots and stopped.
 
 1. **Pass.** The clean VM had Debian 13, GNOME Shell 48.7 on Wayland,
    Flatpak 1.16.6, the real GNOME and GTK portals, and the user-installed
