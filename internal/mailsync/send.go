@@ -47,7 +47,7 @@ type removeCopyOp struct {
 // QueueRemoveDraftCopy queues, in tx, the deletion of a draft's server copy
 // at uid in the account's Drafts mailbox. It does nothing for uid 0 or an
 // account without a Drafts mailbox. Kick the account afterwards.
-func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, uid uint32) error {
+func QueueRemoveLegacyDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, uid uint32) error {
 	if uid == 0 {
 		return nil
 	}
@@ -309,7 +309,7 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 			case err != nil:
 				return err
 			default:
-				if err := QueueRemoveDraftCopy(ctx, tx, a.acct.ID, d.ServerUID); err != nil {
+				if err := QueueRemoveLegacyDraftCopy(ctx, tx, a.acct.ID, d.ServerUID); err != nil {
 					return err
 				}
 				if err := tx.Emit(ctx, api.DraftChanged{ID: d.ID, AccountID: d.AccountID, Deleted: true}); err != nil {

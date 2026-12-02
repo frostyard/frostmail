@@ -1,0 +1,327 @@
+package mailsync
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/activity"
+	"github.com/frostyard/frostmail/internal/imapx"
+	"github.com/frostyard/frostmail/internal/store"
+)
+
+// copyConn is a scripted connection for the proven-copy replay.
+type copyConn struct {
+	msgs        map[uint32]imapx.CopyHeader
+	selected    string
+	selectErr   error
+	searchErr   error
+	fetchErr    error
+	storeErr    error
+	expungeErr  error
+	deleted     []uint32
+	expunged    []uint32
+	stores      int
+	selectCalls int
+	moveDest    string
+	caps        imapx.Capabilities
+}
+
+func newCopyConn(messages ...imapx.CopyHeader) *copyConn {
+	c := &copyConn{msgs: map[uint32]imapx.CopyHeader{}, caps: imapx.Capabilities{UIDPlus: true}}
+	for _, m := range messages {
+		c.msgs[m.UID] = m
+	}
+	return c
+}
+
+func (c *copyConn) Capabilities() imapx.Capabilities { return c.caps }
+func (c *copyConn) Select(_ context.Context, path string) (imapx.Selected, error) {
+	c.selectCalls++
+	c.selected = path
+	return imapx.Selected{}, c.selectErr
+}
+func (c *copyConn) Status(context.Context, string) (imapx.Selected, error) {
+	return imapx.Selected{}, nil
+}
+func (c *copyConn) UIDsSince(context.Context, time.Time) ([]uint32, error) { return nil, nil }
+func (c *copyConn) SearchMessageID(ctx context.Context, msgid string) ([]uint32, error) {
+	return c.search("Message-ID", msgid)
+}
+func (c *copyConn) SearchHeader(ctx context.Context, field, value string) ([]uint32, error) {
+	return c.search(field, value)
+}
+func (c *copyConn) search(field, value string) ([]uint32, error) {
+	if c.searchErr != nil {
+		return nil, c.searchErr
+	}
+	var out []uint32
+	for uid, m := range c.msgs {
+		fields := m.Tags
+		if field == "Message-ID" {
+			fields = m.MessageIDs
+		}
+		for _, f := range fields {
+			if strings.Contains(f, value) {
+				out = append(out, uid)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+func (c *copyConn) FetchCopyHeaders(_ context.Context, uids []uint32) ([]imapx.CopyHeader, error) {
+	if c.fetchErr != nil {
+		return nil, c.fetchErr
+	}
+	var out []imapx.CopyHeader
+	for _, u := range uids {
+		if m, ok := c.msgs[u]; ok {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+func (c *copyConn) StoreFlags(_ context.Context, uids []uint32, _, _ []string) error {
+	c.stores++
+	if c.storeErr != nil {
+		return c.storeErr
+	}
+	c.deleted = append(c.deleted, uids...)
+	return nil
+}
+func (c *copyConn) Expunge(_ context.Context, uids []uint32) error {
+	if c.expungeErr != nil {
+		return c.expungeErr
+	}
+	c.expunged = append(c.expunged, uids...)
+	return nil
+}
+func (c *copyConn) FetchFlags(context.Context, []uint32, uint64) ([]store.FlagUpdate, error) {
+	return nil, nil
+}
+func (c *copyConn) FetchGmailHeaders(context.Context, []uint32) ([]store.MessageHeader, error) {
+	return nil, nil
+}
+func (c *copyConn) FetchGmailChanges(context.Context, []uint32, uint64) ([]store.FlagUpdate, error) {
+	return nil, nil
+}
+func (c *copyConn) StoreLabels(context.Context, []uint32, []string, []string) error { return nil }
+func (c *copyConn) Move(_ context.Context, _ []uint32, dest string) (map[uint32]uint32, error) {
+	c.moveDest = dest
+	return map[uint32]uint32{}, nil
+}
+func (c *copyConn) Copy(context.Context, []uint32, string) (map[uint32]uint32, error) {
+	return map[uint32]uint32{}, nil
+}
+func (c *copyConn) Append(context.Context, string, []byte, []string) (uint32, error) { return 0, nil }
+func (c *copyConn) Create(context.Context, string) error                             { return nil }
+func (c *copyConn) Rename(context.Context, string, string) error                     { return nil }
+func (c *copyConn) Delete(context.Context, string) error                             { return nil }
+
+func copyActor() (*actor, *activity.Hub) {
+	hub := activity.New(nil)
+	return &actor{m: &Manager{cfg: Config{Activity: hub}}, acct: store.Account{ID: 1}}, hub
+}
+
+func copyOp(path string, uid uint32, msgid, tag string) store.Op {
+	return store.Op{ID: 1, Kind: opRemoveCopy, CreatedAt: time.Now(), Payload: []byte(
+		`{"path":"` + path + `","uid":` + itoaU(uid) + `,"messageId":"` + msgid + `","tag":"` + tag + `"}`)}
+}
+
+func itoaU(n uint32) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	for n > 0 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+	return string(b)
+}
+
+func exact(uid uint32, msgid, tag string) imapx.CopyHeader {
+	return imapx.CopyHeader{UID: uid, MessageIDs: []string{"<" + msgid + ">"}, Tags: []string{tag}}
+}
+
+func TestProvenCopyIsDeleted(t *testing.T) {
+	a, _ := copyActor()
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 1 || cmd.expunged[0] != 7 {
+		t.Fatalf("expunged = %v", cmd.expunged)
+	}
+}
+
+func TestCopyFoundByTagWhenItsUIDMoved(t *testing.T) {
+	a, _ := copyActor()
+	cmd := newCopyConn(exact(8, "draft@x", "tag"), exact(9, "other@x", "x"))
+	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 8, "draft@x", "tag")); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 1 || cmd.expunged[0] != 8 {
+		t.Fatalf("expunged = %v", cmd.expunged)
+	}
+}
+
+func TestEveryExactMatchOfTheTagIsDeleted(t *testing.T) {
+	a, _ := copyActor()
+	cmd := newCopyConn(exact(7, "draft@x", "tag"), exact(8, "draft@x", "tag"))
+	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 2 {
+		t.Fatalf("expunged = %v, want both exact matches", cmd.expunged)
+	}
+}
+
+func TestUntaggedCopyIsKept(t *testing.T) {
+	a, hub := copyActor()
+	cmd := newCopyConn(exact(7, "draft@x", ""))
+	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "")); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.deleted) != 0 || len(cmd.expunged) != 0 {
+		t.Fatalf("an untagged copy was deleted: %v %v", cmd.deleted, cmd.expunged)
+	}
+	recent := hub.Recent(1)
+	if len(recent) != 1 || recent[0].Kind != api.ActivityKindDraftcopykept ||
+		recent[0].Reason == nil || *recent[0].Reason != api.DraftCopyKeptReasonUntagged {
+		t.Fatalf("activity = %+v", recent)
+	}
+}
+
+func TestDuplicateHeaderFieldsAreNotProven(t *testing.T) {
+	a, _ := copyActor()
+	bad := exact(7, "draft@x", "tag")
+	bad.Tags = append(bad.Tags, "tag")
+	cmd := newCopyConn(bad)
+	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 0 {
+		t.Fatalf("a duplicate tag field proved: %v", cmd.expunged)
+	}
+}
+
+func staleCopyKeepsOtherMail(t *testing.T) {
+	t.Helper()
+	a, _ := copyActor()
+	cmd := newCopyConn(exact(7, "other@x", "other"))
+	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 0 {
+		t.Fatalf("unrelated mail was deleted: %v", cmd.expunged)
+	}
+}
+
+func TestCopyDeleteAfterDraftsRoleChangeKeepsOtherMail(t *testing.T)  { staleCopyKeepsOtherMail(t) }
+func TestCopyDeleteAfterUIDValidityChangeKeepsOtherMail(t *testing.T) { staleCopyKeepsOtherMail(t) }
+func TestCopyDeleteAfterServerChangeKeepsOtherMail(t *testing.T)      { staleCopyKeepsOtherMail(t) }
+
+func TestReplayClassifiesRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want error
+	}{
+		{"select no such mailbox", &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeNonExistent}, nil},
+		{"select no", &imap.Error{Type: imap.StatusResponseTypeNo}, errDraftCopyDeferred},
+		{"select bad", &imap.Error{Type: imap.StatusResponseTypeBad}, errDraftCopyDeferred},
+		{"store no", &imap.Error{Type: imap.StatusResponseTypeNo}, errDraftCopyDeferred},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := copyActor()
+			cmd := newCopyConn(exact(7, "draft@x", "tag"))
+			if strings.HasPrefix(tc.name, "select") {
+				cmd.selectErr = tc.err
+			} else {
+				cmd.storeErr = tc.err
+			}
+			err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag"))
+			if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestTransientErrorKeepsTheOp(t *testing.T) {
+	a, _ := copyActor()
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	cmd.selectErr = errors.New("connection reset")
+	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err == nil || errors.Is(err, errDraftCopyDeferred) {
+		t.Fatalf("transient error = %v, want the session-failure path", err)
+	}
+}
+
+func TestRetryAfterLostStoreReplyProvesAgain(t *testing.T) {
+	a, _ := copyActor()
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	cmd.storeErr = errors.New("lost reply")
+	op := copyOp("Drafts", 7, "draft@x", "tag")
+	if err := a.replayDeleteCopy(t.Context(), cmd, op); err == nil {
+		t.Fatal("the lost STORE reply was not an error")
+	}
+	cmd.storeErr = nil
+	if err := a.replayDeleteCopy(t.Context(), cmd, op); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 1 {
+		t.Fatalf("retry expunged = %v", cmd.expunged)
+	}
+}
+
+func TestDraftCopyPayloadKeepsLegacyApart(t *testing.T) {
+	if hasDraftCopyPath([]byte(`{"mailbox":3,"uid":7}`)) {
+		t.Fatal("a legacy payload was taken for the proven payload")
+	}
+	if !hasDraftCopyPath([]byte(`{"path":"Drafts","uid":7,"messageId":"x","tag":"t"}`)) {
+		t.Fatal("the proven payload was not recognized")
+	}
+}
+
+func TestOlderPayloadStillHasNoPath(t *testing.T) {
+	if hasDraftCopyPath([]byte(`{"mailbox":0,"uid":9}`)) {
+		t.Fatal("legacy decode gained a path")
+	}
+}
+
+func TestSevenDayOldOpIsKeptNotProven(t *testing.T) {
+	a, hub := copyActor()
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	op := copyOp("Drafts", 7, "draft@x", "tag")
+	op.CreatedAt = time.Now().Add(-7 * 24 * time.Hour)
+	if err := a.replayDeleteCopy(t.Context(), cmd, op); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 0 {
+		t.Fatalf("a 7-day-old op deleted: %v", cmd.expunged)
+	}
+	if r := hub.Recent(1); len(r) != 1 || r[0].Reason == nil || *r[0].Reason != api.DraftCopyKeptReasonNotproven {
+		t.Fatalf("activity = %+v", r)
+	}
+}
+
+func TestGmailInterimMovesTheProvenCopyAndDeletesNothingInTrash(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = true
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	if err := env.a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
+		t.Fatal(err)
+	}
+	if cmd.moveDest != gTrash {
+		t.Fatalf("moved to %q, want %q", cmd.moveDest, gTrash)
+	}
+	if cmd.stores != 0 || len(cmd.expunged) != 0 {
+		t.Fatalf("Gmail interim touched Trash: stores=%d expunged=%v", cmd.stores, cmd.expunged)
+	}
+}

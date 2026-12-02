@@ -875,7 +875,7 @@ func TestGmailDraftCopyIsDeletedThroughTrash(t *testing.T) {
 
 	// The saved copy is known by its UID in the Drafts folder.
 	err := e.db.Tx(t.Context(), func(tx *store.Tx) error {
-		return QueueRemoveDraftCopy(t.Context(), tx, e.a.acct.ID, g.uidIn(old, "[Gmail]/Drafts"))
+		return QueueRemoveLegacyDraftCopy(t.Context(), tx, e.a.acct.ID, g.uidIn(old, "[Gmail]/Drafts"))
 	})
 	if err != nil {
 		t.Fatal(err)

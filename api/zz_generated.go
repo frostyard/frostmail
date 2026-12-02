@@ -878,6 +878,8 @@ const (
 	ActivityKindPushed ActivityKind = "pushed"
 	// Saved a draft's copy on the server.
 	ActivityKindDraftsaved ActivityKind = "draftsaved"
+	// Kept a draft copy that was not proven (path, reason).
+	ActivityKindDraftcopykept ActivityKind = "draftcopykept"
 	// Sent a message (ms).
 	ActivityKindSent ActivityKind = "sent"
 	// A send failed (errorClass, code); retried unless the server refused it.
@@ -915,7 +917,7 @@ const (
 // Valid reports whether v is one of the declared values.
 func (v ActivityKind) Valid() bool {
 	switch v {
-	case ActivityKindConnect, ActivityKindList, ActivityKindMailboxsynced, ActivityKindIdle, ActivityKindPollcaught, ActivityKindFetched, ActivityKindPushed, ActivityKindDraftsaved, ActivityKindSent, ActivityKindSendfailed, ActivityKindSendlater, ActivityKindRulesapplied, ActivityKindRemindfired, ActivityKindAnnounced, ActivityKindErased, ActivityKindPimsynced, ActivityKindPimrefused, ActivityKindTokenrefreshed, ActivityKindSigninneeded, ActivityKindOffline, ActivityKindFailed, ActivityKindDropped:
+	case ActivityKindConnect, ActivityKindList, ActivityKindMailboxsynced, ActivityKindIdle, ActivityKindPollcaught, ActivityKindFetched, ActivityKindPushed, ActivityKindDraftsaved, ActivityKindDraftcopykept, ActivityKindSent, ActivityKindSendfailed, ActivityKindSendlater, ActivityKindRulesapplied, ActivityKindRemindfired, ActivityKindAnnounced, ActivityKindErased, ActivityKindPimsynced, ActivityKindPimrefused, ActivityKindTokenrefreshed, ActivityKindSigninneeded, ActivityKindOffline, ActivityKindFailed, ActivityKindDropped:
 		return true
 	}
 	return false
@@ -938,6 +940,24 @@ const (
 func (v ActivityServer) Valid() bool {
 	switch v {
 	case ActivityServerIMAP, ActivityServerSMTP, ActivityServerCaldav, ActivityServerCarddav, ActivityServerGraph, ActivityServerGtasks, ActivityServerOauth:
+		return true
+	}
+	return false
+}
+
+// DraftCopyKeptReason: Why a draft copy was kept.
+type DraftCopyKeptReason string
+
+const (
+	DraftCopyKeptReasonNotproven DraftCopyKeptReason = "notproven"
+	DraftCopyKeptReasonUntagged  DraftCopyKeptReason = "untagged"
+	DraftCopyKeptReasonLegacyop  DraftCopyKeptReason = "legacyop"
+)
+
+// Valid reports whether v is one of the declared values.
+func (v DraftCopyKeptReason) Valid() bool {
+	switch v {
+	case DraftCopyKeptReasonNotproven, DraftCopyKeptReasonUntagged, DraftCopyKeptReasonLegacyop:
 		return true
 	}
 	return false
@@ -1000,8 +1020,8 @@ func (v ImapCode) Valid() bool {
 	return false
 }
 
-// ActivityEntry: One thing maild did. It has no string field, by design
-// (ADR-0055).
+// ActivityEntry: One thing maild did. It holds no message text (ADR-0055); a
+// draftcopykept entry may hold the mailbox path whose copy was kept.
 type ActivityEntry struct {
 	// Increases by 1 per entry within one run of maild.
 	Seq       int64           `json:"seq"`
@@ -1023,6 +1043,9 @@ type ActivityEntry struct {
 	// An SMTP reply code or an HTTP status.
 	Code     *int64    `json:"code,omitzero"`
 	IMAPCode *ImapCode `json:"imapCode,omitzero"`
+	// A mailbox or server path, for draftcopykept.
+	Path   *string              `json:"path,omitzero"`
+	Reason *DraftCopyKeptReason `json:"reason,omitzero"`
 }
 
 // ActivitySubscription: The state of a new activity subscription.
