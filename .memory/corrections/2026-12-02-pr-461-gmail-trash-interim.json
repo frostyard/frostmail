@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy deletion plan (Gmail)",
+  "correction": "A plan step that enables new copy deletions must not leave Gmail's Trash expunged by an unproven destination UID until a later step; the interim Gmail replay proves the copy, moves it to Trash and deletes nothing there.",
+  "evidence": "frostmail#461 cross-review 1 of 3767aef1 (openai GPT model, repository owner): P2-S1 left Trash expunge by an unproven UID while enabling tag-search deletions",
+  "promoted_to": "docs/plans/0019-prove-a-draft-copy-before-deleting-it.md (P2-S1, TestGmailInterimMovesTheProvenCopyAndDeletesNothingInTrash)"
+}
