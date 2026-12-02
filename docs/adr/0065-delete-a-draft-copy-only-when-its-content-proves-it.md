@@ -64,8 +64,9 @@ message it deletes is that copy. Stored numbers only say where to look first.
   no Message-ID. They never delete anything: the replay settles them and
   records that the copy was kept.
 - **Keep what is not proven.** A copy that is not proven stays on the server.
-  maild records an Activity entry that names the account and the mailbox, and
-  settles the op.
+  maild settles the op and records the Activity entry `draftcopykept`. It
+  holds the account, the mailbox path and a reason: `notProven` for a message
+  that fails the proof, `legacyOp` for an op queued before this decision.
 - **Without UIDPLUS.** After the APPEND, the save searches for its tag and binds
   only the UID it proves. Without a proof it binds no UID, and a later deletion
   finds the copy by its tag.
@@ -76,9 +77,47 @@ message it deletes is that copy. Stored numbers only say where to look first.
 - **Gmail.** The copy is proven in its folder, then moved to Trash. In Trash the
   moved UID is proven again before it is marked `\Deleted` and expunged. If that
   proof fails, the message stays in Trash.
-- **`draft.open`.** When a draft is made from a stored copy, the copy's tag is
-  read from the message's own header, not from a membership row. When the
-  header cannot be read, the draft adopts the copy as untagged.
+- **`draft.open`.** When a draft is made from a stored copy, the tag is parsed
+  from the message's raw bytes, which `draft.open` already loads. Exactly one
+  `X-Frostmail-Copy` field makes the copy tagged. No field makes it untagged.
+  More than one field, or a parse failure, makes it unprovable: the draft
+  records no copy, and no deletion can take that message. The path and UID
+  are the Drafts membership of the message opened. The proof at deletion
+  makes a stale UID harmless.
+- **Exact means exact.** A message with more than one `Message-ID` or
+  `X-Frostmail-Copy` field is not proven. Folded header lines are unfolded
+  first. The tag is compared byte for byte after trimming white space. The
+  Message-ID is compared case-sensitively without its angle brackets and
+  surrounding white space.
+- **Every exact match goes.** A tag names one save, so every message in the
+  mailbox whose Message-ID and tag both match exactly is that save's copy, for
+  example a duplicate another client made. All of them are deleted. A message
+  that matches only one of the two fields is kept.
+- **One selection.** The proof and the `STORE`, `MOVE` and `UID EXPUNGE` that
+  act on it run on one connection in one selection of the mailbox. UIDs cannot
+  change within a selection. A reconnect or a new `SELECT` between them means
+  proving again from the start.
+- **Errors.** A connection, authentication or timeout error, a cancellation,
+  or a lost reply leaves the op queued for the next replay, which proves again
+  from the start. A copy already marked `\Deleted` or already moved still
+  proves, so a retry after a lost reply is safe. The op settles only on a
+  conclusive answer: the copy was deleted; no message matches, because the copy
+  is already gone; the mailbox does not exist (`SELECT` answers `NO`); or the
+  copy is not proven. Only the last of these records the Activity entry.
+- **Gmail.** When the `MOVE` gives no `COPYUID`, or a retry follows an
+  uncertain `MOVE`, the replay finds the copy in Trash by its tag and proves it
+  there before any flag change. A copy that cannot be proven in Trash stays in
+  Trash.
+- **Saving.** The tag is written to the draft's row as pending in its own
+  transaction before the `APPEND`. After the `APPEND`, one transaction reads the
+  draft's row and records the new copy (path, UID or 0, tag). It queues the
+  deletion of the copy that the row held before, or of the new copy when the
+  draft was deleted or sent in the meantime. If maild stops between the
+  `APPEND` and that transaction, the next save finds the pending tag and queues
+  its copy's deletion by tag, so no copy is left untracked.
+- **The op's format.** The op keeps its kind (`delete`). Its new payload holds
+  `path`, `uid`, `messageId` and `tag`, with no `mailbox` field. An older maild
+  that replays it finds no mailbox and settles it without deleting anything.
 
 ## Consequences
 
@@ -92,7 +131,12 @@ message it deletes is that copy. Stored numbers only say where to look first.
   when this happens.
 - Drafts copies carry one more header, which other clients show only in the raw
   source.
-- The copy-deletion code is a high-risk path in `.github/risk-paths.json`.
+- The copy-deletion code is an `L1` (data loss) path in
+  `.github/risk-paths.json`: the file that queues, proves and deletes copies
+  (`internal/mailsync/draftcopy.go`), the save that records them
+  (`internal/mailsync/drafts.go`), `draft.open` and `draft.delete`
+  (`internal/engine/compose.go`), and the IMAP helpers for the exact fetch and
+  the deletion.
 - `draft.move`, choosing the From address from another account
   ([#447](https://github.com/frostyard/frostmail/pull/447),
   [#448](https://github.com/frostyard/frostmail/pull/448)), is not part of this
