@@ -304,3 +304,54 @@ func TestDraftsSurviveARestart(t *testing.T) {
 		return len(copies) == 1 && bytes.Contains(copies[0], []byte("Subject: Integration: draft after restart"))
 	})
 }
+
+// The Dovecot control of plan 0019 P1-S1: successive copies carry different
+// tags and the sent message carries none.
+func TestDraftCopiesCarryFreshTagsOnDovecot(t *testing.T) {
+	h := startIT(t, t.TempDir(), true, nil)
+	d := h.draftTo("Integration: tagged copies")
+	row, err := h.srv.DB.GetDraft(t.Context(), d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copies := func() [][]byte {
+		return mailboxMessages(t, h.host, "test4@mailtest.test", "Drafts", row.MessageID)
+	}
+	waitUntil(t, 30*time.Second, "the first tagged copy", func() bool {
+		raws := copies()
+		return len(raws) == 1 && len(copyHeaderValues(raws[0], "X-Frostmail-Copy")) == 1
+	})
+	first := copyHeaderValues(copies()[0], "X-Frostmail-Copy")[0]
+	if first == "" {
+		t.Fatal("the first copy has an empty tag")
+	}
+	content := d.Content
+	content.Subject = "Integration: tagged copies, again"
+	if _, err := h.c.Draft().Update(t.Context(), &api.DraftUpdateParams{ID: d.ID, Content: content}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 30*time.Second, "the second tagged copy", func() bool {
+		raws := copies()
+		if len(raws) != 1 {
+			return false
+		}
+		tags := copyHeaderValues(raws[0], "X-Frostmail-Copy")
+		return len(tags) == 1 && tags[0] != "" && tags[0] != first
+	})
+	second := copyHeaderValues(copies()[0], "X-Frostmail-Copy")[0]
+	if second == first {
+		t.Fatalf("both copies carry tag %q", first)
+	}
+	item, err := h.c.Draft().Send(t.Context(), &api.DraftSendParams{ID: d.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.waitOutbox(item.ID, api.OutboxStateSent, 30*time.Second)
+	waitUntil(t, 30*time.Second, "the sent copy", func() bool {
+		return len(mailboxMessages(t, h.host, "test4@mailtest.test", "Sent", row.MessageID)) == 1
+	})
+	sent := mailboxMessages(t, h.host, "test4@mailtest.test", "Sent", row.MessageID)[0]
+	if tags := copyHeaderValues(sent, "X-Frostmail-Copy"); len(tags) != 0 {
+		t.Fatalf("the sent message carries X-Frostmail-Copy: %q", tags)
+	}
+}

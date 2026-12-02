@@ -996,6 +996,9 @@ func (s *Session) Append(ctx context.Context, mailbox string, raw []byte, flags 
 	if err != nil {
 		return 0, fmt.Errorf("append to %s: %w", mailbox, err)
 	}
+	if !s.Caps.UIDPlus {
+		return 0, nil // no APPENDUID: the caller finds its own copy
+	}
 	return uint32(d.UID), nil
 }
 

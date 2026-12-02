@@ -5,10 +5,13 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"net/mail"
+	"net/textproto"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,7 +35,13 @@ type sendHarness struct {
 
 func newSendHarness(t *testing.T, undo time.Duration) *sendHarness {
 	t.Helper()
-	mem := imapxtest.StartMemFull(t)
+	return newSendHarnessMem(t, undo, imapxtest.StartMemFull(t))
+}
+
+// newSendHarnessMem is newSendHarness on mem, for a server without UIDPLUS or
+// with a held APPEND.
+func newSendHarnessMem(t *testing.T, undo time.Duration, mem *imapxtest.Mem) *sendHarness {
+	t.Helper()
 	sm := smtpxtest.Start(t, imapxtest.Password)
 	cfg := testConfig
 	cfg.DraftQuiet = 20 * time.Millisecond
@@ -521,4 +530,210 @@ func TestReadOnlyAccountDoesNotSendOrCopyDrafts(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.waitServer("Drafts", "the draft copy", func(raws [][]byte) bool { return len(raws) == 1 })
+}
+
+// copyHeaderValues returns every value of key in raw, unfolded and unmerged.
+func copyHeaderValues(raw []byte, key string) []string {
+	msg, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return nil
+	}
+	return msg.Header[textproto.CanonicalMIMEHeaderKey(key)]
+}
+
+// draftCopyFields reads a draft row's recorded and pending copy fields.
+func draftCopyFields(t *testing.T, h *sendHarness, id int64) (uid uint32, path, tag, pendingPath, pendingTag string) {
+	t.Helper()
+	err := h.srv.DB.Tx(t.Context(), func(tx *store.Tx) error {
+		return tx.QueryRowContext(t.Context(), `SELECT server_uid, server_path, server_tag,
+			pending_path, pending_tag FROM drafts WHERE id = ?`, id).
+			Scan(&uid, &path, &tag, &pendingPath, &pendingTag)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return uid, path, tag, pendingPath, pendingTag
+}
+
+func TestDraftCopyGetsANewTagEachSave(t *testing.T) {
+	h := newSendHarness(t, 0)
+	ctx := t.Context()
+	d := h.draft("First", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "the first tagged copy", func(raws [][]byte) bool { return len(raws) == 1 })
+	first := h.serverMessages("Drafts")[0]
+	tags := copyHeaderValues(first, "X-Frostmail-Copy")
+	if len(tags) != 1 || tags[0] == "" {
+		t.Fatalf("first copy X-Frostmail-Copy = %q", tags)
+	}
+	_, path, tag, _, _ := draftCopyFields(t, h, d.ID)
+	if path != "Drafts" || tag != tags[0] {
+		t.Fatalf("stored copy = path %q tag %q; header %q", path, tag, tags[0])
+	}
+
+	content := d.Content
+	content.Subject = "Second"
+	if _, err := h.c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: content}); err != nil {
+		t.Fatal(err)
+	}
+	h.waitServer("Drafts", "the second tagged copy", func(raws [][]byte) bool {
+		secondTags := copyHeaderValues(raws[0], "X-Frostmail-Copy")
+		return len(raws) == 1 && len(secondTags) == 1 && secondTags[0] != tags[0]
+	})
+	second := h.serverMessages("Drafts")[0]
+	tags2 := copyHeaderValues(second, "X-Frostmail-Copy")
+	if len(tags2) != 1 || tags2[0] == "" || tags2[0] == tags[0] {
+		t.Fatalf("second copy X-Frostmail-Copy = %q; first %q", tags2, tags[0])
+	}
+	_, _, tag2, _, _ := draftCopyFields(t, h, d.ID)
+	if tag2 != tags2[0] {
+		t.Fatalf("stored tag %q; second header %q", tag2, tags2[0])
+	}
+}
+
+func TestSentMessageCarriesNoTag(t *testing.T) {
+	h := newSendHarness(t, 0)
+	ctx := t.Context()
+	d := h.draft("Sent", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "the tagged draft copy", func(raws [][]byte) bool { return len(raws) == 1 })
+	item, err := h.c.Draft().Send(ctx, &api.DraftSendParams{ID: d.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.waitOutbox(item.ID, api.OutboxStateSent)
+	h.waitServer("Sent", "the sent message", func(raws [][]byte) bool { return len(raws) == 1 })
+	for name, raw := range map[string][]byte{"SMTP": h.smtp.Messages()[0].Data, "Sent": h.serverMessages("Sent")[0]} {
+		if tags := copyHeaderValues(raw, "X-Frostmail-Copy"); len(tags) != 0 {
+			t.Errorf("%s message carries X-Frostmail-Copy: %q", name, tags)
+		}
+	}
+}
+
+func TestSaveWithoutUIDPlusBindsOnlyItsOwnCopy(t *testing.T) {
+	// Another client saves after the second copy is stored: its UID is higher
+	// and its Message-ID contains the draft's, the substring trap of the old
+	// search.
+	const other = "From: Other <other@x.test>\r\nSubject: Other\r\nMessage-ID: <other-x@y>\r\n" +
+		"X-Frostmail-Copy: not-the-drafts\r\n\r\nother\r\n"
+	var mem *imapxtest.Mem
+	var appends atomic.Int32
+	mem = imapxtest.StartMemAfterAppend(t, func() {
+		if appends.Add(1) != 2 {
+			return
+		}
+		if _, err := mem.User.Append("Drafts", strings.NewReader(other), &imap.AppendOptions{Flags: []imap.Flag{imap.FlagDraft}}); err != nil {
+			t.Errorf("append the other client's copy: %v", err)
+		}
+	})
+	h := newSendHarnessMem(t, 0, mem)
+	ctx := t.Context()
+	d := h.draft("Mine", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "the first copy", func(raws [][]byte) bool { return len(raws) == 1 })
+	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE drafts SET msgid_hdr = ? WHERE id = ?`, "x@y", d.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	content := d.Content
+	content.Subject = "Mine again"
+	if _, err := h.c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: content}); err != nil {
+		t.Fatal(err)
+	}
+	h.waitServer("Drafts", "the second copy", func(raws [][]byte) bool {
+		for _, raw := range raws {
+			if bytes.Contains(raw, []byte("Subject: Mine again")) {
+				return true
+			}
+		}
+		return false
+	})
+	uid, path, tag, _, _ := draftCopyFields(t, h, d.ID)
+	if path != "Drafts" || uid == 0 || tag == "" {
+		t.Fatalf("bound copy = path %q uid %d tag %q", path, uid, tag)
+	}
+	s, err := imapx.Open(ctx, mem.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Select(ctx, "Drafts"); err != nil {
+		t.Fatal(err)
+	}
+	tagUIDs, err := s.SearchHeader(ctx, "X-Frostmail-Copy", tag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers, err := s.FetchCopyHeaders(ctx, tagUIDs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var own uint32
+	for _, header := range headers {
+		if len(header.Tags) == 1 && strings.TrimSpace(header.Tags[0]) == tag {
+			own = header.UID
+		}
+	}
+	otherUIDs, err := s.SearchMessageID(ctx, "other-x@y")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own == 0 || uid != own {
+		t.Fatalf("bound uid %d; uids with the tag = %v, own %d", uid, tagUIDs, own)
+	}
+	if slices.Contains(otherUIDs, uid) {
+		t.Fatalf("bound the other client's uid %d (%v)", uid, otherUIDs)
+	}
+}
+
+func TestDraftOpenReadsTheCopyTag(t *testing.T) {
+	base := "From: Ann <ann@x.test>\r\nTo: bob@x.test\r\nSubject: Saved elsewhere\r\n" +
+		"Message-ID: <opened@x.test>\r\nContent-Type: text/plain\r\n"
+	for _, tc := range []struct {
+		name, extra string
+		wantTag     string
+		wantCopy    bool
+	}{
+		{"one tag", "X-Frostmail-Copy: adopted-tag\r\n", "adopted-tag", true},
+		{"untagged", "", "", true},
+		{"two tags", "X-Frostmail-Copy: one\r\nX-Frostmail-Copy: two\r\n", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newSendHarness(t, 0)
+			id := h.deliver("Drafts", base+tc.extra+"\r\nHalf done\r\n", "Saved elsewhere", imap.FlagDraft)
+			d, err := h.c.Draft().Open(t.Context(), &api.DraftOpenParams{MessageID: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			uid, path, tag, _, _ := draftCopyFields(t, h, d.ID)
+			if tc.wantCopy {
+				if uid == 0 || path != "Drafts" || tag != tc.wantTag {
+					t.Fatalf("copy = uid %d path %q tag %q; want copied tag %q", uid, path, tag, tc.wantTag)
+				}
+			} else if uid != 0 || path != "" || tag != "" {
+				t.Fatalf("unprovable copy = uid %d path %q tag %q; want none", uid, path, tag)
+			}
+		})
+	}
+
+}
+
+func TestSaveRecordsAndClearsThePendingCopy(t *testing.T) {
+	mem, hold := imapxtest.StartMemHoldingAppends(t)
+	h := newSendHarnessMem(t, 0, mem)
+	d := h.draft("Pending", []api.Address{bob}, nil, nil)
+	select {
+	case <-hold.Reached:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the save never reached APPEND")
+	}
+	_, path, tag, pendingPath, pendingTag := draftCopyFields(t, h, d.ID)
+	if pendingPath != "Drafts" || pendingTag == "" || path != "" || tag != "" {
+		t.Fatalf("while held: path %q tag %q pending %q %q", path, tag, pendingPath, pendingTag)
+	}
+	close(hold.Release)
+	h.waitServer("Drafts", "the recorded copy", func(raws [][]byte) bool { return len(raws) == 1 })
+	_, path, tag, pendingPath, pendingTag = draftCopyFields(t, h, d.ID)
+	if pendingPath != "" || pendingTag != "" || path != "Drafts" || tag == "" {
+		t.Fatalf("after APPEND: path %q tag %q pending %q %q", path, tag, pendingPath, pendingTag)
+	}
 }

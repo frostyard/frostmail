@@ -3,7 +3,11 @@ package mailsync
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base32"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/frostyard/frostmail/api"
@@ -64,11 +68,23 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		if a.unsaved[d.ID].Equal(d.UpdatedAt) {
 			continue // refused before, unchanged since
 		}
-		raw, err := a.draftCopy(ctx, d)
+		tag, err := newDraftCopyTag()
+		if err != nil {
+			return err
+		}
+		raw, err := a.draftCopy(ctx, d, tag)
 		if err != nil {
 			a.m.log.Warn("draft copy", "account", a.acct.ID, "draft", d.ID, "err", err)
 			a.unsaved[d.ID] = d.UpdatedAt
 			continue
+		}
+		if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+			return tx.SetDraftPendingCopy(ctx, d.ID, mb.Path, tag)
+		}); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				continue // discarded while saving
+			}
+			return err
 		}
 		uid, err := cmd.Append(ctx, mb.Path, raw, []string{`\Draft`, `\Seen`})
 		if imapx.IsServerError(err) {
@@ -79,32 +95,42 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		if err != nil {
 			return err
 		}
-		if uid == 0 { // no UIDPLUS: find the copy by its Message-ID
+		if uid == 0 { // no UIDPLUS: bind only the copy this save proved
 			if _, err := cmd.Select(ctx, mb.Path); err != nil {
 				return err
 			}
-			uids, err := cmd.SearchMessageID(ctx, d.MessageID)
+			uids, err := cmd.SearchHeader(ctx, "X-Frostmail-Copy", tag)
 			if err != nil {
 				return err
 			}
-			for _, u := range uids {
-				if u != d.ServerUID {
-					uid = max(uid, u)
+			headers, err := cmd.FetchCopyHeaders(ctx, uids)
+			if err != nil {
+				return err
+			}
+			var matched []uint32
+			for _, h := range headers {
+				if len(h.MessageIDs) == 1 && len(h.Tags) == 1 &&
+					canonicalMessageID(h.MessageIDs[0]) == d.MessageID &&
+					strings.TrimSpace(h.Tags[0]) == tag {
+					matched = append(matched, h.UID)
 				}
+			}
+			if len(matched) == 1 {
+				uid = matched[0]
 			}
 		}
 		delete(a.unsaved, d.ID)
 		saved++
 		err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
-			err := tx.SetDraftServerCopy(ctx, d.ID, uid, d.UpdatedAt)
+			prev, err := tx.RecordDraftServerCopy(ctx, d.ID, mb.Path, uid, tag, d.UpdatedAt)
 			if errors.Is(err, store.ErrNotFound) { // discarded while saving
 				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, uid)
 			}
 			if err != nil {
 				return err
 			}
-			if d.ServerUID != 0 && d.ServerUID != uid {
-				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, d.ServerUID)
+			if prev.ServerUID != 0 && prev.ServerUID != uid {
+				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, prev.ServerUID)
 			}
 			return nil
 		})
@@ -123,7 +149,7 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 
 // draftCopy builds a draft's server copy: Bcc kept, and recipients the
 // builder would refuse (half-typed addresses) left out.
-func (a *actor) draftCopy(ctx context.Context, d store.Draft) ([]byte, error) {
+func (a *actor) draftCopy(ctx context.Context, d store.Draft, tag string) ([]byte, error) {
 	ident, err := a.m.db.GetIdentity(ctx, d.Content.IdentityID)
 	if err != nil || ident.AccountID != d.AccountID {
 		if ident, err = a.m.db.DefaultIdentity(ctx, d.AccountID); err != nil {
@@ -132,6 +158,7 @@ func (a *actor) draftCopy(ctx context.Context, d store.Draft) ([]byte, error) {
 	}
 	m := DraftMessage(d, ident, a.m.blobs, a.m.cfg.Parts, d.UpdatedAt)
 	m.WriteBcc = true
+	m.CopyTag = tag
 	m.To, m.Cc, m.Bcc = validOnly(m.To), validOnly(m.Cc), validOnly(m.Bcc)
 	var buf bytes.Buffer
 	if err := compose.Build(&buf, m); err != nil {
@@ -148,4 +175,22 @@ func validOnly(list []compose.Address) []compose.Address {
 		}
 	}
 	return out
+}
+
+// newDraftCopyTag returns a new 128-bit random, base32 draft copy tag.
+func newDraftCopyTag() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", fmt.Errorf("draft copy tag: %w", err)
+	}
+	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b[:]), nil
+}
+
+// canonicalMessageID trims white space and the angle brackets around a
+// Message-ID value, keeping its case.
+func canonicalMessageID(v string) string {
+	v = strings.TrimSpace(v)
+	v = strings.TrimPrefix(v, "<")
+	v = strings.TrimSuffix(v, ">")
+	return strings.TrimSpace(v)
 }
