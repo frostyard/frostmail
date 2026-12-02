@@ -104,10 +104,19 @@ jobs:
             exit 1
           fi
           packaging/flatpak/stamp-version.sh "${BASH_REMATCH[1]}" "${COMMIT::12}"
+      # Restore the action's exact source/build cache before the retried
+      # source fetch, so a warm run does not re-download. The action's own
+      # restore is disabled below to avoid a second restore; its save stays on.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .flatpak-builder
+          key: flatpak-builder-${{ hashFiles('packaging/flatpak/org.frostyard.Frostmail.json', 'packaging/flatpak/go-sources.json') }}-x86_64
+
       # A download timeout or an HTTP/2 reset in the source phase (issue #445)
-      # gets a bounded retry before the build. The pinned build action still
-      # runs once, with the same .flatpak-builder state, so a build, smoke or
-      # test failure is not retried.
+      # gets a bounded retry before the build. The retry is download-only: it
+      # installs no runtime or SDK. The pinned build action still runs once,
+      # with the same .flatpak-builder state, so a build, smoke or test failure
+      # is not retried.
       - name: Fetch the Flatpak sources
         run: scripts/flatpak-fetch-sources.sh
 
@@ -122,6 +131,10 @@ jobs:
           # always rebuilds, and a change of the manifest or of a sources
           # file starts the cache afresh.
           cache-key: flatpak-builder-${{ hashFiles('packaging/flatpak/org.frostyard.Frostmail.json', 'packaging/flatpak/go-sources.json') }}
+          # The source fetch restored this exact key before downloading; do
+          # not restore it a second time. The action still saves the built
+          # state under the same key.
+          restore-cache: false
 
       - name: Export the OCI image
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

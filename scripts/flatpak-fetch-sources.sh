@@ -27,8 +27,7 @@ esac
 i=1
 while :; do
 	if flatpak-builder --download-only --disable-rofiles-fuse \
-		--install-deps-from=flathub --arch=x86_64 \
-		--state-dir "$state_dir" "$build_dir" "$manifest"; then
+		--arch=x86_64 --state-dir "$state_dir" "$build_dir" "$manifest"; then
 		exit 0
 	fi
 	if [ "$i" -ge "$attempts" ]; then

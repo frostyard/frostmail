@@ -93,6 +93,9 @@ func TestFlatpakSourceFetchRetriesATransientFailure(t *testing.T) {
 		if !strings.Contains(call, "--download-only") || !strings.Contains(call, "org.frostyard.Frostmail.json") {
 			t.Fatalf("call = %q, want the download-only source phase", call)
 		}
+		if strings.Contains(call, "--install-deps-from") {
+			t.Fatalf("call = %q installs runtime dependencies; the retry is source-only", call)
+		}
 	}
 }
 
@@ -131,19 +134,37 @@ func TestFlatpakRetryCoversOnlyTheSourceDownload(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(workflow)
+	restore := strings.Index(text, "uses: actions/cache/restore@")
 	fetch := strings.Index(text, "name: Fetch the Flatpak sources")
-	build := strings.Index(text, "uses: flatpak/flatpak-github-actions/flatpak-builder@")
-	if fetch < 0 || build < 0 || fetch > build {
-		t.Fatalf("the source-fetch step is not before the build action")
+	build := strings.Index(text, "name: Build and test")
+	if restore < 0 || fetch < 0 || build < 0 || restore >= fetch || fetch >= build {
+		t.Fatalf("the cache restore, source fetch and build steps are not in order")
 	}
-	action := text[build:]
-	if end := strings.Index(action, "- name:"); end > 0 {
-		action = action[:end]
+	step := text[build:]
+	if end := strings.Index(step, "\n      - name:"); end > 0 {
+		step = step[:end]
 	}
-	if strings.Contains(action, "continue-on-error") || strings.Contains(action, "--download-only") {
-		t.Fatalf("the build action is wrapped or retried:\n%s", action)
+	if strings.Contains(step, "continue-on-error") || strings.Contains(step, "--download-only") ||
+		strings.Contains(step, "scripts/flatpak-fetch-sources.sh") {
+		t.Fatalf("the Build and test step is wrapped or retried:\n%s", step)
 	}
-	if !strings.Contains(action, "run-tests: true") {
-		t.Fatalf("the build action lost its smoke/tests:\n%s", action)
+	if !strings.Contains(step, "run-tests: true") || !strings.Contains(step, "restore-cache: false") {
+		t.Fatalf("the build action lost its tests or its restore setting:\n%s", step)
+	}
+	if strings.Contains(step, "state-dir:") || strings.Contains(step, "build-dir:") {
+		t.Fatalf("the build step changes the shared cache directory:\n%s", step)
+	}
+	script, err := os.ReadFile(filepath.Join(root, "scripts/flatpak-fetch-sources.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(script), "--install-deps-from") {
+		t.Fatal("the source-only retry installs runtime dependencies")
+	}
+	// The restore and the action resolve the same key: the action appends the
+	// architecture to its explicit cache-key.
+	key := "flatpak-builder-${{ hashFiles('packaging/flatpak/org.frostyard.Frostmail.json', 'packaging/flatpak/go-sources.json') }}"
+	if !strings.Contains(text[restore:fetch], key+"-x86_64") || !strings.Contains(step, "cache-key: "+key) {
+		t.Fatalf("the restore key and the action cache-key do not resolve to the same key")
 	}
 }
