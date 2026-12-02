@@ -869,6 +869,9 @@ const (
 	ActivityKindMailboxsynced ActivityKind = "mailboxsynced"
 	// IDLE woke for a mailbox with news (mailboxId).
 	ActivityKindIdle ActivityKind = "idle"
+	// The poll backstop found new mail in the watched mailbox that IDLE had not
+	// reconciled (mailboxId, n messages).
+	ActivityKindPollcaught ActivityKind = "pollcaught"
 	// Fetched message bodies (n messages, bytes, ms).
 	ActivityKindFetched ActivityKind = "fetched"
 	// Replayed offline changes to the server (n changes).
@@ -912,7 +915,7 @@ const (
 // Valid reports whether v is one of the declared values.
 func (v ActivityKind) Valid() bool {
 	switch v {
-	case ActivityKindConnect, ActivityKindList, ActivityKindMailboxsynced, ActivityKindIdle, ActivityKindFetched, ActivityKindPushed, ActivityKindDraftsaved, ActivityKindSent, ActivityKindSendfailed, ActivityKindSendlater, ActivityKindRulesapplied, ActivityKindRemindfired, ActivityKindAnnounced, ActivityKindErased, ActivityKindPimsynced, ActivityKindPimrefused, ActivityKindTokenrefreshed, ActivityKindSigninneeded, ActivityKindOffline, ActivityKindFailed, ActivityKindDropped:
+	case ActivityKindConnect, ActivityKindList, ActivityKindMailboxsynced, ActivityKindIdle, ActivityKindPollcaught, ActivityKindFetched, ActivityKindPushed, ActivityKindDraftsaved, ActivityKindSent, ActivityKindSendfailed, ActivityKindSendlater, ActivityKindRulesapplied, ActivityKindRemindfired, ActivityKindAnnounced, ActivityKindErased, ActivityKindPimsynced, ActivityKindPimrefused, ActivityKindTokenrefreshed, ActivityKindSigninneeded, ActivityKindOffline, ActivityKindFailed, ActivityKindDropped:
 		return true
 	}
 	return false

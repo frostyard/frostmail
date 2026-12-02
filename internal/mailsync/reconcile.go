@@ -19,6 +19,12 @@ import (
 // point and to run again: inserts are idempotent on (mailbox, uid), and the
 // sync state that arms the fast path is stored last.
 func (a *actor) reconcile(ctx context.Context, cmd *imapx.Session, mb store.Mailbox) error {
+	_, err := a.reconcileCounted(ctx, cmd, mb)
+	return err
+}
+
+// reconcileCounted is reconcile, reporting how many new messages it added.
+func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb store.Mailbox) (int, error) {
 	began := time.Now()
 	path := mb.Path
 	a.setStatus(func(s *api.SyncStatus) {
@@ -26,11 +32,11 @@ func (a *actor) reconcile(ctx context.Context, cmd *imapx.Session, mb store.Mail
 	})
 	sel, err := cmd.Select(ctx, mb.Path)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	st, ok, err := a.m.db.MailboxSyncState(ctx, mb.ID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if ok && st.UIDValidity != sel.UIDValidity {
 		// Every UID is invalid: drop the local copies and resync. Bodies
@@ -38,34 +44,34 @@ func (a *actor) reconcile(ctx context.Context, cmd *imapx.Session, mb store.Mail
 		a.m.log.Info("uidvalidity changed", "account", a.acct.ID, "mailbox", mb.Path)
 		local, err := a.m.db.MailboxUIDs(ctx, mb.ID)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if err := a.remove(ctx, mb, local); err != nil {
-			return err
+			return 0, err
 		}
 		ok = false
 	}
 	if ok && cmd.Caps.CondStore && st.UIDNext == sel.UIDNext && st.ServerCount == sel.Messages && st.HighestModSeq == sel.HighestModSeq {
-		return nil // fast path: nothing moved
+		return 0, nil // fast path: nothing moved
 	}
 
 	local, err := a.m.db.MailboxUIDs(ctx, mb.ID)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	server := local
 	if now := a.m.windowNow(); a.mustSearch(ok, st, sel, len(local), now) {
 		if server, err = cmd.UIDsSince(ctx, windowAt(a.acct.SyncDays, now)); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	added, gone, kept := diffUIDs(local, server)
 	if added, err = a.notLeaving(ctx, mb.ID, added); err != nil {
-		return err
+		return 0, err
 	}
 
 	if err := a.remove(ctx, mb, gone); err != nil {
-		return err
+		return 0, err
 	}
 	// Newest first, so a fresh account shows recent mail early.
 	slices.Reverse(added)
@@ -74,11 +80,11 @@ func (a *actor) reconcile(ctx context.Context, cmd *imapx.Session, mb store.Mail
 		chunk := added[start:min(start+a.m.cfg.Chunk, len(added))]
 		headers, err := cmd.FetchHeaders(ctx, chunk)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		ids, err := a.insert(ctx, mb, headers, ok && !a.acct.ReadOnly)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		if ok {
 			a.fresh = append(a.fresh, ids...) // new mail, not the first sync; the scope decides (announceNew)
@@ -97,11 +103,11 @@ func (a *actor) reconcile(ctx context.Context, cmd *imapx.Session, mb store.Mail
 			chunk := kept[start:min(start+5*a.m.cfg.Chunk, len(kept))]
 			ups, err := cmd.FetchFlags(ctx, chunk, since)
 			if err != nil {
-				return err
+				return 0, err
 			}
 			n, err := a.applyFlags(ctx, mb, ups)
 			if err != nil {
-				return err
+				return 0, err
 			}
 			changed += n
 		}
@@ -111,10 +117,10 @@ func (a *actor) reconcile(ctx context.Context, cmd *imapx.Session, mb store.Mail
 		UIDValidity: sel.UIDValidity, UIDNext: sel.UIDNext, HighestModSeq: sel.HighestModSeq,
 		ServerCount: sel.Messages, LastSyncAt: a.m.windowNow(),
 	}); err != nil {
-		return err
+		return 0, err
 	}
 	a.record(activity.MailboxSynced(a.acct.ID, mb.ID, len(added), changed, len(gone), time.Since(began)))
-	return nil
+	return len(added), nil
 }
 
 // notLeaving is uids without those that queued moves take out of the

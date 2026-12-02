@@ -16,12 +16,15 @@ Code: `internal/mailsync` (`Manager`, `actor`, `reconcile`, `ops`) over
   incremental sync of other folders > **P4** backfill and prefetch.
 - Connections per account (Gmail allows 15): C1 runs commands and
   polling; C2 IDLEs on INBOX (All Mail on Gmail), re-issuing IDLE every 25
-  minutes and treating 10 silent minutes as dead; C3 fetches the bodies the
-  user opens and prefetches others (`internal/mailsync/bodies.go`), so
-  reading never waits behind a long pass on C1. C3 opens on demand,
-  examines mailboxes read-only, keeps the mailbox it examined for the next
-  request, and closes after two minutes with nothing to fetch. Provider
-  profiles can lower the count.
+  minutes (`IdleMax`) so a server timeout does not end the watch; C3 fetches
+  the bodies the user opens and prefetches others
+  (`internal/mailsync/bodies.go`), so reading never waits behind a long pass
+  on C1. C3 opens on demand, examines mailboxes read-only, keeps the mailbox
+  it examined for the next request, and closes after two minutes with
+  nothing to fetch. Provider profiles can lower the count.
+- TCP keepalive stays on: the default `net.Dialer` in
+  `internal/imapx/dial.go` sends a probe after 15 silent seconds, so a path
+  that died without a close is noticed without an application heartbeat.
 - Connect: CAPABILITY, ID; CONDSTORE needs no ENABLE because
   `SELECT … (CONDSTORE)` turns it on (RFC 7162 3.1);
   `LIST "" "*" RETURN (SPECIAL-USE SUBSCRIBED)`, with role fallback by name
@@ -136,10 +139,16 @@ Dovecot and Fastmail.
 
 - INBOX: C2 IDLEs; any unsolicited EXISTS, EXPUNGE or FETCH ends the IDLE and
   queues a reconcile pass for INBOX (target: visible to clients within 5 s).
+- The poll backstop: every poll interval (default 5 minutes) C1 also
+  reconciles INBOX, by `SELECT` and the pass's fast path, and never with a
+  `STATUS` on the mailbox C2 may have selected (RFC 3501 §6.3.10). Mail an
+  IDLE watch stops reporting therefore arrives within one interval. A pass
+  that inserts new mail records an activity entry for it; an unchanged pass
+  takes the fast path and records nothing, and a flag-only change records no
+  new-mail entry.
 - Other mailboxes: `STATUS (MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ)` on
-  C1 every poll interval (default 5 minutes), and a pass for each mailbox
-  whose status differs from the stored state. NOTIFY (Dovecot) can replace
-  polling later.
+  C1 every poll interval, and a pass for each mailbox whose status differs
+  from the stored state. NOTIFY (Dovecot) can replace polling later.
 
 ## UIDVALIDITY change
 

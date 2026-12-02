@@ -19,6 +19,7 @@ enums:
       - {name: list, doc: "Listed the account's mailboxes (n mailboxes, ms)."}
       - {name: mailboxsynced, doc: "Reconciled a mailbox (mailboxId; added, changed and removed messages; ms)."}
       - {name: idle, doc: "IDLE woke for a mailbox with news (mailboxId)."}
+      - {name: pollcaught, doc: "The poll backstop found new mail in the watched mailbox that IDLE had not reconciled (mailboxId, n messages)."}
       - {name: fetched, doc: "Fetched message bodies (n messages, bytes, ms)."}
       - {name: pushed, doc: "Replayed offline changes to the server (n changes)."}
       - {name: draftsaved, doc: "Saved a draft's copy on the server."}

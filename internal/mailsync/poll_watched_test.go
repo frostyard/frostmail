@@ -1,0 +1,103 @@
+package mailsync_test
+
+import (
+	"io"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/emersion/go-imap/v2"
+
+	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/activity"
+	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
+)
+
+// memLiteral is an APPEND body for the memory server.
+type memLiteral struct {
+	data []byte
+	off  int
+}
+
+func (l *memLiteral) Read(p []byte) (int, error) {
+	if l.off >= len(l.data) {
+		return 0, io.EOF
+	}
+	n := copy(p, l.data[l.off:])
+	l.off += n
+	return n, nil
+}
+
+func (l *memLiteral) Size() int64 { return int64(len(l.data)) }
+
+// TestPollRefreshesTheWatchedInbox covers the poll backstop: the watch on
+// INBOX reports no update, so a message appended after the first sync must
+// reach the store and the activity stream through the normal poll, which
+// refreshes the watched mailbox with SELECT and its fast path rather than a
+// STATUS. The second, unchanged poll must take that fast path instead of a
+// reconcile, and must record no second catch.
+func TestPollRefreshesTheWatchedInbox(t *testing.T) {
+	mem, counts := imapxtest.StartMemCondStore(t)
+	cfg := testConfig
+	cfg.PollInterval = 200 * time.Millisecond
+	h := newHarnessWith(t, mem.DialOptions(), imapxtest.Password, cfg)
+	h.waitPhase(api.SyncPhaseIdle)
+	// The watch's first wake reconciles INBOX once; let it settle, so the
+	// append below is the poll's to find.
+	h.waitActivity(api.ActivityKindIdle, nil)
+	h.waitPhase(api.SyncPhaseIdle)
+	inbox := h.inbox()
+	if got := h.subjects(inbox.ID); len(got) != 0 {
+		t.Fatalf("INBOX starts with %q", got)
+	}
+
+	seq := int64(0)
+	for _, e := range h.srv.Activity.Recent(activity.MaxRecent) {
+		seq = max(seq, e.Seq)
+	}
+	raw := "From: Sender <sender@x.test>\r\nTo: ann@x.test\r\nSubject: Poll backstop\r\n" +
+		"Message-ID: <poll-backstop@x.test>\r\nDate: Mon, 09 Nov 2026 09:41:00 +0000\r\n\r\nnew\r\n"
+	if _, err := mem.User.Append("INBOX", &memLiteral{data: []byte(raw)}, &imap.AppendOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	waitUntil(t, 10*time.Second, "the poll stored the new message in the watched mailbox", func() bool {
+		return slices.Contains(h.subjects(inbox.ID), "Poll backstop")
+	})
+	entry := h.waitActivity(api.ActivityKindPollcaught, func(e api.ActivityEntry) bool {
+		return e.MailboxID != nil && *e.MailboxID == inbox.ID
+	})
+	if entry.N == nil || *entry.N != 1 {
+		t.Fatalf("the catch records %v new messages, want 1", entry.N)
+	}
+	for _, e := range h.srv.Activity.Recent(activity.MaxRecent) {
+		if e.Seq > seq && e.Kind == api.ActivityKindIdle && e.AccountID != nil && *e.AccountID == h.acct {
+			t.Fatalf("the suppressed IDLE reported the message: %+v", e)
+		}
+	}
+
+	// The next 2 polls of the watched mailbox must leave the server's fetch
+	// and search commands alone, and must not record the catch again.
+	selects, fetches, searches := counts.Selects(), counts.Fetches(), counts.Searches()
+	waitUntil(t, 10*time.Second, "2 more polls of the watched mailbox", func() bool {
+		return counts.Selects() >= selects+2
+	})
+	if got := counts.Fetches(); got != fetches {
+		t.Fatalf("an unchanged poll fetched: %d fetches, want %d", got, fetches)
+	}
+	if got := counts.Searches(); got != searches {
+		t.Fatalf("an unchanged poll searched: %d searches, want %d", got, searches)
+	}
+	catches := 0
+	for _, e := range h.srv.Activity.Recent(activity.MaxRecent) {
+		if e.Kind == api.ActivityKindPollcaught && e.MailboxID != nil && *e.MailboxID == inbox.ID {
+			catches++
+		}
+	}
+	if catches != 1 {
+		t.Fatalf("the poll recorded the catch %d times, want 1", catches)
+	}
+	if got := len(h.subjects(inbox.ID)); got != 1 {
+		t.Fatalf("INBOX holds %d messages after the unchanged polls, want 1", got)
+	}
+}
