@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "Flatpak source-download retry",
+  "correction": "The retried command must fetch sources only. --install-deps-from installs or updates the GNOME runtime and SDK, which owner scope line 7 did not authorize; keep dependency installation in the pinned build action, not in the retry loop.",
+  "evidence": "Owner scope finding on head 54e5b93cc204e4f08c68daee1f69b1f835bbb5ca; flatpak-builder src/builder-main.c orders dependency installation before the source phase.",
+  "promoted_to": ""
+}
