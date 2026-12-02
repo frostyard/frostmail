@@ -527,3 +527,57 @@ func TestCopyDeleteAfterRealServerChangeKeepsOtherMail(t *testing.T) {
 		t.Fatalf("the second server's Drafts holds %d messages; want the unrelated one", got)
 	}
 }
+
+func TestReplayRefusalMatrixThroughActor(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		selectErr  error
+		storeErr   error
+		age        bool
+		wantQueued bool
+	}{
+		{"select nonexistent settles", &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeNonExistent}, nil, false, false},
+		{"select no defers", &imap.Error{Type: imap.StatusResponseTypeNo}, nil, false, true},
+		{"select unavailable defers", &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeUnavailable}, nil, false, true},
+		{"select bad defers", &imap.Error{Type: imap.StatusResponseTypeBad}, nil, false, true},
+		{"store no defers", nil, &imap.Error{Type: imap.StatusResponseTypeNo}, false, true},
+		{"seven days settles", nil, nil, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newGmailEnv(t)
+			env.a.gmail = false
+			ctx := t.Context()
+			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+				return QueueRemoveDraftCopy(ctx, tx, env.a.acct.ID, store.DraftCopy{Path: "Drafts", UID: 7, MessageID: "draft@x", Tag: "tag"})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.age {
+				if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+					_, err := tx.ExecContext(ctx, `UPDATE pending_ops SET created_at = ?`, store.FormatTime(time.Now().Add(-8*24*time.Hour)))
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := newCopyConn(exact(7, "draft@x", "tag"))
+			cmd.selectErr, cmd.storeErr = tc.selectErr, tc.storeErr
+			if tc.selectErr != nil {
+				cmd.selectFailures = 1
+			}
+			if err := env.a.replay(ctx, cmd); err != nil {
+				t.Fatal(err)
+			}
+			ops, err := env.db.QueuedOps(ctx, env.a.acct.ID, opRemoveCopy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantQueued != (len(ops) == 1) {
+				t.Fatalf("queued ops = %+v, wantQueued=%v", ops, tc.wantQueued)
+			}
+			if tc.wantQueued && ops[0].Attempts == 0 {
+				t.Fatalf("deferred op has no attempt: %+v", ops[0])
+			}
+		})
+	}
+}

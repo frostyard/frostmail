@@ -1176,6 +1176,10 @@ func TestGmailReplayMovesProvenCopyAndNeverTouchesTrash(t *testing.T) {
 	if err := env.a.replay(ctx, env.g); err != nil {
 		t.Fatal(err)
 	}
+	selects := strings.Join(env.g.log, "\n")
+	if !strings.Contains(selects, "SELECT "+gAll) || env.g.selected != gAll {
+		t.Fatalf("the source %s was not selected/proved: %v", gAll, env.g.log)
+	}
 	var moved bool
 	for _, line := range env.g.log {
 		if strings.Contains(line, "MOVE") && strings.Contains(line, gTrash) {

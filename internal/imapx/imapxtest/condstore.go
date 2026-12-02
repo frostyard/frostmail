@@ -214,3 +214,39 @@ func (s *silentIdleSession) Idle(_ *imapserver.UpdateWriter, stop <-chan struct{
 	<-stop
 	return nil
 }
+
+// StartMemCondStoreRefusingStore is StartMemCondStore whose STORE answers a
+// healthy NO, for a deferred replay while the poll backstop keeps running.
+func StartMemCondStoreRefusingStore(t testing.TB) (*Mem, *PollCounts) {
+	t.Helper()
+	m := startMemConn(t,
+		imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapCondStore: {}, imap.CapIdle: {}},
+		func(_ *imapserver.Conn, s imapserver.Session) imapserver.Session {
+			return &refusingStoreSession{Session: &silentIdleSession{Session: s}}
+		})
+	direct := m.Addr
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	counts := &PollCounts{}
+	go func() {
+		for {
+			client, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go condStoreProxy(client, direct, counts)
+		}
+	}()
+	m.DirectAddr = direct
+	m.Addr = ln.Addr().String()
+	return m, counts
+}
+
+type refusingStoreSession struct{ imapserver.Session }
+
+func (s *refusingStoreSession) Store(_ *imapserver.FetchWriter, _ imap.NumSet, _ *imap.StoreFlags, _ *imap.StoreOptions) error {
+	return &imap.Error{Type: imap.StatusResponseTypeNo, Text: "STORE refused"}
+}

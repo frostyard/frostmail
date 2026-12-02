@@ -11,6 +11,8 @@ import (
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/activity"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
+	"github.com/frostyard/frostmail/internal/mailsync"
+	"github.com/frostyard/frostmail/internal/store"
 )
 
 // memLiteral is an APPEND body for the memory server.
@@ -105,5 +107,51 @@ func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 	}
 	if got := len(h.subjects(inbox.ID)); got != 1 {
 		t.Fatalf("INBOX holds %d messages after the unchanged polls, want 1", got)
+	}
+}
+
+func TestPollContinuesWhileDraftCopyIsDeferred(t *testing.T) {
+	mem, _ := imapxtest.StartMemCondStoreRefusingStore(t)
+	cfg := testConfig
+	cfg.PollInterval = 150 * time.Millisecond
+	h := newHarnessWith(t, mem.DialOptions(), imapxtest.Password, cfg)
+	h.waitPhase(api.SyncPhaseIdle)
+	ctx := t.Context()
+
+	raw := "Message-ID: <draft@poll>\r\nX-Frostmail-Copy: refusedtag\r\nSubject: copy\r\n\r\nbody\r\n"
+	uid, err := mem.User.Append("Drafts", &memLiteral{data: []byte(raw)}, &imap.AppendOptions{Flags: []imap.Flag{imap.FlagDraft}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		if err := mailsync.QueueRemoveDraftCopy(ctx, tx, h.acct, store.DraftCopy{Path: "Drafts", UID: uint32(uid.UID), MessageID: "draft@poll", Tag: "refusedtag"}); err != nil {
+			return err
+		}
+		return mailsync.QueueRemoveDraftCopy(ctx, tx, h.acct, store.DraftCopy{Path: "Drafts", UID: uint32(uid.UID), MessageID: "draft@poll", Tag: "nomatch"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	inbox := h.inbox()
+	message := "Message-ID: <poll-while-deferred@x.test>\r\nFrom: Sender <sender@x.test>\r\nSubject: Poll while deferred\r\n\r\nnew\r\n"
+	if _, err := mem.User.Append("INBOX", &memLiteral{data: []byte(message)}, &imap.AppendOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 10*time.Second, "the poll stores new mail while the copy op is deferred", func() bool {
+		return slices.Contains(h.subjects(inbox.ID), "Poll while deferred")
+	})
+	ops, err := h.srv.DB.QueuedOps(ctx, h.acct, "delete")
+	if err != nil || len(ops) != 1 || ops[0].Attempts == 0 {
+		t.Fatalf("queued delete ops = %+v, %v; want the refused op deferred", ops, err)
+	}
+	var next string
+	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT next_try_at FROM pending_ops WHERE id = ?`, ops[0].ID).Scan(&next)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	at, err := store.ParseTime(next)
+	if err != nil || !at.After(time.Now()) {
+		t.Fatalf("next_try_at = %q (%v), want a future retry", next, err)
 	}
 }
