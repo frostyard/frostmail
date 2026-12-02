@@ -304,9 +304,14 @@ the reader frame's own sandbox is next.
   candidate's digest to `vX.Y.Z` and `latest`, and builds nothing.
 - The `.deb` and the Flatpak of `vX.Y.Z` hold the same code (ADR-0048): the git tag
   `vX.Y.Z` is the candidate's commit, and `release.yml` and Promote refuse it on any other.
-- Brian tags and promotes. Agents never tag, push tags, release or run Promote.
+- Who tags and releases: Brian tags and releases. Besides him, only the
+  chief-of-staff agent may tag, push a tag or release, and only on Brian's
+  explicit request for that specific tag or release. No other agent role may
+  tag, push a tag or release. Brian alone runs Promote; the machine account's
+  token is not permitted to dispatch it.
   `make bump CANDIDATE=vX.Y.Z-rc.N` runs `make verify` on the candidate's commit, tags
-  that commit `vX.Y.Z` and pushes the tag; Brian runs it.
+  that commit `vX.Y.Z` and pushes the tag; Brian runs it, or the chief-of-staff
+  agent on such an explicit request.
 - A plan or ADR that adds to what a release publishes says how the release finds
   the candidate that passed the gate (`make bump`'s annotated tag names it:
   `Version vX.Y.Z (candidate vX.Y.Z-rc.N)`), and how the release checks,

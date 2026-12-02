@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "release authority",
+  "correction": "The release rule bans tagging, pushing a tag and releasing for every agent role but two: Brian, and the chief-of-staff agent on Brian's explicit request for that specific tag or release. A wording that named only owners and implementers left other roles unbanned, and the Promote limitation belongs to the machine account's token, not to an actor check in the workflow.",
+  "evidence": "Cross-review round 2 blockers on head 35f30a0463a8696d8bf7ff1c5ff32e6ed95c5b83 in AGENTS.md's Releases section and in plan 0018's paraphrase of it.",
+  "promoted_to": "AGENTS.md"
+}
