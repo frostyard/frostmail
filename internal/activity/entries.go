@@ -43,6 +43,14 @@ func IdleWoke(account, mailbox int64) Entry {
 	})
 }
 
+// PollCaught: the poll found n new messages in the watched mailbox that
+// IDLE had not reconciled.
+func PollCaught(account, mailbox int64, n int) Entry {
+	return entry(api.ActivityLevelInfo, api.ActivityKindPollcaught, account, func(e *api.ActivityEntry) {
+		e.MailboxID, e.N = &mailbox, count(n)
+	})
+}
+
 // Fetched: fetched n message bodies of bytes in all, after d.
 func Fetched(account int64, n int, bytes int64, d time.Duration) Entry {
 	return entry(api.ActivityLevelDebug, api.ActivityKindFetched, account, func(e *api.ActivityEntry) {

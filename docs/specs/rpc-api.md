@@ -493,6 +493,7 @@ What happened. The client writes the line from the kind and the fields.
 | `list` | Listed the account's mailboxes (n mailboxes, ms). |
 | `mailboxsynced` | Reconciled a mailbox (mailboxId; added, changed and removed messages; ms). |
 | `idle` | IDLE woke for a mailbox with news (mailboxId). |
+| `pollcaught` | The poll caught new mail in the watched mailbox before IDLE reconciled it (mailboxId, n messages). |
 | `fetched` | Fetched message bodies (n messages, bytes, ms). |
 | `pushed` | Replayed offline changes to the server (n changes). |
 | `draftsaved` | Saved a draft's copy on the server. |

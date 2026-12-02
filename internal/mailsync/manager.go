@@ -27,7 +27,7 @@ import (
 
 // Config tunes sync. Zero fields take the defaults in brackets.
 type Config struct {
-	PollInterval time.Duration // STATUS polling of mailboxes IDLE does not watch [5m]
+	PollInterval time.Duration // polling interval for the watched INBOX and the other mailboxes [5m]
 	// BodyIdle closes the body connection (C3) after this long without a
 	// request [2m].
 	BodyIdle time.Duration

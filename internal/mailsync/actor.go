@@ -450,14 +450,23 @@ func (a *actor) fullPass(ctx context.Context, cmd *imapx.Session) ([]store.Mailb
 }
 
 // pollPass checks every selectable mailbox with STATUS and reconciles those
-// whose state moved, skipping the one C2 watches. Gmail polls differently
-// (gmailPoll).
+// whose state moved. The mailbox C2 watches is refreshed by a pass of its
+// own instead: SELECT and its fast path, without a STATUS on a mailbox the
+// watch may have selected, and a pass that finds new mail records it. Gmail
+// polls differently (gmailPoll).
 func (a *actor) pollPass(ctx context.Context, cmd *imapx.Session, mailboxes []store.Mailbox, watched *store.Mailbox) error {
 	if a.gmail {
 		return a.gmailPoll(ctx, cmd, mailboxes)
 	}
 	for _, mb := range mailboxes {
 		if watched != nil && mb.ID == watched.ID {
+			added, err := a.reconcileCounted(ctx, cmd, mb)
+			if err != nil {
+				return err
+			}
+			if added > 0 {
+				a.record(activity.PollCaught(a.acct.ID, mb.ID, added))
+			}
 			continue
 		}
 		st, ok, err := a.m.db.MailboxSyncState(ctx, mb.ID)
