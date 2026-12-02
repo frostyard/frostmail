@@ -46,20 +46,23 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   records the copy's path, UID, the draft's Message-ID and the copy's tag.
   - The replay selects that path and fetches the UID's `Message-ID` and
     `X-Frostmail-Copy`. It deletes the message only when both equal the
-    recorded values exactly.
-  - When the UID is gone or does not match, it searches the mailbox for the
-    tag and proves each result the same way.
-  - An untagged copy, saved before ADR-0065, is deleted only when its
-    Message-ID matches exactly and it has no tag.
+    recorded values exactly. Then it searches the mailbox for the tag and
+    proves and deletes every other exact match the same way.
+  - An untagged copy, saved before ADR-0065 or adopted from another client,
+    is never deleted.
   - Ops queued before ADR-0065 hold no Message-ID and delete nothing.
   - A copy that is not proven stays on the server, and Activity records that
-    it was kept.
+    it was kept (`draftcopykept`).
   - A proven copy gets `\Deleted`, then `UID EXPUNGE` when the server has
     UIDPLUS; without UIDPLUS it is never expunged.
   - On Gmail the proven copy moves to Trash and is proven again there before
     it is expunged.
   - Without UIDPLUS the save searches for its tag and binds only a UID it
     proves; otherwise it binds no UID.
+  - Before the APPEND the row records the pending copy's path and tag. A
+    pending copy left by a stop between the APPEND and its record is deleted
+    by its tag at the actor's start, at the next save, or when the draft is
+    deleted or sent.
   - The sent message carries no tag.
 - **Before the copy:** `draft.unsaved` lists the drafts no stored message
   of their account holds (by Message-ID) and the Outbox does not hold.

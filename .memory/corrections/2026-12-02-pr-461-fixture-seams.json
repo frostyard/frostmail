@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy deletion plan (tests)",
+  "correction": "A plan for a data-loss fix names its test seams before dispatch (in-memory IMAP server with and without UIDPLUS, a session wrapper that renumbers and holds, the scripted Gmail conn, Dovecot as control) and states the older client's replay outcome as a positive and a negative test; the proven replay lands before any trigger uses it.",
+  "evidence": "frostmail#461 cross-review 1 of 3767aef1 (openai GPT model, repository owner): P2-S1 left the fixture seam open and the downgrade outcome unasserted, and was too large for one line",
+  "promoted_to": "docs/plans/0019-prove-a-draft-copy-before-deleting-it.md (Test seams, P2-S1 to P2-S3, TestOlderDecodeOfTheNewOpFindsNoMailbox)"
+}

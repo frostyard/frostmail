@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy save (pending copy)",
+  "correction": "A pending copy needs its path as well as its tag, and a rule for every place its outcome becomes unknown (actor start, next save, discard, send); a tag alone sends recovery to the wrong mailbox after a role change.",
+  "evidence": "frostmail#461 cross-review 1 of 3767aef1 (openai GPT model, repository owner): the interrupted-save recovery had no path and no outcome for discard, send or no next save",
+  "promoted_to": "docs/plans/0019-prove-a-draft-copy-before-deleting-it.md (P1-S1 pending_path, P2-S3 TestPendingCopyIsDeletedByTag)"
+}

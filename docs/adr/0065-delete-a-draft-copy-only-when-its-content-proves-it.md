@@ -53,20 +53,23 @@ message it deletes is that copy. Stored numbers only say where to look first.
   `Message-ID` and `X-Frostmail-Copy` fields and deletes the message only when
   both equal the recorded values exactly. The Message-ID is compared without
   its angle brackets and surrounding white space.
-- **The search.** When the UID is gone or does not match, the replay searches
-  the mailbox for the tag and proves each result the same way. The tag is random,
-  so a substring match of it is another copy of the same save.
-- **Untagged copies.** A copy saved before this decision has no tag. It is
-  deleted only when its UID's Message-ID equals the draft's exactly and the
-  message has no `X-Frostmail-Copy` field. The draft's current copy always has a
-  tag, so this cannot take it.
+- **The search.** After the UID's proof, whether it matched or not, the replay
+  searches the mailbox for the tag and proves each result the same way. The tag
+  is random, so a substring match of it is another copy of the same save.
+- **Untagged copies are kept.** Copies saved before this decision have no tag,
+  and neither do copies that other clients saved and a draft adopted. A
+  Message-ID alone cannot tell such a copy from another untagged copy with the
+  same Message-ID, for example another client's own save of the same draft. maild
+  never deletes an untagged copy: the replay settles its op and records that it
+  was kept.
 - **Ops queued before this decision.** These record a mailbox ID and a UID, with
   no Message-ID. They never delete anything: the replay settles them and
   records that the copy was kept.
 - **Keep what is not proven.** A copy that is not proven stays on the server.
   maild settles the op and records the Activity entry `draftcopykept`. It
   holds the account, the mailbox path and a reason: `notProven` for a message
-  that fails the proof, `legacyOp` for an op queued before this decision.
+  that fails the proof, `untagged` for an untagged copy, and `legacyOp` for an
+  op queued before this decision.
 - **Without UIDPLUS.** After the APPEND, the save searches for its tag and binds
   only the UID it proves. Without a proof it binds no UID, and a later deletion
   finds the copy by its tag.
@@ -108,13 +111,19 @@ message it deletes is that copy. Stored numbers only say where to look first.
   uncertain `MOVE`, the replay finds the copy in Trash by its tag and proves it
   there before any flag change. A copy that cannot be proven in Trash stays in
   Trash.
-- **Saving.** The tag is written to the draft's row as pending in its own
-  transaction before the `APPEND`. After the `APPEND`, one transaction reads the
-  draft's row and records the new copy (path, UID or 0, tag). It queues the
-  deletion of the copy that the row held before, or of the new copy when the
-  draft was deleted or sent in the meantime. If maild stops between the
-  `APPEND` and that transaction, the next save finds the pending tag and queues
-  its copy's deletion by tag, so no copy is left untracked.
+- **Saving.** Before the `APPEND`, one transaction writes the new tag and the
+  path the copy goes to into the draft's row as its pending copy. After the
+  `APPEND`, one transaction reads the row, records the new copy (path, UID or 0,
+  tag), clears the pending copy, and queues the deletion of the copy the row
+  held before. If the draft was deleted or sent in the meantime, it queues the
+  new copy's deletion instead.
+- **A pending copy whose outcome is unknown.** maild can stop between the
+  `APPEND` and its record, so a pending copy may or may not exist on the server.
+  Each of these queues its deletion by its path and tag, with UID 0, and clears
+  it: the actor's start, before any save; the next save, in the transaction
+  that writes the new pending copy; and the deletion or sending of the draft, in
+  the transaction that queues the current copy's deletion. No copy is left
+  untracked.
 - **The op's format.** The op keeps its kind (`delete`). Its new payload holds
   `path`, `uid`, `messageId` and `tag`, with no `mailbox` field. An older maild
   that replays it finds no mailbox and settles it without deleting anything.
@@ -124,11 +133,13 @@ message it deletes is that copy. Stored numbers only say where to look first.
 - No stored number, mailbox ID or `UIDVALIDITY` can make maild delete a message
   that is not the draft's copy. Cases 1 to 6 need no special handling of their
   own.
-- A deletion costs one more round trip, the header fetch, and a search when the
-  UID has moved.
+- A deletion costs two more round trips: the header fetch and the tag
+  search.
 - Copies that cannot be proven stay in Drafts on the server, and in other
   clients, as duplicates of the draft until the user deletes them. Activity shows
-  when this happens.
+  when this happens. Every draft saved before this decision leaves its untagged
+  copy once, at its next save. So does a draft adopted from another client's
+  copy.
 - Drafts copies carry one more header, which other clients show only in the raw
   source.
 - The copy-deletion code is an `L1` (data loss) path in
