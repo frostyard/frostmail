@@ -76,17 +76,7 @@ func (w *workspace) commandTable() []command {
 			w.change(func(ctx context.Context, c *api.Client) error { _, err := undo.Do(ctx, c); return err }, nil)
 		}},
 		{"All inboxes", "Workspace", "mod+1", nil, func() { w.navigate("all-inboxes") }},
-		{"Sync accounts", "Mail", "mod+shift+n", nil, func() {
-			accounts := w.store.State().Accounts
-			w.change(func(ctx context.Context, c *api.Client) error {
-				for _, a := range accounts {
-					if err := c.Sync().Now(ctx, &api.SyncNowParams{AccountID: a.ID}); err != nil {
-						return err
-					}
-				}
-				return nil
-			}, nil)
-		}},
+		{"Sync accounts", "Mail", "mod+shift+n", nil, w.syncAll},
 	}
 	find := ""
 	if desktopServer {

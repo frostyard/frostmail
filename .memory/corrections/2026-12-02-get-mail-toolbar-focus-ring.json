@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "Get Mail toolbar focus",
+  "correction": "A custom base.Button in the NSGo client must carry the kit's focus style itself, because base supplies none: Get Mail takes ui.FocusRing(cx, -2), like the toolbar's other custom buttons, and its test fails when the ring is dropped.",
+  "evidence": "Cross-review round 1 on head 2c35d0debdabe21337a6846ed88c861a21f16a60, finding 1: the custom button in getmail.go had Hover and Active but no FocusVisible.",
+  "promoted_to": "cmd/frostmail-nsgo/getmail_test.go"
+}

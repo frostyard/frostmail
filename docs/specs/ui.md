@@ -138,8 +138,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Toolbar (52, `--bg-toolbar`, 1px `--separator` bottom):** one strip
   split at the pane boundaries. It is the window's drag region; double-click
   on empty toolbar space toggles maximize.
-  - Over the sidebar: sidebar toggle, Get Mail (spins while any account
-    syncs).
+  - Over the sidebar: sidebar toggle.
   - Over the list: the source title (13/600) above a subtitle (11/400
     secondary): "1,234 messages, 12 unread", or "Searching…", or "N results".
     The desktop app shows the list's count once, at the status bar's end,
@@ -188,6 +187,24 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     actions in toolbar order, with Flag and Move as submenus. At the smallest widths the search gives up the rest of the
     room it needs. Settings and the window controls never shrink and stay
     in the window.
+  - Over the list, beside the primary Compose button, Get Mail is a
+    secondary 28 × 28 icon button (`refresh-cw`) with the accessible name
+    "Get Mail". It asks every account for a sync, once each in the
+    account's order, and keeps asking the rest after one fails; the
+    failure names its account in the banner. While any account connects,
+    lists or syncs its slot shows a spinner, and the button stays
+    pressable: a press during a pass still reaches maild. When an account
+    is offline, unauthorized or failed, the slot shows an alert icon and
+    the tooltip names that account and its available error. A spinner
+    wins the slot while an error stays in the tooltip. At rest the tooltip
+    is "Get Mail (Ctrl+Shift+N) · Last synced <time>", using the oldest
+    last successful sync over all accounts, and plain "Get Mail
+    (Ctrl+Shift+N)" before any succeeds. The palette's Sync accounts and
+    Ctrl+Shift+N call the same action. A press during a pass asks again
+    rather than being disabled, and asks alongside every other toolbar
+    action; maild coalesces the requests it already holds. A window under 720 wide keeps the
+    Compose icon and the More menu, and Get Mail is an item of that menu
+    for Mail.
   - Buttons are 28 × 28 with 16px Lucide icons in `--text-secondary`;
     hover background `--selection-inactive`; disabled at 40% opacity. Every
     button has a tooltip naming it and its shortcut.

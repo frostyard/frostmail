@@ -58,15 +58,18 @@ type workspace struct {
 	toaster         *ui.Toaster
 	// sends shows the outbox items' toasts, each undo send in a slot of
 	// its own.
-	sends           sendToasts
-	searchInput     *core.Ref
-	trayChoice      *core.Signal[bool]
-	listState       mail.ListState
-	selection       *ui.Selection
-	cx              *core.Scope
-	ctx             context.Context
-	session         *conn.Session
-	store           *live.Mail
+	sends       sendToasts
+	searchInput *core.Ref
+	trayChoice  *core.Signal[bool]
+	listState   mail.ListState
+	selection   *ui.Selection
+	cx          *core.Scope
+	ctx         context.Context
+	session     *conn.Session
+	store       *live.Mail
+	// syncAccounts, when set, is syncAll's call of every account, for a
+	// test that watches maild's calls without a second maild.
+	syncAccounts    func(context.Context, *api.Client, []api.Account) []accountSyncError
 	events          *live.Events
 	view            *live.View
 	module          *core.Signal[string]
@@ -119,6 +122,9 @@ type clientOptions struct {
 	// hostMail reports whether the first run says how to move a host
 	// install's mail; nil asks the platform (hostMailFound).
 	hostMail func() bool
+	// syncAccounts, when set, replaces syncAll's call of every account,
+	// for a test that watches the toolbar's press and maild's calls.
+	syncAccounts func(context.Context, *api.Client, []api.Account) []accountSyncError
 }
 
 // root is the client as a test starts it: with nothing to tell of a lost
@@ -153,7 +159,7 @@ func rootView(cx *core.Scope, o clientOptions) core.Node {
 		return workspaceui.Page(core.Text{Content: err.Error()})
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	w := &workspace{cx: cx, ctx: ctx, events: live.NewEvents(), source: mail.Source{Kind: mail.AllInboxes}, selected: core.NewSignal(cx, "all-inboxes"), state: core.NewSignal(cx, 0), rows: core.NewSignal(cx, 0), status: core.NewSignal(cx, "Connecting to maild…"), problem: core.NewSignal(cx, ""), opened: core.NewSignal(cx, int64(0)), reader: core.NewSignal(cx, (*messagePage)(nil))}
+	w := &workspace{cx: cx, ctx: ctx, syncAccounts: o.syncAccounts, events: live.NewEvents(), source: mail.Source{Kind: mail.AllInboxes}, selected: core.NewSignal(cx, "all-inboxes"), state: core.NewSignal(cx, 0), rows: core.NewSignal(cx, 0), status: core.NewSignal(cx, "Connecting to maild…"), problem: core.NewSignal(cx, ""), opened: core.NewSignal(cx, int64(0)), reader: core.NewSignal(cx, (*messagePage)(nil))}
 	w.currentMessage = core.NewSignal(cx, (*api.MessageSummary)(nil))
 	w.appearance = core.NewSignal(cx, appearance)
 	w.online = core.NewSignal(cx, false)

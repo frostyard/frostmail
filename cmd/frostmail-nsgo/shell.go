@@ -281,11 +281,11 @@ func (w *workspace) header() core.Node {
 		row := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, FlexShrink: 1, MinWidth: core.Pt(0)}
 		if fit == tierSmall {
 			return core.View{Style: row.Merge(core.Style{FlexGrow: 1}), Children: []core.Node{w.titleBlock(),
-				ui.IconButton{Label: "Compose", Icon: lucide.SquarePen, Variant: ui.IconButtonPrimary, OnPress: w.newMessage}}}
+				w.getMailButtonNode(), ui.IconButton{Label: "Compose", Icon: lucide.SquarePen, Variant: ui.IconButtonPrimary, OnPress: w.newMessage}}}
 		}
 		// The header's own inset is taken from the list's width.
 		return core.View{Style: row, StyleFunc: func() core.Style { return core.Style{Width: core.Pt(w.listWidth.Get() - 12)} }, Children: []core.Node{
-			w.titleBlock(), ui.Button{Text: "Compose", Icon: lucide.SquarePen, OnPress: w.newMessage}}}
+			w.titleBlock(), w.getMailButtonNode(), ui.Button{Text: "Compose", Icon: lucide.SquarePen, OnPress: w.newMessage}}}
 	})
 }
 
@@ -541,8 +541,9 @@ func (w *workspace) overflowMenu(inMail bool) core.Node {
 		palette := ui.MenuItem{Text: "Search or run a command", Icon: lucide.Search, OnSelect: w.palette}
 		items := []core.Node{palette}
 		if inMail {
+			getMail := ui.MenuItem{Text: "Get Mail", Icon: lucide.RefreshCw, Shortcut: "mod+shift+n", OnSelect: w.syncAll}
 			tools := w.tools(cx)
-			items = []core.Node{core.Dynamic(func(*core.Scope) core.Node {
+			items = []core.Node{getMail, core.Dynamic(func(*core.Scope) core.Node {
 				var items core.Group
 				for _, g := range tools().groups {
 					for _, t := range g.tools {
