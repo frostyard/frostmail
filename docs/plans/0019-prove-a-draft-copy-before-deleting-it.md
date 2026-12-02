@@ -2,7 +2,9 @@
 
 - **Status:** Proposed (2026-12-02), with
   [ADR-0065](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md)
-  (Proposed). No phase has started.
+  (Proposed). In progress: Phase 1 is done (2026-12-02, [#466](https://github.com/frostyard/frostmail/pull/466),
+  [the Dovecot check](#phase-1-dovecot-check-2026-12-02)); Phase 2 has not
+  started.
 
 This plan fixes [#449](https://github.com/frostyard/frostmail/issues/449).
 Today maild deletes a draft's old server copy by its UID alone, so a role
@@ -62,6 +64,40 @@ is unchanged in this phase.
   its successive copies, and the sent message's raw source has no such field.
   The no-UIDPLUS test is the failure case: on today's search it binds
   `<other-x@y>`.
+
+### Phase 1 Dovecot check (2026-12-02)
+
+Phase 1 is done. P1-S1 merged in
+[#466](https://github.com/frostyard/frostmail/pull/466) (`074567d`).
+
+- **Build:** `main` at `074567d`. The `mailsync` integration tests were built
+  for Linux with `CGO_ENABLED=0` and run inside the `frostmail-mailtest`
+  container against `127.0.0.1`. The planning host cannot reach the
+  container's address on the sandbox's bridge.
+- **Test runs:** `TestDraftCopiesCarryFreshTagsOnDovecot` ran 5 times, each
+  after a restore of the `clean` snapshot.
+  - It passed 4 times (0.68 s to 2.36 s).
+  - It failed once, in 0.46 s, inside the test helper `mailboxMessages`, with
+    `imapx: message not on the server`. The helper searches the Drafts
+    mailbox by Message-ID and then fetches each UID, so this error fits a copy
+    that the old deletion expunged between the search and the fetch. The run
+    does not prove that cause. The failure was in the test's own read, before
+    any assertion about tags.
+- **What the server held:** during one of the passing runs, `doveadm fetch`
+  read test4's Drafts and Sent mailboxes in a loop. It saw 3 messages, all
+  with Message-ID `<cafdf3643b1af02ae9668cb3234a5384@mailtest.test>`:
+
+  | Mailbox | UID | Subject | `X-Frostmail-Copy` |
+  | --- | --- | --- | --- |
+  | Drafts | 1 | Integration: tagged copies | `ACUOAW6RM4C2QJLWJTIIM733C4` |
+  | Drafts | 2 | Integration: tagged copies, again | `ANW667B6WXNZ6XNC2PAVUJ2H64` |
+  | Sent | 1 | Integration: tagged copies, again | (no field) |
+
+- **Failure case:** this was not re-run here. The PR records that putting the
+  old highest-UID lookup back made `TestSaveWithoutUIDPlusBindsOnlyItsOwnCopy`
+  fail, because it bound the unrelated UID.
+- **Clean-up:** after the check, the container was restored to `clean` and
+  stopped. `frostmail-desktop` was not touched.
 
 ## Phase 2 — Delete only proven copies (M + 3 × S)
 
