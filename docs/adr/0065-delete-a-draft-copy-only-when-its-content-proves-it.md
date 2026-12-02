@@ -69,7 +69,9 @@ message it deletes is that copy. Stored numbers only say where to look first.
   maild settles the op and records the Activity entry `draftcopykept`. It
   holds the account, the mailbox path and a reason: `notProven` for a message
   that fails the proof, `untagged` for an untagged copy, and `legacyOp` for an
-  op queued before this decision.
+  op queued before this decision. The path of a `legacyOp` entry is the
+  current path of the op's mailbox ID, or empty when that ID names no
+  mailbox.
 - **Without UIDPLUS.** After the APPEND, the save searches for its tag and binds
   only the UID it proves. Without a proof it binds no UID, and a later deletion
   finds the copy by its tag.
@@ -100,16 +102,26 @@ message it deletes is that copy. Stored numbers only say where to look first.
   act on it run on one connection in one selection of the mailbox. UIDs cannot
   change within a selection. A reconnect or a new `SELECT` between them means
   proving again from the start.
-- **Errors.** A connection, authentication or timeout error, a cancellation,
-  or a lost reply leaves the op queued for the next replay, which proves again
-  from the start. A copy already marked `\Deleted` or already moved still
-  proves, so a retry after a lost reply is safe. The op settles only on a
-  conclusive answer: the copy was deleted; no message matches, because the copy
-  is already gone; the mailbox does not exist (`SELECT` answers `NO`); or the
-  copy is not proven. Only the last of these records the Activity entry.
-- **Gmail.** When the `MOVE` gives no `COPYUID`, or a retry follows an
-  uncertain `MOVE`, the replay finds the copy in Trash by its tag and proves it
-  there before any flag change. A copy that cannot be proven in Trash stays in
+- **Errors.** Settling an op never deletes anything, so the replay settles
+  only on an answer that ends the cleanup, and keeps the op otherwise. The op
+  stays queued for the next replay, which proves again from the start, after:
+  - a connection, authentication or timeout error, a cancellation, or a lost
+    reply;
+  - a `SELECT` refused with `NO` without the `NONEXISTENT` response code, or
+    with `BAD`;
+  - a refused `STORE`, `MOVE` or `UID EXPUNGE`.
+
+  A copy already marked `\Deleted` or already moved still proves, so a retry
+  after a lost reply is safe. The op settles when the copy was deleted, when
+  nothing matches, when `SELECT` answers `NO [NONEXISTENT]`, or when the copy
+  is not proven. The new op never reaches the replay's generic handling of
+  `NO` and `BAD`, which settles an op. An op still queued 7 days after it was
+  queued settles as kept (`notProven`).
+- **Gmail.** A `MOVE` whose reply is lost leaves no record of it in the op. So
+  on Gmail, before the op settles because nothing matches at the source path,
+  or because that path does not exist, the replay searches Trash for the tag.
+  It proves each match there before any flag change, and so it does when the
+  `MOVE` gives no `COPYUID`. A copy that cannot be proven in Trash stays in
   Trash.
 - **Saving.** Before the `APPEND`, one transaction writes the new tag and the
   path the copy goes to into the draft's row as its pending copy. After the

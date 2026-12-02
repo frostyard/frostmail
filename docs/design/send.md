@@ -56,7 +56,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   - A proven copy gets `\Deleted`, then `UID EXPUNGE` when the server has
     UIDPLUS; without UIDPLUS it is never expunged.
   - On Gmail the proven copy moves to Trash and is proven again there before
-    it is expunged.
+    it is expunged. Before a Gmail op settles on an empty or missing source,
+    it looks for the tag in Trash, where a MOVE with a lost reply left it.
+  - A refusal or a connection error keeps the op for the next replay; only
+    a deletion, no match, a nonexistent mailbox or a failed proof settles it,
+    and an op still queued after 7 days settles as kept.
   - Without UIDPLUS the save searches for its tag and binds only a UID it
     proves; otherwise it binds no UID.
   - Before the APPEND the row records the pending copy's path and tag. A

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy deletion (Gmail)",
+  "correction": "A Gmail MOVE leaves no record in the op, so before a Gmail op settles on an empty or nonexistent source it searches Trash for the tag and proves each match; a test rebuilds the actor from the persisted op after the server already moved the copy.",
+  "evidence": "frostmail#461 re-review 1 of f3de6814 (openai GPT model, repository owner): a lost MOVE reply across a restart could settle the op with the copy left in Trash undeleted or unaccounted",
+  "promoted_to": "docs/plans/0019-prove-a-draft-copy-before-deleting-it.md (P2-S3, TestGmailMoveLostAcrossRestartIsFinishedInTrash)"
+}
