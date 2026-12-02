@@ -852,6 +852,34 @@ flatpak-index's public catalogue lists it with the ref
   system remote `frostyard`. The screenshots and command outputs are in
   Irulan's home, `evidence/plan-0013-phase10-2026-10-29/`.
 
+### Phase 10 check 2026-12-02 (v0.12.0)
+
+Pass for publication and digest verification. The stable GitHub release
+[`v0.12.0`](https://github.com/frostyard/frostmail/releases/tag/v0.12.0) is
+published from `76f7accd661a30214b0cae3df710ade67b3ade29`, the candidate
+commit the Phase 9 gate of 2026-12-02 installed:
+
+- Release
+  [46874193638](https://github.com/frostyard/frostmail/actions/runs/46874193638)
+  succeeded on that commit.
+- Promote
+  [46875462699](https://github.com/frostyard/frostmail/actions/runs/46875462699),
+  run by Brian, succeeded.
+- Catalogue Publish
+  [46875519957](https://github.com/frostyard/flatpak-index/actions/runs/46875519957)
+  in flatpak-index succeeded.
+
+Anonymous GHCR manifest requests returned one digest for `v0.12.0-rc.2`,
+`v0.12.0` and `latest`:
+`sha256:d334a567db09fab9ad334590730fe10fb9d8a0230332488a541a2f71e96d3221`,
+the digest that passed the gate. The public catalogue
+(`https://frostyard.github.io/flatpak-index/index/static`) lists it for
+`frostyard/frostmail` on `amd64`.
+
+Not exercised: a fresh install of `v0.12.0` from the production remote on a
+new VM. This record establishes the publication and the single digest, not
+that install.
+
 ## Later / ideas
 
 - A switch in Settings for maild in the background, beside the portal's.
