@@ -718,6 +718,109 @@ maild logged once "sync stopped … no password is stored; use
 account.setPassword", in `v0.4.1` and in rc.1. Sync ran normally from the
 next pass.
 
+### Clean-install gate 2026-12-02 (v0.12.0-rc.2)
+
+**Pass: all 7 items on one candidate digest.** The candidate is
+`v0.12.0-rc.2`, built from source
+`76f7accd661a30214b0cae3df710ade67b3ade29`:
+
+- OCI digest
+  `sha256:d334a567db09fab9ad334590730fe10fb9d8a0230332488a541a2f71e96d3221`
+- Flatpak OSTree commit
+  `cabd20e4ccd32956d22ce1ead00b40c60e195b4092387429fc9bbf956ed4104f`
+- [Flatpak workflow run
+  46865892354](https://github.com/frostyard/frostmail/actions/runs/46865892354);
+  GitHub attestation verification returned one verified entry for the
+  candidate digest and its tag ref.
+
+No rerun and no promotion is claimed here. One notification navigation
+issue is recorded as
+[#462](https://github.com/frostyard/frostmail/issues/462).
+
+The VM: a reusable Incus desktop VM, restored to its `clean` snapshot,
+running Debian 13, GNOME Shell 48.7 on Wayland, Flatpak 1.16.6, real GNOME
+and GTK portals, and the user-installed GNOME 51 runtimes. The preflight
+machine had no Lodge, host maild, Tailscale, suite app or sysext. The mail
+fixture was restored to its `clean` snapshot separately, and its
+certificate was trusted with a per-app CA bundle; the guest login sessions
+were disposable and held only mailtest accounts. After the gate both
+fixtures were restored to their clean snapshots and stopped.
+
+1. **Pass.** The clean VM had Debian 13, GNOME Shell 48.7 on Wayland,
+   Flatpak 1.16.6, the real GNOME and GTK portals, and the user-installed
+   GNOME 51 runtimes. There was no Lodge, host maild, Tailscale, suite app
+   or sysext on the preflight machine (`flatpak list`, `systemctl --user
+   list-units`, `which maild`).
+2. **Pass.** A user installation from the `frostyard-staged` test
+   catalogue resolved to the candidate digest and OSTree commit above.
+3. **Pass, with one exception.** Every step ran through the app's window
+   except the rule, which was imported through the candidate's `mailctl`:
+   - test1 synced 5 messages after a manual IMAP/SMTP setup (IMAP 993 TLS,
+     SMTP 587 STARTTLS). A fresh message was received and read.
+   - The reply carried an attachment chosen through the GNOME file
+     picker; the recipient's copy has the source file's SHA-256
+     (`62bb6021880ef1cda17b86c730f7186efd31f0f0e966bc85aac77c5f2217a6d4`).
+   - Save As used the portal and wrote a 604-byte `.eml`.
+   - The app's full-text search found both probe messages by a word in
+     their bodies.
+   - An enabled "From contains test3, move to Archive" rule was imported
+     through `mailctl`; the new test3 message appeared under Archive on
+     the server.
+   - The Send Later picker scheduled item 4's message.
+4. **Pass, with a finding (#462).** With the window closed, the same
+   maild synced and notified about a newly delivered message, and clicking
+   the notification reopened the window. The message was present and
+   readable. The startup notification left it unselected on two runs
+   (#462). The allowed Background portal gave response 0 and configured
+   autostart. After a logout before the 11:28 UTC send time, the recipient
+   had no matching message at 11:28:06; the login started maild at 11:28:24
+   with no window, and SMTP delivered at 11:28:27. The refused run set the
+   Background permission to `no` before first launch on a separate, fresh
+   desktop login on the same VM: the portal returned 1 with background and
+   autostart false, the first window started maild, closing the last
+   window stopped it, and it stayed absent at the next login.
+5. **Pass, same schema.** The VM started with promoted `v0.11.0` (OCI
+   digest
+   `sha256:ea46b8915427a6b2c6da236d18203b00a904c1d64a76df6f9a10c7a1a5155406`,
+   OSTree commit
+   `dc44732a929cab0aaa1a6bb9ab863cf57897c3f393e1fcea46a35d4bbc37d642`), and
+   the migration files matched at both source revisions. The update ran
+   through the staged catalogue while `v0.11.0`'s window and notification
+   were up. Flatpak updated first and the old daemon stayed alive;
+   clicking its notification replaced the daemon with rc.2 and opened the
+   message in the original window, so the old notification during the
+   upgrade did open its message. Invoking the older launcher again left
+   the rc.2 daemon's PID intact. The account and mailbox totals survived,
+   a post-update delivery synced, and `mailctl` verified 10 Inbox, 2 Sent
+   and 1 Archive message both on the server and locally.
+6. **Pass.** Lodge's development revision
+   `323490ed587b6aab2036db857fab69b890db4b3f` was built with the
+   Frostmail web client from the candidate source, and Lodge and the
+   candidate's packaged maild ran on guest loopback with an independent
+   test4 store. The desktop Server settings opted into Lodge, and the
+   local maild stopped. A test4 message was read, the 597-byte `.eml` was
+   saved through the portal, a reply reached test2, and a notification
+   appeared for a new remote message while the window was open.
+7. **Pass.** Stopping Lodge showed Reconnecting. While Lodge was down,
+   switching to Local started one local daemon with test1; switching back
+   to Lodge stopped that daemon, leaving only Lodge's separate daemon.
+   After Lodge restarted, test4's messages reappeared. The local
+   database's checksum stayed identical during that Lodge interval. The
+   final return to Local restored one local daemon with 8 Inbox (6
+   unread), 2 Sent, 1 Archive and an empty outbox. The Server pane said
+   that each server keeps its own mail and drafts and explained when local
+   sync, rules and outbox stop or start, which matched the observed state.
+
+The clean VM's first keyring login could not complete even a native Secret
+Service write. The recommended Debian keyring package was installed and a
+password login used after a reboot; a newly created second login also
+needed a second login before its keyring accepted writes. This affected
+fixture setup, not the gate verdict, and the restore discards these
+temporary guest changes.
+
+The screenshots and command outputs were kept outside this repository
+with the gate record.
+
 ## Phase 10 — Release (Brian and Lucilla, small)
 
 A Flatpak release is always a promoted candidate: the digest that passed
