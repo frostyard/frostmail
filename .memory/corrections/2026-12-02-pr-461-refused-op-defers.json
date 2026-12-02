@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy deletion (queue)",
+  "correction": "A copy op refused in a healthy session defers itself (next_try_at on a doubling backoff, 1 minute to 1 hour) and the replay continues with the next op, as errAfterListing does; keeping the op on the session-failure path would block the account's other ops and its sync for up to 7 days.",
+  "evidence": "frostmail#461 re-review 2 of 3ac3493e (openai GPT model, repository owner): a permanent STORE refusal returned through replay's default error path, and replay runs before fullPass with ops oldest first",
+  "promoted_to": "docs/plans/0019-prove-a-draft-copy-before-deleting-it.md (P2-S1, TestReplayClassifiesRefusals)"
+}

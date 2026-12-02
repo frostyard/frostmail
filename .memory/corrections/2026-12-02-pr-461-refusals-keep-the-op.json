@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy deletion (error classification)",
+  "correction": "The copy op classifies its own IMAP refusals: only SELECT NO [NONEXISTENT] settles; a NO without that code, BAD, and a refused STORE or EXPUNGE keep the op, because the generic replay handling settles every NO/BAD through undo; an op 7 days old settles as kept.",
+  "evidence": "frostmail#461 re-review 1 of f3de6814 (openai GPT model, repository owner): ADR-0065 Errors treated any SELECT NO as conclusive",
+  "promoted_to": "docs/plans/0019-prove-a-draft-copy-before-deleting-it.md (P2-S1, TestReplayClassifiesRefusals)"
+}

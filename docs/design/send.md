@@ -1,6 +1,9 @@
 # Drafts and sending
 
-Living document. Rationale: [ADR-0010](../adr/0010-compose-and-send.md).
+Living document. Rationale: [ADR-0010](../adr/0010-compose-and-send.md),
+[ADR-0065](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md)
+(deleting a draft's copy; built in
+[plan 0019](../plans/0019-prove-a-draft-copy-before-deleting-it.md)).
 Contracts: [specs/rpc-api.md](../specs/rpc-api.md) (`draft.*`, `outbox.*`,
 `address.suggest`).
 
@@ -18,7 +21,8 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
 - A **draft** is structured content in the `drafts` table: account,
   identity, To/Cc/Bcc, subject, HTML body, the attachments (blob ID, name,
   type, size), the reply context (`In-Reply-To`, `References`, the source
-  message), a Message-ID chosen at creation, and the server copy's UID.
+  message), a Message-ID chosen at creation, and the server copy (its
+  mailbox path, UID and copy tag).
 - `draft.create` makes an empty draft with the identity's signature, or a
   reply, reply-all or forward of a message (below). `draft.update` replaces
   the content and moves `updated_at` forward: to the clock, or 1 ms past its
@@ -27,15 +31,46 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   it). Every change emits `draft.changed`.
 - **Server copy:** the account's IMAP actor looks for drafts quiet for 5
   seconds whose server copy is older than their content (`saved_at <
-  updated_at`); it builds the message (Bcc kept, half-typed recipients left
-  out), APPENDs it to the Drafts mailbox with `\Draft` and `\Seen`, records
-  the new UID (UIDPLUS `APPENDUID`, else a search for the Message-ID) with
-  `saved_at` = the `updated_at` it built from, and queues the previous
-  copy's deletion (`\Deleted`, then `UID EXPUNGE` with UIDPLUS) as an
-  offline op. Offline, it waits. A new draft counts as saved until its first
-  edit, so drafts opened and closed untouched never reach the server.
-  Deleting a draft queues its copy's deletion the same way. A copy the
-  server refuses is retried after the draft changes again.
+  updated_at`). It builds the message with Bcc kept, half-typed recipients
+  left out, and a new copy tag (`X-Frostmail-Copy`, below). It APPENDs the
+  message to the Drafts mailbox with `\Draft` and `\Seen` and records the
+  copy: the mailbox path, the UID and the tag, with `saved_at` = the
+  `updated_at` it built from. Then it queues the previous copy's deletion as
+  an offline op. Offline, it waits. A new draft counts as saved until its
+  first edit, so drafts opened and closed untouched never reach the server.
+  Deleting a draft and sending it queue its copy's deletion the same way. A
+  copy the server refuses is retried after the draft changes again.
+- **Deleting a copy** ([ADR-0065](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md)):
+  every deletion of a draft's copy (a replaced copy, a copy saved while its
+  draft was discarded, `draft.delete`, a sent draft) goes through 1 op that
+  records the copy's path, UID, the draft's Message-ID and the copy's tag.
+  - The replay selects that path and fetches the UID's `Message-ID` and
+    `X-Frostmail-Copy`. It deletes the message only when both equal the
+    recorded values exactly. Then it searches the mailbox for the tag and
+    proves and deletes every other exact match the same way.
+  - An untagged copy, saved before ADR-0065 or adopted from another client,
+    is never deleted.
+  - Ops queued before ADR-0065 hold no Message-ID and delete nothing.
+  - A copy that is not proven stays on the server, and Activity records that
+    it was kept (`draftcopykept`).
+  - A proven copy gets `\Deleted`, then `UID EXPUNGE` when the server has
+    UIDPLUS; without UIDPLUS it is never expunged.
+  - On Gmail the proven copy moves to Trash and is proven again there before
+    it is expunged. Before a Gmail op settles on an empty or missing source,
+    it looks for the tag in Trash, where a MOVE with a lost reply left it.
+  - A connection error ends the session as for any op. A refusal defers the
+    op on a backoff and the replay goes on with the next op. Only a deletion,
+    no match, a nonexistent mailbox or a failed proof settles it, and an op
+    still queued after 7 days settles as kept.
+  - Every Gmail cleanup ends with a search of Trash for the tag, so a partial
+    MOVE leaves no copy behind.
+  - Without UIDPLUS the save searches for its tag and binds only a UID it
+    proves; otherwise it binds no UID.
+  - Before the APPEND the row records the pending copy's path and tag. A
+    pending copy left by a stop between the APPEND and its record is deleted
+    by its tag at the actor's start, at the next save, or when the draft is
+    deleted or sent.
+  - The sent message carries no tag.
 - **Before the copy:** `draft.unsaved` lists the drafts no stored message
   of their account holds (by Message-ID) and the Outbox does not hold.
   The Drafts list shows them, marked Not Saved, until their copy arrives
@@ -45,7 +80,8 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   same Message-ID if there is one; otherwise it parses the message into a
   new draft (recipients including Bcc, subject, HTML or text body,
   attachments) that keeps the Message-ID and adopts the message as its
-  server copy, so the next save replaces it.
+  server copy, with the tag read from the message's own header (untagged
+  when there is none), so the next save replaces it.
 
 ## Replies and forwards
 

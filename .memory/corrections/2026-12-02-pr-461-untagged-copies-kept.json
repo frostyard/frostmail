@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy deletion (untagged copies)",
+  "correction": "An exact Message-ID with no tag does not identify one untagged save: two clients can hold distinct untagged copies with the same Message-ID. Untagged copies are never deleted; the op settles as untagged.",
+  "evidence": "frostmail#461 cross-review 1 of 3767aef1 (openai GPT model, repository owner): ADR-0065 Untagged copies allowed deletion by Message-ID alone",
+  "promoted_to": "docs/adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md (Untagged copies are kept); TestUntaggedCopyIsKept"
+}
