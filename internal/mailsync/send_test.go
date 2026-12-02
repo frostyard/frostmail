@@ -715,6 +715,18 @@ func TestDraftOpenReadsTheCopyTag(t *testing.T) {
 		})
 	}
 
+	t.Run("tagged outside Drafts", func(t *testing.T) {
+		h := newSendHarness(t, 0)
+		raw := base + "X-Frostmail-Copy: inbox-tag\r\n\r\nHalf done\r\n"
+		id := h.deliver("INBOX", raw, "Saved elsewhere")
+		d, err := h.c.Draft().Open(t.Context(), &api.DraftOpenParams{MessageID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if uid, path, tag, _, _ := draftCopyFields(t, h, d.ID); uid != 0 || path != "" || tag != "" {
+			t.Fatalf("a tagged Inbox message adopted uid %d path %q tag %q; want none", uid, path, tag)
+		}
+	})
 }
 
 func TestSaveRecordsAndClearsThePendingCopy(t *testing.T) {

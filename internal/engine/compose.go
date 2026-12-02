@@ -379,7 +379,7 @@ func (d drafts) Open(ctx context.Context, p *api.DraftOpenParams) (*api.Draft, e
 		return nil, err
 	}
 	path, uid := d.draftsCopy(ctx, src)
-	if tag, untagged, provable := copyTag(raw); !provable {
+	if tag, untagged, provable := copyTag(raw); !provable || uid == 0 {
 		path, uid = "", 0
 	} else if !untagged {
 		dr.ServerTag = tag
@@ -426,17 +426,18 @@ func (d drafts) draftsCopy(ctx context.Context, m store.MessageDetail) (string, 
 	if err != nil {
 		return "", 0
 	}
+	var path string
 	var uid uint32
 	_ = d.DB.Tx(ctx, func(tx *store.Tx) error {
 		mems, err := tx.Memberships(ctx, []int64{m.ID})
 		for _, mem := range mems {
 			if mem.MailboxID == mb.ID {
-				uid = mem.UID
+				path, uid = mb.Path, mem.UID
 			}
 		}
 		return err
 	})
-	return mb.Path, uid
+	return path, uid
 }
 
 // bccOf reads the Bcc field a draft copy keeps.
