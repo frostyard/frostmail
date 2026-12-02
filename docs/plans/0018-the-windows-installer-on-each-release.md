@@ -39,9 +39,11 @@ old Phase 6) takes its installer from a release made by this plan. This
 plan replaces the plan stub in issue
 [#360](https://github.com/frostyard/frostmail/issues/360).
 
-Agents never tag, release or run Promote (AGENTS.md, Releases): each
-"Done when" below that needs a candidate or a release waits for Brian to
-push the tag. The checks after it are an agent's.
+Who may tag and release is [AGENTS.md's release rule](../../AGENTS.md):
+Brian tags and releases, and besides him only the chief-of-staff agent, on
+Brian's explicit request for that specific tag or release. Each "Done when"
+below that needs a candidate or a release waits for that tag. The checks
+after it are an agent's.
 
 ## Phase 1 — The install check as 1 script (S)
 
@@ -177,8 +179,11 @@ goes through NSGo's maintainers.
   digits; any other value is refused before the tag is made). The tag's
   annotation becomes 2 paragraphs: the line it has today, `Version vX.Y.Z
   (candidate vX.Y.Z-rc.N)`, then a line `windows-installer-sha256:
-  <WINDOWS_SHA256>`. Only Brian runs `make bump`, so the annotation is
-  the gate's record in a place that `release.yml` can read.
+  <WINDOWS_SHA256>`. `make bump` runs under [AGENTS.md's release
+  rule](../../AGENTS.md): Brian runs it, or the chief-of-staff agent on
+  Brian's explicit request for that tag, supplying `WINDOWS_SHA256` from the
+  installer gate's evidence. So the annotation is the gate's record in a
+  place that `release.yml` can read.
 - `release.yml`:
   - the candidate job reads the release tag's annotation (`Version vX.Y.Z
     (candidate vX.Y.Z-rc.N)`, which `make bump` writes), and refuses a

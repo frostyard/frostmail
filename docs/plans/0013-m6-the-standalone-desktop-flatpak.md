@@ -857,7 +857,10 @@ flatpak-index's public catalogue lists it with the ref
 Pass for publication and digest verification. The stable GitHub release
 [`v0.12.0`](https://github.com/frostyard/frostmail/releases/tag/v0.12.0) is
 published from `76f7accd661a30214b0cae3df710ade67b3ade29`, the candidate
-commit the Phase 9 gate of 2026-12-02 installed:
+commit the Phase 9 gate of 2026-12-02 installed (that gate's record is in
+[PR #463](https://github.com/frostyard/frostmail/pull/463)). The stable tag
+was pushed by `make bump CANDIDATE=v0.12.0-rc.2` on Brian's explicit request
+for it, under [AGENTS.md's release rule](../../AGENTS.md):
 
 - Release
   [46874193638](https://github.com/frostyard/frostmail/actions/runs/46874193638)
@@ -876,9 +879,9 @@ the digest that passed the gate. The public catalogue
 (`https://frostyard.github.io/flatpak-index/index/static`) lists it for
 `frostyard/frostmail` on `amd64`.
 
-Not exercised: a fresh install of `v0.12.0` from the production remote on a
-new VM. This record establishes the publication and the single digest, not
-that install.
+Not exercised: Phase 10's "Done when" install, a fresh install of `v0.12.0`
+from the production remote on a new VM. This record establishes the
+publication and the single digest, not that install.
 
 ## Later / ideas
 
