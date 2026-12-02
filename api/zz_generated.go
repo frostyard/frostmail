@@ -869,8 +869,8 @@ const (
 	ActivityKindMailboxsynced ActivityKind = "mailboxsynced"
 	// IDLE woke for a mailbox with news (mailboxId).
 	ActivityKindIdle ActivityKind = "idle"
-	// The poll backstop found new mail in the watched mailbox that IDLE had not
-	// reconciled (mailboxId, n messages).
+	// The poll caught new mail in the watched mailbox before IDLE reconciled it
+	// (mailboxId, n messages).
 	ActivityKindPollcaught ActivityKind = "pollcaught"
 	// Fetched message bodies (n messages, bytes, ms).
 	ActivityKindFetched ActivityKind = "fetched"

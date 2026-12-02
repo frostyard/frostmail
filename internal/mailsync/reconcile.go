@@ -76,6 +76,7 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 	// Newest first, so a fresh account shows recent mail early.
 	slices.Reverse(added)
 	total := len(added)
+	created := 0
 	for start := 0; start < len(added); start += a.m.cfg.Chunk {
 		chunk := added[start:min(start+a.m.cfg.Chunk, len(added))]
 		headers, err := cmd.FetchHeaders(ctx, chunk)
@@ -87,7 +88,8 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 			return 0, err
 		}
 		if ok {
-			a.fresh = append(a.fresh, ids...) // new mail, not the first sync; the scope decides (announceNew)
+			created += len(ids) // new mail, not the first sync; the scope decides (announceNew)
+			a.fresh = append(a.fresh, ids...)
 		}
 		done := start + len(chunk)
 		a.setStatus(func(s *api.SyncStatus) { s.Done, s.Total = int64(done), int64(total) })
@@ -120,7 +122,7 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 		return 0, err
 	}
 	a.record(activity.MailboxSynced(a.acct.ID, mb.ID, len(added), changed, len(gone), time.Since(began)))
-	return len(added), nil
+	return created, nil
 }
 
 // notLeaving is uids without those that queued moves take out of the

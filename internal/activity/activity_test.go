@@ -194,7 +194,7 @@ func TestLineWritesEachKind(t *testing.T) {
 		"Inbox synced: 3 new, 12 changed (0.4 s)",
 		"Inbox synced, no changes",
 		"Inbox: the server reported changes (IDLE)",
-		"Inbox: the poll found 2 new messages IDLE did not report",
+		"Inbox: the poll caught 2 new messages before IDLE did",
 		"fetched 20 message bodies, 3.0 MB (0.8 s)",
 		"sent 1 offline change to the server",
 		"saved 2 drafts on the server",

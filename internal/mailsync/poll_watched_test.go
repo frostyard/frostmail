@@ -78,6 +78,9 @@ func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 
 	// The next 2 polls of the watched mailbox must leave the server's fetch
 	// and search commands alone, and must not record the catch again.
+	if got := counts.StatusInbox(); got != 0 {
+		t.Fatalf("the watched mailbox got %d STATUS commands, want 0", got)
+	}
 	selects, fetches, searches := counts.Selects(), counts.Fetches(), counts.Searches()
 	waitUntil(t, 10*time.Second, "2 more polls of the watched mailbox", func() bool {
 		return counts.Selects() >= selects+2
@@ -96,6 +99,9 @@ func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 	}
 	if catches != 1 {
 		t.Fatalf("the poll recorded the catch %d times, want 1", catches)
+	}
+	if got := counts.StatusInbox(); got != 0 {
+		t.Fatalf("the watched mailbox got %d STATUS commands, want 0", got)
 	}
 	if got := len(h.subjects(inbox.ID)); got != 1 {
 		t.Fatalf("INBOX holds %d messages after the unchanged polls, want 1", got)

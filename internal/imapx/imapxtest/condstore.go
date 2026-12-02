@@ -14,12 +14,16 @@ import (
 )
 
 // PollCounts counts the commands a test asks about: the passes over the
-// watched mailbox and the work an expensive reconcile would send.
+// watched mailbox and the work an expensive reconcile would send. It
+// counts every connection through the proxy, so a test reads it as C1's
+// work only while C2's one SELECT has already happened and its IDLE stays
+// up; StatusInbox pins the watched mailbox out of the STATUS path.
 type PollCounts struct {
-	mu       sync.Mutex
-	selects  int
-	fetches  int
-	searches int
+	mu          sync.Mutex
+	selects     int
+	fetches     int
+	searches    int
+	statusInbox int
 }
 
 // Selects is how many SELECT or EXAMINE commands the client sent.
@@ -30,6 +34,15 @@ func (c *PollCounts) Fetches() int { c.mu.Lock(); defer c.mu.Unlock(); return c.
 
 // Searches is how many SEARCH commands the client sent.
 func (c *PollCounts) Searches() int { c.mu.Lock(); defer c.mu.Unlock(); return c.searches }
+
+// StatusInbox is how many STATUS commands named INBOX. The watched mailbox
+// must never have one: a STATUS is refused while another connection has it
+// selected (RFC 3501 §6.3.10).
+func (c *PollCounts) StatusInbox() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.statusInbox
+}
 
 func (c *PollCounts) count(command string) {
 	upper := commandName(command)
@@ -42,6 +55,9 @@ func (c *PollCounts) count(command string) {
 		c.fetches++
 	case strings.HasPrefix(upper, "UID SEARCH"), strings.HasPrefix(upper, "SEARCH "):
 		c.searches++
+	}
+	if strings.HasPrefix(upper, "STATUS ") && strings.Contains(upper, "INBOX") {
+		c.statusInbox++
 	}
 }
 

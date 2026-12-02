@@ -54,7 +54,7 @@ func Line(e api.ActivityEntry, names Names) (source, text string) {
 	case api.ActivityKindIdle:
 		text = mailbox + ": the server reported changes (IDLE)"
 	case api.ActivityKindPollcaught:
-		text = mailbox + ": the poll found " + plural(val(e.N), "new message", "new messages") + " IDLE did not report"
+		text = mailbox + ": the poll caught " + plural(val(e.N), "new message", "new messages") + " before IDLE did"
 	case api.ActivityKindFetched:
 		text = "fetched " + plural(val(e.N), "message body", "message bodies") + size(e.Bytes) + took(e)
 	case api.ActivityKindPushed:
