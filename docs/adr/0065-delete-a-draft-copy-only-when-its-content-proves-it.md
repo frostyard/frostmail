@@ -115,14 +115,23 @@ message it deletes is that copy. Stored numbers only say where to look first.
   after a lost reply is safe. The op settles when the copy was deleted, when
   nothing matches, when `SELECT` answers `NO [NONEXISTENT]`, or when the copy
   is not proven. The new op never reaches the replay's generic handling of
-  `NO` and `BAD`, which settles an op. An op still queued 7 days after it was
-  queued settles as kept (`notProven`).
+  `NO` and `BAD`, which settles an op.
+
+  A connection, authentication or timeout error, or a cancellation, ends the
+  session as any op's does. A refusal in a healthy session (`NO`, `BAD`) does
+  not end it: the op is deferred, with its next try moved later on a doubling
+  backoff from 1 minute up to 1 hour, and the replay goes on to the next op.
+  A refused op therefore never holds up the account's other ops or its sync.
+  An op still queued 7 days after it was queued settles as kept (`notProven`).
 - **Gmail.** A `MOVE` whose reply is lost leaves no record of it in the op. So
   on Gmail, before the op settles because nothing matches at the source path,
   or because that path does not exist, the replay searches Trash for the tag.
   It proves each match there before any flag change, and so it does when the
-  `MOVE` gives no `COPYUID`. A copy that cannot be proven in Trash stays in
-  Trash.
+  `MOVE` gives no `COPYUID`. Every Gmail cleanup, including one whose `MOVE`
+  gave a `COPYUID` that proved, ends with a search of Trash for the tag and
+  deletes every exact match there before the op settles: a partial `MOVE`
+  can leave one copy in Trash and one at the source. A copy that cannot be
+  proven in Trash stays in Trash.
 - **Saving.** Before the `APPEND`, one transaction writes the new tag and the
   path the copy goes to into the draft's row as its pending copy. After the
   `APPEND`, one transaction reads the row, records the new copy (path, UID or 0,

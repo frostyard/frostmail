@@ -58,9 +58,12 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   - On Gmail the proven copy moves to Trash and is proven again there before
     it is expunged. Before a Gmail op settles on an empty or missing source,
     it looks for the tag in Trash, where a MOVE with a lost reply left it.
-  - A refusal or a connection error keeps the op for the next replay; only
-    a deletion, no match, a nonexistent mailbox or a failed proof settles it,
-    and an op still queued after 7 days settles as kept.
+  - A connection error ends the session as for any op. A refusal defers the
+    op on a backoff and the replay goes on with the next op. Only a deletion,
+    no match, a nonexistent mailbox or a failed proof settles it, and an op
+    still queued after 7 days settles as kept.
+  - Every Gmail cleanup ends with a search of Trash for the tag, so a partial
+    MOVE leaves no copy behind.
   - Without UIDPLUS the save searches for its tag and binds only a UID it
     proves; otherwise it binds no UID.
   - Before the APPEND the row records the pending copy's path and tag. A

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy deletion (Gmail)",
+  "correction": "Every Gmail cleanup ends with a Trash search for the tag before the op settles, including when the MOVE's COPYUID proved, because a partial MOVE can leave one exact copy in Trash and one at the source.",
+  "evidence": "frostmail#461 re-review 2 of 3ac3493e (openai GPT model, repository owner): the Trash fallback ran only on an empty or missing source",
+  "promoted_to": "docs/plans/0019-prove-a-draft-copy-before-deleting-it.md (P2-S3, TestGmailPartialMoveLeavesNoCopyInTrash)"
+}
