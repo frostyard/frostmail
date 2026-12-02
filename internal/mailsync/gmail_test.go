@@ -888,33 +888,6 @@ func TestGmailRefusedTrashIsUndone(t *testing.T) {
 	eq(t, "Work after the refusal", e.subjects("Work"), []string{"Keep"})
 }
 
-func TestGmailDraftCopyIsDeletedThroughTrash(t *testing.T) {
-	e := newGmailEnv(t)
-	g := e.g
-	old := g.add(gAll, "Draft v1", 0, `\Draft`)
-	g.add(gAll, "Draft v2", old.thread, `\Draft`)
-	e.pass()
-	eq(t, "Drafts", e.subjects("[Gmail]/Drafts"), []string{"Draft v1", "Draft v2"})
-
-	// The saved copy is known by its UID in the Drafts folder.
-	err := e.db.Tx(t.Context(), func(tx *store.Tx) error {
-		return QueueRemoveLegacyDraftCopy(t.Context(), tx, e.a.acct.ID, g.uidIn(old, "[Gmail]/Drafts"))
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	eq(t, "replay", e.replay(), []string{
-		"SELECT [Gmail]/Drafts", "MOVE [5001] " + gTrash,
-		"SELECT " + gTrash, `STORE [1] +flags [\Deleted] -flags []`, "EXPUNGE [1]",
-	})
-	if g.find("Draft v1") != nil {
-		t.Error("the old copy is still on the server")
-	}
-	e.pass()
-	eq(t, "Drafts after", e.subjects("[Gmail]/Drafts"), []string{"Draft v2"})
-	eq(t, "All Mail after", e.subjects(gAll), []string{"Draft v2"})
-}
-
 func TestGmailVerify(t *testing.T) {
 	e := newGmailEnv(t)
 	g := e.g

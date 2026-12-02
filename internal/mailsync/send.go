@@ -37,29 +37,11 @@ type appendSentOp struct {
 	MessageID string `json:"messageId"`
 }
 
-// removeCopyOp deletes one message from a mailbox by UID: a draft's
-// replaced or discarded server copy.
+// removeCopyOp is an op queued before the proven deletion (plan 0019 P2-S2):
+// a mailbox ID and a UID, with no Message-ID or tag. It never deletes anything.
 type removeCopyOp struct {
 	Mailbox int64  `json:"mailbox"`
 	UID     uint32 `json:"uid"`
-}
-
-// QueueRemoveDraftCopy queues, in tx, the deletion of a draft's server copy
-// at uid in the account's Drafts mailbox. It does nothing for uid 0 or an
-// account without a Drafts mailbox. Kick the account afterwards.
-func QueueRemoveLegacyDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, uid uint32) error {
-	if uid == 0 {
-		return nil
-	}
-	mb, err := tx.MailboxByRole(ctx, accountID, api.MailboxRoleDrafts)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	_, err = tx.QueueOp(ctx, accountID, opRemoveCopy, removeCopyOp{Mailbox: mb.ID, UID: uid}, nil)
-	return err
 }
 
 // Kick tells an account's IMAP actor that offline ops are queued.
@@ -309,8 +291,12 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 			case err != nil:
 				return err
 			default:
-				if err := QueueRemoveLegacyDraftCopy(ctx, tx, a.acct.ID, d.ServerUID); err != nil {
-					return err
+				if d.ServerPath != "" || d.ServerTag != "" || d.ServerUID != 0 {
+					if err := QueueRemoveDraftCopy(ctx, tx, a.acct.ID, store.DraftCopy{
+						Path: d.ServerPath, UID: d.ServerUID, MessageID: d.MessageID, Tag: d.ServerTag,
+					}); err != nil {
+						return err
+					}
 				}
 				if err := tx.Emit(ctx, api.DraftChanged{ID: d.ID, AccountID: d.AccountID, Deleted: true}); err != nil {
 					return err
@@ -484,53 +470,6 @@ func (a *actor) markSent(ctx context.Context, id int64) error {
 		}
 		return tx.Emit(ctx, api.OutboxChanged{ID: id, AccountID: a.acct.ID, State: api.OutboxStateSent})
 	})
-}
-
-// replayRemoveCopy deletes one UID from a mailbox (\Deleted, then UID
-// EXPUNGE when the server has UIDPLUS) and forgets it locally. On Gmail it
-// moves the copy to Trash and expunges it there: expunging from a label
-// folder may only remove the label (ADR-0012), and the next pass forgets
-// the local copy.
-func (a *actor) replayRemoveCopy(ctx context.Context, cmd conn, op store.Op) error {
-	var p removeCopyOp
-	if err := json.Unmarshal(op.Payload, &p); err != nil {
-		return err
-	}
-	path, err := a.mailboxPath(ctx, p.Mailbox)
-	if err != nil {
-		return err
-	}
-	if _, err := cmd.Select(ctx, path); err != nil {
-		return err
-	}
-	uids := []uint32{p.UID}
-	if a.gmail {
-		trash, err := a.m.db.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleTrash)
-		if err != nil {
-			return err
-		}
-		moved, err := cmd.Move(ctx, uids, trash.Path)
-		if err != nil || moved[p.UID] == 0 {
-			return err // already gone, or no COPYUID: it waits in Trash
-		}
-		uids = []uint32{moved[p.UID]}
-		if _, err := cmd.Select(ctx, trash.Path); err != nil {
-			return err
-		}
-		if err := cmd.StoreFlags(ctx, uids, []string{`\Deleted`}, nil); err != nil {
-			return err
-		}
-		return cmd.Expunge(ctx, uids)
-	}
-	if err := cmd.StoreFlags(ctx, uids, []string{`\Deleted`}, nil); err != nil {
-		return err
-	}
-	if cmd.Capabilities().UIDPlus {
-		if err := cmd.Expunge(ctx, uids); err != nil {
-			return err
-		}
-	}
-	return a.remove(ctx, store.Mailbox{ID: p.Mailbox, AccountID: a.acct.ID, Path: path}, uids)
 }
 
 func (a *actor) readBlob(id string) ([]byte, error) {

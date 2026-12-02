@@ -175,6 +175,27 @@ func (a *actor) keptCopy(_ context.Context, path string, reason api.DraftCopyKep
 	a.record(activity.DraftCopyKept(a.acct.ID, path, reason))
 }
 
+// replayLegacyRemoveCopy settles a delete op queued before the proven
+// deletion (plan 0019 P2-S2). Such an op names only a mailbox ID and a UID,
+// so it never proves a copy: it sends no server command, deletes nothing and
+// records the copy as kept. Its entry's path is the current path of its
+// mailbox ID, or empty when that ID names no mailbox. An older maild decodes
+// the proven payload with mailbox 0 and so finds no mailbox either.
+func (a *actor) replayLegacyRemoveCopy(ctx context.Context, op store.Op) error {
+	var p removeCopyOp
+	if err := json.Unmarshal(op.Payload, &p); err != nil {
+		return err
+	}
+	path, err := a.mailboxPath(ctx, p.Mailbox)
+	if errors.Is(err, store.ErrNotFound) {
+		path = ""
+	} else if err != nil {
+		return err
+	}
+	a.keptCopy(ctx, path, api.DraftCopyKeptReasonLegacyop)
+	return nil
+}
+
 // deferDraftCopy moves a deferred op's next try on a doubling backoff, from
 // 1 minute to 1 hour, and counts the attempt.
 func (a *actor) deferDraftCopy(ctx context.Context, op store.Op) error {

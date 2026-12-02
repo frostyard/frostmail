@@ -2,6 +2,7 @@ package mailsync_test
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-smtp"
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/activity"
 	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 	"github.com/frostyard/frostmail/internal/rpctest"
@@ -754,4 +756,224 @@ func TestSaveRecordsAndClearsThePendingCopy(t *testing.T) {
 		t.Fatalf("after APPEND: path %q tag %q pending %q %q", path, tag, pendingPath, pendingTag)
 	}
 	h.waitServer("Drafts", "the recorded copy", func(raws [][]byte) bool { return len(raws) == 1 })
+}
+
+// queuedCopyOp is the proven copy-deletion payload as a test reads it back.
+// Mailbox is the field of the older payload, which the proven one must not
+// carry.
+type queuedCopyOp struct {
+	Path      *string `json:"path"`
+	UID       uint32  `json:"uid"`
+	MessageID string  `json:"messageId"`
+	Tag       string  `json:"tag"`
+	Mailbox   *int64  `json:"mailbox"`
+}
+
+// hasSubject reports whether raws holds a copy with the subject.
+func hasSubject(subject string) func([][]byte) bool {
+	return func(raws [][]byte) bool {
+		for _, raw := range raws {
+			if bytes.Contains(raw, []byte("Subject: "+subject+"\r\n")) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+// waitHold waits for the held server command to be reached.
+func waitHold(t *testing.T, hold *imapxtest.Hold) {
+	t.Helper()
+	select {
+	case <-hold.Reached:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the server command was never held")
+	}
+}
+
+// waitCopyOp waits for the account's one queued copy deletion and returns
+// its payload.
+func waitCopyOp(t *testing.T, h *sendHarness, label string) queuedCopyOp {
+	t.Helper()
+	ctx := t.Context()
+	var p queuedCopyOp
+	waitUntil(t, 10*time.Second, label+": the queued copy deletion", func() bool {
+		ops, err := h.srv.DB.QueuedOps(ctx, h.acct, "delete")
+		if err != nil || len(ops) != 1 {
+			return false
+		}
+		p = queuedCopyOp{}
+		return json.Unmarshal(ops[0].Payload, &p) == nil
+	})
+	return p
+}
+
+// waitNoCopyOps waits until the copy deletion has replayed and settled.
+func waitNoCopyOps(t *testing.T, h *sendHarness) {
+	t.Helper()
+	waitUntil(t, 10*time.Second, "the copy deletion to settle", func() bool {
+		ops, err := h.srv.DB.QueuedOps(t.Context(), h.acct, "delete")
+		return err == nil && len(ops) == 0
+	})
+}
+
+// wantCopyOp checks a queued payload exactly: the recorded path, UID,
+// Message-ID and tag, and no mailbox field.
+func wantCopyOp(t *testing.T, got queuedCopyOp, path string, uid uint32, msgid, tag string) {
+	t.Helper()
+	if got.Mailbox != nil || got.Path == nil || *got.Path != path || got.UID != uid ||
+		got.MessageID != msgid || got.Tag != tag {
+		t.Fatalf("queued delete payload = %+v; want path %q uid %d message %q tag %q",
+			got, path, uid, msgid, tag)
+	}
+}
+
+// waitRecordedCopy waits until the draft row records its saved copy and
+// returns the fields.
+func waitRecordedCopy(t *testing.T, h *sendHarness, id int64) (uid uint32, path, tag string) {
+	t.Helper()
+	waitUntil(t, 10*time.Second, "the draft's recorded copy", func() bool {
+		uid, path, tag, _, _ = draftCopyFields(t, h, id)
+		return path != "" && tag != "" && uid != 0
+	})
+	return uid, path, tag
+}
+
+// activitySeq is the seq of the newest activity entry.
+func activitySeq(h *sendHarness) int64 {
+	if recent := h.srv.Activity.Recent(1); len(recent) > 0 {
+		return recent[0].Seq
+	}
+	return 0
+}
+
+// waitDraftSave waits for a draft save after seq to finish, so a test arms a
+// hold only once the actor is idle.
+func waitDraftSave(t *testing.T, h *sendHarness, after int64) {
+	t.Helper()
+	waitUntil(t, 10*time.Second, "the draft save to finish", func() bool {
+		for _, e := range h.srv.Activity.Recent(activity.MaxRecent) {
+			if e.Kind == api.ActivityKindDraftsaved && e.Seq > after {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// draftMessageID reads a draft's Message-ID from its row.
+func draftMessageID(t *testing.T, h *sendHarness, id int64) string {
+	t.Helper()
+	ctx := t.Context()
+	var msgid string
+	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT msgid_hdr FROM drafts WHERE id = ?`, id).Scan(&msgid)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return msgid
+}
+
+// TestEveryTriggerQueuesTheProvenOp checks that all four deletions name the
+// draft's recorded copy through the proven op, with its exact payload.
+func TestEveryTriggerQueuesTheProvenOp(t *testing.T) {
+	mem, gates := imapxtest.StartMemFullGated(t)
+	h := newSendHarnessMem(t, 0, mem)
+	ctx := t.Context()
+
+	// 1. A replaced copy.
+	base := activitySeq(h)
+	d := h.draft("First", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "the first copy", hasSubject("First"))
+	uid, path, tag := waitRecordedCopy(t, h, d.ID)
+	waitDraftSave(t, h, base)
+	msgid := draftMessageID(t, h, d.ID)
+	hold := gates.HoldFetch()
+	content := d.Content
+	content.Subject = "Second"
+	if _, err := h.c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: content}); err != nil {
+		t.Fatal(err)
+	}
+	waitHold(t, hold)
+	wantCopyOp(t, waitCopyOp(t, h, "replaced copy"), path, uid, msgid, tag)
+	hold.Release()
+	waitNoCopyOps(t, h)
+
+	// 2. A copy whose draft was discarded after its APPEND.
+	base = activitySeq(h)
+	d2 := h.draft("Doomed", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "its first copy", hasSubject("Doomed"))
+	msgid2 := draftMessageID(t, h, d2.ID)
+	waitDraftSave(t, h, base)
+	appendHold := gates.HoldAppend()
+	content = d2.Content
+	content.Subject = "Doomed again"
+	if _, err := h.c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d2.ID, Content: content}); err != nil {
+		t.Fatal(err)
+	}
+	waitHold(t, appendHold)
+	_, _, _, pendingPath, pendingTag := draftCopyFields(t, h, d2.ID)
+	fetchHold := gates.HoldFetch()
+	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		_, err := tx.DeleteDraft(ctx, d2.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	appendHold.Release()
+	waitHold(t, fetchHold)
+	// The queued UID is the appended copy's own: look it up by its tag while
+	// the proof waits.
+	s, err := imapx.Open(ctx, mem.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Select(ctx, pendingPath); err != nil {
+		t.Fatal(err)
+	}
+	uids, err := s.SearchHeader(ctx, "X-Frostmail-Copy", pendingTag)
+	if err != nil || len(uids) != 1 {
+		t.Fatalf("appended copy by tag = %v, %v", uids, err)
+	}
+	if pendingPath != "Drafts" || pendingTag == "" {
+		t.Fatalf("pending copy = path %q tag %q", pendingPath, pendingTag)
+	}
+	wantCopyOp(t, waitCopyOp(t, h, "discarded during save"), pendingPath, uids[0], msgid2, pendingTag)
+	fetchHold.Release()
+	waitNoCopyOps(t, h)
+
+	// 3. draft.delete.
+	base = activitySeq(h)
+	d3 := h.draft("Discarded", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "its copy", hasSubject("Discarded"))
+	uid3, path3, tag3 := waitRecordedCopy(t, h, d3.ID)
+	waitDraftSave(t, h, base)
+	msgid3 := draftMessageID(t, h, d3.ID)
+	hold = gates.HoldFetch()
+	if err := h.c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d3.ID}); err != nil {
+		t.Fatal(err)
+	}
+	waitHold(t, hold)
+	wantCopyOp(t, waitCopyOp(t, h, "draft.delete"), path3, uid3, msgid3, tag3)
+	hold.Release()
+	waitNoCopyOps(t, h)
+
+	// 4. A sent draft.
+	base = activitySeq(h)
+	d4 := h.draft("Sent", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "its copy", hasSubject("Sent"))
+	uid4, path4, tag4 := waitRecordedCopy(t, h, d4.ID)
+	waitDraftSave(t, h, base)
+	msgid4 := draftMessageID(t, h, d4.ID)
+	hold = gates.HoldFetch()
+	item, err := h.c.Draft().Send(ctx, &api.DraftSendParams{ID: d4.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitHold(t, hold)
+	wantCopyOp(t, waitCopyOp(t, h, "sent draft"), path4, uid4, msgid4, tag4)
+	hold.Release()
+	waitNoCopyOps(t, h)
+	h.waitOutbox(item.ID, api.OutboxStateSent)
 }

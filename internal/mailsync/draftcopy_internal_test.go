@@ -2,6 +2,7 @@ package mailsync
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -680,5 +681,97 @@ func TestDeferBackoffDoublesAndCapsAtAnHour(t *testing.T) {
 		if got < tc.want-5*time.Second || got > tc.want+5*time.Second {
 			t.Fatalf("attempts %d backoff = %v, want %v", tc.attempts, got, tc.want)
 		}
+	}
+}
+
+// assertKept checks the latest draftcopykept entry's path and reason. The
+// replay records a pushed entry after it too.
+func assertKept(t *testing.T, hub *activity.Hub, path string, reason api.DraftCopyKeptReason) {
+	t.Helper()
+	all := hub.Recent(10)
+	for i := len(all) - 1; i >= 0; i-- {
+		if all[i].Kind != api.ActivityKindDraftcopykept {
+			continue
+		}
+		if all[i].Path == nil || *all[i].Path != path ||
+			all[i].Reason == nil || *all[i].Reason != reason {
+			t.Fatalf("draftcopykept = %+v; want path %q, reason %q", all[i], path, reason)
+		}
+		return
+	}
+	t.Fatalf("no draftcopykept entry in %+v", all)
+}
+
+func TestLegacyDeleteOpDeletesNothing(t *testing.T) {
+	ctx := t.Context()
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	hub := activity.New(nil)
+	env.a.m.cfg.Activity = hub
+	path := "[Gmail]/Drafts"
+	queue := func(mailbox int64) {
+		t.Helper()
+		if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+			_, err := tx.QueueOp(ctx, env.a.acct.ID, opRemoveCopy, removeCopyOp{Mailbox: mailbox, UID: 7}, nil)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// An op queued before the proven deletion names only a mailbox and a UID.
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	queue(env.mbs[path])
+	if err := env.a.replay(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if cmd.selectCalls != 0 || cmd.stores != 0 || len(cmd.deleted) != 0 || len(cmd.expunged) != 0 || cmd.moveDest != "" {
+		t.Fatalf("a legacy op sent server commands: %+v", cmd)
+	}
+	assertKept(t, hub, path, api.DraftCopyKeptReasonLegacyop)
+
+	// Its mailbox ID may name no mailbox: the entry's path is then empty.
+	queue(999999)
+	if err := env.a.replay(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	assertKept(t, hub, "", api.DraftCopyKeptReasonLegacyop)
+	if ops, err := env.db.QueuedOps(ctx, env.a.acct.ID, opRemoveCopy); err != nil || len(ops) != 0 {
+		t.Fatalf("legacy ops did not settle: %v, %v", ops, err)
+	}
+}
+
+func TestOlderDecodeOfTheNewOpFindsNoMailbox(t *testing.T) {
+	ctx := t.Context()
+	env := newGmailEnv(t)
+	payload, err := json.Marshal(deleteCopyOp{Path: "[Gmail]/Drafts", UID: 7, MessageID: "draft@x", Tag: "tag"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An older maild reads the proven payload as its own mailbox-and-UID op.
+	var older removeCopyOp
+	if err := json.Unmarshal(payload, &older); err != nil {
+		t.Fatal(err)
+	}
+	if older.Mailbox != 0 || older.UID != 7 {
+		t.Fatalf("older decode = %+v; want mailbox 0 and uid 7", older)
+	}
+	if _, err := env.db.MailboxByID(ctx, env.a.acct.ID, older.Mailbox); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("mailbox %d of the older decode: %v; want ErrNotFound", older.Mailbox, err)
+	}
+
+	// Positive control: the older payload still resolves its own mailbox.
+	id := env.mbs["[Gmail]/Drafts"]
+	old, err := json.Marshal(removeCopyOp{Mailbox: id, UID: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p removeCopyOp
+	if err := json.Unmarshal(old, &p); err != nil {
+		t.Fatal(err)
+	}
+	mb, err := env.db.MailboxByID(ctx, env.a.acct.ID, p.Mailbox)
+	if err != nil || mb.Path != "[Gmail]/Drafts" {
+		t.Fatalf("old payload's mailbox = %+v, %v", mb, err)
 	}
 }

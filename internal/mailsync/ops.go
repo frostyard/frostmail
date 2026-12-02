@@ -842,7 +842,7 @@ func (a *actor) replayOne(ctx context.Context, cmd conn, op store.Op) error {
 		if hasDraftCopyPath(op.Payload) {
 			return a.replayDeleteCopy(ctx, cmd, op)
 		}
-		return a.replayRemoveCopy(ctx, cmd, op)
+		return a.replayLegacyRemoveCopy(ctx, op)
 	}
 	return fmt.Errorf("unknown op kind %q", op.Kind)
 }

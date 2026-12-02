@@ -9,6 +9,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 )
 
 const plansMessage = "From: Bob <bob@x.test>\r\n" +
@@ -196,8 +197,22 @@ func TestOpenADraftFromTheDraftsMailbox(t *testing.T) {
 	if _, err := h.c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: c}); err != nil {
 		t.Fatal(err)
 	}
-	h.waitServer("Drafts", "the opened draft's copy replaced", func(raws [][]byte) bool {
-		return len(raws) == 1 && bytes.Contains(raws[0], []byte("Subject: Finished"))
+	// The adopted copy is untagged, so ADR-0065 keeps it: the new tagged copy
+	// is saved beside it, and no deletion can take the untagged one.
+	h.waitServer("Drafts", "the new copy saved beside the adopted untagged one", func(raws [][]byte) bool {
+		if len(raws) != 2 {
+			return false
+		}
+		var kept, fresh bool
+		for _, raw := range raws {
+			switch {
+			case bytes.Contains(raw, []byte("Subject: Saved elsewhere")):
+				kept = true
+			case bytes.Contains(raw, []byte("Subject: Finished")):
+				fresh = true
+			}
+		}
+		return kept && fresh
 	})
 }
 
@@ -279,5 +294,71 @@ func TestDraftRequestsAreChecked(t *testing.T) {
 	}
 	if n := len(h.smtp.Messages()); n != 0 {
 		t.Errorf("SMTP server got %d messages", n)
+	}
+}
+
+// TestDraftOpenDuringResyncCannotDeleteOtherMail is case 6 of #449: a resync
+// writes a new UIDVALIDITY while draft.open adopts a copy. The adopted UID is
+// then stale, and a later discard must still delete nothing but that copy.
+func TestDraftOpenDuringResyncCannotDeleteOtherMail(t *testing.T) {
+	mem, gates := imapxtest.StartMemFullGated(t)
+	h := newSendHarnessMem(t, 0, mem)
+	ctx := t.Context()
+	raw := "From: Ann <ann@x.test>\r\nTo: bob@x.test\r\nSubject: Saved elsewhere\r\n" +
+		"Message-ID: <opened@x.test>\r\nX-Frostmail-Copy: adopted-tag\r\nContent-Type: text/plain\r\n\r\nHalf done\r\n"
+	id := h.deliver("Drafts", raw, "Saved elsewhere", imap.FlagDraft)
+
+	hold := gates.HoldFetch()
+	type opened struct {
+		d   *api.Draft
+		err error
+	}
+	done := make(chan opened, 1)
+	go func() {
+		d, err := h.c.Draft().Open(ctx, &api.DraftOpenParams{MessageID: id})
+		done <- opened{d, err}
+	}()
+	select {
+	case <-hold.Reached:
+	case <-time.After(10 * time.Second):
+		t.Fatal("draft.open never fetched the copy")
+	}
+
+	// The resync renumbers Drafts and puts unrelated mail at the adopted UID.
+	if err := mem.User.Delete("Drafts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.User.Create("Drafts", &imap.CreateOptions{SpecialUse: []imap.MailboxAttr{imap.MailboxAttrDrafts}}); err != nil {
+		t.Fatal(err)
+	}
+	other := "From: Other <other@x.test>\r\nSubject: Unrelated\r\nMessage-ID: <other@x.test>\r\n\r\nother\r\n"
+	if _, err := mem.User.Append("Drafts", strings.NewReader(other), &imap.AppendOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	hold.Release()
+
+	var open opened
+	select {
+	case open = <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("draft.open did not finish")
+	}
+	if open.err != nil {
+		t.Fatal(open.err)
+	}
+	if uid, path, tag, _, _ := draftCopyFields(t, h, open.d.ID); path != "Drafts" || uid == 0 || tag != "adopted-tag" {
+		t.Fatalf("adopted copy = uid %d path %q tag %q", uid, path, tag)
+	}
+
+	if err := h.c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: open.d.ID}); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, 10*time.Second, "the copy-deletion op to settle", func() bool {
+		ops, err := h.srv.DB.QueuedOps(ctx, h.acct, "delete")
+		return err == nil && len(ops) == 0
+	})
+	raws := h.serverMessages("Drafts")
+	if len(raws) != 1 || !bytes.Contains(raws[0], []byte("<other@x.test>")) {
+		t.Fatalf("Drafts after the discard holds %d messages; want only the unrelated one", len(raws))
 	}
 }
