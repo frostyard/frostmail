@@ -977,3 +977,110 @@ func TestEveryTriggerQueuesTheProvenOp(t *testing.T) {
 	waitNoCopyOps(t, h)
 	h.waitOutbox(item.ID, api.OutboxStateSent)
 }
+
+// mailboxIDAt returns the ID of the account's mailbox at path.
+func (h *sendHarness) mailboxIDAt(path string) int64 {
+	h.t.Helper()
+	list, err := h.c.Mailbox().List(h.t.Context(), &api.MailboxListParams{AccountID: &h.acct})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	for _, mb := range list {
+		if mb.Path == path {
+			return mb.ID
+		}
+	}
+	h.t.Fatalf("no %q in %+v", path, list)
+	return 0
+}
+
+// localSubjects lists the subjects of the account's local mailbox at path.
+func (h *sendHarness) localSubjects(path string) []string {
+	h.t.Helper()
+	return h.subjects(h.mailboxIDAt(path))
+}
+
+// waitLocal waits until the local mailbox at path holds subject.
+func (h *sendHarness) waitLocal(path, subject string) {
+	h.t.Helper()
+	waitUntil(h.t, 10*time.Second, subject+" in local "+path, func() bool {
+		for _, got := range h.localSubjects(path) {
+			if got == subject {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// TestDiscardForgetsTheProvenCopyLocally: a proven discard removes the local
+// Drafts copy before its op settles, so no sync pass is needed to see it go.
+func TestDiscardForgetsTheProvenCopyLocally(t *testing.T) {
+	mem, gates := imapxtest.StartMemFullGated(t)
+	h := newSendHarnessMem(t, 0, mem)
+	ctx := t.Context()
+	d := h.draft("Discarded", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "the copy", hasSubject("Discarded"))
+	h.waitLocal("Drafts", "Discarded")
+
+	hold := gates.HoldFetch()
+	if err := h.c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d.ID}); err != nil {
+		t.Fatal(err)
+	}
+	waitHold(t, hold)
+	hold.Release()
+	waitNoCopyOps(t, h) // the replay is over; the poll interval is minutes away
+	if got := h.localSubjects("Drafts"); len(got) != 0 {
+		t.Fatalf("local Drafts still holds %q after the proven cleanup", got)
+	}
+}
+
+// TestSendForgetsTheProvenCopyLocally: a sent draft's proven cleanup removes
+// the local Drafts copy at once too.
+func TestSendForgetsTheProvenCopyLocally(t *testing.T) {
+	mem, gates := imapxtest.StartMemFullGated(t)
+	h := newSendHarnessMem(t, 0, mem)
+	ctx := t.Context()
+	d := h.draft("Sent away", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "the copy", hasSubject("Sent away"))
+	h.waitLocal("Drafts", "Sent away")
+
+	hold := gates.HoldFetch()
+	item, err := h.c.Draft().Send(ctx, &api.DraftSendParams{ID: d.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitHold(t, hold)
+	hold.Release()
+	waitNoCopyOps(t, h)
+	if got := h.localSubjects("Drafts"); len(got) != 0 {
+		t.Fatalf("local Drafts still holds %q after the proven cleanup", got)
+	}
+	h.waitOutbox(item.ID, api.OutboxStateSent)
+}
+
+// TestProvenCleanupKeepsALocalRowOfAnotherUIDValidity: after a reconcile
+// wrote a new UIDVALIDITY, the local UID no longer names the proven copy, so
+// the local row stays for that pass to settle.
+func TestProvenCleanupKeepsALocalRowOfAnotherUIDValidityAtTheAPI(t *testing.T) {
+	h := newSendHarness(t, 0)
+	ctx := t.Context()
+	d := h.draft("Stale", []api.Address{bob}, nil, nil)
+	h.waitServer("Drafts", "the copy", hasSubject("Stale"))
+	h.waitLocal("Drafts", "Stale")
+
+	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE mailboxes SET uidvalidity = COALESCE(uidvalidity, 0) + 1
+			WHERE account_id = ? AND path = 'Drafts'`, h.acct)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d.ID}); err != nil {
+		t.Fatal(err)
+	}
+	waitNoCopyOps(t, h)
+	if got := h.localSubjects("Drafts"); len(got) != 1 {
+		t.Fatalf("local Drafts holds %q; want the row of another UIDVALIDITY kept", got)
+	}
+}

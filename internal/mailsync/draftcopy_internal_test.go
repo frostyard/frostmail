@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -33,6 +34,7 @@ type copyConn struct {
 	moveDest       string
 	unsolicited    []imapx.CopyHeader
 	caps           imapx.Capabilities
+	validity       uint32 // SELECT's UIDVALIDITY
 }
 
 func newCopyConn(messages ...imapx.CopyHeader) *copyConn {
@@ -51,7 +53,7 @@ func (c *copyConn) Select(_ context.Context, path string) (imapx.Selected, error
 		c.selectFailures--
 		return imapx.Selected{}, c.selectErr
 	}
-	return imapx.Selected{}, nil
+	return imapx.Selected{UIDValidity: c.validity}, nil
 }
 func (c *copyConn) Status(context.Context, string) (imapx.Selected, error) {
 	return imapx.Selected{}, nil
@@ -132,9 +134,29 @@ func (c *copyConn) Create(context.Context, string) error                        
 func (c *copyConn) Rename(context.Context, string, string) error                     { return nil }
 func (c *copyConn) Delete(context.Context, string) error                             { return nil }
 
-func copyActor() (*actor, *activity.Hub) {
+// copyActor is an actor with a real store, so a replay's local cleanup has
+// somewhere to work. The store has one account and no mailboxes: a copy's
+// mailbox is then unknown locally and nothing is removed, as in a pure
+// replay test.
+func copyActor(t *testing.T) (*actor, *activity.Hub) {
+	t.Helper()
+	ctx := t.Context()
+	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "mail.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	var acct store.Account
+	if err := db.Tx(ctx, func(tx *store.Tx) error {
+		var err error
+		acct, err = tx.InsertAccount(ctx, store.Account{Kind: api.AccountKindIMAP, Email: "ann@x.test",
+			Auth: api.AuthKindPassword, IMAP: store.ServerConfig{Host: "imap.x.test", Port: 993, TLS: api.TLSModeTLS}, SMTP: store.ServerConfig{Host: "smtp.x.test", Port: 587, TLS: api.TLSModeTLS}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	hub := activity.New(nil)
-	return &actor{m: &Manager{cfg: Config{Activity: hub}}, acct: store.Account{ID: 1}}, hub
+	return &actor{m: &Manager{db: db, cfg: Config{Activity: hub}}, acct: acct}, hub
 }
 
 func copyOp(path string, uid uint32, msgid, tag string) store.Op {
@@ -159,7 +181,7 @@ func exact(uid uint32, msgid, tag string) imapx.CopyHeader {
 }
 
 func TestProvenCopyIsDeleted(t *testing.T) {
-	a, _ := copyActor()
+	a, _ := copyActor(t)
 	cmd := newCopyConn(exact(7, "draft@x", "tag"))
 	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
 		t.Fatal(err)
@@ -170,7 +192,7 @@ func TestProvenCopyIsDeleted(t *testing.T) {
 }
 
 func TestCopyFoundByTagWhenItsUIDMoved(t *testing.T) {
-	a, _ := copyActor()
+	a, _ := copyActor(t)
 	// The recorded UID 8 now holds another message; the copy moved to 9.
 	cmd := newCopyConn(exact(8, "other@x", "other"), exact(9, "draft@x", "tag"))
 	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 8, "draft@x", "tag")); err != nil {
@@ -182,7 +204,7 @@ func TestCopyFoundByTagWhenItsUIDMoved(t *testing.T) {
 }
 
 func TestEveryExactMatchOfTheTagIsDeleted(t *testing.T) {
-	a, _ := copyActor()
+	a, _ := copyActor(t)
 	cmd := newCopyConn(exact(7, "draft@x", "tag"), exact(8, "draft@x", "tag"))
 	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
 		t.Fatal(err)
@@ -193,7 +215,7 @@ func TestEveryExactMatchOfTheTagIsDeleted(t *testing.T) {
 }
 
 func TestUntaggedCopyIsKept(t *testing.T) {
-	a, hub := copyActor()
+	a, hub := copyActor(t)
 	cmd := newCopyConn(exact(7, "draft@x", ""))
 	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "")); err != nil {
 		t.Fatal(err)
@@ -209,7 +231,7 @@ func TestUntaggedCopyIsKept(t *testing.T) {
 }
 
 func TestDuplicateHeaderFieldsAreNotProven(t *testing.T) {
-	a, _ := copyActor()
+	a, _ := copyActor(t)
 	bad := exact(7, "draft@x", "tag")
 	bad.Tags = append(bad.Tags, "tag")
 	cmd := newCopyConn(bad)
@@ -234,7 +256,7 @@ func TestReplayClassifiesRefusals(t *testing.T) {
 		{"store no", &imap.Error{Type: imap.StatusResponseTypeNo}, errDraftCopyDeferred},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, _ := copyActor()
+			a, _ := copyActor(t)
 			cmd := newCopyConn(exact(7, "draft@x", "tag"))
 			if strings.HasPrefix(tc.name, "select") {
 				cmd.selectErr, cmd.selectFailures = tc.err, 1
@@ -250,7 +272,7 @@ func TestReplayClassifiesRefusals(t *testing.T) {
 }
 
 func TestTransientErrorKeepsTheOp(t *testing.T) {
-	a, _ := copyActor()
+	a, _ := copyActor(t)
 	cmd := newCopyConn(exact(7, "draft@x", "tag"))
 	cmd.selectErr, cmd.selectFailures = errors.New("connection reset"), 1
 	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err == nil || errors.Is(err, errDraftCopyDeferred) {
@@ -259,7 +281,7 @@ func TestTransientErrorKeepsTheOp(t *testing.T) {
 }
 
 func TestRetryAfterLostStoreReplyProvesAgain(t *testing.T) {
-	a, _ := copyActor()
+	a, _ := copyActor(t)
 	cmd := newCopyConn(exact(7, "draft@x", "tag"))
 	cmd.storeErr = errors.New("lost reply")
 	op := copyOp("Drafts", 7, "draft@x", "tag")
@@ -291,7 +313,7 @@ func TestOlderPayloadStillHasNoPath(t *testing.T) {
 }
 
 func TestSevenDayOldOpIsKeptNotProven(t *testing.T) {
-	a, hub := copyActor()
+	a, hub := copyActor(t)
 	cmd := newCopyConn(exact(7, "draft@x", "tag"))
 	op := copyOp("Drafts", 7, "draft@x", "tag")
 	op.CreatedAt = time.Now().Add(-7 * 24 * time.Hour)
@@ -403,7 +425,7 @@ func TestUnsolicitedOrZeroUIDIsNeverDeleted(t *testing.T) {
 		{"zero", 0, imapx.CopyHeader{UID: 0, MessageIDs: []string{"<draft@x>"}, Tags: []string{"tag"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a, _ := copyActor()
+			a, _ := copyActor(t)
 			cmd := newCopyConn()
 			cmd.unsolicited = []imapx.CopyHeader{tc.head}
 			if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", tc.uid, "draft@x", "tag")); err != nil {
@@ -773,5 +795,99 @@ func TestOlderDecodeOfTheNewOpFindsNoMailbox(t *testing.T) {
 	mb, err := env.db.MailboxByID(ctx, env.a.acct.ID, p.Mailbox)
 	if err != nil || mb.Path != "[Gmail]/Drafts" {
 		t.Fatalf("old payload's mailbox = %+v, %v", mb, err)
+	}
+}
+
+// seedLocalCopy puts one local Drafts copy at uid in the gmailEnv's mailbox.
+func seedLocalCopy(t *testing.T, env *gmailEnv, mailboxID int64, uid uint32, msgid string) {
+	t.Helper()
+	ctx := t.Context()
+	if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+		_, err := tx.InsertHeaders(ctx, env.a.acct.ID, mailboxID, []store.MessageHeader{
+			{UID: uid, MessageID: msgid, Subject: "Draft"},
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func setUIDValidity(t *testing.T, env *gmailEnv, mailboxID int64, validity uint32) {
+	t.Helper()
+	if err := env.db.Tx(t.Context(), func(tx *store.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE mailboxes SET uidvalidity = ? WHERE id = ?`, int64(validity), mailboxID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestGmailInterimForgetsTheLocalSourceCopy: the interim Gmail cleanup proves
+// and moves the copy out of its source folder, so the local membership of
+// that folder goes at once, while nothing is stored or expunged in Trash.
+func TestGmailInterimForgetsTheLocalSourceCopy(t *testing.T) {
+	env := newGmailEnv(t)
+	ctx := t.Context()
+	path := "[Gmail]/Drafts"
+	mb := env.mbs[path]
+	seedLocalCopy(t, env, mb, 7, "draft@x")
+	setUIDValidity(t, env, mb, 5)
+	queueOn(t, env, path, 7, "draft@x", "tag")
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	cmd.validity = 5
+	if err := env.a.replay(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if cmd.moveDest != gTrash || cmd.stores != 0 || len(cmd.expunged) != 0 {
+		t.Fatalf("move %q, stores %d, expunged %v; want a MOVE only", cmd.moveDest, cmd.stores, cmd.expunged)
+	}
+	if uids, err := env.db.MailboxUIDs(ctx, mb); err != nil || len(uids) != 0 {
+		t.Fatalf("local source holds %v (%v); want none", uids, err)
+	}
+}
+
+// TestProvenCleanupKeepsALocalRowOfAnotherUIDValidity: a local copy whose
+// mailbox has another UIDVALIDITY than the proof selected is not the proven
+// copy, so it stays.
+func TestProvenCleanupKeepsALocalRowOfAnotherUIDValidity(t *testing.T) {
+	env := newGmailEnv(t)
+	ctx := t.Context()
+	path := "[Gmail]/Drafts"
+	mb := env.mbs[path]
+	seedLocalCopy(t, env, mb, 7, "draft@x")
+	setUIDValidity(t, env, mb, 6)
+	env.a.gmail = false
+	queueOn(t, env, path, 7, "draft@x", "tag")
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	cmd.validity = 5
+	if err := env.a.replay(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 1 {
+		t.Fatalf("the proven copy was not deleted: %v", cmd.expunged)
+	}
+	if uids, err := env.db.MailboxUIDs(ctx, mb); err != nil || len(uids) != 1 || uids[0] != 7 {
+		t.Fatalf("local row of another UIDVALIDITY = %v (%v); want uid 7 kept", uids, err)
+	}
+}
+
+// TestProvenCleanupKeepsALocalRowOfAnUnselectedMailbox: a mailbox maild never
+// selected has no local UIDVALIDITY to prove the UID with, so nothing goes.
+func TestProvenCleanupKeepsALocalRowOfAnUnselectedMailbox(t *testing.T) {
+	env := newGmailEnv(t)
+	ctx := t.Context()
+	path := "[Gmail]/Drafts"
+	mb := env.mbs[path]
+	seedLocalCopy(t, env, mb, 7, "draft@x")
+	setUIDValidity(t, env, mb, 0)
+	env.a.gmail = false
+	queueOn(t, env, path, 7, "draft@x", "tag")
+	cmd := newCopyConn(exact(7, "draft@x", "tag"))
+	cmd.validity = 0
+	if err := env.a.replay(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if uids, err := env.db.MailboxUIDs(ctx, mb); err != nil || len(uids) != 1 {
+		t.Fatalf("local row of an unselected mailbox = %v (%v); want it kept", uids, err)
 	}
 }

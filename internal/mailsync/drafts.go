@@ -121,15 +121,10 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 			if err != nil {
 				return err
 			}
-			if prev.ServerPath == "" && prev.ServerTag == "" && prev.ServerUID == 0 {
-				return nil // no copy recorded before this save
+			if copy, ok := copyToReplace(prev, d.MessageID, uid, tag); ok {
+				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, copy)
 			}
-			if prev.ServerUID == uid && prev.ServerTag == tag {
-				return nil // the same copy, recorded again
-			}
-			return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, store.DraftCopy{
-				Path: prev.ServerPath, UID: prev.ServerUID, MessageID: d.MessageID, Tag: prev.ServerTag,
-			})
+			return nil
 		})
 		if err != nil {
 			return err
@@ -193,6 +188,20 @@ func provenCopyUID(messageID, tag string, headers []imapx.CopyHeader) uint32 {
 		return matched[0]
 	}
 	return 0
+}
+
+// copyToReplace returns the copy a save replaces, and whether its deletion
+// should be queued. A draft with no recorded copy (the first save), or the
+// same copy recorded again, replaces nothing. A copy recorded with UID 0 is
+// still replaced: the tag finds it, so the new save does not wait for a UID.
+func copyToReplace(prev store.Draft, messageID string, newUID uint32, newTag string) (store.DraftCopy, bool) {
+	if prev.ServerPath == "" && prev.ServerTag == "" && prev.ServerUID == 0 {
+		return store.DraftCopy{}, false // no copy recorded before this save
+	}
+	if prev.ServerUID == newUID && prev.ServerTag == newTag {
+		return store.DraftCopy{}, false // the same copy, recorded again
+	}
+	return store.DraftCopy{Path: prev.ServerPath, UID: prev.ServerUID, MessageID: messageID, Tag: prev.ServerTag}, true
 }
 
 // newDraftCopyTag returns a new 128-bit random, base32 draft copy tag.
