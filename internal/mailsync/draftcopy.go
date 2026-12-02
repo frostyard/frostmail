@@ -96,7 +96,7 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 			return err
 		}
 		for _, h := range headers {
-			if provenCopy(h, p) {
+			if p.UID != 0 && h.UID == p.UID && provenCopy(h, p) {
 				matches[h.UID] = true
 			}
 		}
@@ -115,8 +115,14 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		}
 		return err
 	}
+	searched := make(map[uint32]bool, len(uids))
+	for _, uid := range uids {
+		if uid != 0 {
+			searched[uid] = true
+		}
+	}
 	for _, h := range headers {
-		if provenCopy(h, p) {
+		if h.UID != 0 && searched[h.UID] && provenCopy(h, p) {
 			matches[h.UID] = true
 		}
 	}

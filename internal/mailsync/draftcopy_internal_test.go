@@ -11,6 +11,7 @@ import (
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/activity"
 	"github.com/frostyard/frostmail/internal/imapx"
+	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 	"github.com/frostyard/frostmail/internal/store"
 )
 
@@ -29,6 +30,7 @@ type copyConn struct {
 	stores         int
 	selectCalls    int
 	moveDest       string
+	unsolicited    []imapx.CopyHeader
 	caps           imapx.Capabilities
 }
 
@@ -89,6 +91,7 @@ func (c *copyConn) FetchCopyHeaders(_ context.Context, uids []uint32) ([]imapx.C
 			out = append(out, m)
 		}
 	}
+	out = append(out, c.unsolicited...)
 	return out, nil
 }
 func (c *copyConn) StoreFlags(_ context.Context, uids []uint32, _, _ []string) error {
@@ -215,22 +218,6 @@ func TestDuplicateHeaderFieldsAreNotProven(t *testing.T) {
 		t.Fatalf("a duplicate tag field proved: %v", cmd.expunged)
 	}
 }
-
-func staleCopyKeepsOtherMail(t *testing.T) {
-	t.Helper()
-	a, _ := copyActor()
-	cmd := newCopyConn(exact(7, "other@x", "other"))
-	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
-		t.Fatal(err)
-	}
-	if len(cmd.expunged) != 0 {
-		t.Fatalf("unrelated mail was deleted: %v", cmd.expunged)
-	}
-}
-
-func TestCopyDeleteAfterDraftsRoleChangeKeepsOtherMail(t *testing.T)  { staleCopyKeepsOtherMail(t) }
-func TestCopyDeleteAfterUIDValidityChangeKeepsOtherMail(t *testing.T) { staleCopyKeepsOtherMail(t) }
-func TestCopyDeleteAfterServerChangeKeepsOtherMail(t *testing.T)      { staleCopyKeepsOtherMail(t) }
 
 func TestReplayClassifiesRefusals(t *testing.T) {
 	for _, tc := range []struct {
@@ -401,5 +388,142 @@ func TestQueueKeepsAnUntaggedCopyForReplay(t *testing.T) {
 	}
 	if ops, err := env.db.QueuedOps(ctx, env.a.acct.ID, opRemoveCopy); err != nil || len(ops) != 0 {
 		t.Fatalf("untagged op did not settle: %v, %v", ops, err)
+	}
+}
+
+func TestUnsolicitedOrZeroUIDIsNeverDeleted(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		uid  uint32
+		head imapx.CopyHeader
+	}{
+		{"unsolicited", 7, exact(9, "draft@x", "tag")},
+		{"zero", 0, imapx.CopyHeader{UID: 0, MessageIDs: []string{"<draft@x>"}, Tags: []string{"tag"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := copyActor()
+			cmd := newCopyConn()
+			cmd.unsolicited = []imapx.CopyHeader{tc.head}
+			if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", tc.uid, "draft@x", "tag")); err != nil {
+				t.Fatal(err)
+			}
+			if len(cmd.deleted) != 0 || len(cmd.expunged) != 0 || cmd.moveDest != "" {
+				t.Fatalf("unsolicited UID caused a delete: %+v %v %q", cmd.deleted, cmd.expunged, cmd.moveDest)
+			}
+		})
+	}
+}
+
+func appendRaw(t *testing.T, s *imapx.Session, mailbox, msgid, tag string) uint32 {
+	t.Helper()
+	raw := "Message-ID: <" + msgid + ">\r\n"
+	if tag != "" {
+		raw += "X-Frostmail-Copy: " + tag + "\r\n"
+	}
+	raw += "Subject: copy\r\n\r\nbody\r\n"
+	uid, err := s.Append(t.Context(), mailbox, []byte(raw), []string{`\Draft`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return uid
+}
+
+func queueOn(t *testing.T, env *gmailEnv, path string, uid uint32, msgid, tag string) {
+	t.Helper()
+	if err := env.db.Tx(t.Context(), func(tx *store.Tx) error {
+		return QueueRemoveDraftCopy(t.Context(), tx, env.a.acct.ID, store.DraftCopy{Path: path, UID: uid, MessageID: msgid, Tag: tag})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func replayOn(t *testing.T, env *gmailEnv, s *imapx.Session) int {
+	t.Helper()
+	if err := env.a.replay(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Select(t.Context(), "Drafts"); err != nil {
+		t.Fatal(err)
+	}
+	uids, err := s.UIDs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(uids)
+}
+
+func TestCopyDeleteAfterRealDraftsRoleChangeKeepsOtherMail(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	mem := imapxtest.StartMemFull(t)
+	s, err := imapx.Open(t.Context(), mem.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	uid := appendRaw(t, s, "Drafts", "draft@x", "oldtag")
+	if err := mem.User.Rename("Drafts", "OldDrafts", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.User.Create("Drafts", &imap.CreateOptions{SpecialUse: []imap.MailboxAttr{imap.MailboxAttrDrafts}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Append(t.Context(), "Drafts", []byte("Message-ID: <other@x>\r\n\r\nother\r\n"), nil); err != nil {
+		t.Fatal(err)
+	}
+	queueOn(t, env, "Drafts", uid, "draft@x", "oldtag")
+	if got := replayOn(t, env, s); got != 1 {
+		t.Fatalf("Drafts holds %d messages after the role change; want the unrelated one", got)
+	}
+}
+
+func TestCopyDeleteAfterRealUIDValidityChangeKeepsOtherMail(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	mem := imapxtest.StartMemFull(t)
+	s, err := imapx.Open(t.Context(), mem.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	uid := appendRaw(t, s, "Drafts", "draft@x", "oldtag")
+	if err := mem.User.Delete("Drafts"); err != nil {
+		t.Fatal(err)
+	}
+	if err := mem.User.Create("Drafts", &imap.CreateOptions{SpecialUse: []imap.MailboxAttr{imap.MailboxAttrDrafts}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Append(t.Context(), "Drafts", []byte("Message-ID: <other@x>\r\n\r\nother\r\n"), nil); err != nil {
+		t.Fatal(err)
+	}
+	queueOn(t, env, "Drafts", uid, "draft@x", "oldtag")
+	if got := replayOn(t, env, s); got != 1 {
+		t.Fatalf("the renumbered Drafts holds %d messages; want the unrelated one", got)
+	}
+}
+
+func TestCopyDeleteAfterRealServerChangeKeepsOtherMail(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	first := imapxtest.StartMemFull(t)
+	s1, err := imapx.Open(t.Context(), first.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s1.Close()
+	uid := appendRaw(t, s1, "Drafts", "draft@x", "oldtag")
+	queueOn(t, env, "Drafts", uid, "draft@x", "oldtag")
+
+	second := imapxtest.StartMemFull(t)
+	s2, err := imapx.Open(t.Context(), second.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	if _, err := s2.Append(t.Context(), "Drafts", []byte("Message-ID: <other@x>\r\n\r\nother\r\n"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := replayOn(t, env, s2); got != 1 {
+		t.Fatalf("the second server's Drafts holds %d messages; want the unrelated one", got)
 	}
 }
