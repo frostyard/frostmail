@@ -17,9 +17,10 @@ import (
 type Op struct {
 	ID        int64
 	AccountID int64
-	Kind      string // flags, move, expunge
+	Kind      string // flags, move, expunge, delete
 	Payload   []byte
 	Attempts  int
+	CreatedAt time.Time
 }
 
 // QueueOp records an action to replay against the server. messages are the
@@ -61,7 +62,7 @@ func (d *DB) QueuedOps(ctx context.Context, accountID int64, kind string) ([]Op,
 }
 
 func (d *DB) queryOps(ctx context.Context, where string, args ...any) ([]Op, error) {
-	rows, err := d.db.QueryContext(ctx, `SELECT id, account_id, kind, payload_json, attempts FROM pending_ops `+where, args...)
+	rows, err := d.db.QueryContext(ctx, `SELECT id, account_id, kind, payload_json, attempts, created_at FROM pending_ops `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("ops: %w", err)
 	}
@@ -70,7 +71,12 @@ func (d *DB) queryOps(ctx context.Context, where string, args ...any) ([]Op, err
 	for rows.Next() {
 		var op Op
 		var payload string
-		if err := rows.Scan(&op.ID, &op.AccountID, &op.Kind, &payload, &op.Attempts); err != nil {
+		var created string
+		if err := rows.Scan(&op.ID, &op.AccountID, &op.Kind, &payload, &op.Attempts, &created); err != nil {
+			return nil, err
+		}
+		op.CreatedAt, err = ParseTime(created)
+		if err != nil {
 			return nil, err
 		}
 		op.Payload = []byte(payload)
@@ -90,6 +96,14 @@ func (t *Tx) DeleteOp(ctx context.Context, id int64) error {
 // messages take the server's flags again.
 func (t *Tx) FailOp(ctx context.Context, id int64, reason string) error {
 	_, err := t.ExecContext(ctx, `UPDATE pending_ops SET state = 'failed', attempts = attempts + 1, last_error = ? WHERE id = ?`, reason, id)
+	return err
+}
+
+// DeferOp keeps a queued action for a later replay, moving next_try_at and
+// counting the attempt.
+func (t *Tx) DeferOp(ctx context.Context, id int64, next time.Time) error {
+	_, err := t.ExecContext(ctx, `UPDATE pending_ops SET next_try_at = ?, attempts = attempts + 1 WHERE id = ?`,
+		FormatTime(next), id)
 	return err
 }
 

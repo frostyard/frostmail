@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "TestSaveRecordsAndClearsThePendingCopy readiness",
+  "correction": "A raw Drafts copy can be visible before APPEND completes and maild commits the draft row. The test must wait for the commit's recorded path/tag and cleared pending pair before reading the row; the raw server assertion stays after that wait.",
+  "evidence": "CI run 46951984736 job 143715598360 on head 312293e9 failed with path/tag empty and pending still set. A scratch 100ms hold after APPEND reproduces 'after APPEND: path \"\" tag \"\" pending \"Drafts\" ...'; the fixed test passes under the same hold.",
+  "promoted_to": ""
+}

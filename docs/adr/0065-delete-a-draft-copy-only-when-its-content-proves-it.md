@@ -67,11 +67,15 @@ message it deletes is that copy. Stored numbers only say where to look first.
   records that the copy was kept.
 - **Keep what is not proven.** A copy that is not proven stays on the server.
   maild settles the op and records the Activity entry `draftcopykept`. It
-  holds the account, the mailbox path and a reason: `notProven` for a message
-  that fails the proof, `untagged` for an untagged copy, and `legacyOp` for an
-  op queued before this decision. The path of a `legacyOp` entry is the
+  holds the account, the mailbox path and a reason: `notproven` for a message
+  that fails the proof, `untagged` for an untagged copy, and `legacyop` for an
+  op queued before this decision. The path of a `legacyop` entry is the
   current path of the op's mailbox ID, or empty when that ID names no
-  mailbox.
+  mailbox. This mailbox path is the one narrow exception to ADR-0055's
+  no-string rule: it is a server mailbox path, never message text, a subject,
+  an address or a server's words, and only a `draftcopykept` entry may carry
+  it. The enums' wire values are lowercase because the API generator requires
+  it.
 - **Without UIDPLUS.** After the APPEND, the save searches for its tag and binds
   only the UID it proves. Without a proof it binds no UID, and a later deletion
   finds the copy by its tag.

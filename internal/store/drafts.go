@@ -18,6 +18,14 @@ type DraftContent struct {
 	HTML       string    `json:"html"`
 }
 
+// DraftCopy identifies a draft's server copy for a proven deletion.
+type DraftCopy struct {
+	Path      string
+	UID       uint32
+	MessageID string
+	Tag       string
+}
+
 // DraftAttachment is a file attached to a draft, kept in the blob store.
 type DraftAttachment struct {
 	ID          int64

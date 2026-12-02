@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "proven draft copy deletion proof guard",
+  "correction": "The replay must compare both the Message-ID and the X-Frostmail-Copy tag exactly. Loose matching, or relying on the recorded UID/tag search without both exact fields, could delete a different message. Added queued-replay regressions that keep unrelated mail when a different Message-ID has the exact tag or a substring tag matches the search.",
+  "evidence": "Cross-review round 1 on head fc4d783500ffbb457627b9473aab56da34728fd4; TestExactMessageIDProofKeepsDifferentMessageIDCopies and TestExactTagProofRejectsASubstringSearchHit fail under isolated proof mutations.",
+  "promoted_to": ""
+}

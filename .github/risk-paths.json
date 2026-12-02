@@ -103,6 +103,11 @@
       "why": "destructive operations: schema migrations of the user's mail database"
     },
     {
+      "glob": "internal/mailsync/draftcopy.go",
+      "level": "L1",
+      "why": "destructive operations: data loss: proven draft copy deletion, ADR-0065"
+    },
+    {
       "glob": "internal/mailsync/drafts.go",
       "level": "L1",
       "why": "destructive operations: data loss: draft copies, ADR-0065"

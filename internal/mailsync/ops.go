@@ -637,6 +637,11 @@ func (a *actor) replay(ctx context.Context, cmd conn) error {
 		switch {
 		case errors.Is(err, errAfterListing):
 			continue // stays queued for the replay after the first full pass
+		case errors.Is(err, errDraftCopyDeferred):
+			if err := a.deferDraftCopy(ctx, op); err != nil {
+				return err
+			}
+			continue // healthy refusal: keep it and go on to the next op
 		case err == nil:
 			if err := a.m.db.Tx(ctx, func(tx *store.Tx) error { return tx.DeleteOp(ctx, op.ID) }); err != nil {
 				return err
@@ -834,6 +839,9 @@ func (a *actor) replayOne(ctx context.Context, cmd conn, op store.Op) error {
 	case opAppendSent:
 		return a.replayAppendSent(ctx, cmd, op)
 	case opRemoveCopy:
+		if hasDraftCopyPath(op.Payload) {
+			return a.replayDeleteCopy(ctx, cmd, op)
+		}
 		return a.replayRemoveCopy(ctx, cmd, op)
 	}
 	return fmt.Errorf("unknown op kind %q", op.Kind)

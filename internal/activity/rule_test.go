@@ -32,6 +32,9 @@ func TestAnEntryHasNoStringField(t *testing.T) {
 				t.Errorf("field %s is a %s, not a number, a time or an enum", f.Name, ft)
 			}
 		case reflect.String:
+			if f.Name == "Path" && ft.PkgPath() == "" {
+				continue // draftcopykept's mailbox path (ADR-0065), not message text
+			}
 			if ft.PkgPath() != typ.PkgPath() || ft.Name() == "string" || !ft.Implements(valid) {
 				t.Errorf("field %s is text (%s), not an enum", f.Name, ft)
 			}

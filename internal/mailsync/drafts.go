@@ -114,13 +114,13 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
 			prev, err := tx.RecordDraftServerCopy(ctx, d.ID, mb.Path, uid, tag, d.UpdatedAt)
 			if errors.Is(err, store.ErrNotFound) { // discarded while saving
-				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, uid)
+				return QueueRemoveLegacyDraftCopy(ctx, tx, a.acct.ID, uid)
 			}
 			if err != nil {
 				return err
 			}
 			if prev.ServerUID != 0 && prev.ServerUID != uid {
-				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, prev.ServerUID)
+				return QueueRemoveLegacyDraftCopy(ctx, tx, a.acct.ID, prev.ServerUID)
 			}
 			return nil
 		})

@@ -52,6 +52,8 @@ type gmMsg struct {
 	flags      []string
 	modseq     uint64
 	subject    string
+	messageID  string
+	copyTag    string
 	arrived    time.Time // INTERNALDATE, for SEARCH SINCE
 }
 
@@ -297,7 +299,28 @@ func (g *gmailModel) SearchHeader(ctx context.Context, field, value string) ([]u
 	if strings.EqualFold(field, "Message-ID") {
 		return g.SearchMessageID(ctx, value)
 	}
+	if strings.EqualFold(field, "X-Frostmail-Copy") {
+		var out []uint32
+		for _, m := range g.in(g.selected) {
+			if strings.Contains(m.copyTag, value) {
+				out = append(out, g.uidIn(m, g.selected))
+			}
+		}
+		return out, nil
+	}
 	return nil, nil // the model's messages have no other headers
+}
+
+func (g *gmailModel) FetchCopyHeaders(_ context.Context, uids []uint32) ([]imapx.CopyHeader, error) {
+	var out []imapx.CopyHeader
+	for _, u := range uids {
+		for _, m := range g.in(g.selected) {
+			if g.uidIn(m, g.selected) == u {
+				out = append(out, imapx.CopyHeader{UID: u, MessageIDs: []string{"<" + m.messageID + ">"}, Tags: []string{m.copyTag}})
+			}
+		}
+	}
+	return out, nil
 }
 
 func (g *gmailModel) Append(context.Context, string, []byte, []string) (uint32, error) {
@@ -875,7 +898,7 @@ func TestGmailDraftCopyIsDeletedThroughTrash(t *testing.T) {
 
 	// The saved copy is known by its UID in the Drafts folder.
 	err := e.db.Tx(t.Context(), func(tx *store.Tx) error {
-		return QueueRemoveDraftCopy(t.Context(), tx, e.a.acct.ID, g.uidIn(old, "[Gmail]/Drafts"))
+		return QueueRemoveLegacyDraftCopy(t.Context(), tx, e.a.acct.ID, g.uidIn(old, "[Gmail]/Drafts"))
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1136,5 +1159,37 @@ func TestGmailCopyAddsTheLabel(t *testing.T) {
 	}
 	if n := e.count(`SELECT COUNT(*) FROM pending_ops`); n != 0 {
 		t.Errorf("%d operations left", n)
+	}
+}
+
+func TestGmailReplayMovesProvenCopyAndNeverTouchesTrash(t *testing.T) {
+	env := newGmailEnv(t)
+	m := env.g.add(gAll, "draft", 0)
+	m.messageID, m.copyTag = "draft@x", "tag"
+	uid := env.g.uidIn(m, gAll)
+	ctx := t.Context()
+	if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+		return QueueRemoveDraftCopy(ctx, tx, env.a.acct.ID, store.DraftCopy{Path: gAll, UID: uid, MessageID: "draft@x", Tag: "tag"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.a.replay(ctx, env.g); err != nil {
+		t.Fatal(err)
+	}
+	selects := strings.Join(env.g.log, "\n")
+	if !strings.Contains(selects, "SELECT "+gAll) || env.g.selected != gAll {
+		t.Fatalf("the source %s was not selected/proved: %v", gAll, env.g.log)
+	}
+	var moved bool
+	for _, line := range env.g.log {
+		if strings.Contains(line, "MOVE") && strings.Contains(line, gTrash) {
+			moved = true
+		}
+		if strings.Contains(line, "STORE") || strings.Contains(line, "EXPUNGE") {
+			t.Fatalf("Gmail interim sent %q; no Trash flags/expunge allowed", line)
+		}
+	}
+	if !moved {
+		t.Fatalf("no MOVE to Trash in %v", env.g.log)
 	}
 }

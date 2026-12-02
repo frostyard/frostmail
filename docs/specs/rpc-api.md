@@ -443,7 +443,7 @@ An entry, sent live to the connections that called activity.subscribe. Never rep
 
 ### Type `ActivityEntry`
 
-One thing maild did. It has no string field, by design (ADR-0055).
+One thing maild did. It holds no message text (ADR-0055); a draftcopykept entry may hold the mailbox path whose copy was kept.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -463,6 +463,8 @@ One thing maild did. It has no string field, by design (ADR-0055).
 | `errorClass` | `ErrorClass` (optional) |  |
 | `code` | `int` (optional) | An SMTP reply code or an HTTP status. |
 | `imapCode` | `ImapCode` (optional) |  |
+| `path` | `string` (optional) | A mailbox or server path, for draftcopykept. |
+| `reason` | `DraftCopyKeptReason` (optional) |  |
 
 ### Type `ActivitySubscription`
 
@@ -497,6 +499,7 @@ What happened. The client writes the line from the kind and the fields.
 | `fetched` | Fetched message bodies (n messages, bytes, ms). |
 | `pushed` | Replayed offline changes to the server (n changes). |
 | `draftsaved` | Saved a draft's copy on the server. |
+| `draftcopykept` | Kept a draft copy that was not proven (path, reason). |
 | `sent` | Sent a message (ms). |
 | `sendfailed` | A send failed (errorClass, code); retried unless the server refused it. |
 | `sendlater` | Queued a message to send later (n messages). |
@@ -525,6 +528,16 @@ The server or service an entry is about.
 | `graph` |  |
 | `gtasks` |  |
 | `oauth` |  |
+
+### Enum `DraftCopyKeptReason`
+
+Why a draft copy was kept. The generator requires lowercase enum values, so the wire values are notproven, untagged and legacyop.
+
+| Value | Meaning |
+| --- | --- |
+| `notproven` |  |
+| `untagged` |  |
+| `legacyop` |  |
 
 ### Enum `ErrorClass`
 

@@ -23,6 +23,7 @@ enums:
       - {name: fetched, doc: "Fetched message bodies (n messages, bytes, ms)."}
       - {name: pushed, doc: "Replayed offline changes to the server (n changes)."}
       - {name: draftsaved, doc: "Saved a draft's copy on the server."}
+      - {name: draftcopykept, doc: "Kept a draft copy that was not proven (path, reason)."}
       - {name: sent, doc: "Sent a message (ms)."}
       - {name: sendfailed, doc: "A send failed (errorClass, code); retried unless the server refused it."}
       - {name: sendlater, doc: "Queued a message to send later (n messages)."}
@@ -47,6 +48,14 @@ enums:
       - {name: graph}
       - {name: gtasks}
       - {name: oauth}
+  - name: DraftCopyKeptReason
+    doc: >-
+      Why a draft copy was kept. The generator requires lowercase enum values,
+      so the wire values are notproven, untagged and legacyop.
+    values:
+      - {name: notproven}
+      - {name: untagged}
+      - {name: legacyop}
   - name: ErrorClass
     doc: What kind of failure, read from the error's type, never from its text.
     values:
@@ -73,7 +82,9 @@ enums:
       - {name: other}
 types:
   - name: ActivityEntry
-    doc: One thing maild did. It has no string field, by design (ADR-0055).
+    doc: >-
+      One thing maild did. It holds no message text (ADR-0055); a
+      draftcopykept entry may hold the mailbox path whose copy was kept.
     fields:
       - {name: seq, type: int, doc: "Increases by 1 per entry within one run of maild."}
       - {name: at, type: time}
@@ -91,6 +102,8 @@ types:
       - {name: errorClass, type: ErrorClass, optional: true}
       - {name: code, type: int, optional: true, doc: "An SMTP reply code or an HTTP status."}
       - {name: imapCode, type: ImapCode, optional: true}
+      - {name: path, type: string, optional: true, doc: "A mailbox or server path, for draftcopykept."}
+      - {name: reason, type: DraftCopyKeptReason, optional: true}
   - name: ActivitySubscription
     doc: The state of a new activity subscription.
     fields:

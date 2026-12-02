@@ -81,6 +81,9 @@ func (h *Hub) Record(e Entry) {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if e.e.Path != nil && e.e.Kind != api.ActivityKindDraftcopykept {
+		e.e.Path = nil // the mailbox path is only draftcopykept's (ADR-0065)
+	}
 	at := h.now()
 	if id := e.e.AccountID; id != nil {
 		routine := e.e.Level == api.ActivityLevelDebug || e.e.Level == api.ActivityLevelInfo

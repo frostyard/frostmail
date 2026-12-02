@@ -72,6 +72,14 @@ func DraftSaved(account int64, n int) Entry {
 	})
 }
 
+// DraftCopyKept: a draft copy was left on the server, at path, because it
+// was not proven (ADR-0065).
+func DraftCopyKept(account int64, path string, reason api.DraftCopyKeptReason) Entry {
+	return entry(api.ActivityLevelWarn, api.ActivityKindDraftcopykept, account, func(e *api.ActivityEntry) {
+		e.Path, e.Reason = &path, &reason
+	})
+}
+
 // Sent: the SMTP server accepted a message, after d.
 func Sent(account int64, d time.Duration) Entry {
 	return entry(api.ActivityLevelInfo, api.ActivityKindSent, account, func(e *api.ActivityEntry) {
