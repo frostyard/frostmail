@@ -49,7 +49,9 @@ enums:
       - {name: gtasks}
       - {name: oauth}
   - name: DraftCopyKeptReason
-    doc: Why a draft copy was kept.
+    doc: >-
+      Why a draft copy was kept. The generator requires lowercase enum values,
+      so the wire values are notproven, untagged and legacyop.
     values:
       - {name: notproven}
       - {name: untagged}

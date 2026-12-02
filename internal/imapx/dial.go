@@ -165,6 +165,12 @@ func IsServerError(err error) bool {
 	return ok
 }
 
+// IsNo reports whether err is, or wraps, a NO reply (not a BAD).
+func IsNo(err error) bool {
+	e, ok := errors.AsType[*imap.Error](err)
+	return ok && e.Type == imap.StatusResponseTypeNo
+}
+
 // ResponseCode returns the response code of the server's NO or BAD in err
 // ("" when it gave none), and whether err holds such a response at all. It
 // never returns the response's text (internal/activity, ADR-0055).

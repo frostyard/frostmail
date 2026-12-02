@@ -16,19 +16,20 @@ import (
 
 // copyConn is a scripted connection for the proven-copy replay.
 type copyConn struct {
-	msgs        map[uint32]imapx.CopyHeader
-	selected    string
-	selectErr   error
-	searchErr   error
-	fetchErr    error
-	storeErr    error
-	expungeErr  error
-	deleted     []uint32
-	expunged    []uint32
-	stores      int
-	selectCalls int
-	moveDest    string
-	caps        imapx.Capabilities
+	msgs           map[uint32]imapx.CopyHeader
+	selected       string
+	selectErr      error
+	selectFailures int
+	searchErr      error
+	fetchErr       error
+	storeErr       error
+	expungeErr     error
+	deleted        []uint32
+	expunged       []uint32
+	stores         int
+	selectCalls    int
+	moveDest       string
+	caps           imapx.Capabilities
 }
 
 func newCopyConn(messages ...imapx.CopyHeader) *copyConn {
@@ -43,7 +44,11 @@ func (c *copyConn) Capabilities() imapx.Capabilities { return c.caps }
 func (c *copyConn) Select(_ context.Context, path string) (imapx.Selected, error) {
 	c.selectCalls++
 	c.selected = path
-	return imapx.Selected{}, c.selectErr
+	if c.selectFailures > 0 {
+		c.selectFailures--
+		return imapx.Selected{}, c.selectErr
+	}
+	return imapx.Selected{}, nil
 }
 func (c *copyConn) Status(context.Context, string) (imapx.Selected, error) {
 	return imapx.Selected{}, nil
@@ -236,13 +241,14 @@ func TestReplayClassifiesRefusals(t *testing.T) {
 		{"select no such mailbox", &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeNonExistent}, nil},
 		{"select no", &imap.Error{Type: imap.StatusResponseTypeNo}, errDraftCopyDeferred},
 		{"select bad", &imap.Error{Type: imap.StatusResponseTypeBad}, errDraftCopyDeferred},
+		{"select bad with nonexistent code", &imap.Error{Type: imap.StatusResponseTypeBad, Code: imap.ResponseCodeNonExistent}, errDraftCopyDeferred},
 		{"store no", &imap.Error{Type: imap.StatusResponseTypeNo}, errDraftCopyDeferred},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _ := copyActor()
 			cmd := newCopyConn(exact(7, "draft@x", "tag"))
 			if strings.HasPrefix(tc.name, "select") {
-				cmd.selectErr = tc.err
+				cmd.selectErr, cmd.selectFailures = tc.err, 1
 			} else {
 				cmd.storeErr = tc.err
 			}
@@ -257,7 +263,7 @@ func TestReplayClassifiesRefusals(t *testing.T) {
 func TestTransientErrorKeepsTheOp(t *testing.T) {
 	a, _ := copyActor()
 	cmd := newCopyConn(exact(7, "draft@x", "tag"))
-	cmd.selectErr = errors.New("connection reset")
+	cmd.selectErr, cmd.selectFailures = errors.New("connection reset"), 1
 	if err := a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err == nil || errors.Is(err, errDraftCopyDeferred) {
 		t.Fatalf("transient error = %v, want the session-failure path", err)
 	}
@@ -323,5 +329,77 @@ func TestGmailInterimMovesTheProvenCopyAndDeletesNothingInTrash(t *testing.T) {
 	}
 	if cmd.stores != 0 || len(cmd.expunged) != 0 {
 		t.Fatalf("Gmail interim touched Trash: stores=%d expunged=%v", cmd.stores, cmd.expunged)
+	}
+}
+
+func TestReplayDefersRefusalAndRunsLaterOp(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	ctx := t.Context()
+	queue := func(tag string, uid uint32) {
+		if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+			return QueueRemoveDraftCopy(ctx, tx, env.a.acct.ID, store.DraftCopy{Path: "Drafts", UID: uid, MessageID: "draft@x", Tag: tag})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queue("first", 7)
+	queue("second", 8)
+	cmd := newCopyConn(exact(7, "draft@x", "first"), exact(8, "draft@x", "second"))
+	cmd.selectErr = &imap.Error{Type: imap.StatusResponseTypeNo}
+	cmd.selectFailures = 1
+	if err := env.a.replay(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 1 || cmd.expunged[0] != 8 {
+		t.Fatalf("expunged = %v; want the later op's copy 8", cmd.expunged)
+	}
+	ops, err := env.db.QueuedOps(ctx, env.a.acct.ID, opRemoveCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 1 || ops[0].Attempts != 1 || ops[0].CreatedAt.IsZero() {
+		t.Fatalf("queued ops = %+v; want the first op deferred with an attempt and its created_at", ops)
+	}
+	var next string
+	if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT next_try_at FROM pending_ops WHERE id = ?`, ops[0].ID).Scan(&next)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if next == "" {
+		t.Fatal("the deferred op has no next_try_at")
+	}
+	at, err := store.ParseTime(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at.Before(time.Now().Add(50 * time.Second)) {
+		t.Fatalf("next_try_at = %v, want the first minute of backoff", at)
+	}
+}
+
+func TestQueueKeepsAnUntaggedCopyForReplay(t *testing.T) {
+	env := newGmailEnv(t)
+	env.a.gmail = false
+	ctx := t.Context()
+	if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+		return QueueRemoveDraftCopy(ctx, tx, env.a.acct.ID, store.DraftCopy{Path: "Drafts", UID: 7, MessageID: "draft@x"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ops, err := env.db.QueuedOps(ctx, env.a.acct.ID, opRemoveCopy)
+	if err != nil || len(ops) != 1 {
+		t.Fatalf("queued untagged copy = %v, %v; want 1 op", ops, err)
+	}
+	cmd := newCopyConn(exact(7, "draft@x", ""))
+	if err := env.a.replay(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.deleted) != 0 || len(cmd.expunged) != 0 {
+		t.Fatalf("untagged copy deleted: %v %v", cmd.deleted, cmd.expunged)
+	}
+	if ops, err := env.db.QueuedOps(ctx, env.a.acct.ID, opRemoveCopy); err != nil || len(ops) != 0 {
+		t.Fatalf("untagged op did not settle: %v, %v", ops, err)
 	}
 }

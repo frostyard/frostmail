@@ -531,7 +531,7 @@ The server or service an entry is about.
 
 ### Enum `DraftCopyKeptReason`
 
-Why a draft copy was kept.
+Why a draft copy was kept. The generator requires lowercase enum values, so the wire values are notproven, untagged and legacyop.
 
 | Value | Meaning |
 | --- | --- |

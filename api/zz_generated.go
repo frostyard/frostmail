@@ -945,7 +945,9 @@ func (v ActivityServer) Valid() bool {
 	return false
 }
 
-// DraftCopyKeptReason: Why a draft copy was kept.
+// DraftCopyKeptReason: Why a draft copy was kept. The generator requires
+// lowercase enum values, so the wire values are notproven, untagged and
+// legacyop.
 type DraftCopyKeptReason string
 
 const (

@@ -40,10 +40,9 @@ may drop lines. Callers are `local` (the desktop and mailctl), `session`
 
 - **A new API domain, `activity`** (protocol 1, additive), for the
   default callers `local` and `session`; agents get none of it.
-- **An entry has no string field, except the kept draft copy's mailbox
-  path.** `ActivityEntry` holds only numbers, times and enums, plus
-  `path` on a `draftcopykept` entry (ADR-0065): it is a mailbox path,
-  never message text, a subject, an address or a server's words:
+- **An entry has no string field.** `ActivityEntry` holds only numbers,
+  times and enums (ADR-0065 adds the one narrow `draftcopykept` path
+  exception):
   - `seq` (per maild run), `at`, `level` (`debug`, `info`, `warn`,
     `error`);
   - `kind`, a closed enum: `connect`, `list`, `mailboxsynced`, `idle`,

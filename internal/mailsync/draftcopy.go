@@ -31,9 +31,6 @@ var errDraftCopyDeferred = errors.New("mailsync: draft copy op deferred")
 // QueueRemoveDraftCopy queues, in tx, the proven deletion of copy. The
 // dispatcher tells it from the legacy removeCopyOp by the payload's path.
 func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, copy store.DraftCopy) error {
-	if copy.Tag == "" { // an untagged copy is never deleted (ADR-0065)
-		return nil
-	}
 	_, err := tx.QueueOp(ctx, accountID, opRemoveCopy, deleteCopyOp{
 		Path: copy.Path, UID: copy.UID, MessageID: copy.MessageID, Tag: copy.Tag,
 	}, nil)
@@ -77,9 +74,11 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		if !imapx.IsServerError(err) {
 			return err
 		}
-		if code, ok := imapx.ResponseCode(err); ok && strings.EqualFold(code, "NONEXISTENT") {
-			a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
-			return nil // the mailbox is gone: nothing to delete
+		if imapx.IsNo(err) {
+			if code, ok := imapx.ResponseCode(err); ok && strings.EqualFold(code, "NONEXISTENT") {
+				a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
+				return nil // the mailbox is gone: nothing to delete
+			}
 		}
 		return errDraftCopyDeferred
 	}
