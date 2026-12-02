@@ -95,7 +95,7 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		if err != nil {
 			return err
 		}
-		if uid == 0 { // no UIDPLUS: bind only the copy this save proved
+		if uid == 0 || !cmd.Capabilities().UIDPlus { // bind only a copy this save proved
 			if _, err := cmd.Select(ctx, mb.Path); err != nil {
 				return err
 			}
@@ -107,17 +107,7 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 			if err != nil {
 				return err
 			}
-			var matched []uint32
-			for _, h := range headers {
-				if len(h.MessageIDs) == 1 && len(h.Tags) == 1 &&
-					canonicalMessageID(h.MessageIDs[0]) == d.MessageID &&
-					strings.TrimSpace(h.Tags[0]) == tag {
-					matched = append(matched, h.UID)
-				}
-			}
-			if len(matched) == 1 {
-				uid = matched[0]
-			}
+			uid = provenCopyUID(d.MessageID, tag, headers)
 		}
 		delete(a.unsaved, d.ID)
 		saved++
@@ -175,6 +165,27 @@ func validOnly(list []compose.Address) []compose.Address {
 		}
 	}
 	return out
+}
+
+// provenCopyUID returns the only UID whose single Message-ID and single tag
+// both match exactly; otherwise 0. A malformed fetched identity is never a
+// match.
+func provenCopyUID(messageID, tag string, headers []imapx.CopyHeader) uint32 {
+	var matched []uint32
+	for _, h := range headers {
+		if h.Malformed {
+			continue
+		}
+		if len(h.MessageIDs) == 1 && len(h.Tags) == 1 &&
+			canonicalMessageID(h.MessageIDs[0]) == messageID &&
+			strings.TrimSpace(h.Tags[0]) == tag {
+			matched = append(matched, h.UID)
+		}
+	}
+	if len(matched) == 1 {
+		return matched[0]
+	}
+	return 0
 }
 
 // newDraftCopyTag returns a new 128-bit random, base32 draft copy tag.

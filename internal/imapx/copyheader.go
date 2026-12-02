@@ -19,6 +19,9 @@ type CopyHeader struct {
 	UID        uint32
 	MessageIDs []string
 	Tags       []string
+	// Malformed is set when the header block did not parse. The UID is not a
+	// proof candidate; a command or transport failure still returns an error.
+	Malformed bool
 }
 
 // FetchCopyHeaders fetches only Message-ID and X-Frostmail-Copy for uids in the
@@ -46,20 +49,25 @@ func (s *Session) FetchCopyHeaders(ctx context.Context, uids []uint32) ([]CopyHe
 	}
 	out := make([]CopyHeader, 0, len(msgs))
 	for _, m := range msgs {
-		body := m.FindBodySection(section)
-		if len(body) == 0 {
-			out = append(out, CopyHeader{UID: uint32(m.UID)})
-			continue
-		}
-		header, err := textproto.NewReader(bufio.NewReader(bytes.NewReader(body))).ReadMIMEHeader()
-		if err != nil {
-			return nil, fmt.Errorf("parse copy headers of uid %d: %w", m.UID, err)
-		}
-		out = append(out, CopyHeader{
-			UID:        uint32(m.UID),
-			MessageIDs: header.Values("Message-Id"),
-			Tags:       header.Values("X-Frostmail-Copy"),
-		})
+		out = append(out, parseCopyHeader(uint32(m.UID), m.FindBodySection(section)))
 	}
 	return out, nil
+}
+
+// parseCopyHeader parses one header block. A block that does not parse marks
+// the UID malformed instead of failing the whole fetch: the copy is unproven,
+// while a transport or command failure still returns an error from the fetch.
+func parseCopyHeader(uid uint32, body []byte) CopyHeader {
+	if len(body) == 0 {
+		return CopyHeader{UID: uid}
+	}
+	header, err := textproto.NewReader(bufio.NewReader(bytes.NewReader(body))).ReadMIMEHeader()
+	if err != nil {
+		return CopyHeader{UID: uid, Malformed: true}
+	}
+	return CopyHeader{
+		UID:        uid,
+		MessageIDs: header.Values("Message-Id"),
+		Tags:       header.Values("X-Frostmail-Copy"),
+	}
 }
