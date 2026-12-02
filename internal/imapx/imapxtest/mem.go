@@ -30,6 +30,8 @@ const (
 type Mem struct {
 	User *imapmemserver.User
 	Addr string
+	// DirectAddr, when set, is the memory server behind Addr's proxy.
+	DirectAddr string
 	// Unavailable, on a server from StartMemFullOAuth, is how many of the
 	// next XOAUTH2 logins with the right token get Outlook's transient NO
 	// ("User is authenticated but not connected.").

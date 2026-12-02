@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "sync poll backstop",
+  "correction": "The poll backstop counts the messages a pass actually creates, not its candidate UIDs: a first sync, a UIDVALIDITY reset or a UID missing at fetch must not record new mail. reconcileCounted returns len(ids) from insert in the same ok branch as fresh, while MailboxSynced keeps its candidate counts, and the activity line says the poll caught mail before IDLE reconciled it.",
+  "evidence": "Review round 1 on head 42ade0494ceaffb125b311b65c181db61ad66984: TestReconcileCountedFirstSyncAddsNoNewMail, TestReconcileCountedUIDValidityResetAddsNoNewMail and TestReconcileCountedSkipsAMissingFetchedUID fail on the former len(added) expression (2, 2 and 1 versus 0).",
+  "promoted_to": "internal/mailsync/reconcile_counted_test.go"
+}
