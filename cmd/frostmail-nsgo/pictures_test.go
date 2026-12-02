@@ -167,6 +167,11 @@ func TestPicturesOfANarrowWindow(t *testing.T) {
 	const subject = "Your trip to Lisbon: itinerary"
 	a.WaitFor("label:"+subject, 20*time.Second)
 	a.Screenshot("narrow-list")
+	a.Press("label:More")
+	a.WaitFor("text:Get Mail", 5*time.Second)
+	a.Screenshot("narrow-more")
+	a.Key("Escape")
+	a.WaitForGone("text:Get Mail", 5*time.Second)
 	a.Press("label:" + subject)
 	a.WaitFor("label:Message body", 8*time.Second)
 	a.Screenshot("narrow-message")

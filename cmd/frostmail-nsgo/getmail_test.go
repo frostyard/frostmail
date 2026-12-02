@@ -10,6 +10,7 @@ import (
 	"github.com/frostyard/frostmail/internal/mailsync"
 	"github.com/frostyard/frostmail/internal/rpctest"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
@@ -99,7 +100,7 @@ func TestGetMailShowsSyncState(t *testing.T) {
 	}
 
 	pressed := 0
-	button := getMailButton(state, func() { pressed++ }, func() core.Color { return 0 }, func() string { return "" })
+	button := getMailButton(state, func() { pressed++ }, func() core.Color { return 0 })
 	if _, ok := button.Children[0].(ui.Spinner); !ok {
 		t.Fatalf("the busy icon slot holds %T, want ui.Spinner", button.Children[0])
 	}
@@ -109,5 +110,11 @@ func TestGetMailShowsSyncState(t *testing.T) {
 	button.OnPress(core.PressEvent{})
 	if pressed != 1 {
 		t.Fatalf("a press while busy called sync %d times, want 1", pressed)
+	}
+
+	alert := getMailButton(getMailSync(accounts, problem), func() {}, func() core.Color { return 0 })
+	icon, ok := alert.Children[0].(core.Icon)
+	if !ok || icon.SVG != lucide.CircleAlert() {
+		t.Fatalf("the problem icon slot holds %T, want the alert glyph", alert.Children[0])
 	}
 }

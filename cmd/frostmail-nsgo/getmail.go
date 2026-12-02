@@ -89,8 +89,12 @@ func syncEach(ctx context.Context, c *api.Client, accounts []api.Account) []acco
 // palette's Sync accounts.
 func (w *workspace) syncAll() {
 	accounts := w.store.State().Accounts
+	run := w.syncAccounts
+	if run == nil {
+		run = syncEach
+	}
 	perform(w, func(ctx context.Context, c *api.Client) ([]accountSyncError, error) {
-		return syncEach(ctx, c, accounts), nil
+		return run(ctx, c, accounts), nil
 	}, func(failed []accountSyncError, err error) {
 		if err != nil {
 			w.problem.Set(err.Error())
@@ -111,7 +115,7 @@ func (w *workspace) syncAll() {
 
 // getMailButton is the toolbar's Get Mail: an icon button whose slot shows
 // the work, or an account's problem, and that stays pressable throughout.
-func getMailButton(preview mailSync, onPress func(), tint func() core.Color, tooltip func() string) base.Button {
+func getMailButton(preview mailSync, onPress func(), tint func() core.Color) base.Button {
 	var slot core.Node = ui.Icon(lucide.RefreshCw, 16, tint)
 	switch {
 	case preview.syncing:
@@ -130,10 +134,11 @@ func getMailButton(preview mailSync, onPress func(), tint func() core.Color, too
 
 // getMailNode is getMailButton in the toolbar, with the tooltip it reads.
 func (w *workspace) getMailNode(cx *core.Scope) core.Node {
-	preview := getMailSync(w.store.State().Accounts, w.store.State().Sync)
+	st := w.store.State()
+	preview := getMailSync(st.Accounts, st.Sync)
 	colors := ui.ColorsOf(cx)
 	return ui.Tooltip{TextFunc: func() string { return preview.tooltip(time.Now()) }, Trigger: getMailButton(preview, w.syncAll,
-		func() core.Color { return colors.Text() }, func() string { return preview.tooltip(time.Now()) })}
+		func() core.Color { return colors.Text() })}
 }
 
 // getMailButtonNode is the toolbar's Get Mail, reactive to the live state.
