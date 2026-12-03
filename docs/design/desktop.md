@@ -61,7 +61,8 @@ and core's
 `packaging/flatpak/org.frostyard.Frostmail.json` builds the app inside the
 GNOME 51 SDK, offline: maild and mailctl, the Wails client
 (`scripts/build-wails-native.sh`, with cgo on the SDK's GTK 4 and
-WebKitGTK 6.0), and the NSGo client, which the Flatpak holds for 1 release
+WebKitGTK 6.0), and the NSGo client, which the Flatpak holds for 1 release,
+`v0.13.0`
 ([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)).
 
 - **The UI.** The Wails client embeds its built UI, which the Flatpak's
@@ -145,8 +146,9 @@ click and the move from a host maild.
   `flatpak run --command=mailctl org.frostyard.Frostmail` works.
   `/app/libexec/frostmail-nsgo`, the NSGo client
   ([ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md)), the
-  app before this one, stays for 1 release after the switch (ADR-0067):
-  `FROSTMAIL_UI=nsgo` starts it, and the release after removes it. The
+  app before this one, stays for 1 release after the switch (ADR-0067),
+  which is `v0.13.0`: `FROSTMAIL_UI=nsgo` starts it, and the release
+  after removes it. The
   MyGo client, which `FROSTMAIL_UI=mygo` started up to `v0.10.0`, is gone:
   the launcher ignores that value, says so on its error output, and
   starts the Wails client.
