@@ -2,11 +2,12 @@
 
 Frostmail is a Linux mail client that works like Apple Mail.app without
 looking like a GNOME or KDE app. A headless Go daemon, `maild`, owns sync,
-storage and the RPC socket. A native Go app on NSGo and Frostyard's kit
-(`cmd/frostmail-nsgo`) and `mailctl`, a CLI, are clients of that socket.
+storage and the RPC socket. The desktop apps (the Wails client,
+`cmd/frostmail-wails`, on Linux; the NSGo client, `cmd/frostmail-nsgo`, on
+Windows) and `mailctl`, a CLI, are clients of that socket.
 maild also runs as the `mail` app of
 [lodge](https://github.com/frostyard/lodge), frostyard's tailnet web shell,
-where the same client's web build runs in a browser. Start at [docs/README.md](docs/README.md);
+where the Wails client's React UI runs in a browser. Start at [docs/README.md](docs/README.md);
 the architecture entry point is
 [docs/design/overview.md](docs/design/overview.md).
 
@@ -150,15 +151,9 @@ Windows and opens the client's window instead, and no CI job builds or
 uploads an installer. Its installer was checked on the Windows VM over a
 Tauri and a MyGo install (2026-11-26); the release is still to do (plan
 0017, Phase 3). Phase 3.5,
-**the NSGo web build in Lodge,** is built and not released: `make
-web-build` builds the client for `js/wasm` and its loader (`app/`) into
-`build/web`, the `.deb` holds it, `make deb-check` refuses a React app's
-files, the React app and rpcgen's TypeScript output are gone, and
-`dev/lodge/nsgo-smoke.py --deb` passed 2 times on a snapshot `.deb`
-(2026-11-26). Plan 0017's Phase 3.5 lists 11 things the React app did
-that the web build does not; the first 2, a hidden page's calendar
-reminders and a notification's click in Lodge's shell, are built, and
-the reader frame's own sandbox is next.
+**the NSGo web build in Lodge,** was built on 2026-11-26 and is gone
+since plan 0021's Phase 3 (2026-12-03, below): Lodge's mail app is the
+React UI again, and the client has no `js/wasm` build and no loader.
 
 Plan 0020 ([the Wails client](docs/plans/0020-the-wails-client.md)) and
 [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)
@@ -191,13 +186,14 @@ reported that the clean-install gate passed in a fresh VM, and accepted
 closing the phase on his word, without its "Done when" evidence: no
 record holds what the gate observed (plan 0020, Phase 4, Closed on the
 owner's word, which names each missing piece).
-Windows' installer and Lodge's build still hold the NSGo client.
+Windows' installer still holds the NSGo client; Lodge's build held it
+until plan 0021's Phase 3.
 
 Plan 0021 ([the React UI in Lodge](docs/plans/0021-the-react-ui-in-lodge.md))
 and [ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
 (Accepted, Brian, 2026-12-03; it supersedes ADR-0063's step 3) make the
 Wails client's React UI Lodge's mail app again, in place of the NSGo web
-build. Lodge serves the NSGo web build until Phase 3, the switch. Phase
+build. Phase
 1 is done (2026-12-03): `make lodge-ui-app` stages the UI built in its
 Lodge mode, and `dev/lodge/ui-smoke.py` (`make lodge-ui-smoke
 LODGE_TOOLS=DIR`, by hand, on the host) passed 2 times on it in a
@@ -207,9 +203,17 @@ found that maild still counts mail attended while another Lodge app is
 in front. Phase 2, the comparison, is done (2026-12-03): Brian chose the
 rows built before the switch, "Row A only", a due reminder's
 notification while another Lodge app is in front (plan 0021, Phase 2,
-The owner's choice). Of Phase 3, row A is built (2026-12-03,
-`frontend/src/app/announce.ts`, `pageHidden`; plan 0021, Phase 3, Row
-A's record, which names what no browser showed); the switch is next.
+The owner's choice). Phase 3 is built and not released (2026-12-03):
+row A (`frontend/src/app/announce.ts`, `pageHidden`; plan 0021, Phase 3,
+Row A's record, which names what no browser showed), and the switch:
+`make web-build` builds the React UI in its Lodge mode, the `.deb` holds
+it, `make deb-check` refuses the NSGo build's files, and the loader, the
+NSGo client's `js/wasm` files, `dev/lodge/nsgo-smoke.py` and `make
+ui-check` are gone. `dev/lodge/ui-smoke.py --deb` passed 2 times on a
+snapshot `.deb` (plan 0021, Phase 3, The switch's record, which names
+what CI and no person have shown). The owner takes "App UI (make
+ui-check)" out of the 2 rulesets' required checks. Phase 4, on the
+owner's Lodge, is next.
 The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 
@@ -268,7 +272,8 @@ holds what it keeps to for frostui's kit of the Wails apps.
   `internal/smtpx`: the only package that imports go-smtp.
 - `cmd/frostmail-nsgo`: the desktop app, the NSGo client, a module of its
   own (`cmd/frostmail-nsgo/go.mod`) on NSGo and the shared kit
-  (`workspaceui`), for Linux, Windows and Lodge's web build.
+  (`workspaceui`), for Windows and a Linux build from the checkout. It
+  has no web build since plan 0021's Phase 3.
   `internal/desktop/` holds its logic with no UI, which imports neither
   NSGo nor frostui: `conn` (the maild connection, local or through lodge),
   `live` (the state kept current from maild), `mail` (the models, the
@@ -294,16 +299,19 @@ holds what it keeps to for frostui's kit of the Wails apps.
   Go program embeds (only `dist/.gitkeep` is committed). It uses
   `internal/desktop/`'s packages, and adds `conn.DialLines`
   ([design/desktop.md](docs/design/desktop.md#the-wails-client)).
-- `app/`: the loader of the NSGo client's web build in lodge's frame
-  (`index.html`, `src/nsgo-lodge.ts`, the bridge `window.frostmailLodge`
-  that `cmd/frostmail-nsgo/platform_web.go` and `notify_web.go` call;
-  `src/notices.ts`, its `hidden` and `show`). `make web-build` builds
-  the client for `js/wasm` with NSGo's tool and the loader with Vite into
-  `build/web`, which `make deb` installs and `make deb-check` checks
-  ([docs/design/app.md](docs/design/app.md)); it runs in lodge's development
-  build, and `dev/lodge/nsgo-smoke.py --deb` drives the `.deb`'s in headless
-  Firefox. maild has no other gateway for it. `app/notify` is the Windows
-  toast notifier (Rust).
+- Lodge's mail app, the web build: the Wails client's React UI built in
+  its Lodge mode (ADR-0068). `make web-build` builds it with `vite build
+  --mode lodge --base /app/mail/` into `build/web`, which `make deb`
+  installs and `make deb-check` checks, refusing the NSGo build's files
+  ([docs/design/app.md](docs/design/app.md)). Its Lodge code is
+  `frontend/src/lodge` (the shell connection, routes, windows as routes),
+  `rpc/transport/lodge.ts` and the reader's `ContentFrame.tsx`. It runs
+  in lodge's development build, and `dev/lodge/ui-smoke.py` drives it in
+  headless Firefox, with `--deb` on what a `.deb` installs. maild has no
+  other gateway for it. `internal/workflowcheck`'s `webbuild_test.go`
+  holds that no workflow and no make target calls the NSGo web build.
+- `app/`: only `app/notify`, the Windows toast notifier (Rust). The
+  loader of the NSGo web build was here until plan 0021's Phase 3.
 - `packaging/flatpak`: the app's Flatpak manifest, its metainfo and desktop
   entry, and the offline `go-sources.json` (`make flatpak-sources`;
   [ADR-0045](docs/adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md)).
@@ -347,7 +355,7 @@ holds what it keeps to for frostui's kit of the Wails apps.
   gofmt, the pinned golangci-lint (`mise install`), unit tests, and the fork's
   tests. Run it before claiming any Go change is complete.
 - `make engine-it` runs integration tests against the Dovecot container
-  (resetting it first). `make ui-test` runs in the nsl machine. `make ci` is
+  (resetting it first). `make ci` is
   verify plus the race gate (`make race`) and the app checks, the Wails
   client's among them.
 - `make race` is the race gate: `go test -race ./...`. CI runs it as 4 shards on
@@ -369,10 +377,12 @@ holds what it keeps to for frostui's kit of the Wails apps.
   A change under `cmd/frostmail-wails` runs all 3; a change of the page's
   calls of the shell changes `frontend/src/shell/core.ts` and `Shell`
   together (`TestShellMethods`).
-- `make lodge-ui-app` (nsl) builds the Wails client's UI in its Lodge mode
-  and stages it as Lodge's mail app (`build/lodge-ui/apps/mail`); `make
-  lodge-ui-smoke LODGE_TOOLS=DIR` drives it in a disposable Lodge in
-  headless Firefox (`dev/lodge/ui-smoke.py`, plan 0021, Phase 1). It runs
+- `make web-build` (nsl) builds Lodge's mail app, the Wails client's UI in
+  its Lodge mode, into `build/web`; `make lodge-ui-app` stages it as
+  Lodge's app directory (`build/lodge-ui/apps/mail`), which CI's Wails job
+  builds; `make lodge-ui-smoke LODGE_TOOLS=DIR` drives it in a disposable
+  Lodge in headless Firefox (`dev/lodge/ui-smoke.py`, plan 0021), and
+  with `DEB=FILE` drives what a `.deb` installs. The browser test runs
   by hand, on the host: no CI job has Lodge's test tools. A change of the
   UI's Lodge code (`frontend/src/lodge`, `rpc/transport/lodge.ts`, the
   reader's `ContentFrame.tsx`) runs both.
@@ -436,8 +446,9 @@ holds what it keeps to for frostui's kit of the Wails apps.
   (`cmd/frostmail-wails/frontend/package.json`) takes `@wailsio/runtime`
   3.0.0, `@frostyard/lodge-client` `client/v0.3.2` and
   `@frostyard/lodge-ui` `ui/v0.7.0`.
-- Internal UI packages (`app/package.json`, github tags): `@frostyard/lodge-client`
-  `client/v0.3.2`, the loader's.
+- `app/` has no npm package since plan 0021's Phase 3: the loader that
+  took `@frostyard/lodge-client` is gone, and the UI's `package.json`
+  above is the only one.
 - The generated `packaging/flatpak/go-sources.json` (`make flatpak-sources`) mirrors
   the Go versions above; it changes with every bump. Run `make flatpak-sources`
   after a change to `go.mod` or `go.sum`. A dependency bump also updates every
@@ -510,7 +521,7 @@ The repository follows core's baseline (frostyard/core ADR-0071, its spec
 - `.github/dependabot.yml` (B13, core ADR-0089): exactly 1 entry for each
   ecosystem. Each schedule has only `interval: monthly`. The entries are
   `github-actions` at `/`, `gomod` with `/`, `/cmd/frostmail-nsgo` and
-  `/cmd/frostmail-wails` in its `directories`, `npm` with `/app` and
+  `/cmd/frostmail-wails` in its `directories`, `npm` with
   `/cmd/frostmail-wails/frontend`, and `cargo` at `/app/notify`.
   A new manifest joins its ecosystem's entry. A new ecosystem gets an
   entry. Each entry has 1 group with `patterns: ["*"]`, no `group-by`
@@ -528,7 +539,7 @@ file (B15), and no other agent framework's tree (B16): the task-card loop
 
 ## Repository boundary
 
-Never commit `build/`, `app/node_modules`, `app/dist`, Rust targets,
+Never commit `build/`, `node_modules`, the UI's `dist`, Rust targets,
 credentials or real mail. Test credentials exist only for the
 `frostmail-mailtest` container, which never delivers outside
 `mailtest.test`. Use conventional commit subjects.

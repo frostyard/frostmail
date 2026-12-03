@@ -3,7 +3,7 @@
 The look and behavior of Frostmail's compose window (one window per
 draft) and of the sending feedback in the main window: the undo toast and
 the outbox. It binds the presentational components in
-`app/src/features/compose/` and `app/src/features/outbox/`, the containers
+`cmd/frostmail-wails/frontend/src/features/compose/` and `cmd/frostmail-wails/frontend/src/features/outbox/`, the containers
 that wire them to maild, and the app tests. Tokens, type, button styles and
 the conventions for measurements and shortcuts are those of the reader UI
 ([ui.md](ui.md)); this spec adds no new tokens.
@@ -251,7 +251,7 @@ mentions an attachment has one.
   white space, line ends included, becomes one space, and the ends are
   trimmed.
 - **Own text** (`ownText(html, signatureHtml)` in
-  `app/src/features/compose/attachmentReminder.ts`, pure): `htmlText` of
+  `cmd/frostmail-wails/frontend/src/features/compose/attachmentReminder.ts`, pure): `htmlText` of
   the body's HTML without:
   - every `blockquote` and all it holds: a reply's or a forward's quote,
     and quotes the user made with the format bar's Quote;
@@ -346,8 +346,8 @@ Named pieces of text kept by maild
 
 ## Rules
 
-- Components use tokens only and import nothing from `app/src/data/` or
-  `app/src/rpc/` except generated types.
+- Components use tokens only and import nothing from `cmd/frostmail-wails/frontend/src/data/` or
+  `cmd/frostmail-wails/frontend/src/rpc/` except generated types.
 - The compose window never loads remote content: the editor's paste
   handling drops remote images, and quoted messages are maild's sanitized
   rendering.

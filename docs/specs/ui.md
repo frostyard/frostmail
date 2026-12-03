@@ -8,14 +8,16 @@ Shortcuts use Ctrl where Mail.app uses ⌘ and Alt where it uses ⌥ or ⌃⌘.
 
 ## Tokens
 
-These tokens and the components named in this spec were the React app's,
-which [plan 0017](../plans/0017-nsgo-as-the-only-client.md)'s Phase 3.5
-removed from Lodge: the NSGo client, on the desktop and in Lodge, draws
-the shared kit's Frostyard themes
-([plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md)), and
-`app/` no longer depends on `@frostyard/lodge-ui`. The behavior below is
-still the client's contract; the tokens stay here until this spec is
-rewritten for the kit.
+These tokens and the components named in this spec are the React UI's
+(`cmd/frostmail-wails/frontend`), which is the Linux desktop's client
+([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)) and,
+since [plan 0021](../plans/0021-the-react-ui-in-lodge.md)'s Phase 3,
+Lodge's mail app again
+([ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)).
+[Plan 0017](../plans/0017-nsgo-as-the-only-client.md)'s Phase 3.5 had put
+the NSGo client's web build in Lodge in its place. The NSGo client, which
+Windows still has, draws the shared kit's Frostyard themes instead
+([plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md)).
 
 Defined by [lodge's UI package](https://github.com/frostyard/lodge/blob/main/docs/specs/ui-package.md)
 (`@frostyard/lodge-ui`) as CSS custom properties on `:root`, with dark
@@ -55,14 +57,14 @@ through the planner: the planner approved `@frostyard/lodge-ui` on
 The domain tokens (`--flag-*`, `--quote-*`, `--avatar-*`) come from the
 package's `accents.css`; an app that does not use them does not import it.
 
-**The desktop app** (`cmd/frostmail-nsgo`, [ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md))
+**The NSGo client** (`cmd/frostmail-nsgo`, Windows' app; [ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md))
 does not read these tokens. It draws in the Frostyard look of the shared
 kit, `github.com/frostyard/frostui/workspaceui`
 ([ADR-0062](../adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md)):
 the Frostyard theme in a dark desktop and Frostyard light otherwise, or
 the user's saved choice, Inter, nearly square corners, hairlines and no
 shadows. Where this spec names a token, a size in CSS pixels or a rounded
-corner, the desktop app draws the kit's role that plays its part; the
+corner, the NSGo client draws the kit's role that plays its part; the
 layout, the order and the behavior bind both builds. The flag colors are
 the same in both.
 
@@ -271,7 +273,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   When `total` is larger than the rows, a line after them says "Showing N
   of TOTAL". The header's chevron collapses the list. Clicking a row
   shows its message where it lives and selects it (`revealMessage`,
-  `app/src/app/openMessage.ts`), which drops a list filter that would hide
+  `cmd/frostmail-wails/frontend/src/app/openMessage.ts`), which drops a list filter that would hide
   it. The selection stays on the message even when the list has not loaded
   its row; the list scrolls to the row when it is already loaded. Commands
   and the toolbar act on the pinned message as on a loaded row; moving or
@@ -316,7 +318,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   - Then, after a separator, Add to Favorites or Remove from Favorites.
 
   On a read-only account every item but the favorites one is disabled.
-- **The mailbox sheet** (`app/src/features/sidebar/MailboxSheet.tsx`): the
+- **The mailbox sheet** (`cmd/frostmail-wails/frontend/src/features/sidebar/MailboxSheet.tsx`): the
   smart mailbox sheet's frame, 400 wide, titled "New Mailbox", "Rename
   Mailbox" or "Move Mailbox". "Name:" (a text input, at most 100
   characters; not when moving) and "Location:" (a `select`: "Top Level"
@@ -820,7 +822,7 @@ local mail is the default, and lodge is a secondary choice.
 ### Narrow windows (M8)
 
 Below 600 CSS pixels wide (frostnotes' measure, a phone in lodge's frame;
-`NARROW` in `app/narrow.ts` and the `narrow:` variant in `app.css`), Mail
+`NARROW` in the UI's `app/narrow.ts` and the `narrow:` variant in `app.css`), Mail
 shows one pane at a time, as Mail.app does on a phone
 ([plan 0011](../plans/0011-m8-mail-in-lodge.md), Phase 4). The desktop
 app's window is never this narrow (its minimum is 800); a browser and
@@ -1049,7 +1051,7 @@ lodge's frame are.
 
 ### Times (M5)
 
-`app/src/lib/later.ts` says and chooses the times of Send Later and
+`cmd/frostmail-wails/frontend/src/lib/later.ts` says and chooses the times of Send Later and
 Remind Me, in the user's time zone and locale:
 
 - `whenText(at, now, timeZone, locale)`: "Today at 9:00 PM", "Tomorrow at
@@ -1065,7 +1067,7 @@ Remind Me, in the user's time zone and locale:
   hour), "Remind Me Tonight" (today at 21:00) while it is before 21:00,
   and "Remind Me Tomorrow" (tomorrow at 8:00).
 
-**The time sheet** (`app/src/features/later/TimeSheet.tsx`) asks for a
+**The time sheet** (`cmd/frostmail-wails/frontend/src/features/later/TimeSheet.tsx`) asks for a
 time: the smart mailbox sheet's frame ([organize-ui.md](organize-ui.md)),
 360 wide, titled by its caller, with a date input named "Date" and a time
 input named "Time" (the local date and time in the zone of the starting
@@ -1083,7 +1085,7 @@ finds a menu command by name (parity P-958).
   Ctrl+Shift key). It does not open while a sheet or a window in lodge's
   frame has the keys, or while a contact is being edited. The compose
   window has none: Ctrl+K stays Link there ([compose-ui.md](compose-ui.md)).
-- **The commands** are `PALETTE` in `app/src/lib/keymap.ts`, beside the
+- **The commands** are `PALETTE` in `cmd/frostmail-wails/frontend/src/lib/keymap.ts`, beside the
   `Command` union and typed `Record<Command, …>`, so a new command with no
   entry fails `tsc`. An entry names the command in each module where it
   acts, and says what it needs. The palette lists the current module's
@@ -1145,7 +1147,7 @@ finds a menu command by name (parity P-958).
   "Select one message first" for a command on one message. Enter or a
   click on it does nothing, and the palette stays open.
 - **Running** calls the dispatch the key calls (`runCommand` in
-  `app/src/app/MainWindow.tsx`), so a command does what its key does in the
+  `cmd/frostmail-wails/frontend/src/app/MainWindow.tsx`), so a command does what its key does in the
   pane that had focus, and, as with its key, may do nothing there
   (Redirect… on a read-only account, Select All outside the list).
 - **The web build:** Firefox keeps Ctrl+Shift+P (a private window), and a
@@ -1236,7 +1238,7 @@ v0.10.1). A move has no palette name; the dialog names it:
 - Every interactive element is reachable by keyboard and has an accessible
   name.
 - When the system asks for reduced motion (`prefers-reduced-motion:
-  reduce`), no animation or transition runs (`app/src/styles/app.css`).
+  reduce`), no animation or transition runs (`cmd/frostmail-wails/frontend/src/styles/app.css`).
 
 ## References
 

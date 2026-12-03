@@ -112,7 +112,7 @@ nsl run -m frostmail --root bash dev/nsl/provision.sh "$(id -un)"
 dev/incus/mailtest.sh up
 make check          # host: generated files, vet, lint, unit tests
 make engine-it      # integration tests against the test mail server
-make ui-test        # nsl: typecheck and UI tests
+make wails-ui-check # nsl: lint, typecheck and UI tests
 make app-run        # nsl: maild plus the built app
 ```
 
@@ -121,20 +121,18 @@ make app-run        # nsl: maild plus the built app
 
 ### Try the shared NSGo client
 
-Linux, Windows and Lodge can run the same Go workspace against maild. Mail, drafts, rules, accounts, Calendar, People and Tasks use the existing database and RPC API. The Linux client connects to the local socket or the Lodge address in Frostmail’s server settings.
+Linux and Windows can run the same Go workspace against maild. Mail, drafts, rules, accounts, Calendar, People and Tasks use the existing database and RPC API. The Linux client connects to the local socket or the Lodge address in Frostmail’s server settings.
 
 | Build | How to open it |
 | --- | --- |
 | Linux checkout | Run `make nsgo-build`, start maild, then run `build/frostmail-nsgo`. |
-| Flatpak | It is the app the Flatpak opens. |
 | Windows | The NSGo client builds for Windows (`make nsgo-build-windows`). The trial installer (`make windows-installer`) is suspended until plan 0018: no CI job builds or uploads it. |
-| Lodge | `make web-build`, then `make deb`, builds `frostyard-maild`'s `.deb` with it; `make nsgo-lodge-app` stages it as `build/nsgo-lodge/apps/mail`, the Mail app directory of a test Lodge. It uses the signed-in Lodge session. |
 
 ### Try the Wails client
 
-The Wails client ([ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md), [plan 0020](docs/plans/0020-the-wails-client.md)) is a second desktop client: a React UI in the system's WebKitGTK, with a Go shell on Wails v3, in `cmd/frostmail-wails`. The Flatpak holds it as its app since `v0.13.0`, which also holds the NSGo client behind `FROSTMAIL_UI=nsgo`; a Flatpak built from `main` holds this client alone (plan 0020, After the phases). Windows and Lodge still have the NSGo client. It needs GTK 4 and WebKitGTK 6.0 with their headers, which the nsl machine has: `make wails-build` builds `build/frostmail-wails`; start maild, then run it. `make wails-shot` runs it on made-up mail under Xvfb and takes pictures into `build/wails-shots`. [The Wails client](docs/design/desktop.md#the-wails-client) says how it works.
+The Wails client ([ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md), [plan 0020](docs/plans/0020-the-wails-client.md)) is a second desktop client: a React UI in the system's WebKitGTK, with a Go shell on Wails v3, in `cmd/frostmail-wails`. The Flatpak holds it as its app since `v0.13.0`, which also holds the NSGo client behind `FROSTMAIL_UI=nsgo`; a Flatpak built from `main` holds this client alone (plan 0020, After the phases). Lodge's mail app is this UI too, built in its Lodge mode ([ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md), [plan 0021](docs/plans/0021-the-react-ui-in-lodge.md); built and not released): `make web-build`, then `make deb`, builds `frostyard-maild`'s `.deb` with it, and `make lodge-ui-app` stages it as `build/lodge-ui/apps/mail`, the Mail app directory of a test Lodge, where it uses the signed-in Lodge session. Windows still has the NSGo client. It needs GTK 4 and WebKitGTK 6.0 with their headers, which the nsl machine has: `make wails-build` builds `build/frostmail-wails`; start maild, then run it. `make wails-shot` runs it on made-up mail under Xvfb and takes pictures into `build/wails-shots`. [The Wails client](docs/design/desktop.md#the-wails-client) says how it works.
 
-For a disposable local trial, `make nsgo-test` runs the workspace against generated mailboxes and a loopback SMTP server. The authenticated Firefox test (`dev/lodge/nsgo-smoke.py`) is described in [the app in Lodge](docs/design/app.md#dev-and-test), and host-specific behavior in [the NSGo design decision](docs/adr/0061-share-the-mail-client-with-nsgo.md).
+For a disposable local trial, `make nsgo-test` runs the NSGo workspace against generated mailboxes and a loopback SMTP server; host-specific behavior is in [the NSGo design decision](docs/adr/0061-share-the-mail-client-with-nsgo.md). The authenticated Firefox test of Lodge's mail app (`dev/lodge/ui-smoke.py`) is described in [the app in Lodge](docs/design/app.md#dev-and-test).
 
 ## Where to go next
 

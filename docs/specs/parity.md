@@ -22,11 +22,13 @@ tasks are not Mail's and are not listed; their parity is
 - The Test column is the web build's and maild's. The Desktop test column
   is the native desktop app's ([plan 0015](../plans/0015-mygo-desktop.md));
   an empty cell on a Have row is a gap until that plan's parity gate.
-- Since [plan 0017](../plans/0017-nsgo-as-the-only-client.md)'s Phase 3.5
-  the web build is the NSGo client's, and the React app is gone with its
-  tests: a Test cell's `.test.ts` and `.test.tsx` names (in 62 rows) name
-  files that no longer exist, and hold that row for maild's tests alone
-  until the NSGo suite's are named there.
+- A Test cell's `.test.ts` and `.test.tsx` names (90 names, in 62 rows)
+  are tests of the React UI (`cmd/frostmail-wails/frontend/src`, by their
+  base names), which `make wails-ui-check` runs. The UI is the web build
+  again since [plan 0021](../plans/0021-the-react-ui-in-lodge.md)'s Phase
+  3; from [plan 0017](../plans/0017-nsgo-as-the-only-client.md)'s Phase
+  3.5 until then the web build was the NSGo client's, and those names
+  named no file.
 - Every row has a status, and Later and Out rows a reason.
 - A row becomes Have only in the change that adds or names its test.
 - Mail.app's ⌘ is Ctrl and ⌥ is Alt; a shortcut Frostmail already uses
@@ -87,7 +89,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-306 | Remind Me banner and clock | Same | Have | `ReminderBanner.test.tsx`, `MessageRow.remind.test.tsx`, `RemindMe.test.tsx` | `TestReminderBanner` |
 | P-307 | Print | Same: the reader pane only | Have | `ReaderMore.test.tsx` | `TestPrintGoesToThePage` |
 | P-308 | Save As (raw source) and Export as PDF | Save the .eml; PDF through Print to File | Have | `TestMessageSourceAndSave`, `ReaderMore.test.tsx` | `TestSaveAsWritesTheMessage` |
-| P-309 | Find in the message | Ctrl+F opens a find bar in the reader with a message shown; Ctrl+Alt+F focuses search; the web build leaves Ctrl+F to the browser ([ADR-0052](../adr/0052-find-in-the-message-shown.md)) | Have | `app/src/features/reader/findInMessage.test.ts`, `app/src/features/reader/FindBar.test.tsx`, `app/src/app/Find.test.tsx` | `TestFindCountsAcrossThePages` |
+| P-309 | Find in the message | Ctrl+F opens a find bar in the reader with a message shown; Ctrl+Alt+F focuses search; the web build leaves Ctrl+F to the browser ([ADR-0052](../adr/0052-find-in-the-message-shown.md)) | Have | `cmd/frostmail-wails/frontend/src/features/reader/findInMessage.test.ts`, `cmd/frostmail-wails/frontend/src/features/reader/FindBar.test.tsx`, `cmd/frostmail-wails/frontend/src/app/Find.test.tsx` | `TestFindCountsAcrossThePages` |
 | P-310 | Collapse and expand messages in a conversation | Read messages other than the selected one show as 1 row each; a click, Enter or Space expands one, a click on its header collapses it | Have | `Conversation.collapse.test.tsx` | `TestConversationCollapsesReadMessages` |
 | P-311 | Calendar invitations in mail | The invitation card | Have | `Invitation.test.tsx`, `Invitation.once.test.tsx` | `TestInvitationCard` |
 | P-312 | Add the sender to VIPs, to Contacts | VIPs; Add to Contacts | Have | `ContactPopover.vip.test.tsx`, `VipStar.test.tsx`, `ContactCard.test.tsx` | `TestContactPopover` |

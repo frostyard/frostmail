@@ -10,7 +10,11 @@
   both pieces of its Done when were seen on a snapshot `.deb` of its
   change (2026-11-26), which lists 11 things the React app did that the
   web build does not; no release holds it
-  ([Phase 3.5](#phase-35--frostmail-in-lodge-m)). The owner set its
+  ([Phase 3.5](#phase-35--frostmail-in-lodge-m)).
+  [Plan 0021](0021-the-react-ui-in-lodge.md)'s Phase 3 (2026-12-03,
+  [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)) took
+  that web build and its loader out again: Lodge's mail app is the React
+  UI. The owner set its
   end on 2026-11-24: the NSGo clients are the default, MyGo is removed,
   and the new versions are tagged and published. He answered its 6 questions the same day
   ([The owner's answers](#the-owners-answers)). FrostMail's decision is
@@ -488,6 +492,12 @@ name MyGo.
   version (`make bump`, then Promote).
 
 ## Phase 3.5 — FrostMail in Lodge (M)
+
+**Superseded (2026-12-03).** ADR-0068 and
+[plan 0021](0021-the-react-ui-in-lodge.md)'s Phase 3 removed what this
+phase built: the NSGo web build, its loader in `app/`, `make
+nsgo-lodge-app` and `dev/lodge/nsgo-smoke.py`. The text below is the
+record of 2026-11-26.
 
 - The NSGo web build takes the React app's place in Lodge, after MyGo
   is gone.

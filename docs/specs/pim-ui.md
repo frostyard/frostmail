@@ -4,8 +4,8 @@ The look and behavior of the main window's modules (ADR-0020): the module
 bar, the People module, the contact card that mail shows for an address,
 and, as their phases start, the Calendar and Tasks modules, the To-Do bar,
 the invitation card and the reminder window. It binds the presentational
-components in `app/src/features/{people,calendar,tasks}/` and
-`features/sidebar/ModuleBar.tsx`, the containers in `app/src/app/` that
+components in `cmd/frostmail-wails/frontend/src/features/{people,calendar,tasks}/` and
+`features/sidebar/ModuleBar.tsx`, the containers in `cmd/frostmail-wails/frontend/src/app/` that
 wire them to maild, and the app tests. Tokens, type, measurements,
 selection colors and the conventions for buttons are those of the reader
 UI ([ui.md](ui.md)); Mail's own panes are unchanged. The desktop app draws
@@ -1049,7 +1049,7 @@ The reader shows an invitation as a card above the message's body
 ## Rules
 
 - Components in `features/` are presentational: data and callbacks by
-  props, no imports from `app/src/data/` or `app/src/rpc/` except types.
+  props, no imports from `cmd/frostmail-wails/frontend/src/data/` or `cmd/frostmail-wails/frontend/src/rpc/` except types.
 - Tokens only; no literal colors. Photos are data: URLs from
   `people.photo`; nothing is fetched from the network.
 - Every control is reachable by keyboard and has an accessible name.

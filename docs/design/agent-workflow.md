@@ -20,8 +20,8 @@ executor is Codex since [ADR-0021](../adr/0021-run-task-cards-with-codex.md).
    [TEMPLATE.md](../tasks/TEMPLATE.md), with given files under
    `NNNN-slug/_given/<repo path>` (the underscore keeps `go ./...` out), and
    checks the given tests against a reference solution that is then deleted.
-   Given files are formatted as the gates format them (`gofmt`; `make ui-fmt`
-   for app tests): taskrun formats an app card's files between attempts,
+   Given files are formatted as the gates format them (`gofmt`; `make
+   wails-ui-fmt` for the UI's tests): taskrun formats an app card's files between attempts,
    and stops the run if that changes a given file.
    Stubs the card replaces may live on main if main stays green.
 2. `make task T=NNNN` (`tools/taskrun run`) requires a clean tree, creates
@@ -32,7 +32,8 @@ executor is Codex since [ADR-0021](../adr/0021-run-task-cards-with-codex.md).
    golangci-lint's and mise's caches writable and the network on. Codex
    loads `AGENTS.md` itself and runs the Go gates through
    `mise exec -- make …`; it cannot reach the nsl machine, so for a card
-   that touches `app/` taskrun runs `make ui-fmt` before checking.
+   that touches the app's UI (`cmd/frostmail-wails/frontend/`) taskrun runs
+   `make wails-ui-fmt` before checking.
    (`EXECUTOR=opencode` runs `opencode run --model $(EXECUTOR_MODEL)`,
    which loads `AGENTS.md` and `docs/tasks/EXECUTOR.md` through
    `opencode.json` and may only run `make`, `go` and read-only commands.)
@@ -42,8 +43,8 @@ executor is Codex since [ADR-0021](../adr/0021-run-task-cards-with-codex.md).
    output, up to `-attempts` (3).
 5. `taskrun verify` (and `make task-verify T=NNNN`) fails if any changed file
    is outside `touch`, a given file differs from `_given`, acceptance fails,
-   `make check` fails, or, for a card that touches `app/`, `make ui-check`
-   fails.
+   `make check` fails, or, for a card that touches the app's UI, `make
+   wails-ui-check` fails.
 6. `make task-finish T=NNNN` re-verifies, moves the card to `done/` and
    commits the work. The human reviews and merges the branch; the planner
    reviews all of a milestone's merged cards.

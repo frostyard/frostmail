@@ -5,8 +5,7 @@
 | Unit | every `internal/` package; `tools/` | `make test` (in `make verify`) |
 | RPC wire | `internal/rpcserver/server_test.go` over real sockets via `internal/rpctest` | `make test` |
 | lodge's app socket | `internal/lodge/*_test.go`: lodge/kit's `kittest` plays lodge against `maild --lodge`'s handler on a real socket, checking each rule of [lodge-app.md](../specs/lodge-app.md): the peer check, each path's caller kinds and headers, `/health` with its badge (the inboxes' unread count, `TestHealthBadge`), an `/api` session, the content route's pages, parts and messages with their headers, and `/mcp` through the MCP SDK's client, its tools, limits and scopes. Linux only: they skip elsewhere, as lodge does | `make test` |
-| Web build | The NSGo client's web build under its loader ([design/app.md](app.md)). `make web-build` builds it for `/app/mail/`; `make deb-check` holds its files in the `.deb` and that no React app's are there; `dev/lodge/nsgo-smoke.py TOOLS --deb DEB` drives what the `.deb` installs in a disposable Lodge in headless Firefox (the inbox, the reader's frame, Settings, Back, a reload, a draft's route, a notification's `lodge.open` through the bridge's `show`). The loader's own tests are `app/src/permalink.test.ts` and `app/src/notices.test.ts` (Vitest). In lodge's development build, `dev/lodge/run.sh ROOT fixture` serves generated mail to check it in a browser (plan 0011) | `make web-build` (nsl), `make deb`, the smoke by hand; `make ui-test` (nsl) |
-| The React UI in Lodge | The Wails client's UI built in its Lodge mode ([plan 0021](../plans/0021-the-react-ui-in-lodge.md), Phase 1; Lodge does not serve it yet). `make lodge-ui-app` stages it as Lodge's app directory; `dev/lodge/ui-smoke.py TOOLS` drives it in a disposable Lodge in headless Firefox on fixture mail: the list's subjects, the reader frame's `sandbox` and `referrerpolicy` with its page's origin and scripts, routes in a wide and a narrow window, Compose as a route, no call of the desktop shell and no warning in the page, no window buttons. With `--attendance` it follows maild's count of attended apps (the debug line `attended apps`, which `TestAttended` holds) through a hidden tab, a return, a second app in front and the page's close; that takes minutes | `make lodge-ui-app` (nsl), `make lodge-ui-smoke LODGE_TOOLS=DIR` by hand (host) |
+| Web build | The React UI of the Wails client, built in its Lodge mode ([design/app.md](app.md); [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md); [plan 0021](../plans/0021-the-react-ui-in-lodge.md)). `make web-build` builds it for `/app/mail/`; `make deb-check` holds its files in the `.deb` and that none of the NSGo web build's are there; a test of `internal/workflowcheck` holds that no workflow and no make target calls that build (`webbuild_test.go`). `make lodge-ui-app` stages it as Lodge's app directory; `dev/lodge/ui-smoke.py TOOLS` drives it in a disposable Lodge in headless Firefox on fixture mail: the list's subjects, the reader frame's `sandbox` and `referrerpolicy` with its page's origin and scripts, routes in a wide and a narrow window, Compose as a route, no call of the desktop shell and no warning in the page, no window buttons. With `--attendance` it follows maild's count of attended apps (the debug line `attended apps`, which `TestAttended` holds) through a hidden tab, a return, a second app in front and the page's close; that takes minutes. With `--deb DEB` it runs on what the `.deb` installs, maild and the web build. The UI's own tests of its Lodge paths (`src/lodge`, `app/announce.reminders.test.ts`) are Vitest's, with no browser. In lodge's development build, `dev/lodge/run.sh ROOT fixture` serves generated mail to check it in a browser (plan 0011) | `make web-build` (nsl), `make deb`; `make lodge-ui-app` (nsl), `make lodge-ui-smoke LODGE_TOOLS=DIR` by hand (host), with `DEB=FILE` for a `.deb`; `make wails-ui-check` (nsl) |
 | IMAP, fast | `internal/imapx/imapxtest` (go-imap's in-memory server: no CONDSTORE, QRESYNC or Gmail extensions) | `make test` |
 | IMAP fork | `third_party/go-imap/imapclient/gmail_test.go` (scripted server) | `make test-fork` |
 | IMAP, recorded | `internal/mailsync/replay_test.go`: Gmail and iCloud sessions replayed (below) | `make test` |
@@ -95,27 +94,29 @@ The shared client has one suite, run two ways
   the bar beside the list with no message open, which is what the tour
   keeps. The view tree is whole while the picture is blank. Not tried on
   a desktop, and the cause is not found.
-- **The web target** is not run. The test files are Linux-only, and each
-  test starts a maild with `os/exec`, which a browser cannot. Lodge's
-  browser path stays with `dev/lodge/nsgo-smoke.py`.
+- **The client has no web target** since plan 0021's Phase 3: Lodge's
+  mail app is the React UI, whose browser test is
+  `dev/lodge/ui-smoke.py`.
 
 ## CI
 
 `.github/workflows/ci.yml` runs the jobs of `make ci` on every push to
 `main`, every pull request and merge-queue entry, and nightly (so upstream
 drift shows within a day): **Verify** (`make verify`, with golangci-lint
-from `mise.lock`), **Race detector** (`make race`, in shards; see below), **App UI**
-(`make ui-check`, the loader), **Desktop app** (the NSGo client: `make nsgo-test
-nsgo-build`, then `make nsgo-live` under Xvfb, whose pictures it uploads,
-the Windows build and the Lodge build), **Wails client** (`make
-wails-ui-check wails-build wails-test wails-live`, the last under Xvfb;
+from `mise.lock`), **Race detector** (`make race`, in shards; see below),
+**Desktop app** (the NSGo client: `make nsgo-test nsgo-build`, then `make
+nsgo-live` under Xvfb, whose pictures it uploads, and the Windows build),
+**Wails client** (`make wails-ui-check wails-build wails-test wails-live`,
+the last under Xvfb, and `make lodge-ui-app`, the UI built for Lodge;
 [ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)),
+**Snapshot .deb** (`make web-build`, then `make deb`, whose `deb-check`
+runs inside),
 **Windows** (`go test ./...` on
 Windows) and **Windows app** (the notifier, the client built on Windows,
 and its window; see below). The MyGo client's real-window suite
 (`internal/desktop/e2e`) went with it (plan 0017, Phase 3).
 The app targets normally run in the nsl machine; CI installs the same
-Node, pnpm (corepack, from `app/package.json`), Rust and system libraries
+Node, pnpm (corepack, from the UI's `package.json`), Rust and system libraries
 as `dev/nsl/provision.sh` and runs them with `IN_NSL='sh -c'`. CI sets
 `FROSTMAIL_REQUIRE_DBUS`, so the notification tests fail rather than skip
 without `dbus-daemon`. Workflows follow frostyard/core ADR-0021 (actions

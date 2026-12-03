@@ -6,9 +6,10 @@
   passed 2 times and its 4 failure cases failed where they should (Phase
   1, The record). Phase 2 is done (2026-12-03): its table is in the plan,
   and Brian chose the rows built before the switch, "Row A only" (Phase
-  2, The owner's choice). Of Phase 3, row A is built (2026-12-03; Phase
-  3, Row A's record); the switch is not started, and Phase 4 is not
-  started. Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
+  2, The owner's choice). Phase 3 is built (2026-12-03) and not released:
+  row A (Phase 3, Row A's record) and the switch (Phase 3, The switch's
+  record, which names what CI has not yet shown). Phase 4 is not started.
+  Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
   planned work").
@@ -19,7 +20,9 @@ NSGo client's web build, so that the Linux desktop and Lodge show 1 UI.
 It follows [plan 0020](0020-the-wails-client.md), which brought that UI
 to the desktop, and ends what
 [plan 0017](0017-nsgo-as-the-only-client.md)'s Phase 3.5 built. Nothing
-that a release holds changes before Phase 3.
+that a release holds changes before Phase 3. "What is true today" below
+is the state of 2026-12-03 before Phase 3; Phase 3's records say what
+changed.
 
 ## What is true today (2026-12-03)
 
@@ -490,6 +493,79 @@ desktop shell, 0 errors and warnings, and maild's count stayed 1 through
   another Lodge app is in front (Phase 1, What the runs found). Row A
   changes the page's notification of a due reminder only.
 
+### The switch's record (2026-12-03)
+
+**What changed.** `make web-build` builds the React UI in its Lodge mode
+into `build/web`, and `make deb` packages it. Gone: the loader (`app/`'s
+`index.html`, `src/`, its `package.json` and lockfile), the NSGo client's
+3 `js/wasm` files and its `web` target (`nsgo.yaml`),
+`dev/lodge/nsgo-smoke.py`, `make nsgo-lodge-app`, and `make ui-check`,
+`ui-test`, `ui-vitest` and `ui-fmt`. `app/notify` stays. The callers:
+
+- `make nsgo-test` builds nothing for `js/wasm`.
+- CI's job "Desktop app (Linux e2e, cross-builds)" stages no web build
+  and installs no Node.
+- `make lodge-ui-app` stages `build/web`, and CI's job "Wails client (UI
+  checks, live window)" calls it.
+- CI's job "App UI (make ui-check)" is gone.
+- The task runner's UI gate is `make wails-ui-check`, for a card that
+  touches `cmd/frostmail-wails/frontend/` (`tools/taskrun`,
+  `opencode.json`, `docs/tasks/EXECUTOR.md`).
+- `.github/risk-paths.json` names the React UI's Lodge bridge where it
+  named the loader's, and Dependabot's npm entry has the UI's directory
+  alone.
+
+**The owner's step.** "App UI (make ui-check)" is a required check in 2
+of the repository's rulesets ("frostyard: required checks" and "required
+checks", read on 2026-12-03). No job reports it after this change, so a
+pull request waits on it until the owner takes it out of both. "Wails
+client (UI checks, live window)", which now holds the UI's checks and
+the Lodge build, is in neither.
+
+**Done when, item by item:**
+
+| Item | What was observed |
+| --- | --- |
+| 1. `make deb-check` on the new `.deb` | `make deb` at `665bec4d` built `frostyard-maild_0.0.0-665bec4d-snapshot_amd64.deb` (sha256 `6329feff…201b8f`), and its `deb-check` said the package is ok |
+| 1, the failure case | With the NSGo web build of `30ae4bdf` (the commit before the switch, built by its `make web-build`) in `build/web`, `make deb` exited 2 at `deb-check`, with 6 errors: no `assets/index-*.css`, no `assets/*.woff2`, and `nsgo.json`, `assets/app.6b822b7059.wasm`, `assets/nsgo.455f930283.js` and `assets/wasm_exec.0c949f4996.js` each named as a file the package must not hold |
+| 2. Phase 1's test with `--deb` | `dev/lodge/ui-smoke.py --deb` with `--attendance` passed 2 times on that `.deb`, whose maild served its web build, with the 7 observations (below) |
+| 3. CI's snapshot `.deb` job | Not observed yet: it runs on the pull request |
+| 4. No workflow and no make target names the NSGo web build | `TestNothingCallsTheNSGoWebBuild` (`internal/workflowcheck/webbuild_test.go`) read the Makefile and 5 workflows and passed |
+| 4, the failure cases | With the step `run: make nsgo-lodge-app IN_NSL='sh -c'` back in `ci.yml`, the test failed and named `ci.yml:209`. With `GOOS=js GOARCH=wasm go build` back in `nsgo-test`'s recipe, it failed and named `Makefile:398`. `TestNSGoWebBuildCallers` holds both lines, the old `web-build` recipe and the loader's targets as cases, with comments and the React build's lines as the cases that must pass |
+
+**The 2 runs on the `.deb`,** in headless Firefox 153.8.0esr:
+
+| Item | Run 1 | Run 2 |
+| --- | --- | --- |
+| 1 | 14 rows; the fixture's subjects | the same |
+| 2 | `sandbox="allow-popups allow-popups-to-escape-sandbox"`, `referrerpolicy="no-referrer"`, the page's origin `null`, 0 scripts | the same |
+| 3 | `/mail`, `/mail/message/6`; history entries wide 1 then 1, narrow 1 then 2; Back to `/mail` | the same |
+| 4 | `/mail/compose/1?fresh`, 1 window | the same |
+| 5 | hidden, not attended after 90 s; attended 0.9 s after the return; counts 1, 0, 1; a second app in front 100 s, the count stayed 1; closed, 0 | 90 s; 1.1 s; the same |
+| 6 | 0 calls of the desktop shell, 0 errors and warnings, 1 document; the same after the return and with the second app in front | the same |
+| 7 | 0 window buttons; nothing from a double click or a right click on the title bar | the same |
+
+**The other gates:** `make nsgo-test`, `make nsgo-build` and `make
+nsgo-build-windows` exited 0 after the client's web files went. `make
+lodge-ui-app` staged `build/web`. `TestWebBuildIsTheReactUI` holds the
+recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
+`TestUISmokeDebNeedsAFile` the `--deb` argument's check.
+
+**What this does not show:**
+
+- **No person used the build in a browser.** Phase 4 is that.
+- **CI has not built it.** The pull request's jobs are the first: the
+  snapshot `.deb`'s (item 3), the Wails job's `make lodge-ui-app`, and
+  `release.yml`'s build at the next tag, which no run exercises before a
+  tag.
+- **No release holds it.** The `.deb` of the next release is the first.
+- **The NSGo client keeps its stubs of the web's hooks:** `pageHidden`
+  and `showInLodge` answer false, and `desktopServer` and `dragRows` are
+  true, in a client that Windows alone has. They were left as they are.
+- **The specs' text for the React build** (`specs/lodge-app.md`, The web
+  build) is the text of 2026-11-26 brought up to date by reading the
+  code. The 7 items above are what a browser showed of it.
+
 ## Phase 4 — On the owner's Lodge (S)
 
 - The snapshot `.deb` of Phase 3's commit is installed on the owner's
@@ -527,7 +603,7 @@ desktop shell, 0 errors and warnings, and maild's count stayed 1 through
   Firefox on the runner, pinned and checksummed (core ADR-0023), and no
   script of this repository makes that directory: the runs of Phase 1
   used one built by hand. The test is a hand run, `make lodge-ui-smoke`,
-  as `dev/lodge/nsgo-smoke.py` is. A CI step waits for a pinned source of
+  as `dev/lodge/nsgo-smoke.py` was. A CI step waits for a pinned source of
   Lodge's test build, which is lodge's to publish.
 - **Which browsers does Phase 4 name?** The owner's, by Phase 4. Phase 1
   and 3 run headless Firefox alone.
