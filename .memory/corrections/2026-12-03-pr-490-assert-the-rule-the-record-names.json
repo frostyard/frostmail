@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "browser tests (a record that says a test observes a rule)",
+  "correction": "A test asserts the rule its record names, at the place the rule applies. For a history rule (a route replaces or is pushed) it reads the history's entries before and after the step, in each layout, before the layout changes. An assertion of what is drawn beside it does not hold the rule.",
+  "evidence": "frostmail#490 review of 0da3a1cc (openbotgit[bot]), dev/lodge/ui-smoke.py, item 3: the wide window's step checked that the list's rows stayed beside the message, then resized before Back, so a build that pushed the route in a wide window passed. Guard: the test reads history.length before and after the message opens, wide and narrow; a build with replace: false in lodge/shell.ts fails on it (plan 0021, Phase 1, failure case 3)",
+  "promoted_to": ""
+}

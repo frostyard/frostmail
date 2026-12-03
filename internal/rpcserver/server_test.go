@@ -2,10 +2,13 @@ package rpcserver_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -138,7 +141,9 @@ func TestRepeatedHello(t *testing.T) {
 // subscribed to events is open; other clients do not count.
 func TestAttended(t *testing.T) {
 	changes := make(chan bool, 4)
-	srv := rpctest.StartWith(t, rpctest.Options{OnAttended: func(a bool) { changes <- a }})
+	var logged lockedBuffer
+	log := slog.New(slog.NewTextHandler(&logged, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	srv := rpctest.StartWith(t, rpctest.Options{Log: log, OnAttended: func(a bool) { changes <- a }})
 	hello := func(client string) *rawConn {
 		r := dialRaw(t, srv.Socket)
 		r.send(`{"jsonrpc":"2.0","id":1,"method":"rpc.hello","params":{"protocol":1,"client":"` + client + `"}}`)
@@ -163,11 +168,18 @@ func TestAttended(t *testing.T) {
 	if got := <-changes; !got || !srv.RPC.Attended() {
 		t.Errorf("after the app subscribed: change %v, attended %v", got, srv.RPC.Attended())
 	}
+	// The debug line that dev/lodge/ui-smoke.py follows attendance by.
+	if got := logged.String(); !strings.Contains(got, `msg="attended apps" count=1`) {
+		t.Errorf("no line of the count after the app subscribed:\n%s", got)
+	}
 	_ = app.nc.Close()
 	select {
 	case got := <-changes:
 		if got || srv.RPC.Attended() {
 			t.Errorf("after the app left: change %v, attended %v", got, srv.RPC.Attended())
+		}
+		if got := logged.String(); !strings.Contains(got, `msg="attended apps" count=0`) {
+			t.Errorf("no line of the count after the app left:\n%s", got)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("no change when the app left")
@@ -206,4 +218,22 @@ func TestSessionCallers(t *testing.T) {
 	if err := local.Call(ctx, "draft.attach", map[string]any{"id": 1, "path": "/nonexistent"}, nil); errors.Is(err, api.ErrMethodNotFound) {
 		t.Errorf("draft.attach as local = %v, want it admitted", err)
 	}
+}
+
+// lockedBuffer is a log's output that a test reads while the server writes.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

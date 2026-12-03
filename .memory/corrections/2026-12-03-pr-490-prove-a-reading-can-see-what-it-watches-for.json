@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "browser tests (a reading that a thing did not happen, over several steps)",
+  "correction": "A reading that a thing did not happen is taken after every step the record says it covers, and is proved on a build that does the thing: the run must fail on that reading. A reading that has never been seen to fail may be unable to see the thing at all.",
+  "evidence": "frostmail#490 review of 0da3a1cc (openbotgit[bot]), dev/lodge/ui-smoke.py, item 6: the errors, requests and documents were read before the attendance steps, while the record said they covered them. Proving the fix found more: a build that calls the desktop shell on the tab's return passed, because Lodge's content policy (connect-src) blocks the fetch of /wails/runtime before a request exists, so the browser's list of requests never held one. Guard: the test hears the fetch and the policy's block, after the steps, after the tab's return and with a second app in front; that build now fails (plan 0021, Phase 1, failure case 4)",
+  "promoted_to": ""
+}

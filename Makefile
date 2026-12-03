@@ -352,7 +352,7 @@ clean: ## Remove build output
 # machine (dev/nsl/provision.sh), as the loader's do, and CI runs them with
 # IN_NSL='sh -c'. The UI builds into frontend/dist, which the Go program
 # embeds.
-.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-test wails-live wails-shot
+.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-test wails-live wails-shot lodge-ui-app lodge-ui-smoke
 WAILS := cmd/frostmail-wails
 WAILS_UI = cd $(WAILS)/frontend && pnpm install --frozen-lockfile --silent
 wails-ui: ## Build the Wails client's UI into cmd/frostmail-wails/frontend/dist (nsl)
@@ -376,6 +376,27 @@ wails-test: ## Vet and test the Wails client's Go shell (nsl)
 # is built first: the target works from a clean checkout.
 wails-live: wails-ui ## Run the Wails client's tests with its live ones, in a real GTK 4 window under Xvfb (nsl)
 	$(IN_NSL) 'scripts/wails-live.sh'
+
+# The UI as Lodge's mail app (plan 0021, Phase 1; ADR-0068): Vite's mode
+# "lodge" builds the same sources for lodge's /app/mail/, into a directory
+# of its own, staged as Lodge's app directory for dev/lodge/ui-smoke.py.
+# make web-build and the .deb still hold the NSGo client's web build.
+LODGE_UI_STAGE := build/lodge-ui
+lodge-ui-app: ## Build the Wails client's UI in its Lodge mode and stage it as Lodge's mail app in build/lodge-ui (nsl)
+	rm -rf $(LODGE_UI_STAGE)
+	mkdir -p $(LODGE_UI_STAGE)/apps/mail
+	$(IN_NSL) '$(WAILS_UI) && pnpm exec vite build --mode lodge --base /app/mail/ --outDir ../../../$(LODGE_UI_STAGE)/apps/mail/web --emptyOutDir'
+	cp packaging/icons/icon.svg $(LODGE_UI_STAGE)/apps/mail/web/icon.svg
+	cp packaging/lodge/app.json $(LODGE_UI_STAGE)/apps/mail/
+
+# The browser test of that build: a disposable Lodge, headless Firefox, the
+# fixture mail. LODGE_TOOLS is a directory with lodge/{lodge-e2e,lodgectl,shell},
+# geckodriver and firefox/firefox; no script of this repository makes it,
+# so the test runs by hand, on the host. It follows attendance through a
+# hidden tab, which takes minutes.
+lodge-ui-smoke: ## Drive make lodge-ui-app's build in a disposable Lodge in headless Firefox (host; LODGE_TOOLS=DIR)
+	@test -n "$(LODGE_TOOLS)" || { echo "lodge-ui-smoke: set LODGE_TOOLS to the directory of Lodge's test tools" >&2; exit 2; }
+	python3 dev/lodge/ui-smoke.py $(LODGE_TOOLS) --staged $(LODGE_UI_STAGE)/apps/mail --attendance
 
 # Pictures of the client on made-up mail (tools/uifixture's showcase), into
 # build/wails-shots. STEPS names a shell fragment of presses and pictures

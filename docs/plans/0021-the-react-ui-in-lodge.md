@@ -2,7 +2,9 @@
 
 - **Status:** Accepted (Brian, 2026-12-03), with
   [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
-  (Accepted, Brian, 2026-12-03). No phase is done. Brian asked for the
+  (Accepted, Brian, 2026-12-03). Phase 1 is done (2026-12-03): its test
+  passed 2 times and its 4 failure cases failed where they should (Phase
+  1, The record). Phases 2 to 4 are not started. Brian asked for the
   plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
@@ -24,11 +26,14 @@ that a release holds changes before Phase 3.
 - The React UI has its Lodge code (`src/lodge`, `src/rpc/transport/lodge.ts`),
   used when Vite's mode is `lodge`. A build in that mode compiles: `vite
   build --mode lodge --base /app/mail/` exited 0 and wrote `index.html`, 1
-  stylesheet, 3 scripts and 7 font files, 1.5 MiB. No run has shown that
-  build in Lodge, in any browser.
+  stylesheet, 3 scripts and 7 font files, 1.5 MiB. Phase 1's test showed
+  that build in a disposable Lodge, in headless Firefox (Phase 1, The
+  record). No run has shown it in another browser, or in a Lodge that
+  people use.
 - `dev/lodge/nsgo-smoke.py` drives the NSGo build in a disposable Lodge in
-  headless Firefox. The React app had no browser test of its own in this
-  repository when it left (2026-11-26).
+  headless Firefox, and `dev/lodge/ui-smoke.py` the React build. The React
+  app had no browser test of its own in this repository when it left
+  (2026-11-26).
 - The UI's calls of the desktop shell go through `src/shell/core.ts`; 17
   modules make them, and 9 modules outside `src/lodge` name `IN_LODGE`.
 
@@ -92,7 +97,16 @@ plan keeps to:
      `features/reader/ContentFrame.tsx`, not committed) passes item 1,
      reaches this assertion and fails on it.
   3. **Routes keep step.** Opening a message moves the shell's address to
-     `/mail/…/message/<id>`; the shell's Back shows the list again.
+     `/mail/…/message/<id>`. In a wide window the list stays beside the
+     message, and the message's route takes the list's place in history
+     (`lodge/shell.ts`; [specs/ui.md](../specs/ui.md), Narrow windows). In
+     a narrow window, under 600 CSS pixels, the message is shown in the
+     list's place, its route is pushed, and the shell's Back shows the
+     list again. The test observes both, by the count of the shell's
+     history entries before and after the message opens: the same count
+     in a wide window, 1 more in a narrow one. This item first asked Back
+     for the list in every window; the first run showed the wide window's
+     rule, which is the spec's.
   4. **Windows are routes.** New Message shows Compose in the frame at
      `/mail/compose/<id>?fresh`, and no second window or tab opens.
   5. **Attendance follows the page, through a hide and a return.** maild
@@ -122,11 +136,157 @@ plan keeps to:
      page too (a few changed lines of `rpc/transport/lodge.ts`, not
      committed) reaches step 2 and fails on it, because the socket never
      closes.
-  6. **No desktop call leaves the page.** The browser's console holds no
-     error from a call of the desktop shell during the steps above.
+  6. **No desktop call leaves the page.** A call of the desktop shell is
+     a fetch of `/wails/runtime` on the page's origin (`@wailsio/runtime`).
+     In Lodge the app's content policy blocks that fetch (`connect-src`)
+     before a request exists, so the browser's list of the page's
+     requests never holds one. The test hears the fetch itself and the
+     policy's block, with the page's errors, warnings and rejected
+     promises, and finds none: during the steps above, again after the
+     tab's return, and again with the second app in front. The frame
+     stays 1 document through all of it. **The test hears from the
+     moment the frame is found: a call or a warning during the page's
+     start is not heard.** By the code, each call at the start is behind
+     `isDesktop()`.
   7. **The frame has no window of its own.** The title bar shows no
-     window buttons, and a window command (close, minimize, the window
-     menu) changes nothing in the page or the shell.
+     window buttons. A double click and a right click on the title bar,
+     which on the desktop are the window's maximize and its menu, call
+     the shell for nothing, show no menu, and leave the browser's window
+     and the shell's address as they were. By the code, no other control
+     of the page makes a window command in Lodge (`ToolbarContainer.tsx`,
+     `shell/chrome.ts`).
+
+### The test's design
+
+`dev/lodge/ui-smoke.py TOOLS` builds maild and the fixture
+(`tools/uifixture`) from the tree, starts Lodge's development build
+(`lodge-e2e`) on a root of its own, with the staged app directory as its
+`mail` app, and drives headless Firefox over WebDriver (`geckodriver`).
+`make lodge-ui-smoke LODGE_TOOLS=DIR` runs it with `--attendance`.
+
+- **What it sees each thing by:** the list's rows are `[role="option"]`
+  elements with a message's id, and their third line is the subject; the
+  reader is `iframe[title="Message"]`, read by its attributes and then
+  from inside; the shell's address is WebDriver's; Compose is the New
+  Message button, then a Subject field in the same frame, with the count
+  of the browser's windows before and after.
+- **A narrow window** is the browser's window set to 480 CSS pixels wide.
+- **A hidden page** is the mail tab with a second tab opened in front of
+  it. The page itself notes each change of its `visibilityState`, since a
+  question to it over WebDriver would show the tab again.
+- **Another Lodge app in front** is a second app staged in the same
+  Lodge, `aside`: a manifest and 1 page, with no daemon. Lodge lists it as
+  down and still shows its frame when its button is pressed. The test
+  checks that mail's frame is kept and not drawn.
+- **maild's count** comes from a debug line that `rpcserver` now writes
+  at each change, `msg="attended apps" count=N`
+  (`TestAttended` holds the line). The test starts maild with `-debug`
+  and reads its log.
+- **The failure cases** run the same test on another staged directory
+  (`--staged DIR`, built with `make lodge-ui-app LODGE_UI_STAGE=DIR` from
+  a tree with the change, which is then restored).
+- **`--keep DIR`** keeps a run's Lodge root, for its logs, in a directory
+  that does not exist yet or is empty. The test removes nothing there
+  (`internal/lodge`, `TestUISmokeKeepRemovesNothing`).
+
+### The record (2026-12-03)
+
+On `55aee542` with this phase's changes, on the host, with Lodge's tools
+as cached there (`lodgectl` names itself `ui/v0.7.0-dirty (6217d07)`;
+`geckodriver` 0.37.1, Firefox 153.8.0esr, headless). The build was `make
+lodge-ui-app`'s, 1.5 MiB.
+
+**The test passed 2 times** in its final form, and both runs observed the
+same. Earlier forms of the test passed 4 more times with the same
+observations of items 1, 2, 4, 5 and 7; this table is the last 2 runs'.
+
+| Item | What the run observed |
+| --- | --- |
+| 1 | 14 rows; the first 4 subjects were "Invitation: Release planning", "Re: Aurora launch checklist", "Standup moved to 10:30", "Your trip to Lisbon: itinerary". maild's log has a `client connected` line with `client=frostmail-app caller=session` |
+| 2 | `sandbox="allow-popups allow-popups-to-escape-sandbox"`, `referrerpolicy="no-referrer"`, the page at `<content origin>/mail/r/<hash>.html`, its origin `null`, 0 scripts |
+| 3 | the list at `/mail`; the message at `/mail/message/6` in the wide window, with the list's rows still shown and the shell's history at 1 entry before and after; in the 480 px window the page's Back button went to `/mail`, the row to `/mail/message/6` with the history from 1 entry to 2, and the shell's Back to `/mail` with the rows shown and no reader frame |
+| 4 | `/mail/compose/1?fresh`, a Subject field in the frame, 1 browser window before and after |
+| 5 | see below |
+| 6 | 0 calls of the desktop shell (no fetch under `/wails/`, no block by the content policy), 0 errors, warnings and rejections, 1 document (`/app/mail/`): during the steps, after the tab's return, and with the second app in front |
+| 7 | 0 window buttons; after the double click and the right click: no call of the shell, no warning, no menu, the same window and address |
+
+Item 5, by maild's log and the test's clock:
+
+| Step | Run 1 | Run 2 |
+| --- | --- | --- |
+| 1. visible | count 1 | count 1 |
+| 2. the tab hidden | count 0 after 91 s (the test's clock, from the second tab's opening) | count 0 after 90 s |
+| 3. visible again | count 1 after 1.1 s; the counts in order were 1, 0, 1, and the page saw `visible`, `hidden`, `visible`; maild logged 2 connections of `frostmail-app` in the run, 1 before the hide and 1 after | count 1 after 0.9 s; the same counts, visibility and connections |
+| 4. a second app in front for 100 s | mail's frame kept, not drawn, hidden by the shell's `section`; the count stayed 1 | the same |
+| 5. the page closed | count 0 at the test's first reading after the page left | the same |
+
+What step 4 shows: **with another Lodge app in front, maild still counts
+mail attended,** for the 100 s the test waited. A reminder then goes to
+mail's page, which is not drawn, and not to a notification. It is a row
+of Phase 2's second part. The test records the count there and does not
+fail on it.
+
+What the runs do not show: how long a hidden page stays attended on
+another browser, or with lodge's own limit changed (the 6 full runs saw
+90 or 91 s on the test's clock); a hidden page in a browser that freezes
+background tabs; a phone; a call of the shell or a warning during the
+page's start (item 6).
+
+**The failure cases,** each on a build from a tree with the change, which
+was not committed:
+
+1. **The reader frame with `allow-same-origin`** (1 changed line of
+   `features/reader/ContentFrame.tsx`): the run passed items 1 and 7 and
+   failed on item 2's first assertion, `the reader frame's sandbox is
+   'allow-same-origin allow-popups allow-popups-to-escape-sandbox'`.
+2. **A page that pings while hidden** (3 added lines of
+   `rpc/transport/lodge.ts`, an `rpc.ping` every 20 s whatever the
+   visibility): the run passed items 1 to 4, 6 and 7 and step 1 of item
+   5, and failed on step 2 after its 240 s, `Timed out waiting for the
+   hidden page no longer attended`. maild's count stayed 1 from the
+   page's subscribe until the failed test ended, 242 s later.
+3. **A message's route pushed in a wide window** (1 changed line of
+   `lodge/shell.ts`, `replace: false`): the run passed items 1, 7 and 2
+   and failed on item 3, `opening a message in a wide window took the
+   shell's history from 1 entries to 2: its route must replace the
+   list's`.
+4. **A call of the desktop shell when the page returns** (5 added lines
+   of `rpc/transport/lodge.ts`: on `visibilitychange` to visible, the
+   shell's `badge`, with its failure caught): the run passed every step
+   before the tab's return and failed on item 6's reading after it, `the
+   page called the desktop shell after the tab's return: ['fetch
+   http://127.0.0.1:45355/wails/runtime', 'blocked by connect-src:
+   http://127.0.0.1:45355/wails/runtime']`.
+
+Cases 1 and 2 ran on the test's first form, and case 3 on its form before
+item 6's change; the assertions they failed on did not change after.
+
+**What the runs found, and what changed:**
+
+- No fix of the UI was needed: no page in Lodge called the desktop
+  shell, and no window opened in place of a route, in the steps the test
+  takes. The steps are the 7 items; the rest of the UI in Lodge is Phase
+  2's and Phase 4's.
+- **In Lodge a call of the desktop shell cannot leave the page:** the
+  app's content policy blocks the fetch, and the caller gets a network
+  error (case 4, and a probe that sent the fetch by hand).
+- **Item 6 was first read wrong.** The test's first form looked for a
+  request under `/wails/` in the browser's list of the page's requests,
+  and this record said that list covered the document from its start.
+  Case 4 passed on that form: the policy blocks the fetch, so the list
+  never holds it. The test now hears the fetch and the block, and case
+  4 fails on it. The 2 passing runs above are of that form.
+- The test's own first form was wrong 2 more times, and this plan with
+  it: item 3 (above), and item 7, whose first check took the page's
+  block of the browser's own menu, which it does everywhere outside a
+  text field (`MainWindow.tsx`), for a window menu.
+- **The review of `0da3a1cc`** (openbotgit[bot], 3 points) changed the
+  test: `--keep` cleared the directory it was given, and now removes
+  nothing; item 3 checked the wide window's layout and not its history
+  rule (case 3); item 6 was not read through the attendance steps (case
+  4).
+- maild got its debug line, in `internal/rpcserver`. Nothing under
+  `cmd/frostmail-wails` changed.
 
 ## Phase 2 — The comparison (S)
 
@@ -142,6 +302,9 @@ plan keeps to:
      build shows in each one's place in Lodge.
 - What happens to a browser's old `mail:` local-storage keys, and to the
   NSGo build's.
+- **Seen in Phase 1, for the second part:** with another Lodge app in
+  front, maild still counts mail attended, where the NSGo build's bridge
+  also reads lodge's `visible` (Phase 1, The record, step 4).
 - **Done when:** the table is in the plan with a row for each item, each
   row says how it was observed or that it was read in the code alone, and
   the owner has said which rows are built before the switch.
@@ -167,10 +330,9 @@ plan keeps to:
   - `make ui-check` and CI's job "App UI (make ui-check)" go with
     `app/src/`. Where that job is a required check of the branch, the
     owner takes it out of the branch's rules in the same change.
-- The browser test has no CI run today, as `dev/lodge/nsgo-smoke.py` has
-  none: it needs Lodge's tools, a geckodriver and a Firefox. It runs by
-  hand, as `make lodge-ui-smoke`, unless Phase 1 answers the open
-  question below with a CI step.
+- The browser test has no CI run, as `dev/lodge/nsgo-smoke.py` has none:
+  it needs Lodge's tools, a geckodriver and a Firefox. It runs by hand,
+  as `make lodge-ui-smoke` (Open questions holds Phase 1's answer).
 - [specs/lodge-app.md](../specs/lodge-app.md#the-web-build) and
   [design/app.md](../design/app.md) describe the React build.
   `.github/risk-paths.json` and `.github/dependabot.yml` follow the files
@@ -216,9 +378,13 @@ plan keeps to:
 
 ## Open questions
 
-- **Does CI run the browser test?** It needs Lodge's tools and a browser
-  on the runner, pinned and checksummed (core ADR-0023). Phase 1 answers
-  it, when the test exists; until then the test is a hand run.
+- **Does CI run the browser test?** Not yet (Phase 1, 2026-12-03). It
+  needs Lodge's development build, its shell's files, a geckodriver and a
+  Firefox on the runner, pinned and checksummed (core ADR-0023), and no
+  script of this repository makes that directory: the runs of Phase 1
+  used one built by hand. The test is a hand run, `make lodge-ui-smoke`,
+  as `dev/lodge/nsgo-smoke.py` is. A CI step waits for a pinned source of
+  Lodge's test build, which is lodge's to publish.
 - **Which browsers does Phase 4 name?** The owner's, by Phase 4. Phase 1
   and 3 run headless Firefox alone.
 

@@ -191,6 +191,8 @@ func (s *Server) Attended() bool { return s.apps.Load() > 0 }
 
 func (s *Server) countApp(delta int64) {
 	n := s.apps.Add(delta)
+	// dev/lodge/ui-smoke.py reads this line to follow attendance.
+	s.opts.Logger.Debug("attended apps", "count", n)
 	if s.opts.OnAttended != nil && (n == 0 || n == delta) {
 		s.opts.OnAttended(n > 0)
 	}

@@ -197,10 +197,16 @@ Plan 0021 ([the React UI in Lodge](docs/plans/0021-the-react-ui-in-lodge.md))
 and [ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
 (Accepted, Brian, 2026-12-03; it supersedes ADR-0063's step 3) make the
 Wails client's React UI Lodge's mail app again, in place of the NSGo web
-build. No phase is done: Lodge serves the NSGo web build until Phase 3,
-the switch. A build of the UI in its Lodge mode compiles; no run has
-shown it in Lodge, which Phase 1 is for. The plan's "Beside the suite
-kit" holds what it keeps to for frostui's kit of the Wails apps.
+build. Lodge serves the NSGo web build until Phase 3, the switch. Phase
+1 is done (2026-12-03): `make lodge-ui-app` stages the UI built in its
+Lodge mode, and `dev/lodge/ui-smoke.py` (`make lodge-ui-smoke
+LODGE_TOOLS=DIR`, by hand, on the host) passed 2 times on it in a
+disposable Lodge in headless Firefox, with its 4 failure cases (plan
+0021, Phase 1, The record, which names what the runs do not show). It
+found that maild still counts mail attended while another Lodge app is
+in front. Phase 2, the comparison, is next: the owner says which of its
+rows are built before the switch. The plan's "Beside the suite kit"
+holds what it keeps to for frostui's kit of the Wails apps.
 
 ## Two kinds of agent work
 
@@ -358,6 +364,13 @@ kit" holds what it keeps to for frostui's kit of the Wails apps.
   A change under `cmd/frostmail-wails` runs all 3; a change of the page's
   calls of the shell changes `frontend/src/shell/core.ts` and `Shell`
   together (`TestShellMethods`).
+- `make lodge-ui-app` (nsl) builds the Wails client's UI in its Lodge mode
+  and stages it as Lodge's mail app (`build/lodge-ui/apps/mail`); `make
+  lodge-ui-smoke LODGE_TOOLS=DIR` drives it in a disposable Lodge in
+  headless Firefox (`dev/lodge/ui-smoke.py`, plan 0021, Phase 1). It runs
+  by hand, on the host: no CI job has Lodge's test tools. A change of the
+  UI's Lodge code (`frontend/src/lodge`, `rpc/transport/lodge.ts`, the
+  reader's `ContentFrame.tsx`) runs both.
 - `make nsgo-test` runs the NSGo client's workflows headless on fixture mail
   (`cmd/frostmail-nsgo`, `-tags integration`); `make nsgo-live` runs the same
   suite in a real GTK 4 window under Xvfb. A change of the client's look runs

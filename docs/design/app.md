@@ -130,6 +130,12 @@ move into the desktop's keyring (docs/design/accounts.md, Secrets);
   reload, a draft's route, and the bridge's `show("/reminders")`, which
   must move the shell to `/mail/reminders` and open the reminders. Without `--deb` it runs on `make
   nsgo-lodge-app`'s staged directory and a maild built from the tree.
+- `dev/lodge/ui-smoke.py TOOLS` does the same for the Wails client's
+  React UI built in its Lodge mode (`make lodge-ui-app`,
+  `build/lodge-ui/apps/mail`), which Lodge does not serve yet
+  ([plan 0021](../plans/0021-the-react-ui-in-lodge.md), Phase 1, holds
+  what it observes). `make lodge-ui-smoke LODGE_TOOLS=DIR` runs it with
+  its attendance steps.
 - `make nsgo-test` builds the client for `js/wasm` too.
 - `make ui-check` runs Biome, the TypeScript check and Vitest on the
   loader, in the nsl machine.
