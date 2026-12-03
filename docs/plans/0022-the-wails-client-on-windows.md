@@ -510,8 +510,22 @@ cross-built with `CGO_ENABLED=0` (its SHA-256 begins `bc8db3d4`),
 `make verify` (host) and `make wails-test wails-live
 wails-build-windows` (nsl) exited 0.
 
-**What these runs do not show.** 1 machine for each platform, and 1
-version of each engine. No CI run. With the sink left off, the Linux
+**On CI,** the pull request's first run (frostyard/frostmail#502,
+commit `4682d302`): every job passed. The job "Windows app (native
+window)" ran on a hosted `windows-2025` runner (Windows Server 2025
+Datacenter, build 26100, WebView2 157.0.4341.60): the script exited 0
+with 39 tests passed, none skipped and none failed.
+`TestAWebViewHasNoRouteOut` printed 0 connections at the canary, and
+the sink was asked as on the VM. The hostile test printed 53 files, 0
+requests of theirs and 0 connections at the canary. The run's last line
+has `CONNECT config.edge.skype.com:443` 4 times and `CONNECT
+example.test:443` 2 times. The job "Wails client (UI checks, live
+window)" passed on its Linux runner; its log has the 2 `ok` lines and no lines of the tests
+(it does not run them with `-v`).
+
+**What these runs do not show.** 1 machine for each platform beside
+CI's runners, and 2 versions of WebView2. No failure case ran on a
+runner. With the sink left off, the Linux
 link test passes: its links name `example.test` and a refused address
 of the canary's that WebKitGTK did not connect to in that run, so on
 Linux `TestAWebViewHasNoRouteOut` alone holds the press. No picture of
