@@ -7,8 +7,8 @@
   1, The record). Phase 2 is done (2026-12-03): its table is in the plan,
   and Brian chose the rows built before the switch, "Row A only" (Phase
   2, The owner's choice), from a table that did not yet have row M, a
-  hidden tab's reminders after its socket closes, which is an open
-  question, or row N, the modules' URLs, which the switch builds. Phase 3 is built (2026-12-03) and not released:
+  hidden tab's reminders after its socket closes, which he then left as
+  it is ("1 is fine", The owner's answers), or row N, the modules' URLs, which the switch builds. Phase 3 is built (2026-12-03) and not released:
   row A (Phase 3, Row A's record) and the switch (Phase 3, The switch's
   record, which names what CI has not yet shown). Phase 4 is not started.
   Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
@@ -388,8 +388,8 @@ the 2 were not read together. Row M follows from ADR-0068's decision,
 point 2: the React build's socket opens only while the page is visible,
 and a hidden page sends no ping. Giving a hidden tab its reminders
 means keeping its socket, which changes that point and what maild
-counts as attended. It is the owner's to decide (Open questions), and
-no change builds it.
+counts as attended. It was the owner's to decide, and he left it as it
+is (The owner's answers, 2026-12-03): no change builds it.
 
 **Row N was not in the table either.** A review of the switch found it
 (frostmail#493, 2026-12-03): the NSGo build gave each module a URL, and
@@ -412,8 +412,8 @@ another set as the answers, Brian said: **"Row A only"**.
 - **The old keys** were not asked about apart from the rows. They stay
   as they are, which needs no change.
 - **Row M was not put to him:** it was written after his answer. His
-  choice covers rows A to L. Row M is an open question, and a difference
-  of the switch until he answers.
+  choice covers rows A to L. Asked later the same day, he left row M as
+  it is (The owner's answers): it is a difference of the switch.
 - **Row N was not put to him** either: it was written after his answer,
   in the review of the switch, and built with the switch without a word
   of his for it. It keeps URLs the NSGo build made. It is his to take
@@ -703,6 +703,12 @@ recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
   `.deb` before a release with this build is the way back.
 - **Row A only (2026-12-03).** Of Phase 2's comparison, row A is built
   before the switch, and no other row (Phase 2, The owner's choice).
+- **Row M stays as it is (2026-12-03).** Asked whether a tab hidden for
+  a while should still get its due reminders, with 2 answers, (1) leave
+  it as ADR-0068's point 2 has it, so a reminder that falls due after
+  the socket closes notifies when the tab returns, or (2) keep a hidden
+  page's socket, which changes that point, Brian said: "1 is fine".
+  ADR-0068 does not change. Phase 4 still asks what he saw of it.
 
 ## Later / ideas
 
@@ -722,13 +728,12 @@ recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
   Lodge's test build, which is lodge's to publish.
 - **Which browsers does Phase 4 name?** The owner's, by Phase 4. Phase 1
   and 3 run headless Firefox alone.
-- **Row M: does a hidden tab get its due reminders?** Not decided. With
-  the switch, a tab hidden for more than about 90 s gets none until it
-  is seen again, where the NSGo build's hidden tab keeps its socket.
-  The answers: leave it, as ADR-0068's point 2 has it; or keep a hidden
-  page's socket, which needs a change of that point and of what maild
-  counts as attended. Nothing notifies with no page open in either
-  build (Web Push, lodge's decision).
+- **Row M: does a hidden tab get its due reminders?** Answered
+  (2026-12-03, The owner's answers): no, it stays as ADR-0068's point 2
+  has it. With the switch, a tab hidden for more than about 90 s gets
+  none until it is seen again, where the NSGo build's hidden tab keeps
+  its socket. Nothing notifies with no page open in either build (Web
+  Push, lodge's decision).
 
 ## References
 
