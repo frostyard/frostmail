@@ -210,6 +210,50 @@ jobs:
       - name: Build the Lodge app with the shared client
         run: make nsgo-lodge-app IN_NSL='sh -c'
 
+  # The Wails client (cmd/frostmail-wails; ADR-0066): its UI's lint, types
+  # and tests, its Go shell's tests, and its live tests in a real GTK 4
+  # window under Xvfb: the app's policy, the hostile corpus in the reader's
+  # frame, and the navigation policy.
+  wails:
+    name: Wails client (UI checks, live window)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: cmd/frostmail-wails/go.mod
+          cache-dependency-path: |
+            go.sum
+            cmd/frostmail-wails/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # pnpm comes from corepack, pinned with its hash by the UI's package.json.
+      - run: corepack enable
+      - name: Install GTK 4, WebKitGTK 6.0 and the live tests' X tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libgtk-4-dev libwebkitgtk-6.0-dev pkg-config xvfb xauth xdotool openbox dbus-x11
+      - name: Biome, typecheck and Vitest
+        run: make wails-ui-check IN_NSL='sh -c'
+      - name: Build the UI and the client
+        run: make wails-build IN_NSL='sh -c'
+      # WebKitGTK starts its web process in a bubblewrap sandbox, which needs
+      # an unprivileged user namespace. Ubuntu 24.04's AppArmor refuses one
+      # ("bwrap: setting up uid map: Permission denied"), and WebKitGTK then
+      # ends the app. The runner allows it for this job, so the live tests
+      # run the app with its sandbox on, as a desktop does.
+      - name: Allow WebKitGTK's sandbox its user namespace
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The shell's tests, and the live tests in a window
+        run: make wails-test wails-live IN_NSL='sh -c'
+
   ui:
     name: App UI (make ui-check)
     runs-on: ubuntu-24.04

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "ci (Wails client)",
+  "correction": "A job that runs WebKitGTK on ubuntu-24.04 allows unprivileged user namespaces first (sysctl kernel.apparmor_restrict_unprivileged_userns=0): WebKitGTK's bubblewrap sandbox needs one, and without it the app ends at its start with SIGTRAP, so no live test runs. The sandbox stays on; it is not turned off for the tests. Commands that pass in the nsl machine (Debian 13) are not evidence for the runner: a new job is shown passing on GitHub before its PR claims it.",
+  "evidence": "frostmail#473, run 47014645941 job 143940957385: bwrap: setting up uid map: Permission denied; Failed to fully launch dbus-proxy; SIGTRAP after 0.249 s. The review of a02c1cad (openbotgit[bot]) named it",
+  "promoted_to": ".github/workflows/ci.yml (the wails job's step Allow WebKitGTK's sandbox its user namespace)"
+}

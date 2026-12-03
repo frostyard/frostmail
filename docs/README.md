@@ -81,6 +81,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0063 — Make the NSGo client the only client](adr/0063-make-the-nsgo-client-the-only-client.md) (Accepted)
 - [0064 — Attach the candidate's Windows installer to each release](adr/0064-attach-the-candidates-windows-installer-to-each-release.md) (Proposed)
 - [0065 — Delete a draft's server copy only when its content proves it](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md) (Proposed)
+- [0066 — Draw the desktop app in a Wails window](adr/0066-draw-the-desktop-app-in-a-wails-window.md) (Proposed)
 
 ### Design
 
@@ -131,6 +132,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0017 — NSGo as the only client](plans/0017-nsgo-as-the-only-client.md): from 2 desktop clients to 1 in FrostMail, Frostnotes and PocketGo, and a release of each; accepted in its order and answers (2026-11-24); FrostMail's Phase 2 done on Brian's report of its gate (the plan's Phase 2, The gate, names what it lacks), Phases 3 and 3.5 built and not released; Frostnotes (2026-11-25) and PocketGo, retired (2026-11-26), left it
 - [0018 — The Windows installer on each release](plans/0018-the-windows-installer-on-each-release.md): the installer built and attested at the candidate, its reader checked on WebView2, gated before `make bump`, and attached to the release; proposed (2026-11-29)
 - [0019 — Prove a draft copy before deleting it](plans/0019-prove-a-draft-copy-before-deleting-it.md): tag every Drafts copy, then delete a copy only when its Message-ID and tag match on the server ([ADR-0065](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md), #449); proposed (2026-12-02)
+- [0020 — The Wails client](plans/0020-the-wails-client.md): the React UI restored, with a Go shell on Wails v3 beside the NSGo client ([ADR-0066](adr/0066-draw-the-desktop-app-in-a-wails-window.md)); proposed (2026-12-02), Phase 1 built
 
 ## Conventions
 

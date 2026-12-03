@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,6 +39,30 @@ func dialLocal(ctx context.Context, pipe, client string) (*api.Client, *api.Hell
 		select {
 		case <-ctx.Done():
 			return nil, nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// dialLocalLines connects to maild's named pipe and says nothing on it,
+// starting maild as dialLocal does.
+func dialLocalLines(ctx context.Context, pipe string) (net.Conn, error) {
+	started := false
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		c, err := api.DialConn(ctx, pipe)
+		if err == nil || !errors.Is(err, fs.ErrNotExist) || time.Now().After(deadline) {
+			return c, err
+		}
+		if !started {
+			if err := startMaild(); err != nil {
+				return nil, err
+			}
+			started = true
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
 	}

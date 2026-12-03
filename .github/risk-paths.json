@@ -141,6 +141,16 @@
       "glob": "app/src/nsgo-lodge.ts",
       "level": "L1",
       "why": "auth: the Lodge bridge for authenticated mail content, downloads and navigation"
+    },
+    {
+      "glob": "cmd/frostmail-wails/{shell.go,assets.go,bridge.go,chrome.go,windows.go,native_linux.go}",
+      "level": "L1",
+      "why": "secrets and credentials: the Wails client's boundary between untrusted mail and the user's data: the shell's calls, the CSP, mail parts, the maild bridge, and what a link may open"
+    },
+    {
+      "glob": "cmd/frostmail-wails/frontend/src/{features/reader/MessageFrame.tsx,shell/core.ts,lib/partURL.ts}",
+      "level": "L1",
+      "why": "secrets and credentials: the page side of that boundary: the sandboxed frame that shows mail, the page's calls of the shell, and where mail parts load from"
     }
   ]
 }

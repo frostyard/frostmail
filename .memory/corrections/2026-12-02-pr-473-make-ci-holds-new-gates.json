@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "ci (make ci)",
+  "correction": "A gate that a new CI job runs joins the root ci target in the same PR, with its build prerequisite as a make dependency: make ci is the local entry point for the PR's checks. wails-live depends on wails-ui, so it works from a clean checkout.",
+  "evidence": "frostmail#473 review of a02c1cad (openbotgit[bot]), Makefile: the workflow added the Wails lint, types, Go tests and live suite while ci ran only the earlier gates, and wails-live said only in its help line that it needs make wails-ui",
+  "promoted_to": "Makefile (ci, wails-live)"
+}

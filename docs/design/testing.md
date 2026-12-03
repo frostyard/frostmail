@@ -14,6 +14,9 @@
 | Desktop app's shared logic | `internal/desktop/**`, with no UI: the maild connection, the live state, the mail models, the opener's allow-lists, the reader's page and thumbnails, the change of mode | `make test` |
 | NSGo client | `cmd/frostmail-nsgo/*_test.go` (build tags `linux` and `integration`): NSGo's `nsgotest` drives the shared client against a real maild on `tools/uifixture`'s showcase, by label, text and test id. 25 workflows (`workspace_test.go`), 10 picture tours (`pictures_test.go`) and the style test (`style_test.go`, which reads the package's files) | `make nsgo-test`, headless (no pixels) |
 | NSGo client, real window | The same suite in a GTK 4 window with the platform's own input (`TestMain` is `nsgotest.Main`). The tours' `app.Screenshot` calls are PNGs there. No workflow skips on a target | `make nsgo-live`, under Xvfb |
+| Wails client, UI | `cmd/frostmail-wails/frontend/src/**/*.test.{ts,tsx}`: Vitest on happy-dom, against `rpc/mock`, with the shell's modules (`src/shell`) mocked where a test needs an answer of the shell | `make wails-ui-check` |
+| Wails client, shell | `cmd/frostmail-wails/shell_test.go`: the navigation policy, the parts cache and its policies, the windows' roles, the line bridge on a socket, the desktop's settings as the page reads them, and the page's and the shell's lists of calls | `make wails-test` |
+| Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files raw in the reader's frame, against a canary server; a page that asks its window to go elsewhere; links pressed with the X server's pointer (`xdotool`) | `make wails-live`, under Xvfb |
 
 ## The NSGo client's live suite
 
@@ -103,7 +106,10 @@ drift shows within a day): **Verify** (`make verify`, with golangci-lint
 from `mise.lock`), **Race detector** (`make race`, in shards; see below), **App UI**
 (`make ui-check`, the loader), **Desktop app** (the NSGo client: `make nsgo-test
 nsgo-build`, then `make nsgo-live` under Xvfb, whose pictures it uploads,
-the Windows build and the Lodge build), **Windows** (`go test ./...` on
+the Windows build and the Lodge build), **Wails client** (`make
+wails-ui-check wails-build wails-test wails-live`, the last under Xvfb;
+[ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)),
+**Windows** (`go test ./...` on
 Windows) and **Windows app** (the notifier, the client built on Windows,
 and its window; see below). The MyGo client's real-window suite
 (`internal/desktop/e2e`) went with it (plan 0017, Phase 3).

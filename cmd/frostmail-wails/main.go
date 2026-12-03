@@ -1,0 +1,143 @@
+// Command frostmail-wails is the desktop app on Wails v3
+// (docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md): a Go shell with
+// the windows, the menus, the tray, the notifications and the line bridge to
+// maild, and the React UI of frontend/ in the system's WebKitGTK. All mail
+// logic lives in maild (docs/design/overview.md).
+package main
+
+import (
+	"embed"
+	"io/fs"
+	"log/slog"
+	"os"
+
+	"github.com/frostyard/std/problems"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+
+	"github.com/frostyard/frostmail/internal/desktop/icons"
+	"github.com/frostyard/frostmail/internal/problemrec"
+)
+
+// version is the build's version: a release's is stamped at its build, and
+// any other build is "dev", which records no problem (internal/problemrec).
+var version = "dev"
+
+// appID is the app's id on the desktop: its GTK application id, the name of
+// its desktop entry, and the Flatpak's id.
+const appID = "org.frostyard.Frostmail"
+
+// codeSocketLost is the problem record of maild's local socket ending under
+// a window (ADR-0049), as every client before this one recorded it.
+const codeSocketLost = "bridge.socket_lost"
+
+//go:embed all:frontend/dist
+var embedded embed.FS
+
+func main() {
+	applyWebKitWorkarounds(os.Getenv, os.Setenv)
+	rec := problemrec.New(version, problems.ComponentShell)
+	defer rec.RecoverPanic()
+	if rec.Err() == nil { // an unreleased build records nothing
+		if err := rec.CrashOutput(); err != nil {
+			slog.Warn("recording crashes", "err", err)
+		}
+	}
+	dist, err := fs.Sub(embedded, "frontend/dist")
+	if err != nil {
+		slog.Error("the embedded UI", "err", err)
+		os.Exit(1)
+	}
+	h := newHost(os.Getenv, func(err error) { rec.Error(codeSocketLost, err) })
+	h.launch = openRequest(os.Args[1:])
+	app := newApp(h, dist, nil)
+	if err := app.Run(); err != nil {
+		slog.Error("frostmail", "err", err)
+		os.Exit(1)
+	}
+}
+
+// newApp makes the app on Wails: the shell's service and the notifications',
+// the embedded UI behind the shell's middleware, one instance, and the
+// host's stream, tray and main window. more, when set, changes the options
+// first: the live test's hook (live_test.go).
+func newApp(h *host, dist fs.FS, more func(*application.Options)) *application.App {
+	notes := notifications.New()
+	h.notes = notes
+	options := application.Options{
+		Name:        "Frostmail",
+		Description: "Mail, calendar, contacts and tasks",
+		Icon:        icons.Tray(),
+		Services: []application.Service{
+			application.NewService(&Shell{h: h}),
+			application.NewService(notes),
+		},
+		Assets: application.AssetOptions{
+			Handler:    application.AssetFileServerFS(dist),
+			Middleware: h.middleware,
+		},
+		Linux: application.LinuxOptions{
+			ApplicationID: appID + instanceSuffix(h.getenv),
+			ProgramName:   appID,
+			// Compose and reminder windows outlive the main window, and the
+			// tray keeps the app when the user chose it (ADR-0060): the app
+			// decides when the last window's closing ends it (host.closed).
+			DisableQuitOnLastWindowClosed: true,
+		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:               appID + instanceSuffix(h.getenv),
+			OnSecondInstanceLaunch: func(d application.SecondInstanceData) { h.secondLaunch(d.Args) },
+		},
+		KeyBindings: h.keyBindings(),
+		Logger:      slog.Default(),
+	}
+	if more != nil {
+		more(&options)
+	}
+	app := application.New(options)
+	h.start(app)
+	return app
+}
+
+// instanceSuffix tells a test's instance from the user's: FROSTMAIL_INSTANCE
+// names it, as it did for the clients before this one.
+func instanceSuffix(getenv func(string) string) string {
+	if name := getenv("FROSTMAIL_INSTANCE"); name != "" {
+		return "." + sanitizeID(name)
+	}
+	return ""
+}
+
+// sanitizeID keeps the characters a GTK application id's element may hold.
+func sanitizeID(s string) string {
+	out := make([]byte, 0, len(s))
+	for i := range len(s) {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c == '_':
+			out = append(out, c)
+		case c >= '0' && c <= '9' && len(out) > 0:
+			out = append(out, c)
+		}
+	}
+	if len(out) == 0 {
+		return "x"
+	}
+	return string(out)
+}
+
+// applyWebKitWorkarounds selects WebKitGTK's CPU paths when
+// FROSTMAIL_WEBKIT_SAFE=1, unless the variables are already set: WebKitGTK
+// 2.52 and later has GPU rendering bugs on some AMD (radv) and NVIDIA setups
+// (docs/adr/0006-development-environment.md). It runs first in main, before
+// GTK reads the environment.
+func applyWebKitWorkarounds(getenv func(string) string, setenv func(string, string) error) {
+	if getenv("FROSTMAIL_WEBKIT_SAFE") != "1" {
+		return
+	}
+	for _, key := range []string{"WEBKIT_DISABLE_DMABUF_RENDERER", "WEBKIT_SKIA_ENABLE_CPU_RENDERING"} {
+		if getenv(key) == "" {
+			_ = setenv(key, "1")
+		}
+	}
+}
