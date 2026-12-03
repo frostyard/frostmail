@@ -331,6 +331,21 @@ Named pieces of text kept by maild
   conversation). With text selected in a message body of the reader,
   Reply and Reply All answer that message and quote only that text, in
   the desktop app (ui.md, Reply with the selected text).
+- **A new message's account** is the selected mailbox's (`app/commands.ts`,
+  `newMessageAccount`): Compose with a mailbox of an account selected
+  asks `draft.create` for that account, when the account can send. From
+  All Inboxes, a smart mailbox, a role's mailboxes (All Sent), Flagged
+  and the VIPs, which span accounts, it names none, and maild takes the
+  first account. A compose window offers only its draft's account's
+  identities in From, so this is how another account is chosen for a new
+  message; a reply or a forward takes its source's account.
+  **A read-only account is never chosen:** maild refuses to send its
+  draft (`account N is read-only`), and From could not leave it. From a
+  read-only account's mailbox the message is the first account's; when
+  the first account is read-only, from any source, it is the first
+  account's that can send. With no account that can send, Compose names
+  none, and the draft it opens cannot be sent. Whether From should list every account's
+  addresses, as Mail's does, is not decided (frostmail#495).
 - Opening a message in a Drafts mailbox opens it in a compose window.
 
 ### Keyboard (compose window)

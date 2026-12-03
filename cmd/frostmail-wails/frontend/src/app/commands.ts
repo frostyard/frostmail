@@ -1,10 +1,10 @@
 // Commands on the selection and the window, shared by the keyboard, the
 // toolbar and context menus (docs/specs/ui.md, Behavior).
-import { type Source, useUI } from "../data/stores";
+import { type Source, useMail, useUI } from "../data/stores";
 import type { ViewModel } from "../data/view";
 import type { QuoteSelection } from "../features/reader/quoteSelection";
 import type { Client, Mailbox, MessageSummary } from "../rpc/gen/api";
-import { startDraft } from "./compose";
+import { startDraft, startNewMessage } from "./compose";
 import { undoableFlags, undoableMove } from "./undo";
 
 /** DRAG_TYPE identifies messages dragged from the list to a mailbox. */
@@ -193,6 +193,27 @@ export function rangeIds(model: ViewModel, a: number, b: number): number[] {
   return out;
 }
 
+/**
+ * newMessageAccount is the account a new message is written from: the
+ * selected mailbox's, as in Mail, when that account can send. All Inboxes,
+ * a smart mailbox and the other sources that span accounts name none, and
+ * maild takes the first account. A compose window offers only its draft's
+ * account's identities, so this is how another account is chosen for a
+ * new message, and why a read-only account is never chosen: maild refuses
+ * to send its draft, and From could not leave it. From a read-only
+ * account's mailbox the message is the first account's, or, when that one
+ * is read-only too, the first account's that can send.
+ */
+export function newMessageAccount(): number | undefined {
+  const { accounts, mailboxes } = useMail.getState();
+  const { source } = useUI.getState();
+  const selected =
+    source.kind === "mailbox" ? mailboxes.find((mb) => mb.id === source.mailboxId)?.accountId : undefined;
+  if (accounts.some((a) => a.id === selected && !a.readOnly)) return selected;
+  // maild's own choice is the first account, read-only or not.
+  return accounts[0]?.readOnly ? accounts.find((a) => !a.readOnly)?.id : undefined;
+}
+
 /** ComposeAction starts a draft from the main window. */
 export type ComposeAction = "compose" | "reply" | "replyAll" | "forward" | "forwardAttachment";
 
@@ -208,7 +229,7 @@ export async function compose(
   quote?: QuoteSelection | null,
 ): Promise<void> {
   if (action === "compose") {
-    await startDraft(client, "new");
+    await startNewMessage(client, newMessageAccount());
     return;
   }
   const selected = action === "reply" || action === "replyAll" ? quote : null;

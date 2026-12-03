@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "cmd/frostmail-wails/frontend/src/app/commands.ts (the account of a new message)",
+  "correction": "A change that binds what a person makes to something they selected checks that the selected thing allows the next step, and falls back when it does not, where nothing later lets the person change it. A draft's account is fixed when it is made and From offers only that account's identities, so Compose never names a read-only account: maild refuses to send its draft. A test of such a choice has a case for each state of the selected thing that blocks the next step (here a read-only second account behind a writable first), and 1 case that goes from the row a person selects to the request, not only from a resolved source.",
+  "evidence": "frostmail#496 review of e7a3cbe5 (openbotgit[bot]), app/commands.ts: with a writable first account and a read-only second, Compose from the second's Inbox passed its ID to draft.create; draft.send rejects that draft (internal/engine/compose.go, account N is read-only), and the composer had no way out. Before the change the same click wrote from the first account. Guards: app/commands.newMessage.test.ts (3 read-only cases) and app/NewMessageAccount.test.tsx (the sidebar's rows and the toolbar's New Message); on the fix as first pushed 4 of the 12 fail, 2 on expected { kind: 'new', accountId: 2 } to deeply equal { kind: 'new' }.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/NewMessageAccount.test.tsx"
+}
