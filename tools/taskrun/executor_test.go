@@ -54,7 +54,7 @@ func TestOpencodeCommand(t *testing.T) {
 
 func TestGuidance(t *testing.T) {
 	goCard := &Card{ID: "0099", Touch: []string{"internal/x/x.go"}}
-	appCard := &Card{ID: "0100", Touch: []string{"app/src/features/x/X.tsx"}}
+	appCard := &Card{ID: "0100", Touch: []string{"cmd/frostmail-wails/frontend/src/features/x/X.tsx"}}
 	codex := executor{name: "codex"}
 	if g := codex.guidance(goCard); !strings.Contains(g, "mise exec -- make accept T=0099") || strings.Contains(g, "nsl") {
 		t.Errorf("Go card guidance = %q", g)

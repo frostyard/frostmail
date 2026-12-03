@@ -1,11 +1,13 @@
 """Exercise the Wails client's React UI as Lodge's mail app, in a disposable Lodge.
 
-Plan 0021, Phase 1 (ADR-0068). Supply a tools directory containing
-lodge/{lodge-e2e,lodgectl,shell}, geckodriver and firefox/firefox, as
-dev/lodge/nsgo-smoke.py takes. Run from the FrostMail repository root, after
-make lodge-ui-app: it runs on that target's staged app directory
-(build/lodge-ui/apps/mail) and a maild built from this tree, on the fixture
-mail of tools/uifixture. Firefox runs headless.
+Plan 0021 (ADR-0068). Supply a tools directory containing
+lodge/{lodge-e2e,lodgectl,shell}, geckodriver and firefox/firefox. Run from
+the FrostMail repository root, after make lodge-ui-app: it runs on that
+target's staged app directory (build/lodge-ui/apps/mail) and a maild built
+from this tree, on the fixture mail of tools/uifixture. Firefox runs headless.
+
+With --deb FILE it runs on what that .deb installs (make deb): dpkg-deb
+extracts the package into the Lodge root, and its maild serves its web build.
 
 What it observes, by the plan's items:
 
@@ -136,7 +138,7 @@ class Attended:
         return time.monotonic() - started
 
 
-def smoke(tools, staged, root, cleanup, attendance):
+def smoke(tools, staged, root, cleanup, attendance, deb=None):
     env = dict(os.environ, LODGE_ROOT=str(root), FROSTMAIL_DATA_DIR=str(root/"data"),
                FROSTMAIL_CACHE_DIR=str(root/"cache"), XDG_CONFIG_HOME=str(root/"config"),
                XDG_STATE_HOME=str(root/"state"), FROSTMAIL_SECRETS="file",
@@ -159,19 +161,30 @@ def smoke(tools, staged, root, cleanup, attendance):
     def run(args):
         subprocess.run(args, env=env, check=True)
 
-    if (staged/"web/nsgo.json").exists():
-        raise RuntimeError(f"{staged} holds nsgo.json: it is the NSGo client's web build, not the React UI's")
     (root/"run/lodge/apps").mkdir(parents=True)
-    shutil.copytree(staged, root/"usr/share/lodge/apps/mail")
+    app = root/"usr/share/lodge/apps/mail"
+    if deb is not None:
+        subprocess.run(["dpkg-deb", "-x", str(deb), str(root)], check=True)
+        maild = root/"usr/bin/maild"
+        source = deb
+        print(f"maild and the web build from {deb}")
+    else:
+        shutil.copytree(staged, app)
+        subprocess.run(["go", "build", "-o", str(root)+"/", "./cmd/maild"], check=True)
+        maild = root/"maild"
+        source = staged
+    if not (app/"web/index.html").is_file():
+        raise RuntimeError(f"{source} holds no web build: {app.relative_to(root)}/web/index.html is missing")
+    if (app/"web/nsgo.json").exists():
+        raise RuntimeError(f"{source} holds nsgo.json: it is the NSGo client's web build, not the React UI's")
     if attendance:
         # A second app to put in front of mail: a page and a manifest, no daemon.
         aside = root/"usr/share/lodge/apps/aside"
         (aside/"web").mkdir(parents=True)
-        shutil.copy(staged/"web/icon.svg", aside/"web/icon.svg")
+        shutil.copy(app/"web/icon.svg", aside/"web/icon.svg")
         (aside/"web/index.html").write_text("<!doctype html><title>Aside</title><p>Aside</p>\n")
         (aside/"app.json").write_text(json.dumps({"contract": 1, "id": "aside", "name": "Aside", "icon": "icon.svg",
                                                   "version": "0.0.0-dev", "user": "aside", "key": "a"}))
-    subprocess.run(["go", "build", "-o", str(root)+"/", "./cmd/maild"], check=True)
     shutil.copytree(tools/"lodge/shell", root/"usr/share/lodge/shell")
     subprocess.run(["go", "build", "-o", str(root)+"/", "./tools/uifixture"], check=True)
     run([root/"uifixture", "-out", root/"data", "-showcase", "tools/uifixture/showcase"])
@@ -183,7 +196,7 @@ def smoke(tools, staged, root, cleanup, attendance):
     for kind, subject in [("login", "e2e@example.com"), ("node", "e2e-node")]:
         run([tools/"lodge/lodgectl", "allow", kind, subject])
     maild_log = root/"maild.log"
-    start([root/"maild", "--lodge", "-debug"], log=maild_log)
+    start([maild, "--lodge", "-debug"], log=maild_log)
     wait("maild app socket", (root/"run/lodge/apps/mail.sock").exists)
     run([tools/"lodge/lodgectl", "reload"])
     attended = Attended(maild_log)
@@ -483,12 +496,17 @@ if __name__ == "__main__":
                         help="also follow maild's attended count through a hide and a return (minutes)")
     parser.add_argument("--staged", type=Path, default=STAGED,
                         help="the staged app directory to run on, in place of make lodge-ui-app's")
+    parser.add_argument("--deb", type=Path,
+                        help="run on what this .deb installs (make deb's dist/frostyard-maild_*.deb), not on a staged build")
     parser.add_argument("--keep", type=Path,
                         help="keep the Lodge root in this new (or empty) directory, for its logs")
     args = parser.parse_args()
     # Nothing is made or removed before these hold: --keep takes a
     # directory that does not exist yet, or an empty one, and never clears one.
-    if not (args.staged/"web/index.html").is_file():
+    if args.deb is not None:
+        if not args.deb.is_file():
+            parser.exit(2, f"ui-smoke: --deb {args.deb} is not a file: run make deb first\n")
+    elif not (args.staged/"web/index.html").is_file():
         parser.exit(2, f"ui-smoke: {args.staged} has no web build: run make lodge-ui-app first\n")
     if args.keep and args.keep.exists() and (not args.keep.is_dir() or any(args.keep.iterdir())):
         parser.exit(2, f"ui-smoke: --keep {args.keep} exists and is not an empty directory: "
@@ -502,4 +520,5 @@ if __name__ == "__main__":
             root = args.keep.resolve()
         else:
             root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="fm-lodge-")))
-        smoke(args.tools.resolve(), args.staged, root, cleanup, args.attendance)
+        smoke(args.tools.resolve(), args.staged, root, cleanup, args.attendance,
+              args.deb.resolve() if args.deb else None)

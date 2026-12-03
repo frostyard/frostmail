@@ -52,7 +52,8 @@ if [[ "$(/opt/node/bin/node --version 2>/dev/null)" != "v$NODE_VERSION" ]]; then
 	ln -sfn "/opt/node-v$NODE_VERSION" /opt/node
 fi
 ln -sf /opt/node/bin/node /opt/node/bin/npm /opt/node/bin/npx /opt/node/bin/corepack /usr/local/bin/
-# pnpm comes from corepack, pinned with its hash by app/package.json's packageManager.
+# pnpm comes from corepack, pinned with its hash by the packageManager of the
+# UI's package.json (cmd/frostmail-wails/frontend).
 corepack enable --install-directory /usr/local/bin
 
 if [[ "$(/usr/local/go/bin/go env GOVERSION 2>/dev/null)" != "go$GO_VERSION" ]]; then

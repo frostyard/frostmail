@@ -116,8 +116,12 @@ func TestTouchesApp(t *testing.T) {
 	if TouchesApp(c) {
 		t.Errorf("a Go-only card touches the app")
 	}
-	c.Touch = append(c.Touch, "app/src/lib/format.ts")
+	c.Touch = append(c.Touch, "app/notify/src/main.rs")
+	if TouchesApp(c) {
+		t.Errorf("a card with the Windows notifier touches the app's UI")
+	}
+	c.Touch = append(c.Touch, "cmd/frostmail-wails/frontend/src/lib/format.ts")
 	if !TouchesApp(c) {
-		t.Errorf("a card with app/src/lib/format.ts does not touch the app")
+		t.Errorf("a card with cmd/frostmail-wails/frontend/src/lib/format.ts does not touch the app's UI")
 	}
 }

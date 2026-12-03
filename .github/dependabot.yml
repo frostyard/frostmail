@@ -48,7 +48,6 @@ updates:
 
   - package-ecosystem: npm
     directories:
-      - /app
       - /cmd/frostmail-wails/frontend
     schedule:
       interval: monthly

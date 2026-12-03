@@ -133,14 +133,14 @@
       "why": "secrets and credentials: authorizing cached draft images for signed content paths without exposing host files"
     },
     {
-      "glob": "cmd/frostmail-nsgo/{accounts.go,settings.go,server_native.go,platform_native.go,platform_web.go,compose_format.go}",
+      "glob": "cmd/frostmail-nsgo/{accounts.go,settings.go,server_native.go,platform_native.go,compose_format.go}",
       "level": "L1",
       "why": "secrets and credentials: account sign-in, changing maild, opening external files and rendering mail content in the NSGo clients"
     },
     {
-      "glob": "app/src/nsgo-lodge.ts",
+      "glob": "cmd/frostmail-wails/frontend/src/{lodge/lodge.ts,lodge/start.ts,rpc/transport/lodge.ts,features/reader/ContentFrame.tsx}",
       "level": "L1",
-      "why": "auth: the Lodge bridge for authenticated mail content, downloads and navigation"
+      "why": "auth: the React UI's Lodge bridge: the shell connection, the socket to maild behind Lodge, and the reader frame on Lodge's content origin"
     },
     {
       "glob": "cmd/frostmail-wails/{shell.go,assets.go,parts.go,bridge.go,chrome.go,windows.go,native_linux.go}",

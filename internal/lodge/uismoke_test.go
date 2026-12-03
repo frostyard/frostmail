@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// uiSmoke is the browser test of the React UI in Lodge (plan 0021, Phase 1).
+// uiSmoke is the browser test of the React UI in Lodge (plan 0021).
 const uiSmoke = "dev/lodge/ui-smoke.py"
 
 // runUISmoke runs the browser test from the repository's root, as its
@@ -84,5 +84,40 @@ func TestUISmokeKeepTakesAnEmptyDirectory(t *testing.T) {
 	}
 	if _, err := os.Stat(keep); err != nil {
 		t.Errorf("--keep's directory: %v", err)
+	}
+}
+
+// TestUISmokeDebNeedsAFile: --deb names a package to run on in place of a
+// staged build (plan 0021, Phase 3). A name that is no file stops the run
+// before anything is made, and a file in --keep's directory is as it was;
+// with a file, the run no longer asks for a staged build.
+func TestUISmokeDebNeedsAFile(t *testing.T) {
+	keep := t.TempDir()
+	mine := filepath.Join(keep, "notes.txt")
+	if err := os.WriteFile(mine, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	absent := filepath.Join(t.TempDir(), "absent")
+	out, err := runUISmoke(t, t.TempDir(), "--deb", filepath.Join(t.TempDir(), "absent.deb"), "--staged", absent, "--keep", keep)
+	if err == nil {
+		t.Fatalf("the run passed:\n%s", out)
+	}
+	if !strings.Contains(out, "is not a file") {
+		t.Errorf("output does not say the package is not a file:\n%s", out)
+	}
+	if got, err := os.ReadFile(mine); err != nil || string(got) != "mine" {
+		t.Errorf("the file in --keep's directory is %q, %v: want it as it was", got, err)
+	}
+
+	deb := filepath.Join(t.TempDir(), "mail.deb")
+	if err := os.WriteFile(deb, []byte("!<arch>\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err = runUISmoke(t, t.TempDir(), "--deb", deb, "--staged", absent)
+	if err == nil {
+		t.Fatalf("the run passed with no tools:\n%s", out)
+	}
+	if strings.Contains(out, "has no web build") || !strings.Contains(out, "has no lodge/lodge-e2e") {
+		t.Errorf("want the run to stop at the missing tools, not at the staged build:\n%s", out)
 	}
 }

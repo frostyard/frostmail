@@ -6,6 +6,6 @@ icon:
 dev:
   target: native
 build:
-  targets: [linux_x64, windows_x64, web]
+  targets: [linux_x64, windows_x64]
 windows:
   publisher: frostyard
