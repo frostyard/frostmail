@@ -1037,8 +1037,10 @@ The host has no GTK headers, so the targets run in the nsl machine
   under `build\wails-live`. With `-Exe` it runs a test program built on
   another machine (`GOOS=windows CGO_ENABLED=0 go test -c -tags
   integration`), and with `-Skip` it leaves a part of the policy off, to
-  see that part's test fail. No CI job runs it yet (plan 0022, Phase 1).
-- `make ci` runs all of these but the Windows desktop's.
+  see that part's test fail. CI's job "Windows app (native window)"
+  builds the UI and runs it on its runner (plan 0022, Phase 1).
+- `make ci` runs all of these but the Windows desktop's, which CI's
+  Windows job runs.
 - `make wails-shot` takes pictures of the client on made-up mail.
 
 `FROSTMAIL_DEVTOOLS=1` enables WebKit's inspector (Ctrl+Shift+I), and

@@ -246,9 +246,10 @@ not have: every request of a web view that is not the app's own is
 answered in the app, since WebView2 sends a refused navigation's
 request. The live tests pass in a real WebView2 window on the Windows
 VM, and each property's failure case fails (2026-12-03; plan 0022,
-Phase 1, The record, which names what the runs do not show). No CI job
-runs them yet, and the frame, the menus, the accent and the installer
-are not built. Windows' code goes in `*_windows.go` files that export
+Phase 1, The record, which names what the runs do not show). CI's job
+"Windows app (native window)" runs them in a WebView2 window on its
+runner (plan 0022, Phase 1, On CI). The frame, the menus, the accent
+and the installer are not built. Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
 0022, The planner's answers).
@@ -412,11 +413,11 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   (the shell's vet and tests) and `make wails-live` (the same with the
   live tests, in a real GTK 4 window under Xvfb; it builds the UI first).
   `make ci` runs them too, with `make wails-build-windows`, which vets
-  and builds the client for Windows. Its live tests on Windows run by
-  hand on a Windows desktop, in a real WebView2 window
-  (`scripts\wails-live.ps1`; no CI job yet): a change of
-  `native_windows.go`, and a bump of Wails, runs them there before it
-  merges (ADR-0070).
+  and builds the client for Windows. Its live tests on Windows run in a
+  real WebView2 window (`scripts\wails-live.ps1`): CI's job "Windows app
+  (native window)" runs them on its runner, and a Windows desktop runs
+  them by hand. A change of `native_windows.go`, and a bump of Wails,
+  merges only with that job green (ADR-0070).
   A change under `cmd/frostmail-wails` runs all 3; a change of the page's
   calls of the shell changes `frontend/src/shell/core.ts` and `Shell`
   together (`TestShellMethods`).

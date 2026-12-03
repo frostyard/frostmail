@@ -380,3 +380,22 @@ jobs:
             if (-not $client.HasExited) { $client.Kill(); $client.WaitForExit() }
             Get-Process maild -ErrorAction SilentlyContinue | Stop-Process -Force
           }
+      # The Wails client, which takes the NSGo client's place on Windows
+      # (ADR-0069; plan 0022, Phase 1): its shell's tests, and its live tests
+      # in a real WebView2 window, where the page's policy is set by a read
+      # of Wails' window (ADR-0070). The test program embeds the UI, so the
+      # UI is built first; pnpm comes from corepack, pinned with its hash by
+      # the UI's package.json.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: corepack enable
+      - name: The Wails client's UI
+        run: |
+          set -euo pipefail
+          cd cmd/frostmail-wails/frontend
+          pnpm install --frozen-lockfile --silent
+          pnpm exec vite build
+      - name: The Wails client's tests, and the live tests in a WebView2 window
+        shell: pwsh
+        run: scripts/wails-live.ps1
