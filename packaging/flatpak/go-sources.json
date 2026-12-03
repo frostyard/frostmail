@@ -1006,5 +1006,65 @@
     "url": "https://proxy.golang.org/rsc.io/qr/@v/v0.2.0.zip",
     "sha256": "8eb213702cd69a31bf7ce2783a0e82d0fa80dfb98178bfb0201f79452a4067c9",
     "dest": "goproxy/rsc.io/qr/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/git.sr.ht/~jackmordaunt/go-toast/v2/@v/v2.0.3.mod",
+    "sha256": "23ca0d249b7ec999dbbb4023ed2dc029fa488031a6d512cfd8570141d529308b",
+    "dest": "goproxy/git.sr.ht/~jackmordaunt/go-toast/v2/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/git.sr.ht/~jackmordaunt/go-toast/v2/@v/v2.0.3.zip",
+    "sha256": "9bb5ce85169e70d3fd58934f471c41ec8d63968e241050fb59a96035f065245f",
+    "dest": "goproxy/git.sr.ht/~jackmordaunt/go-toast/v2/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/github.com/adrg/xdg/@v/v0.5.3.mod",
+    "sha256": "a90821b125d2e3cb77c833f7b7e34e7e8ce7502f07fcb101b5cfea7f14dfeea1",
+    "dest": "goproxy/github.com/adrg/xdg/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/github.com/adrg/xdg/@v/v0.5.3.zip",
+    "sha256": "52847b48afcd46cfd312bc857a8df08643cfffc4103d59a40c3ce648e0196c13",
+    "dest": "goproxy/github.com/adrg/xdg/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/github.com/go-ole/go-ole/@v/v1.3.0.mod",
+    "sha256": "fcf0840f2ff50fbc3b5a54b9d4cb240c64d47003ab03e420aeff0057015a8953",
+    "dest": "goproxy/github.com/go-ole/go-ole/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/github.com/go-ole/go-ole/@v/v1.3.0.zip",
+    "sha256": "bbf5b3bfa227a5daa06eb16ecdecccc0b20e08749bf103afb523fd72764e727a",
+    "dest": "goproxy/github.com/go-ole/go-ole/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/github.com/mattn/go-colorable/@v/v0.1.14.mod",
+    "sha256": "c199aee551968c8290b917524e0b232a862790a4831b0ed4cb43687e8c08aa18",
+    "dest": "goproxy/github.com/mattn/go-colorable/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/github.com/mattn/go-colorable/@v/v0.1.14.zip",
+    "sha256": "5e0e7925a070bb5bd11b4097e1a7b608167f0217ee83901b44c135f6e5e85c78",
+    "dest": "goproxy/github.com/mattn/go-colorable/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/github.com/wailsapp/wails/v3/@v/v3.0.0.mod",
+    "sha256": "3ebbb0bb7aeea65ef7ec4d89271630fbacca46f9629c5b9dab42d34bffb59a24",
+    "dest": "goproxy/github.com/wailsapp/wails/v3/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/github.com/wailsapp/wails/v3/@v/v3.0.0.zip",
+    "sha256": "820538a17da033e9efcbf71bdd0a2d5399d152babf97cc4bcbab09a11f668c03",
+    "dest": "goproxy/github.com/wailsapp/wails/v3/@v"
   }
 ]

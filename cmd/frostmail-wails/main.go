@@ -7,6 +7,8 @@ package main
 
 import (
 	"embed"
+	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -35,6 +37,18 @@ const codeSocketLost = "bridge.socket_lost"
 var embedded embed.FS
 
 func main() {
+	dist, err := builtUI(embedded)
+	// -version prints the build's version and opens no window. It fails on
+	// a build without its UI, so a package's build can check what it holds
+	// (packaging/flatpak, the manifest's tests).
+	if len(os.Args) == 2 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "frostmail-wails:", err)
+			os.Exit(1)
+		}
+		fmt.Println("frostmail-wails", version)
+		return
+	}
 	applyWebKitWorkarounds(os.Getenv, os.Setenv)
 	rec := problemrec.New(version, problems.ComponentShell)
 	defer rec.RecoverPanic()
@@ -43,7 +57,6 @@ func main() {
 			slog.Warn("recording crashes", "err", err)
 		}
 	}
-	dist, err := fs.Sub(embedded, "frontend/dist")
 	if err != nil {
 		slog.Error("the embedded UI", "err", err)
 		os.Exit(1)
@@ -55,6 +68,27 @@ func main() {
 		slog.Error("frostmail", "err", err)
 		os.Exit(1)
 	}
+}
+
+// errNoUI is a build of the program without its UI: frontend/dist held no
+// built page when the program was compiled. Such a build would show an
+// empty window, so it shows none.
+var errNoUI = errors.New("this build holds no UI: build it first (make wails-ui), then the program")
+
+// builtUI is the UI the program embeds, the build of frontend/ under
+// frontend/dist in embedded: its page and at least 1 file of its assets.
+func builtUI(embedded fs.FS) (fs.FS, error) {
+	dist, err := fs.Sub(embedded, "frontend/dist")
+	if err != nil {
+		return nil, err
+	}
+	if info, err := fs.Stat(dist, "index.html"); err != nil || info.IsDir() || info.Size() == 0 {
+		return nil, errNoUI
+	}
+	if assets, err := fs.ReadDir(dist, "assets"); err != nil || len(assets) == 0 {
+		return nil, errNoUI
+	}
+	return dist, nil
 }
 
 // newApp makes the app on Wails: the shell's service and the notifications',

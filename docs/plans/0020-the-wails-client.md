@@ -7,8 +7,10 @@
   on his word, without its "Done when" evidence (Phase 2, Closed on the
   owner's word, names what is missing). Phase 3 is done (2026-12-02): its
   comparison is made, 12 of its 15 rows are built, and Brian left rows 6,
-  7 and 13 out (Phase 3, Left out on the owner's word). No later phase
-  has started.
+  7 and 13 out (Phase 3, Left out on the owner's word). Phase 4 is in
+  progress: the Flatpak's build holds this client
+  ([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
+  Proposed), and no candidate has been tagged, so its gate has not run.
 
 This plan brings the desktop app to Wails v3: the React UI of the first
 desktop app, restored, with a Go shell in place of Tauri's Rust
@@ -230,7 +232,7 @@ With that, each of the comparison's 15 rows is built or has the owner's
 word that it is left out, which is this phase's "Done when". What each
 built row's record says no run showed is still not shown.
 
-## Phase 4 — The Flatpak holds this client
+## Phase 4 — The Flatpak holds this client (in progress)
 
 - The Flatpak's manifest builds `cmd/frostmail-wails` (cgo, on the GNOME
   runtime's GTK 4 and WebKitGTK 6.0) and its UI, offline, in place of the
@@ -247,13 +249,73 @@ built row's record says no run showed is still not shown.
   document portal, and no run has shown that yet (#481's review asked for
   the check).
 
+### Built (2026-12-02)
+
+Brian asked for this phase on 2026-12-02 ("continue to phase 4").
+
+- **The ADR:** [ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
+  Proposed. The UI's npm packages do not reach the Flatpak's build: the
+  workflow's `ui` job builds the UI from the frozen lockfile, and the
+  `flatpak` job hands the built files to the build, which stays without
+  network. Accepting it is Brian's.
+- **The manifest** builds the client with cgo in the SDK
+  (`scripts/build-wails-native.sh`) and installs it as
+  `/app/libexec/frostmail-wails`; `make flatpak-sources` takes the
+  client's Go modules too (5 more).
+- **The launcher** starts this client. `FROSTMAIL_UI=nsgo` starts the NSGo
+  client, which the Flatpak holds for 1 release (ADR-0067).
+- **A build without the UI fails:** the build script refuses a checkout
+  with no built page (`TestBuildWailsRefusesACheckoutWithoutItsUI`), and
+  the program's `-version`, which the manifest's tests run, fails on a
+  program that embeds no page or no assets (`TestBuiltUI`).
+
+Observed, in a local build of the manifest with its tests on, by
+flatpak-builder's own exit code (`org.flatpak.Builder`, GNOME 51 SDK,
+after `make wails-ui`): the build and every test command passed. The
+client compiled with no network; `/app/libexec/frostmail-wails -version`
+printed `frostmail-wails flatpak`; the smoke test passed. The SDK has
+WebKitGTK 2.54.3 and GTK 4.24.1; the machine this client was built and
+checked on until now has 2.54.0 and 4.18.6. The smoke test, run on the
+host too, fails on a launcher without the `FROSTMAIL_UI=nsgo` branch and
+on one that starts the NSGo client by default.
+
+Not observed: the client's window in the Flatpak. No run started the
+installed app: the build's tests have no display, and a start on the
+owner's desktop would use his own configuration. So nothing here shows
+that the page renders on the runtime's WebKitGTK, that the frame, the
+menus and the tray work on its GTK, that a link, an attachment or a file
+dialog goes through its portal, that one instance holds, or that a
+notification's click opens the window. The gate observes those.
+
+### What the gate observes
+
+The clean-install gate of plan 0013, on a candidate Brian tags, with this
+client as the app. Beside that gate's own list:
+
+1. The window shows mail from the Flatpak's own maild, and from a maild
+   behind lodge.
+2. The frame: the shadow, a resize by the border, the window buttons, the
+   title bar's double click, the window menu.
+3. A link opens in the system browser; an attachment opens in its
+   application; Save writes the file, and over a file that exists (the
+   "Done when" above).
+4. A second start brings the running window forward, and `--open-message`
+   from a notification's click shows the message.
+5. The tray icon and the close-to-tray choice, where a panel hosts the
+   icon.
+6. `FROSTMAIL_UI=nsgo` starts the NSGo client.
+
 ## Later / ideas
 
 - Windows: Wails builds on WebView2. ADR-0038's reader checks on WebView2
   apply before any Windows artifact holds this client.
 - Lodge: the React UI keeps its Lodge paths (`frontend/src/lodge`), and
   could be Lodge's web app again, which would end the NSGo client there.
-- The NSGo client's removal, once no artifact holds it.
+- The NSGo client's removal from the Flatpak, in the release after the
+  first one that holds this client (ADR-0067), and from the repository
+  once no artifact holds it.
+- `packaging/flatpak/install.sh`, the development bundle with a host
+  maild, still wraps the NSGo client.
 
 ## Open questions
 
