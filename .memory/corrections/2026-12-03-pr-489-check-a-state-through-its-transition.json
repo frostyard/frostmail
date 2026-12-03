@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "docs/plans (a \"Done when\" for a state that follows visibility)",
+  "correction": "A check of a state that should follow a page's visibility observes the transition on 1 page that stays open: visible, hidden, visible again, then closed, and each way a page can be out of sight. A check of open and closed alone passes a connection that never notices the page was hidden.",
+  "evidence": "frostmail#489 review of 3ebd67cb (openbotgit[bot]), docs/plans/0021-the-react-ui-in-lodge.md, Phase 1, item 5: the test read maild's attended count with the page open and after it closed; rpcserver counts a subscribed app until its connection closes, so a socket that stayed open under a hidden page passed both",
+  "promoted_to": ""
+}

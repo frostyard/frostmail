@@ -76,7 +76,8 @@ from 1 source.
    frame's `sandbox="allow-popups allow-popups-to-escape-sandbox"` and
    `referrerpolicy="no-referrer"`, `lodge.open` for links of mail's own
    UI, dropped files, the `?fresh` draft route, Raw Source's Save As, and
-   the hello that names `frostmail-app` while the page is visible.
+   the hello that names `frostmail-app`, on a socket that opens only while
+   the page is visible and gets no ping from a hidden page.
 3. **The switch waits for a run in Lodge.** Before `make web-build`
    changes, a test drives the React build in a disposable Lodge, in a
    browser, and passes; [plan 0021](../plans/0021-the-react-ui-in-lodge.md)

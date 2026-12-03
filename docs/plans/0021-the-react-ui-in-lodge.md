@@ -64,13 +64,16 @@ plan keeps to:
 
 ## Phase 1 — The build runs in a disposable Lodge (M)
 
-- A make target builds the UI in its Lodge mode into a directory of its
-  own and stages it as Lodge's mail app, beside `make nsgo-lodge-app`.
-  `make web-build` and the `.deb` do not change.
-- A browser test drives the staged build in a disposable Lodge, in
-  headless Firefox, on fixture mail, as `dev/lodge/nsgo-smoke.py` drives
-  the NSGo build. Its first step is this test's design: what it asserts,
-  and by which element or message it sees each thing.
+- `make lodge-ui-app` builds the UI in its Lodge mode into a directory of
+  its own and stages it as Lodge's mail app (`build/lodge-ui/apps/mail`),
+  beside `make nsgo-lodge-app`. `make web-build` and the `.deb` do not
+  change.
+- A browser test, `dev/lodge/ui-smoke.py`, drives the staged build in a
+  disposable Lodge, in headless Firefox, on fixture mail, as
+  `dev/lodge/nsgo-smoke.py` drives the NSGo build. Its first step is this
+  test's design: what it asserts, by which element or message it sees
+  each thing, and how it hides a page and puts another Lodge app in
+  front.
 - What the run finds wrong is fixed here: a shell call a page in Lodge
   still makes, a window that should be a route.
 - **Done when:** the test passes 2 times on the staged build, and its
@@ -90,10 +93,33 @@ plan keeps to:
      `/mail/…/message/<id>`; the shell's Back shows the list again.
   4. **Windows are routes.** New Message shows Compose in the frame at
      `/mail/compose/<id>?fresh`, and no second window or tab opens.
-  5. **The page is the attended app.** maild counts a client whose
-     hello names `frostmail-app` as attended (`rpcserver`, `OnAttended`)
-     while the page is open, and none after it closes. How the test reads
-     that from maild is part of its design.
+  5. **Attendance follows the page, through a hide and a return.** maild
+     counts a client attended from its `events.subscribe`, after a hello
+     that names `frostmail-app`, until that connection closes
+     (`rpcserver`, `countApp`), and a reminder goes to the desktop's or
+     the page's notifications only while no client is attended
+     (`internal/reminders`). `@frostyard/lodge-client` opens the socket
+     only while the document is visible, and a hidden page sends no
+     ping; its source says lodge ends a session after 90 s without a
+     frame (`rpc.ts`). On 1 page that stays open, the test observes each
+     of these, and its record holds the times it saw:
+     1. the page visible: attended;
+     2. the tab hidden: attended until the socket closes, then not
+        attended;
+     3. the tab visible again: attended again, on 1 connection;
+     4. another Lodge app in front, with the tab still visible: whether
+        maild still counts mail attended. The code read says it does:
+        lodge-client and the UI's reminder announcement
+        (`app/announce.ts`) read the document's visibility alone, where
+        the NSGo build's bridge also reads lodge's `visible`. If the run
+        shows that, it is a row of Phase 2's second part;
+     5. the page closed: not attended.
+
+     How the test reads maild's count is part of its design. **The
+     failure case:** the same test on a build that pings from a hidden
+     page too (a few changed lines of `rpc/transport/lodge.ts`, not
+     committed) reaches step 2 and fails on it, because the socket never
+     closes.
   6. **No desktop call leaves the page.** The browser's console holds no
      error from a call of the desktop shell during the steps above.
   7. **The frame has no window of its own.** The title bar shows no
@@ -127,6 +153,22 @@ plan keeps to:
 - The loader (`app/index.html`, `app/src/`), the NSGo client's `js/wasm`
   build and its web files, and `dev/lodge/nsgo-smoke.py` go; Phase 1's
   test takes `--deb`. `app/notify` stays.
+- **Every caller of the NSGo web build changes with it,** so that none is
+  left on a build that is gone:
+  - `make nsgo-test` no longer compiles the NSGo client for `js/wasm`;
+  - `make nsgo-lodge-app` goes, and CI's job "Desktop app (Linux e2e,
+    cross-builds)" no longer calls it (`.github/workflows/ci.yml`, "Build
+    the Lodge app with the shared client");
+  - `make lodge-ui-app` stages `make web-build`'s output, and CI's job
+    "Wails client (UI checks, live window)", which has the UI's packages,
+    calls it: that is the build's CI entry point;
+  - `make ui-check` and CI's job "App UI (make ui-check)" go with
+    `app/src/`. Where that job is a required check of the branch, the
+    owner takes it out of the branch's rules in the same change.
+- The browser test has no CI run today, as `dev/lodge/nsgo-smoke.py` has
+  none: it needs Lodge's tools, a geckodriver and a Firefox. It runs by
+  hand, as `make lodge-ui-smoke`, unless Phase 1 answers the open
+  question below with a CI step.
 - [specs/lodge-app.md](../specs/lodge-app.md#the-web-build) and
   [design/app.md](../design/app.md) describe the React build.
   `.github/risk-paths.json` and `.github/dependabot.yml` follow the files
@@ -138,6 +180,10 @@ plan keeps to:
   2. Phase 1's test with `--deb` passes 2 times on what that `.deb`
      installs, with the same 7 observations in its record.
   3. CI's snapshot `.deb` job builds the package with the new web build.
+  4. No workflow and no make target names the NSGo web build. A test of
+     `internal/workflowcheck` holds it. **The failure case:** the test
+     fails on a `ci.yml` that still calls `make nsgo-lodge-app`, and on a
+     Makefile whose `nsgo-test` still builds for `js/wasm`.
 
 ## Phase 4 — On the owner's Lodge (S)
 
@@ -165,6 +211,9 @@ plan keeps to:
 - **Does the switch need a held way back in Lodge itself?** ADR-0068
   says no: the `.deb` before it is the way back. The owner decides with
   the ADR, before Phase 3.
+- **Does CI run the browser test?** It needs Lodge's tools and a browser
+  on the runner, pinned and checksummed (core ADR-0023). Phase 1 answers
+  it, when the test exists; until then the test is a hand run.
 - **Which browsers does Phase 4 name?** The owner's, by Phase 4. Phase 1
   and 3 run headless Firefox alone.
 
