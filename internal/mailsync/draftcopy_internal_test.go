@@ -328,21 +328,6 @@ func TestSevenDayOldOpIsKeptNotProven(t *testing.T) {
 	}
 }
 
-func TestGmailInterimMovesTheProvenCopyAndDeletesNothingInTrash(t *testing.T) {
-	env := newGmailEnv(t)
-	env.a.gmail = true
-	cmd := newCopyConn(exact(7, "draft@x", "tag"))
-	if err := env.a.replayDeleteCopy(t.Context(), cmd, copyOp("Drafts", 7, "draft@x", "tag")); err != nil {
-		t.Fatal(err)
-	}
-	if cmd.moveDest != gTrash {
-		t.Fatalf("moved to %q, want %q", cmd.moveDest, gTrash)
-	}
-	if cmd.stores != 0 || len(cmd.expunged) != 0 {
-		t.Fatalf("Gmail interim touched Trash: stores=%d expunged=%v", cmd.stores, cmd.expunged)
-	}
-}
-
 func TestReplayDefersRefusalAndRunsLaterOp(t *testing.T) {
 	env := newGmailEnv(t)
 	env.a.gmail = false
@@ -819,30 +804,6 @@ func setUIDValidity(t *testing.T, env *gmailEnv, mailboxID int64, validity uint3
 		return err
 	}); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// TestGmailInterimForgetsTheLocalSourceCopy: the interim Gmail cleanup proves
-// and moves the copy out of its source folder, so the local membership of
-// that folder goes at once, while nothing is stored or expunged in Trash.
-func TestGmailInterimForgetsTheLocalSourceCopy(t *testing.T) {
-	env := newGmailEnv(t)
-	ctx := t.Context()
-	path := "[Gmail]/Drafts"
-	mb := env.mbs[path]
-	seedLocalCopy(t, env, mb, 7, "draft@x")
-	setUIDValidity(t, env, mb, 5)
-	queueOn(t, env, path, 7, "draft@x", "tag")
-	cmd := newCopyConn(exact(7, "draft@x", "tag"))
-	cmd.validity = 5
-	if err := env.a.replay(ctx, cmd); err != nil {
-		t.Fatal(err)
-	}
-	if cmd.moveDest != gTrash || cmd.stores != 0 || len(cmd.expunged) != 0 {
-		t.Fatalf("move %q, stores %d, expunged %v; want a MOVE only", cmd.moveDest, cmd.stores, cmd.expunged)
-	}
-	if uids, err := env.db.MailboxUIDs(ctx, mb); err != nil || len(uids) != 0 {
-		t.Fatalf("local source holds %v (%v); want none", uids, err)
 	}
 }
 

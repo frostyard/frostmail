@@ -13,6 +13,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/activity"
 	"github.com/frostyard/frostmail/internal/blob"
 	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/notify"
@@ -1135,34 +1136,258 @@ func TestGmailCopyAddsTheLabel(t *testing.T) {
 	}
 }
 
-func TestGmailReplayMovesProvenCopyAndNeverTouchesTrash(t *testing.T) {
+// gmailCopyIn adds a message with the copy's exact Message-ID and tag.
+func gmailCopyIn(t *testing.T, env *gmailEnv, folder, subject, msgid, tag string) *gmMsg {
+	t.Helper()
+	m := env.g.add(folder, subject, 0)
+	m.messageID, m.copyTag = msgid, tag
+	return m
+}
+
+// noCopyUID is a Gmail connection whose MOVE sends no COPYUID response data,
+// as a server without UIDPLUS does; the message still moves.
+type noCopyUID struct{ *gmailModel }
+
+func (c noCopyUID) Move(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, error) {
+	if _, err := c.gmailModel.Move(ctx, uids, dest); err != nil {
+		return nil, err
+	}
+	return nil, nil
+}
+
+// renumberTrash is a Gmail connection that renumbers Trash right after the
+// MOVE: a new UIDVALIDITY, the moved copy under a new UID, and another
+// message at the UID the MOVE reported.
+type renumberTrash struct {
+	*gmailModel
+	renumbered bool
+}
+
+func (c *renumberTrash) Move(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, error) {
+	out, err := c.gmailModel.Move(ctx, uids, dest)
+	if err != nil || c.renumbered || len(out) == 0 {
+		return out, err
+	}
+	c.renumbered = true
+	var moved []*gmMsg
+	for _, uid := range out {
+		for _, m := range c.in(gTrash) {
+			if c.uidIn(m, gTrash) == uid {
+				moved = append(moved, m)
+			}
+		}
+	}
+	f := c.folders[gTrash]
+	f.validity++
+	f.next = 1
+	c.add(gTrash, "Other", 0) // now at the destination UID the MOVE reported
+	for _, m := range moved {
+		m.uid = f.next
+		f.next++
+		c.touch(m)
+	}
+	return out, nil
+}
+
+// goneSourceConn answers its source path with NO [NONEXISTENT], as a folder
+// deleted on the server does.
+type goneSourceConn struct {
+	*gmailModel
+	path string
+}
+
+func (c goneSourceConn) Select(ctx context.Context, path string) (imapx.Selected, error) {
+	if path == c.path {
+		return imapx.Selected{}, &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeNonExistent,
+			Text: "no such folder"}
+	}
+	return c.gmailModel.Select(ctx, path)
+}
+
+// restartedActor is a newly built actor that holds only what the store kept:
+// the persisted op and the account's mailboxes.
+func restartedActor(env *gmailEnv) *actor {
+	return &actor{m: env.a.m, acct: env.a.acct, gmail: true, unsaved: map[int64]time.Time{}}
+}
+
+func TestGmailCopyDeleteRenumberedTrashKeepsOtherMail(t *testing.T) {
 	env := newGmailEnv(t)
-	m := env.g.add(gAll, "draft", 0)
-	m.messageID, m.copyTag = "draft@x", "tag"
-	uid := env.g.uidIn(m, gAll)
-	ctx := t.Context()
-	if err := env.db.Tx(ctx, func(tx *store.Tx) error {
-		return QueueRemoveDraftCopy(ctx, tx, env.a.acct.ID, store.DraftCopy{Path: gAll, UID: uid, MessageID: "draft@x", Tag: "tag"})
-	}); err != nil {
+	m := gmailCopyIn(t, env, gAll, "draft", "draft@x", "tag")
+	queueOn(t, env, gAll, env.g.uidIn(m, gAll), "draft@x", "tag")
+
+	if err := env.a.replay(t.Context(), &renumberTrash{gmailModel: env.g}); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.a.replay(ctx, env.g); err != nil {
-		t.Fatal(err)
+	// Trash was renumbered after the MOVE, so the destination UID now names
+	// an unrelated message. It is still there.
+	other := env.g.find("Other")
+	if other == nil || other.folder != gTrash {
+		t.Fatalf("the unrelated message in Trash = %+v, want it kept", other)
 	}
-	selects := strings.Join(env.g.log, "\n")
-	if !strings.Contains(selects, "SELECT "+gAll) || env.g.selected != gAll {
-		t.Fatalf("the source %s was not selected/proved: %v", gAll, env.g.log)
+	if env.g.find("draft") != nil {
+		t.Fatal("the proven copy is still on the server")
 	}
-	var moved bool
+	// The deletion went by the proof, never by the stale destination UID.
 	for _, line := range env.g.log {
-		if strings.Contains(line, "MOVE") && strings.Contains(line, gTrash) {
-			moved = true
-		}
-		if strings.Contains(line, "STORE") || strings.Contains(line, "EXPUNGE") {
-			t.Fatalf("Gmail interim sent %q; no Trash flags/expunge allowed", line)
+		if strings.Contains(line, "STORE [1] ") || strings.Contains(line, "EXPUNGE [1] ") {
+			t.Fatalf("a destructive command used the stale destination UID: %q", line)
 		}
 	}
-	if !moved {
-		t.Fatalf("no MOVE to Trash in %v", env.g.log)
+	for _, line := range env.g.log {
+		if strings.HasPrefix(line, "EXPUNGE") {
+			return
+		}
 	}
+	t.Fatalf("the proven copy in Trash was not expunged: %v", env.g.log)
+}
+
+func TestGmailCopyWithoutCopyUIDIsFoundByTagInTrash(t *testing.T) {
+	env := newGmailEnv(t)
+	m := gmailCopyIn(t, env, gAll, "draft", "draft@x", "tag")
+	env.g.add(gTrash, "Other", 0)
+	queueOn(t, env, gAll, env.g.uidIn(m, gAll), "draft@x", "tag")
+
+	if err := env.a.replay(t.Context(), noCopyUID{gmailModel: env.g}); err != nil {
+		t.Fatal(err)
+	}
+	if env.g.find("draft") != nil {
+		t.Fatal("the copy without a COPYUID is still in Trash")
+	}
+	if env.g.find("Other") == nil {
+		t.Fatal("an unrelated message in Trash went with it")
+	}
+	var stored, expunged bool
+	for _, line := range env.g.log {
+		stored = stored || strings.HasPrefix(line, "STORE")
+		expunged = expunged || strings.HasPrefix(line, "EXPUNGE")
+	}
+	if !stored || !expunged {
+		t.Fatalf("commands = %v; want the Trash proof, STORE and EXPUNGE", env.g.log)
+	}
+}
+
+func TestGmailMoveLostAcrossRestartIsFinishedInTrash(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		conn func(*gmailEnv) conn
+	}{
+		{"source empty", func(e *gmailEnv) conn { return e.g }},
+		{"source no such mailbox", func(e *gmailEnv) conn { return goneSourceConn{gmailModel: e.g, path: gAll} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newGmailEnv(t)
+			// The server already moved the copy; the op is all maild kept.
+			gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+			env.g.add(gTrash, "Other", 0)
+			queueOn(t, env, gAll, 1, "draft@x", "tag")
+
+			if err := restartedActor(env).replay(t.Context(), tc.conn(env)); err != nil {
+				t.Fatal(err)
+			}
+			if env.g.find("draft") != nil {
+				t.Fatal("the copy the MOVE left in Trash is still there")
+			}
+			if env.g.find("Other") == nil {
+				t.Fatal("an unrelated message in Trash went with it")
+			}
+			if n := env.count(`SELECT COUNT(*) FROM pending_ops`); n != 0 {
+				t.Fatalf("%d operations are still queued", n)
+			}
+		})
+	}
+}
+
+func TestGmailSourceEmptyAndTrashEmptySettles(t *testing.T) {
+	env := newGmailEnv(t)
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+
+	if err := env.a.replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.count(`SELECT COUNT(*) FROM pending_ops`); n != 0 {
+		t.Fatalf("%d operations are still queued", n)
+	}
+	for _, line := range env.g.log {
+		if strings.HasPrefix(line, "STORE") || strings.HasPrefix(line, "EXPUNGE") {
+			t.Fatalf("an empty source and an empty Trash sent %q", line)
+		}
+	}
+}
+
+func TestGmailPartialMoveLeavesNoCopyInTrash(t *testing.T) {
+	env := newGmailEnv(t)
+	src := gmailCopyIn(t, env, gAll, "draft", "draft@x", "tag")
+	// A partial MOVE left one exact copy in Trash before this run.
+	gmailCopyIn(t, env, gTrash, "draft duplicate", "draft@x", "tag")
+	env.g.add(gTrash, "Other", 0)
+	queueOn(t, env, gAll, env.g.uidIn(src, gAll), "draft@x", "tag")
+
+	if err := restartedActor(env).replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	for _, subject := range []string{"draft", "draft duplicate"} {
+		if env.g.find(subject) != nil {
+			t.Fatalf("%q is still on the server; every exact copy in Trash must go", subject)
+		}
+	}
+	if env.g.find("Other") == nil {
+		t.Fatal("an unrelated message in Trash went with them")
+	}
+}
+
+func TestGmailUnprovenTrashCandidateIsKeptNotProven(t *testing.T) {
+	env := newGmailEnv(t)
+	hub := activity.New(nil)
+	env.a.m.cfg.Activity = hub
+	m := env.g.add(gTrash, "Not the copy", 0)
+	m.messageID, m.copyTag = "other@x", "tag" // the tag matches, the Message-ID does not
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+
+	if err := env.a.replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	if env.g.find("Not the copy") == nil {
+		t.Fatal("an unproven copy in Trash was deleted")
+	}
+	assertKept(t, hub, gTrash, api.DraftCopyKeptReasonNotproven)
+}
+
+// TestGmailCopyCleanupForgetsTheLocalSourceCopy: the Gmail cleanup proves and
+// moves the copy out of its source folder, so the local membership of that
+// folder goes at once, and the copy in Trash is deleted by its proof.
+func TestGmailCopyCleanupForgetsTheLocalSourceCopy(t *testing.T) {
+	env := newGmailEnv(t)
+	ctx := t.Context()
+	mb := env.mbs[gAll]
+	m := gmailCopyIn(t, env, gAll, "draft", "draft@x", "tag")
+	uid := env.g.uidIn(m, gAll)
+	seedLocalCopy(t, env, mb, uid, "draft@x")
+	setUIDValidity(t, env, mb, 5)
+	queueOn(t, env, gAll, uid, "draft@x", "tag")
+	cmd := &gmailModelWithValidity{gmailModel: env.g, validity: 5}
+
+	if err := env.a.replay(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	if uids, err := env.db.MailboxUIDs(ctx, mb); err != nil || len(uids) != 0 {
+		t.Fatalf("local source holds %v (%v); want none", uids, err)
+	}
+	if env.g.find("draft") != nil {
+		t.Fatal("the copy is still on the server")
+	}
+}
+
+// gmailModelWithValidity reports validity as the source selection's
+// UIDVALIDITY, as a local mailbox has it.
+type gmailModelWithValidity struct {
+	*gmailModel
+	validity uint32
+}
+
+func (c *gmailModelWithValidity) Select(ctx context.Context, path string) (imapx.Selected, error) {
+	sel, err := c.gmailModel.Select(ctx, path)
+	if err == nil && path == gAll {
+		sel.UIDValidity = c.validity
+	}
+	return sel, err
 }

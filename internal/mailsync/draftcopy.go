@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,6 +71,9 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
 		return nil
 	}
+	if a.gmail {
+		return a.replayDeleteCopyGmail(ctx, cmd, p)
+	}
 	sel, err := cmd.Select(ctx, p.Path)
 	if err != nil {
 		if !imapx.IsServerError(err) {
@@ -83,72 +87,13 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		}
 		return errDraftCopyDeferred
 	}
-	fetch, ok := cmd.(copyHeaders)
-	if !ok {
-		return errors.New("mailsync: the connection cannot fetch copy headers")
-	}
-	matches := map[uint32]bool{}
-	if p.UID != 0 {
-		headers, err := fetch.FetchCopyHeaders(ctx, []uint32{p.UID})
-		if err != nil {
-			if imapx.IsServerError(err) {
-				return errDraftCopyDeferred
-			}
-			return err
-		}
-		for _, h := range headers {
-			if p.UID != 0 && h.UID == p.UID && provenCopy(h, p) {
-				matches[h.UID] = true
-			}
-		}
-	}
-	uids, err := cmd.SearchHeader(ctx, "X-Frostmail-Copy", p.Tag)
+	deleteUIDs, err := a.proveCopyIn(ctx, cmd, p)
 	if err != nil {
-		if imapx.IsServerError(err) {
-			return errDraftCopyDeferred
-		}
 		return err
 	}
-	headers, err := fetch.FetchCopyHeaders(ctx, uids)
-	if err != nil {
-		if imapx.IsServerError(err) {
-			return errDraftCopyDeferred
-		}
-		return err
-	}
-	searched := make(map[uint32]bool, len(uids))
-	for _, uid := range uids {
-		if uid != 0 {
-			searched[uid] = true
-		}
-	}
-	for _, h := range headers {
-		if h.UID != 0 && searched[h.UID] && provenCopy(h, p) {
-			matches[h.UID] = true
-		}
-	}
-	if len(matches) == 0 {
+	if len(deleteUIDs) == 0 {
 		a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
 		return nil
-	}
-	deleteUIDs := make([]uint32, 0, len(matches))
-	for uid := range matches {
-		deleteUIDs = append(deleteUIDs, uid)
-	}
-	if a.gmail {
-		trash, err := a.m.db.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleTrash)
-		if err != nil {
-			return err
-		}
-		if _, err := cmd.Move(ctx, deleteUIDs, trash.Path); err != nil {
-			if imapx.IsServerError(err) {
-				return errDraftCopyDeferred
-			}
-			return err
-		}
-		// The copies left the source folder, so their local memberships go
-		// with them. Nothing is stored or expunged in Trash (P2-S3).
-		return a.forgetProvenCopies(ctx, p.Path, sel.UIDValidity, deleteUIDs)
 	}
 	if err := cmd.StoreFlags(ctx, deleteUIDs, []string{`\Deleted`}, nil); err != nil {
 		if imapx.IsServerError(err) {
@@ -165,6 +110,233 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		}
 	}
 	return a.forgetProvenCopies(ctx, p.Path, sel.UIDValidity, deleteUIDs)
+}
+
+// proveCopyIn proves the copy in the selection cmd has, and returns every UID
+// that is that save's copy: the recorded UID when it proves, and every exact
+// match of the tag search. Each is proven on its own, by its single
+// Message-ID and its single tag (ADR-0065). A refusal in a healthy session
+// is errDraftCopyDeferred; any other error is returned as it came.
+func (a *actor) proveCopyIn(ctx context.Context, cmd conn, p deleteCopyOp) ([]uint32, error) {
+	fetch, ok := cmd.(copyHeaders)
+	if !ok {
+		return nil, errors.New("mailsync: the connection cannot fetch copy headers")
+	}
+	matches := map[uint32]bool{}
+	if p.UID != 0 {
+		headers, err := fetch.FetchCopyHeaders(ctx, []uint32{p.UID})
+		if err != nil {
+			if imapx.IsServerError(err) {
+				return nil, errDraftCopyDeferred
+			}
+			return nil, err
+		}
+		for _, h := range headers {
+			if h.UID == p.UID && provenCopy(h, p) {
+				matches[h.UID] = true
+			}
+		}
+	}
+	uids, err := cmd.SearchHeader(ctx, "X-Frostmail-Copy", p.Tag)
+	if err != nil {
+		if imapx.IsServerError(err) {
+			return nil, errDraftCopyDeferred
+		}
+		return nil, err
+	}
+	headers, err := fetch.FetchCopyHeaders(ctx, uids)
+	if err != nil {
+		if imapx.IsServerError(err) {
+			return nil, errDraftCopyDeferred
+		}
+		return nil, err
+	}
+	searched := make(map[uint32]bool, len(uids))
+	for _, uid := range uids {
+		if uid != 0 {
+			searched[uid] = true
+		}
+	}
+	for _, h := range headers {
+		if h.UID != 0 && searched[h.UID] && provenCopy(h, p) {
+			matches[h.UID] = true
+		}
+	}
+	return sortedCopyUIDs(matches), nil
+}
+
+// replayDeleteCopyGmail proves the copy in its folder, moves every proven
+// match to Trash, and then finishes in Trash (ADR-0065, Gmail). The source
+// path may be gone, or hold no copy at all: a lost MOVE reply leaves nothing
+// in the op, so the copy is then only in Trash.
+func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCopyOp) error {
+	trash, err := a.m.db.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleTrash)
+	if err != nil {
+		return err
+	}
+	sel, err := cmd.Select(ctx, p.Path)
+	sourceGone := false
+	if err != nil {
+		if !imapx.IsServerError(err) {
+			return err
+		}
+		if imapx.IsNo(err) {
+			if code, ok := imapx.ResponseCode(err); ok && strings.EqualFold(code, "NONEXISTENT") {
+				sourceGone = true
+			}
+		}
+		if !sourceGone {
+			return errDraftCopyDeferred
+		}
+	}
+	var dests []uint32
+	if !sourceGone {
+		matches, err := a.proveCopyIn(ctx, cmd, p)
+		if err != nil {
+			return err
+		}
+		if len(matches) > 0 {
+			moved, err := cmd.Move(ctx, matches, trash.Path)
+			if err != nil {
+				if imapx.IsServerError(err) {
+					return errDraftCopyDeferred
+				}
+				return err
+			}
+			for _, uid := range moved {
+				if uid != 0 {
+					dests = append(dests, uid)
+				}
+			}
+			// The copies left the source folder, so their local memberships
+			// go with them. Trash's own selection proves the copies there
+			// again before it touches a flag.
+			if err := a.forgetProvenCopies(ctx, p.Path, sel.UIDValidity, matches); err != nil {
+				return err
+			}
+		}
+	}
+	return a.finishGmailTrash(ctx, cmd, p, trash.Path, dests)
+}
+
+// finishGmailTrash proves the copies the MOVE put in Trash and deletes them
+// there, in one selection: each destination UID the server reported, and
+// every exact match of a tag search (ADR-0065). The tag search always runs,
+// so a lost MOVE reply, a MOVE without COPYUID and a partial MOVE are all
+// finished. A copy that is not proven stays in Trash and is recorded as kept.
+func (a *actor) finishGmailTrash(ctx context.Context, cmd conn, p deleteCopyOp, trashPath string, dests []uint32) error {
+	sel, err := cmd.Select(ctx, trashPath)
+	if err != nil {
+		if !imapx.IsServerError(err) {
+			return err
+		}
+		if imapx.IsNo(err) {
+			if code, ok := imapx.ResponseCode(err); ok && strings.EqualFold(code, "NONEXISTENT") {
+				// No Trash to clean: nothing is left to delete.
+				a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
+				return nil
+			}
+		}
+		return errDraftCopyDeferred
+	}
+	fetch, ok := cmd.(copyHeaders)
+	if !ok {
+		return errors.New("mailsync: the connection cannot fetch copy headers")
+	}
+	candidates := map[uint32]bool{}
+	for _, uid := range dests {
+		if uid != 0 {
+			candidates[uid] = true
+		}
+	}
+	proven := map[uint32]bool{}
+	if len(candidates) > 0 {
+		headers, err := fetch.FetchCopyHeaders(ctx, sortedCopyUIDs(candidates))
+		if err != nil {
+			if imapx.IsServerError(err) {
+				return errDraftCopyDeferred
+			}
+			return err
+		}
+		for _, h := range headers {
+			if candidates[h.UID] && provenCopy(h, p) {
+				proven[h.UID] = true
+			}
+		}
+	}
+	uids, err := cmd.SearchHeader(ctx, "X-Frostmail-Copy", p.Tag)
+	if err != nil {
+		if imapx.IsServerError(err) {
+			return errDraftCopyDeferred
+		}
+		return err
+	}
+	if len(uids) > 0 {
+		headers, err := fetch.FetchCopyHeaders(ctx, uids)
+		if err != nil {
+			if imapx.IsServerError(err) {
+				return errDraftCopyDeferred
+			}
+			return err
+		}
+		searched := make(map[uint32]bool, len(uids))
+		for _, uid := range uids {
+			if uid != 0 {
+				searched[uid] = true
+				candidates[uid] = true
+			}
+		}
+		for _, h := range headers {
+			if h.UID != 0 && searched[h.UID] && provenCopy(h, p) {
+				proven[h.UID] = true
+			}
+		}
+	}
+	deleteUIDs := sortedCopyUIDs(proven)
+	if len(deleteUIDs) == 0 {
+		if len(candidates) > 0 {
+			// A copy in Trash did not prove: it stays there.
+			a.keptCopy(ctx, trashPath, api.DraftCopyKeptReasonNotproven)
+		} else {
+			a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
+		}
+		return nil
+	}
+	if err := cmd.StoreFlags(ctx, deleteUIDs, []string{`\Deleted`}, nil); err != nil {
+		if imapx.IsServerError(err) {
+			return errDraftCopyDeferred
+		}
+		return err
+	}
+	if cmd.Capabilities().UIDPlus {
+		if err := cmd.Expunge(ctx, deleteUIDs); err != nil {
+			if imapx.IsServerError(err) {
+				return errDraftCopyDeferred
+			}
+			return err
+		}
+	}
+	if err := a.forgetProvenCopies(ctx, trashPath, sel.UIDValidity, deleteUIDs); err != nil {
+		return err
+	}
+	if len(candidates) > len(proven) {
+		// A copy in Trash did not prove: it stays there.
+		a.keptCopy(ctx, trashPath, api.DraftCopyKeptReasonNotproven)
+	}
+	return nil
+}
+
+// sortedCopyUIDs lists a UID set oldest first, so a command's order is the
+// same on every run.
+func sortedCopyUIDs(uids map[uint32]bool) []uint32 {
+	out := make([]uint32, 0, len(uids))
+	for uid := range uids {
+		if uid != 0 {
+			out = append(out, uid)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // forgetProvenCopies removes the local copies of the UIDs a proven op just
