@@ -1084,3 +1084,116 @@ func TestProvenCleanupKeepsALocalRowOfAnotherUIDValidityAtTheAPI(t *testing.T) {
 		t.Fatalf("local Drafts holds %q; want the row of another UIDVALIDITY kept", got)
 	}
 }
+
+// copyRaw is one draft copy's raw message: msgid without brackets, and the
+// tag only when it is not empty.
+func copyRaw(msgid, tag, subject string) []byte {
+	raw := "From: Ann <ann@x.test>\r\nTo: bob@x.test\r\nSubject: " + subject + "\r\n" +
+		"Message-ID: <" + msgid + ">\r\n"
+	if tag != "" {
+		raw += "X-Frostmail-Copy: " + tag + "\r\n"
+	}
+	return []byte(raw + "Content-Type: text/plain\r\n\r\nHalf typed\r\n")
+}
+
+// stopAfterAppend leaves the state a save leaves when maild stopped after its
+// APPEND and before its record: the draft row holds the pending path and tag,
+// the APPENDed copy is on the server, and an unrelated message with the same
+// Message-ID and no tag sits beside it, so only the tag tells them apart. It
+// returns the pending tag.
+func stopAfterAppend(t *testing.T, h *sendHarness, id int64) string {
+	t.Helper()
+	ctx := t.Context()
+	msgid := draftMessageID(t, h, id)
+	tag := "pending-" + msgid
+	s, err := imapx.Open(ctx, h.mem.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Append(ctx, "Drafts", copyRaw(msgid, tag, "Stopped save"), []string{`\Draft`}); err != nil {
+		t.Fatalf("append the copy a stopped save left: %v", err)
+	}
+	if _, err := s.Append(ctx, "Drafts", copyRaw(msgid, "", "Unrelated"), []string{`\Draft`}); err != nil {
+		t.Fatalf("append the unrelated message: %v", err)
+	}
+	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE drafts SET pending_path = ?, pending_tag = ? WHERE id = ?`,
+			"Drafts", tag, id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return tag
+}
+
+// waitPendingRecovered waits until the orphan a stopped save left is deleted by
+// its tag and the unrelated message beside it survives.
+func waitPendingRecovered(t *testing.T, h *sendHarness) {
+	t.Helper()
+	waitUntil(t, 10*time.Second, "the pending copy deleted by its tag, and the unrelated message kept", func() bool {
+		raws := h.serverMessages("Drafts")
+		return !hasSubject("Stopped save")(raws) && hasSubject("Unrelated")(raws)
+	})
+}
+
+// TestPendingCopyIsDeletedByTag recovers a copy a stopped save APPENDed
+// without recording it (plan 0019 P2-S4, ADR-0065). Each recovery entry
+// point finds the orphan by its pending tag alone, deletes it, and keeps the
+// untagged message with the draft's own Message-ID that sits beside it.
+func TestPendingCopyIsDeletedByTag(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		trigger func(t *testing.T, h *sendHarness, id int64)
+	}{
+		{"actor start", func(t *testing.T, h *sendHarness, _ int64) {
+			if err := h.srv.Sync.Restart(t.Context(), h.acct); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"next save", func(t *testing.T, h *sendHarness, id int64) {
+			d, err := h.c.Draft().Get(t.Context(), &api.DraftGetParams{ID: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			content := d.Content
+			content.Subject = "Pending again"
+			if _, err := h.c.Draft().Update(t.Context(), &api.DraftUpdateParams{ID: id, Content: content}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"discard", func(t *testing.T, h *sendHarness, id int64) {
+			if err := h.c.Draft().Delete(t.Context(), &api.DraftDeleteParams{ID: id}); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"send", func(t *testing.T, h *sendHarness, id int64) {
+			item, err := h.c.Draft().Send(t.Context(), &api.DraftSendParams{ID: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.waitOutbox(item.ID, api.OutboxStateSent)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newSendHarness(t, 0)
+			d := h.draft("Pending", []api.Address{bob}, nil, nil)
+			h.waitServer("Drafts", "the draft's recorded copy", hasSubject("Pending"))
+			waitDraftSave(t, h, 0) // the draft is quiet before the stopped save
+			stopAfterAppend(t, h, d.ID)
+			tc.trigger(t, h, d.ID)
+			waitPendingRecovered(t, h)
+			switch tc.name {
+			case "actor start", "next save":
+				// The row stays; its pending evidence is cleared with the queued op.
+				waitUntil(t, 10*time.Second, "the pending pair cleared", func() bool {
+					_, _, _, pendingPath, pendingTag := draftCopyFields(t, h, d.ID)
+					return pendingPath == "" && pendingTag == ""
+				})
+				waitNoCopyOps(t, h)
+			default:
+				waitNoCopyOps(t, h)
+			}
+		})
+	}
+}

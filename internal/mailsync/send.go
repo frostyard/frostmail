@@ -291,12 +291,8 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 			case err != nil:
 				return err
 			default:
-				if d.ServerPath != "" || d.ServerTag != "" || d.ServerUID != 0 {
-					if err := QueueRemoveDraftCopy(ctx, tx, a.acct.ID, store.DraftCopy{
-						Path: d.ServerPath, UID: d.ServerUID, MessageID: d.MessageID, Tag: d.ServerTag,
-					}); err != nil {
-						return err
-					}
+				if err := QueueDraftDeletions(ctx, tx, a.acct.ID, d); err != nil {
+					return err
 				}
 				if err := tx.Emit(ctx, api.DraftChanged{ID: d.ID, AccountID: d.AccountID, Deleted: true}); err != nil {
 					return err

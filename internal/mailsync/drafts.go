@@ -78,8 +78,16 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 			a.unsaved[d.ID] = d.UpdatedAt
 			continue
 		}
+		var prevPending store.Draft
 		if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
-			return tx.SetDraftPendingCopy(ctx, d.ID, mb.Path, tag)
+			var err error
+			prevPending, err = tx.SetDraftPendingCopy(ctx, d.ID, mb.Path, tag)
+			if err != nil {
+				return err
+			}
+			// A pending copy an earlier save left is replaced by this one's,
+			// so its deletion is queued in the same transaction (ADR-0065).
+			return queuePendingCopyOf(ctx, tx, a.acct.ID, prevPending)
 		}); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				continue // discarded while saving
@@ -137,6 +145,29 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		return err
 	}
 	return a.refresh(ctx, cmd, mb)
+}
+
+// queuePendingCopies queues, before any save of a session, the deletion of
+// every copy a stopped save may have APPENDed without recording: the row's
+// pending path and tag name it, so the proof finds it by tag alone (plan 0019
+// P2-S4, ADR-0065). The pair is cleared in the same transaction that queues
+// the op, so a retry queues it once and a later save never loses the evidence.
+func (a *actor) queuePendingCopies(ctx context.Context) error {
+	if a.acct.ReadOnly {
+		return nil // drafts stay local; no copy was ever APPENDed
+	}
+	return a.m.db.Tx(ctx, func(tx *store.Tx) error {
+		drafts, err := tx.TakePendingDraftCopies(ctx, a.acct.ID)
+		if err != nil {
+			return err
+		}
+		for _, d := range drafts {
+			if err := queuePendingCopyOf(ctx, tx, a.acct.ID, d); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // draftCopy builds a draft's server copy: Bcc kept, and recipients the

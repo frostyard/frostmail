@@ -9,7 +9,7 @@ func TestUnprovenDraftCopyKeepsPathAndTagWithZeroUID(t *testing.T) {
 	d, acct, source := draftFixture(t)
 	dr := createDraft(t, d, sampleDraft(acct, source))
 	err := d.Tx(t.Context(), func(tx *Tx) error {
-		if err := tx.SetDraftPendingCopy(t.Context(), dr.ID, "Drafts", "pending-tag"); err != nil {
+		if _, err := tx.SetDraftPendingCopy(t.Context(), dr.ID, "Drafts", "pending-tag"); err != nil {
 			return err
 		}
 		prev, err := tx.RecordDraftServerCopy(t.Context(), dr.ID, "Drafts", 0, "saved-tag", testNow)
