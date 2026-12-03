@@ -4,9 +4,10 @@
   [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
   (Accepted, Brian, 2026-12-03). Phase 1 is done (2026-12-03): its test
   passed 2 times and its 4 failure cases failed where they should (Phase
-  1, The record). Phase 2's table is written, and waits for the owner's
-  choice of rows (Phase 2, The comparison). Phases 3 and 4 are not
-  started. Brian asked for the
+  1, The record). Phase 2 is done (2026-12-03): its table is in the plan,
+  and Brian chose the rows built before the switch, "Row A only" (Phase
+  2, The owner's choice). Phases 3 and 4 are not started. Brian asked
+  for the
   plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
@@ -310,8 +311,8 @@ item 6's change; the assertions they failed on did not change after.
 
 ### The comparison (2026-12-03)
 
-The table is written; **the owner has not yet said which rows are built
-before the switch,** so the phase is open. "Seen" is Phase 1's test, in
+The table, and under it the owner's choice of rows, which closed the
+phase. "Seen" is Phase 1's test, in
 headless Firefox in a disposable Lodge (Phase 1, The record). "Read" is
 the code alone, on `55aee542`: the React UI under
 `cmd/frostmail-wails/frontend/src`, the NSGo client under
@@ -365,18 +366,33 @@ and the same fields, so its old layout returns. The NSGo build's keys
 Proposed: leave both as they are. The old layout is the same store's, and
 the NSGo keys are a few values of 1 origin that no code reads.
 
-**For the owner: which rows are built before the switch.** Rows C and D
-follow his word for the desktop unless he says otherwise for Lodge. Row A
-is the 1 thing the React build takes away from what Lodge's users have
-today that a small change gives back (`app/announce.ts`, with lodge's
-`visible`; no file of the suite kit's plan). Rows B and E need a new
-window or a new generic control, which this plan leaves to the kit
-(Beside the suite kit). Rows F to J are how a browser does what the
-desktop's shell does.
+**What was proposed to the owner.** Rows C and D follow his word for the
+desktop unless he says otherwise for Lodge. Row A is the 1 thing the
+React build takes away from what Lodge's users have today that a small
+change gives back (`app/announce.ts`, with lodge's `visible`; no file of
+the suite kit's plan). Rows B and E need a new window or a new generic
+control, which this plan leaves to the kit (Beside the suite kit). Rows F
+to J are how a browser does what the desktop's shell does.
+
+### The owner's choice (2026-12-03)
+
+Asked which rows are built before the switch, with row A only, none, or
+another set as the answers, Brian said: **"Row A only"**.
+
+- **Row A is built before the switch** (Phase 3's first item).
+- **Rows B to J are not built before the switch.** Rows C and D stay as
+  on the desktop, where he left them out for good. Rows B and E are not
+  decided beyond that: they wait for the kit, or for his word.
+- **The old keys** were not asked about apart from the rows. They stay
+  as they are, which needs no change.
 
 ## Phase 3 — The switch (M)
 
-- The rows Phase 2 chose.
+- **Row A, the 1 row Phase 2 chose:** a due reminder notifies while
+  another Lodge app is in front. The page counts itself hidden when the
+  document is hidden or lodge's `visible` is false, as the NSGo build's
+  bridge does (`app/src/notices.ts`). It is a change of its own, before
+  the switch's.
 - `make web-build` builds the React UI in its Lodge mode into `build/web`;
   the `.deb` holds it. `make deb-check` requires its files and refuses
   the NSGo build's (`nsgo.json`, a `.wasm` file).
@@ -403,6 +419,16 @@ desktop's shell does.
   `.github/risk-paths.json` and `.github/dependabot.yml` follow the files
   that moved.
 - **Done when:**
+  0. **Row A.** A test of the UI gives the page a `calendar.reminders`
+     event with a count above 0 and 1 due reminder, in 3 states, and
+     observes the notifications the page makes: the document visible and
+     lodge's `visible` true, none; the document hidden, 1; the document
+     visible and lodge's `visible` false, 1, and none more when the same
+     event comes again. **The failure case:** the same test on
+     `app/announce.ts` without the change fails on the third state's
+     assertion. No browser shows it: the fixture has no due reminder, and
+     headless Firefox grants no notification. Phase 4 asks the owner what
+     he saw of it.
   1. `make deb-check` passes on the new `.deb`. **The failure case:** it
      fails on a `.deb` made with the NSGo web build in `build/web`, and
      names the file it refuses.
@@ -425,14 +451,17 @@ desktop's shell does.
   mail with it in Lodge in a browser, and the record holds his words. The
   record also says what he saw of each of these, or that he did not try
   it: a narrow window or a phone, a notification and its click, an
-  attachment opened and saved, a link in a message, and a second Lodge
-  app in front while mail arrives.
+  attachment opened and saved, a link in a message, a second Lodge app
+  in front while mail arrives, and a due reminder while a second Lodge
+  app is in front (row A).
 
 ## The owner's answers
 
 - **No held way back in Lodge (2026-12-03).** Brian accepted ADR-0068 as
   written ("Accept ADR-0068"): Lodge holds no second web build, and the
   `.deb` before a release with this build is the way back.
+- **Row A only (2026-12-03).** Of Phase 2's comparison, row A is built
+  before the switch, and no other row (Phase 2, The owner's choice).
 
 ## Later / ideas
 
