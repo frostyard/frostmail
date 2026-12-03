@@ -195,15 +195,23 @@ export function rangeIds(model: ViewModel, a: number, b: number): number[] {
 
 /**
  * newMessageAccount is the account a new message is written from: the
- * selected mailbox's, as in Mail. All Inboxes, a smart mailbox and the
- * other sources that span accounts name none, and maild takes the first.
- * A compose window offers only its draft's account's identities, so this
- * is how another account is chosen for a new message.
+ * selected mailbox's, as in Mail, when that account can send. All Inboxes,
+ * a smart mailbox and the other sources that span accounts name none, and
+ * maild takes the first account. A compose window offers only its draft's
+ * account's identities, so this is how another account is chosen for a
+ * new message, and why a read-only account is never chosen: maild refuses
+ * to send its draft, and From could not leave it. From a read-only
+ * account's mailbox the message is the first account's, or, when that one
+ * is read-only too, the first account's that can send.
  */
 export function newMessageAccount(): number | undefined {
+  const { accounts, mailboxes } = useMail.getState();
   const { source } = useUI.getState();
-  if (source.kind !== "mailbox") return undefined;
-  return useMail.getState().mailboxes.find((mb) => mb.id === source.mailboxId)?.accountId;
+  const selected =
+    source.kind === "mailbox" ? mailboxes.find((mb) => mb.id === source.mailboxId)?.accountId : undefined;
+  if (accounts.some((a) => a.id === selected && !a.readOnly)) return selected;
+  // maild's own choice is the first account, read-only or not.
+  return accounts[0]?.readOnly ? accounts.find((a) => !a.readOnly)?.id : undefined;
 }
 
 /** ComposeAction starts a draft from the main window. */
