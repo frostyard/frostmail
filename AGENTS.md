@@ -169,10 +169,11 @@ with a Go shell in place of Tauri's Rust (`cmd/frostmail-wails`). Phase
 1, the client on Linux, is built and merged (#473, 2026-12-02): it shows
 fixture mail in a GTK 4 window under Xvfb, and its live tests pass (plan
 0020, Phase 1, which names what was not observed). Phase 2, on the
-owner's desktop, is open: Brian ran the client on a maild behind lodge
-that day, and said his desktop testing succeeded and that Quit saved an
-open draft (plan 0020, Phase 2's 2 records, which name what his words do
-not cover). The NSGo client stays the released client; no Flatpak,
+owner's desktop, is closed (2026-12-02): Brian accepted closing it on his
+word, without its "Done when" evidence, after he ran the client on a
+maild behind lodge and said his desktop testing succeeded and that Quit
+saved an open draft (plan 0020, Phase 2, Closed on the owner's word,
+which names each missing piece). Phase 3 is next. The NSGo client stays the released client; no Flatpak,
 installer or Lodge build holds the Wails client.
 
 ## Two kinds of agent work
