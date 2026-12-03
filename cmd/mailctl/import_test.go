@@ -56,6 +56,13 @@ func newImportFixture(t *testing.T) importFixture {
 	data := filepath.Join(t.TempDir(), "data")
 	t.Setenv("FROSTMAIL_DATA_DIR", data)
 	t.Setenv("FROSTMAIL_SOCKET", filepath.Join(t.TempDir(), "maild.sock")) // nothing answers
+	// The app's own app.json decides what an import says of maild's start
+	// (maildStartFor): the fixture has none, so the developer's, which can
+	// name their lodge, never reaches a test. A test of lodge mode writes
+	// its own.
+	configHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", configHome)
+	t.Setenv("APPDATA", configHome)
 	return importFixture{export: f, data: data}
 }
 
