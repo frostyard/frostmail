@@ -265,6 +265,7 @@ func TestThePageHasTheAppsPolicy(t *testing.T) {
 	if got != string(want) {
 		t.Errorf("the page's policy is %s", got)
 	}
+	t.Logf("the page loaded from %s, with the app's policy", ask(t, `return location.origin`))
 	// A script the page did not ship does not run: the policy holds in
 	// this engine, not only in the header.
 	ran := ask(t, `
@@ -326,11 +327,14 @@ func TestHostileMailInTheFrame(t *testing.T) {
 	waitFor(t, "the control window's request", func() bool { return slices.Contains(trap.seen(), "GET /control.png") })
 	// A late request has until now; none may be the corpus's.
 	time.Sleep(1500 * time.Millisecond)
+	reached := 0
 	for _, hit := range trap.seen() {
 		if hit != "GET /control.png" && hit != "GET /favicon.ico" {
+			reached++
 			t.Errorf("a hostile message reached the network: %s", hit)
 		}
 	}
+	t.Logf("%d hostile files were shown in the frame; the canary got %d requests of theirs, and the control's", len(files), reached)
 	if after := opened(t); len(after) != len(before) {
 		t.Errorf("a hostile message opened %v", after[len(before):])
 	}
@@ -372,9 +376,11 @@ func TestALinkOpensOutsideOnThePress(t *testing.T) {
 	if hits := trap.seen(); len(hits) != 0 {
 		t.Errorf("the frame loaded %v", hits)
 	}
-	if n := len(live.app.Window.GetAll()); n != windows {
-		t.Errorf("%d windows after the presses, want %d: a link made a window", n, windows)
+	after := len(live.app.Window.GetAll())
+	if after != windows {
+		t.Errorf("%d windows after the presses, want %d: a link made a window", after, windows)
 	}
+	t.Logf("the opener was given %q; %d windows before the presses and %d after; the canary got %d requests", opened(t)[len(before):], windows, after, len(trap.seen()))
 	if at := ask(t, `return location.href`); !strings.Contains(at, liveOrigin) {
 		t.Errorf("the window left the app for %s", at)
 	}
