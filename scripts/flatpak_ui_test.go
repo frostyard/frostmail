@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -56,6 +57,16 @@ func TestFlatpakBuildTakesTheUIItsRunBuilt(t *testing.T) {
 	up := ui.Steps[kept].With
 	if up["path"] != uiDist || up["if-no-files-found"] != "error" || up["name"] == "" {
 		t.Errorf("the ui job keeps %v, want the files of %s, and a failure when there are none", up, uiDist)
+	}
+	// A re-run of the failed jobs keeps the ui job's result and runs the
+	// flatpak job again, for up to 30 days after the run: the files must
+	// still be there. A re-run of all jobs uploads them again under the
+	// same name, which must replace the earlier ones, not fail.
+	if days, err := strconv.Atoi(up["retention-days"]); err != nil || days < 30 {
+		t.Errorf("the UI's files are kept for %q days, want at least the 30 days a job can be re-run in", up["retention-days"])
+	}
+	if up["overwrite"] != "true" {
+		t.Errorf("the ui job's overwrite = %q, want true: a re-run of all jobs uploads the files again", up["overwrite"])
 	}
 
 	var needs []string

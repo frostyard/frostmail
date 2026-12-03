@@ -267,7 +267,8 @@ Brian asked for this phase on 2026-12-02 ("continue to phase 4").
 - **A build without the UI fails:** the build script refuses a checkout
   with no built page (`TestBuildWailsRefusesACheckoutWithoutItsUI`), and
   the program's `-version`, which the manifest's tests run, fails on a
-  program that embeds no page or no assets (`TestBuiltUI`).
+  program that embeds no page, or a page whose script or stylesheet is
+  not in the build, as a stale `dist` has (`TestBuiltUI`).
 
 Observed, in a local build of the manifest with its tests on, by
 flatpak-builder's own exit code (`org.flatpak.Builder`, GNOME 51 SDK,

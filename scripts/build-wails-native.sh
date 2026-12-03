@@ -12,7 +12,8 @@ case "$out" in
 esac
 cd "$(dirname "$0")/../cmd/frostmail-wails"
 # A program compiled without the UI would open an empty window. Its own
-# -version says so too; this stops before the compile.
+# -version says so too, and checks that the page's scripts and stylesheets
+# are of this build; this stops before the compile.
 if [ ! -s frontend/dist/index.html ]; then
     echo "build-wails-native.sh: cmd/frostmail-wails/frontend/dist holds no built UI; run make wails-ui first" >&2
     exit 1

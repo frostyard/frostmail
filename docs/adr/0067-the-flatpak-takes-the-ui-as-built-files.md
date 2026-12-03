@@ -50,7 +50,8 @@ and the Flatpak's build takes the built files.**
 
 1. `flatpak.yml` has a job, `ui`, that runs `make wails-ui`: `pnpm install
    --frozen-lockfile`, with pnpm pinned by its hash in `package.json`,
-   then Vite. It uploads `frontend/dist`. The job has the workflow's
+   then Vite. It uploads `frontend/dist`, kept for the 30 days in which a
+   failed job of the run can be run again. The job has the workflow's
    read-only token and no other secret.
 2. The `flatpak` job needs `ui`, and puts those files at
    `cmd/frostmail-wails/frontend/dist` before the build. The manifest's
@@ -63,7 +64,8 @@ and the Flatpak's build takes the built files.**
 4. A build without the UI fails, in 2 places: the build script refuses a
    checkout whose `frontend/dist` has no page, and the installed
    program's `-version`, which the manifest's tests run, fails when the
-   program embeds no page or no assets.
+   program embeds no page, or a page that names a script or a stylesheet
+   the build does not hold: a stale or a partly copied build.
 5. The launcher starts the Wails client. **The Flatpak holds the NSGo
    client for 1 release after the switch,** as it held the MyGo client
    ([plan 0017](../plans/0017-nsgo-as-the-only-client.md), Phase 2):

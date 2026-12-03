@@ -72,7 +72,10 @@ WebKitGTK 6.0), and the NSGo client, which the Flatpak holds for 1 release
   (ADR-0067). A local build runs `make wails-ui` first. A build without the
   UI fails: the build script refuses a checkout with no built page, and
   the manifest's tests run `/app/libexec/frostmail-wails -version`, which
-  fails on a program that embeds no page or no assets.
+  fails on a program that embeds no page, or a page that names a script
+  or a stylesheet the build does not hold (`main.go`, `builtUI`). The
+  `ui` job keeps its files for 30 days, so a failed `flatpak` job can be
+  run again without it.
 - **Sources.** `go-sources.json` comes from `go.mod` and `go.sum`, and from
   the 2 clients' modules (`tools/flatpakgo`, `scripts/flatpak-sources.sh`).
   `make flatpak-sources` writes it; CI fails when it is stale. Go itself is Go's own tarball, pinned by checksum, as Flathub's

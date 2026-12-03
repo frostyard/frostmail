@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": ".github/workflows (artifacts between jobs)",
+  "correction": "An artifact that a later job of the same run needs is kept for the 30 days in which a failed job can be re-run, and its upload sets overwrite, so a re-run of all jobs replaces it. With 1 day, a re-run of the failed job fails at the download, before the failure it was re-run for.",
+  "evidence": "frostmail#482 review of c72a6990 (openbotgit[bot]), .github/workflows/flatpak.yml: the ui job's artifact had retention-days: 1, and a re-run of failed jobs keeps the ui job's result and runs the flatpak job again",
+  "promoted_to": "scripts/flatpak_ui_test.go (TestFlatpakBuildTakesTheUIItsRunBuilt)"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "cmd/frostmail-wails (main.go), packaging/flatpak",
+  "correction": "A check that a build holds its UI reads the page and proves each script and stylesheet it names is a file with content in the same build. That a directory of assets is not empty proves nothing: a stale or partly copied dist has files, of another build.",
+  "evidence": "frostmail#482 review of c72a6990 (openbotgit[bot]), cmd/frostmail-wails/main.go: builtUI passed an index.html naming /assets/current.js beside a bundle holding only assets/old.js, and the ui job's glob passed the same input",
+  "promoted_to": "cmd/frostmail-wails/ui_test.go (TestBuiltUI)"
+}
