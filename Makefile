@@ -150,7 +150,7 @@ else
 	go test -race $(RACE_FLAGS) $$pkgs
 endif
 
-ci: verify nsgo-test nsgo-build nsgo-build-windows wails-ui-check wails-build wails-test wails-live ## verify plus race tests and the app checks
+ci: verify nsgo-test nsgo-build nsgo-build-windows wails-ui-check wails-build wails-build-windows wails-test wails-live ## verify plus race tests and the app checks
 	$(MAKE) --no-print-directory race
 
 vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
@@ -338,7 +338,7 @@ clean: ## Remove build output
 # machine (dev/nsl/provision.sh), as the loader's do, and CI runs them with
 # IN_NSL='sh -c'. The UI builds into frontend/dist, which the Go program
 # embeds.
-.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-test wails-live wails-shot lodge-ui-app lodge-ui-smoke
+.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-build-windows wails-test wails-live wails-shot lodge-ui-app lodge-ui-smoke
 WAILS := cmd/frostmail-wails
 WAILS_UI = cd $(WAILS)/frontend && pnpm install --frozen-lockfile --silent
 wails-ui: ## Build the Wails client's UI into cmd/frostmail-wails/frontend/dist (nsl)
@@ -354,6 +354,12 @@ wails-ui-fmt: ## Format the Wails client's UI sources with Biome (nsl)
 # records carry (internal/problemrec); any other build is "dev".
 wails-build: wails-ui ## Build the Wails client into build/frostmail-wails (nsl: GTK 4, WebKitGTK 6.0)
 	$(IN_NSL) 'cd $(WAILS) && go build -trimpath -ldflags "-s -w -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/frostmail-wails .'
+
+# Windows' build needs no cgo: WebView2 is called from Go (ADR-0070). The
+# live tests there run on a Windows desktop (scripts/wails-live.ps1).
+WAILS_WINDOWS := GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+wails-build-windows: wails-ui ## Cross-compile the Wails client into build/windows/frostmail-wails.exe (a GUI program, no cgo)
+	$(IN_NSL) 'cd $(WAILS) && $(WAILS_WINDOWS) go vet . && $(WAILS_WINDOWS) go vet -tags integration . && $(WAILS_WINDOWS) go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/windows/frostmail-wails.exe .'
 
 wails-test: ## Vet and test the Wails client's Go shell (nsl)
 	$(IN_NSL) 'cd $(WAILS) && go vet . && go vet -tags integration . && go test .'

@@ -3,6 +3,7 @@ module github.com/frostyard/frostmail/cmd/frostmail-wails
 go 1.27.4
 
 require (
+	github.com/Microsoft/go-winio v0.6.4
 	github.com/frostyard/frostmail v0.0.0
 	github.com/frostyard/std v0.5.1
 	github.com/godbus/dbus/v5 v5.2.4
@@ -11,7 +12,6 @@ require (
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 // indirect
-	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/adrg/xdg v0.5.3 // indirect
 	github.com/coder/websocket v1.8.15 // indirect
 	github.com/frostyard/lodge/kit v0.6.0 // indirect

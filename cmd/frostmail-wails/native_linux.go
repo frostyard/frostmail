@@ -245,6 +245,11 @@ var native struct {
 	host *host
 }
 
+// watchWindow has nothing to follow on Linux: a window's web view is the
+// one it opens with, and prepareWindow is called when its first page
+// starts to load (windows.go).
+func (h *host) watchWindow(application.Window, string) {}
+
 // prepareWindow sets a window's native side (fm_prepare). FROSTMAIL_CSD=0
 // leaves the window with no frame at all, for a desktop whose client-side
 // frame misbehaves.

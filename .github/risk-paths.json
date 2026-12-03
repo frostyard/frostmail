@@ -143,7 +143,7 @@
       "why": "auth: the React UI's Lodge bridge: the shell connection, the socket to maild behind Lodge, and the reader frame on Lodge's content origin"
     },
     {
-      "glob": "cmd/frostmail-wails/{shell.go,assets.go,parts.go,bridge.go,chrome.go,windows.go,native_linux.go}",
+      "glob": "cmd/frostmail-wails/{shell.go,assets.go,parts.go,bridge.go,chrome.go,windows.go,native_linux.go,native_windows.go}",
       "level": "L1",
       "why": "secrets and credentials: the Wails client's boundary between untrusted mail and the user's data: the shell's calls, the CSP, mail parts and saves, the maild bridge, and what a link may open"
     },
