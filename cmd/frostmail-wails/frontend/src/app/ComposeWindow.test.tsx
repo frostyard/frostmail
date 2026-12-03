@@ -81,6 +81,55 @@ describe("ComposeWindow", () => {
     expect(button("Send").disabled).toBe(false);
   });
 
+  it("does not send when the latest save fails, and keeps the edits", async () => {
+    const user = userEvent.setup();
+    const { mock, close, calls } = await setup({
+      content: { subject: "Old", to: [{ name: "", address: "bob@x.test" }] },
+    });
+    const original = mock.call.bind(mock);
+    const failing = vi
+      .spyOn(mock, "call")
+      .mockImplementation((method: string, params: unknown) =>
+        method === "draft.update" ? Promise.reject(new Error("maild is away")) : original(method, params),
+      );
+    const subject = screen.getByRole("textbox", { name: "Subject" }) as HTMLInputElement;
+    await user.clear(subject);
+    await user.type(subject, "New");
+    await user.click(button("Send"));
+    // maild still holds "Old": sending now would send that.
+    expect((await screen.findByRole("alert")).textContent).toContain("The draft was not saved: maild is away");
+    await waitFor(() => expect(button("Send").disabled).toBe(false));
+    expect(calls("draft.send")).toHaveLength(0);
+    expect(close).not.toHaveBeenCalled();
+    expect(subject.value).toBe("New");
+
+    // With maild back, the same press saves the edits, then sends them.
+    failing.mockRestore();
+    await user.click(button("Send"));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    const saved = calls("draft.update").at(-1)?.params as { content: DraftContent };
+    expect(saved.content.subject).toBe("New");
+    expect(calls("draft.send")).toHaveLength(1);
+  });
+
+  it("asks before closing a draft whose save failed, and stays open on No", async () => {
+    const user = userEvent.setup();
+    const { mock, close } = await setup({ content: { subject: "Old" } });
+    const original = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) =>
+      method === "draft.update" ? Promise.reject(new Error("maild is away")) : original(method, params),
+    );
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await user.type(screen.getByRole("textbox", { name: "Subject" }), "er");
+    await user.click(button("Close"));
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(close).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await user.click(button("Close"));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+  });
+
   it("discards a fresh draft closed untouched", async () => {
     const user = userEvent.setup();
     const { calls, close } = await setup({ fresh: true });

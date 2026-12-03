@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -466,5 +467,71 @@ func TestWebKitWorkarounds(t *testing.T) {
 	applyWebKitWorkarounds(func(string) string { return "" }, func(k, v string) error { set[k] = v; return nil })
 	if len(set) != 0 {
 		t.Errorf("without FROSTMAIL_WEBKIT_SAFE: %v", set)
+	}
+}
+
+// Quit waits for every compose window's answer, however late, and quits
+// only when each said its draft is saved.
+func TestQuitWaitsForEverySave(t *testing.T) {
+	never := make(chan time.Time)
+
+	if ok, held := newQuitWait(nil).result(never); !ok || len(held) != 0 {
+		t.Errorf("with no compose window: quit %v, held %v", ok, held)
+	}
+
+	// A window whose save is slow: the Quit is not decided until it
+	// answers, and no clock decides it.
+	q := newQuitWait([]string{"compose-1", "compose-2"})
+	q.answer("compose-1", true)
+	decided := make(chan bool, 1)
+	go func() {
+		ok, _ := q.result(never)
+		decided <- ok
+	}()
+	select {
+	case ok := <-decided:
+		t.Fatalf("the Quit was decided (%v) while compose-2 was still saving", ok)
+	case <-time.After(50 * time.Millisecond):
+	}
+	q.answer("compose-2", true)
+	if ok := <-decided; !ok {
+		t.Error("every draft was saved, and the app did not quit")
+	}
+}
+
+// A window whose save failed, or that never answers, keeps the app open.
+func TestQuitIsHeldByAnUnsavedDraft(t *testing.T) {
+	never := make(chan time.Time)
+
+	q := newQuitWait([]string{"compose-1", "compose-2"})
+	q.answer("compose-2", false)
+	q.answer("compose-1", true)
+	if ok, held := q.result(never); ok || !slices.Equal(held, []string{"compose-2"}) {
+		t.Errorf("a failed save: quit %v, held %v", ok, held)
+	}
+
+	// No answer by the timeout: the windows that said nothing hold it.
+	q = newQuitWait([]string{"compose-3", "compose-1", "compose-2"})
+	q.answer("compose-1", true)
+	timeout := make(chan time.Time, 1)
+	timeout <- time.Time{}
+	if ok, held := q.result(timeout); ok || !slices.Equal(held, []string{"compose-2", "compose-3"}) {
+		t.Errorf("silent windows: quit %v, held %v", ok, held)
+	}
+
+	// An answer from a window that is not waited for, and a second answer,
+	// change nothing: a page cannot answer for another window, or twice.
+	q = newQuitWait([]string{"compose-1"})
+	q.answer("main", true)
+	q.answer("compose-9", true)
+	select {
+	case <-q.done:
+		t.Fatal("another window's answer ended the wait")
+	default:
+	}
+	q.answer("compose-1", false)
+	q.answer("compose-1", true)
+	if ok, held := q.result(never); ok || !slices.Equal(held, []string{"compose-1"}) {
+		t.Errorf("a second answer: quit %v, held %v", ok, held)
 	}
 }

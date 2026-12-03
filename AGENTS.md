@@ -299,7 +299,8 @@ build holds the Wails client.
   tests. Run it before claiming any Go change is complete.
 - `make engine-it` runs integration tests against the Dovecot container
   (resetting it first). `make ui-test` runs in the nsl machine. `make ci` is
-  verify plus the race gate (`make race`) and the app checks.
+  verify plus the race gate (`make race`) and the app checks, the Wails
+  client's among them.
 - `make race` is the race gate: `go test -race ./...`. CI runs it as 4 shards on
   runners of their own (`RACE_SHARD=I/4`, split by `tools/testshard`, which puts
   every package of `go list ./...` in exactly 1 shard), with `-count=1`. The
@@ -312,7 +313,8 @@ build holds the Wails client.
   machine, CI's job "Wails client (UI checks, live window)"), not on the
   host: `make wails-ui-check` (Biome, types, Vitest), `make wails-test`
   (the shell's vet and tests) and `make wails-live` (the same with the
-  live tests, in a real GTK 4 window under Xvfb, after `make wails-ui`).
+  live tests, in a real GTK 4 window under Xvfb; it builds the UI first).
+  `make ci` runs them too.
   A change under `cmd/frostmail-wails` runs all 3; a change of the page's
   calls of the shell changes `frontend/src/shell/core.ts` and `Shell`
   together (`TestShellMethods`).

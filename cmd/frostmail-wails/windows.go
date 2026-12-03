@@ -200,7 +200,13 @@ func (h *host) closed(name string) {
 		}
 	}
 	last := len(h.open) == 0
+	quitting := h.quitting
 	h.mu.Unlock()
+	if quitting != nil {
+		// A window that closed has nothing left to save: its own close
+		// asked before losing anything.
+		quitting.answer(name, true)
+	}
 	for _, w := range with {
 		w.Close()
 	}

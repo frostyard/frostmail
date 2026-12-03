@@ -132,7 +132,7 @@ the desktop. ADR-0063 stands until the owner accepts this one.
   the shell would multiplex JSON-RPC and route view subscriptions, and
   would parse the API it now only carries.
 - **Wails' generated bindings in place of calls by name:** the build would
-  need Wails' command-line tool. 21 methods called by name, with a test
+  need Wails' command-line tool. 22 methods called by name, with a test
   that holds the 2 lists together, need only `go build` and Vite.
 - **The page's own menus and dialogs, as the React app drew them:** they
   work, and stay for a narrow window's sheets and a browser. They are not

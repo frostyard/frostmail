@@ -737,7 +737,7 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   connection's; the page's session then connects again. A local socket
   that ends under a window, by maild's close or a failed read, is the
   problem record `bridge.socket_lost`.
-- **The service `Shell`** (`shell.go`, `frontend/src/shell/core.ts`): 21
+- **The service `Shell`** (`shell.go`, `frontend/src/shell/core.ts`): 22
   methods the page calls by name, which open windows, open a link or an
   attachment after `opener`'s check, show notifications, read and change
   the choice of maild, and ask GTK for a menu or the window menu.
@@ -756,6 +756,15 @@ shows when its page has rendered, or after 1.5 s. Settings closes with
 the main window; the others outlive it, and the app ends with its last
 window. With the tray chosen and hosted (ADR-0060), closing the main
 window hides it.
+
+Quit, from the tray or Ctrl+Q, first asks each compose window whether
+maild holds what it shows (`quit.go`). A window answers when its saves
+are done, the one in flight and any edit queued behind it, and the app
+quits when every window answered that its draft is saved. A window whose
+save failed, or that says nothing for 30 s, keeps the app open and comes
+forward with its edits and the error. Send, Send Later and Close wait for
+the same answer: nothing is sent from a draft maild did not take, and
+Close asks before it loses one.
 
 Every window draws its own title bar. The shell gives the window GTK's
 client-side frame with a hidden title bar, so the desktop draws the
@@ -820,8 +829,13 @@ The host has no GTK headers, so the targets run in the nsl machine
   `build/frostmail-wails`.
 - `make wails-ui-check` runs Biome, the type check and Vitest.
 - `make wails-test` vets and tests the shell.
-- `make wails-live` runs the same tests with the live ones, in a real
-  GTK 4 window under Xvfb ([design/testing.md](testing.md)).
+- `make wails-live` builds the UI, then runs the same tests with the live
+  ones, in a real GTK 4 window under Xvfb
+  ([design/testing.md](testing.md)). On Ubuntu 24.04, AppArmor refuses
+  the user namespace WebKitGTK's sandbox needs, and the app ends at its
+  start; CI's job allows it with a sysctl, so the tests run with the
+  sandbox on.
+- `make ci` runs all of these.
 - `make wails-shot` takes pictures of the client on made-up mail.
 
 `FROSTMAIL_DEVTOOLS=1` enables WebKit's inspector (Ctrl+Shift+I), and

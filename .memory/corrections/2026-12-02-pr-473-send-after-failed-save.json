@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "compose (Wails client)",
+  "correction": "Send, Send Later and Close act on the draft maild holds, so each waits for a save that succeeded. flush() resolves to whether maild took the save, and saved() loops until nothing is dirty or a save fails. A failed draft.update stops the send, keeps the edits and the error in the window, and Close asks before it loses them. A flush that swallowed the rejection let draft.send go out with the older stored recipients, subject or body.",
+  "evidence": "frostmail#473 review of a02c1cad (openbotgit[bot]), ComposeWindow.tsx: flush() caught draft.update's rejection and resolved, and sendNow awaited it and called draft.send",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.test.tsx (does not send when the latest save fails, and keeps the edits; asks before closing a draft whose save failed)"
+}

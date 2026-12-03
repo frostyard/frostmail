@@ -150,7 +150,7 @@ else
 	go test -race $(RACE_FLAGS) $$pkgs
 endif
 
-ci: verify ui-check nsgo-test nsgo-build nsgo-build-windows ## verify plus race tests and the app checks
+ci: verify ui-check nsgo-test nsgo-build nsgo-build-windows wails-ui-check wails-build wails-test wails-live ## verify plus race tests and the app checks
 	$(MAKE) --no-print-directory race
 
 vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
@@ -372,7 +372,9 @@ wails-build: wails-ui ## Build the Wails client into build/frostmail-wails (nsl:
 wails-test: ## Vet and test the Wails client's Go shell (nsl)
 	$(IN_NSL) 'cd $(WAILS) && go vet . && go vet -tags integration . && go test .'
 
-wails-live: ## Run the Wails client's tests with its live ones, in a real GTK 4 window under Xvfb (nsl; after make wails-ui)
+# The live tests show the built UI, which the Go program embeds, so the UI
+# is built first: the target works from a clean checkout.
+wails-live: wails-ui ## Run the Wails client's tests with its live ones, in a real GTK 4 window under Xvfb (nsl)
 	$(IN_NSL) 'scripts/wails-live.sh'
 
 # Pictures of the client on made-up mail (tools/uifixture's showcase), into

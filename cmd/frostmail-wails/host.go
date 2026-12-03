@@ -54,6 +54,9 @@ type host struct {
 	hosts   *trayhost.Hosts
 	menus   menus
 	stopped atomic.Bool
+	// quitting is the Quit that waits for the compose windows' saves, if
+	// one does (quit.go).
+	quitting *quitWait
 }
 
 func newHost(getenv func(string) string, socketLost func(error)) *host {
@@ -107,22 +110,6 @@ func (h *host) startTray() {
 	tray.SetMenu(menu)
 	tray.OnClick(func() { h.openMessage(0) })
 	h.tray = tray
-}
-
-// quitGrace is how long the windows have to save what they hold before the
-// app quits.
-const quitGrace = 400 * time.Millisecond
-
-// quit ends the app from the tray or Ctrl+Q. A compose window saves its
-// draft a moment after the last key; the windows are told first, so each
-// saves now, and the app quits after quitGrace. Closing the main window no
-// longer hides it in the tray.
-func (h *host) quit() {
-	if h.stopped.Swap(true) {
-		return
-	}
-	h.app.Event.Emit(eventQuitting)
-	time.AfterFunc(quitGrace, h.app.Quit)
 }
 
 // command asks the main window's page to run one of its commands

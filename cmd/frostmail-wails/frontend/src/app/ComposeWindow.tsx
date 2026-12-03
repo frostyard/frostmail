@@ -18,7 +18,7 @@ import { uploadFile } from "../lib/upload";
 import { closeFrameWindow } from "../lodge/frameWindow";
 import type { Client, Draft, DraftAttachment, DraftContent, Identity } from "../rpc/gen/api";
 import { filesAsBytes, remoteMaild } from "../rpc/transport/wails";
-import { isDesktop } from "../shell/core";
+import { invoke, isDesktop } from "../shell/core";
 import { ask, open as openFiles } from "../shell/dialog";
 import { FILES_DROPPED, listen, QUITTING } from "../shell/event";
 import { getCurrentWindow } from "../shell/window";
@@ -109,24 +109,38 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const dirty = useRef(false);
   const touched = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  const saving = useRef<Promise<void>>(Promise.resolve());
+  const saving = useRef<Promise<boolean>>(Promise.resolve(true));
 
-  const flush = useCallback((): Promise<void> => {
+  // flush saves what was edited since the last save, after any save in
+  // flight, and resolves to whether maild took it. A save that failed
+  // leaves the draft dirty, so the next flush sends it again.
+  const flush = useCallback((): Promise<boolean> => {
     clearTimeout(timer.current);
     if (!dirty.current) return saving.current;
     dirty.current = false;
     const next = saving.current.then(() =>
       client.draft.update({ id, content: latest.current }).then(
-        () => undefined,
+        () => true,
         (err: unknown) => {
           dirty.current = true;
           setError(`The draft was not saved: ${message(err)}`);
+          return false;
         },
       ),
     );
     saving.current = next;
     return next;
   }, [client, id]);
+
+  // saved saves until maild holds what the window shows, and resolves false
+  // as soon as a save fails. Whoever acts on the stored draft waits for it:
+  // maild sends, and keeps, the draft it holds, not the one on screen.
+  const saved = useCallback(async (): Promise<boolean> => {
+    for (;;) {
+      if (!(await flush())) return false;
+      if (!dirty.current) return true;
+    }
+  }, [flush]);
 
   const change = useCallback(
     (patch: Partial<DraftContent>) => {
@@ -140,18 +154,25 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     [flush],
   );
 
-  // Save what is left when the window goes away, and when the app is about
-  // to quit: the shell says so first, and waits a moment (host.go, quit).
+  // Save what is left when the window goes away. When the app is about to
+  // quit, the shell asks first and waits for this window's answer: whether
+  // maild holds what the window shows (cmd/frostmail-wails, quit.go). On a
+  // failed save the shell does not quit, and the window stays with its
+  // edits and the error.
   useEffect(() => {
     const onHide = () => void flush();
     window.addEventListener("pagehide", onHide);
-    const quitting = isDesktop() ? listen<unknown>(QUITTING, onHide) : null;
+    const quitting = isDesktop()
+      ? listen<unknown>(QUITTING, () => {
+          void saved().then((ok) => invoke("quit_saved", { ok }).catch((err: unknown) => console.warn("quit", err)));
+        })
+      : null;
     return () => {
       window.removeEventListener("pagehide", onHide);
       void quitting?.then((off) => off());
       void flush();
     };
-  }, [flush]);
+  }, [flush, saved]);
 
   const editor = useEditor({
     extensions: composeExtensions(),
@@ -282,7 +303,13 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
       setBusy(true);
       setError("");
       try {
-        await flush();
+        // maild sends the draft it holds. With a save that failed, that is
+        // an older one: other recipients, another subject or body. Nothing
+        // is sent then, and the edits stay in the window with the error.
+        if (!(await saved())) {
+          setBusy(false);
+          return;
+        }
         await client.draft.send(at ? { id, sendAt: at.toISOString() } : { id });
         closeWindow();
       } catch (err) {
@@ -290,7 +317,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         setBusy(false);
       }
     },
-    [canSend, flush, client, id],
+    [canSend, saved, client, id],
   );
 
   // send checks the attachment reminder first; Send Anyway calls sendNow.
@@ -338,11 +365,16 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     if (props.fresh && !touched.current) {
       clearTimeout(timer.current);
       await client.draft.delete({ id }).catch(() => {});
-    } else {
-      await flush();
+    } else if (!(await saved())) {
+      // Closing would lose what maild did not take: the user says so first.
+      const text = "The latest changes to this draft were not saved. Close the window and lose them?";
+      const lose = isDesktop()
+        ? await ask(text, { title: "Close Without Saving?", kind: "warning", okLabel: "Close" })
+        : window.confirm(text);
+      if (!lose) return;
     }
     closeWindow();
-  }, [props.fresh, client, id, flush]);
+  }, [props.fresh, client, id, saved]);
 
   const onCommand = useCallback(
     (cmd: ComposeCommand) => {

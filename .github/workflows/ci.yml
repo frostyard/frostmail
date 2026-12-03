@@ -244,6 +244,13 @@ jobs:
         run: make wails-ui-check IN_NSL='sh -c'
       - name: Build the UI and the client
         run: make wails-build IN_NSL='sh -c'
+      # WebKitGTK starts its web process in a bubblewrap sandbox, which needs
+      # an unprivileged user namespace. Ubuntu 24.04's AppArmor refuses one
+      # ("bwrap: setting up uid map: Permission denied"), and WebKitGTK then
+      # ends the app. The runner allows it for this job, so the live tests
+      # run the app with its sandbox on, as a desktop does.
+      - name: Allow WebKitGTK's sandbox its user namespace
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: The shell's tests, and the live tests in a window
         run: make wails-test wails-live IN_NSL='sh -c'
 

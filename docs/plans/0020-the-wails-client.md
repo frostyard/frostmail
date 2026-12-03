@@ -80,7 +80,9 @@ a notification server. The window's client-side frame was seen under Xvfb
 with `xcompmgr` only, where its shadow does not show in a picture of the
 root window. Nothing observed a title bar's window menu, a window's drag
 or resize by its frame, spelling, a dropped file, the launcher's count,
-Quit's saving of an open draft, sending mail, or a maild behind lodge.
+Quit with an open draft in a window (its waiting is tested without one:
+`ComposeWindow.quit.test.tsx`, `TestQuitWaitsForEverySave`), sending
+mail, or a maild behind lodge.
 The shell passes `go vet` for Windows and was built for no Windows
 artifact. No person has used the app.
 

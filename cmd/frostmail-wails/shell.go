@@ -288,6 +288,18 @@ func (s *Shell) ContextMenu(ctx context.Context, items []MenuEntry, x, y int) (s
 	return s.h.popupMenu(ctx, w, items, x, y)
 }
 
+// QuitSaved is the calling compose window's answer to a Quit: whether
+// maild holds what the window shows. The app quits when every compose
+// window answered that it does (quit.go).
+func (s *Shell) QuitSaved(ctx context.Context, saved bool) error {
+	w, err := window(ctx)
+	if err != nil {
+		return err
+	}
+	s.h.quitSaved(w.Name(), saved)
+	return nil
+}
+
 // SetBadge shows the All Inboxes unread count on the launcher icon and the
 // tray.
 func (s *Shell) SetBadge(count int64) { s.h.setUnread(count) }

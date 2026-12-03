@@ -40,6 +40,7 @@ const COMMANDS = {
   chrome: () => ["Chrome"],
   context_menu: (a: Args) => ["ContextMenu", a.items, a.x, a.y],
   badge: (a: Args) => ["SetBadge", a.count],
+  quit_saved: (a: Args) => ["QuitSaved", a.ok],
 } as const satisfies Record<string, (a: Args) => readonly [string, ...unknown[]]>;
 
 type Args = Record<string, unknown>;

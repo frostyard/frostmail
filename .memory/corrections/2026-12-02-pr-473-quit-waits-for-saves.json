@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "quit (Wails client)",
+  "correction": "Quit asks each compose window and waits for its answer, not for a fixed time: a window answers when the save in flight and every edit queued behind it are saved, and the app quits only when every window answered saved. A failed save, or no answer in 30 s, keeps the app open and raises the window. A 400 ms timer could end the app while a slow save, as over Lodge, still held the newest edit behind it.",
+  "evidence": "frostmail#473 review of a02c1cad (openbotgit[bot]), host.go: quit() emitted an event and called Quit after quitGrace, and the compose listener's flush queued behind any save in flight",
+  "promoted_to": "cmd/frostmail-wails/quit.go (quitWait; TestQuitWaitsForEverySave, TestQuitIsHeldByAnUnsavedDraft) and frontend/src/app/ComposeWindow.quit.test.tsx"
+}
