@@ -1,6 +1,6 @@
 # 0070 — Read the web view out of Wails' window on Windows
 
-- **Status:** Proposed
+- **Status:** Accepted (Brian, 2026-12-03)
 - **Date:** 2026-12-03
 
 ## Context

@@ -241,7 +241,7 @@ view out of Wails' window by reflection and sets the policy with
 WebView2's own COM calls, from Go with no cgo
 (`cmd/frostmail-wails/native_windows.go`;
 [ADR-0070](docs/adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
-Proposed: Brian has not accepted it). The policy has a part Linux does
+Accepted, Brian, 2026-12-03). The policy has a part Linux does
 not have: every request of a web view that is not the app's own is
 answered in the app, since WebView2 sends a refused navigation's
 request. The live tests pass in a real WebView2 window on the Windows

@@ -7,8 +7,8 @@
   each property's failure case (Phase 1, The record, which names what
   the runs do not show);
   [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
-  the read of Wails' window it rests on, is Proposed, and CI does not
-  run the tests yet. Brian set the
+  the read of Wails' window it rests on, is Accepted (Brian,
+  2026-12-03), and CI does not run the tests yet. Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
   planner answered the plan the same day (Beside the suite kit, The
@@ -196,7 +196,8 @@ Written to be read without this repository's history. The design is
 [design/desktop.md, The page policy on WebView2](../design/desktop.md#the-page-policy-on-webview2),
 and the choice is
 [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
-which is Proposed: the owner has not accepted it.
+which Brian accepted on 2026-12-03, after the runs below: "Accept
+ADR-0070".
 
 **The way chosen** is the second candidate. The shell reads a window's
 `ICoreWebView2` out of Wails' `WebviewWindow` by reflection, through the
@@ -306,10 +307,9 @@ again (run 5).
   app in a window on Windows, and no picture of it was reviewed. Its
   window has no frame of Windows' yet (Phase 3).
 
-**Still open in this phase:** the owner's acceptance of ADR-0070; CI's
-Windows job running the shell's tests and the live tests, with what its
-log must show (Done when); and the design section and this record on
-main.
+**Still open in this phase:** CI's Windows job running the shell's
+tests and the live tests, with what its log must show (Done when); and
+the design section and this record on main.
 
 ## Phase 2 — The reader and the policy, on a Windows desktop (M)
 
@@ -493,9 +493,6 @@ After Phase 5 closes.
 
 ## Open questions
 
-- **How the shell reaches the web view:** by the reflection read of
-  [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
-  which is Proposed and waits for the owner (Phase 1, The record).
 - **Whether to ask Wails' maintainers for a navigation and a new-window
   hook:** a public post, so the owner's to decide. It would let a later
   Wails replace the read.

@@ -85,7 +85,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0067 — The Flatpak takes the Wails client's UI as built files](adr/0067-the-flatpak-takes-the-ui-as-built-files.md) (Accepted)
 - [0068 — Serve the React UI as Lodge's mail app](adr/0068-serve-the-react-ui-as-lodges-mail-app.md) (Accepted)
 - [0069 — Make the Wails client the Windows desktop app](adr/0069-make-the-wails-client-the-windows-desktop-app.md) (Accepted)
-- [0070 — Read the web view out of Wails' window on Windows](adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) (Proposed)
+- [0070 — Read the web view out of Wails' window on Windows](adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) (Accepted)
 
 ### Design
 
