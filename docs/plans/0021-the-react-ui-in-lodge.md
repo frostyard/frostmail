@@ -584,12 +584,12 @@ rules, are his, later.
 
 | Item | What was observed |
 | --- | --- |
-| 1. `make deb-check` on the new `.deb` | `make deb` at `665bec4d` built `frostyard-maild_0.0.0-665bec4d-snapshot_amd64.deb` (sha256 `6329feff…201b8f`), and its `deb-check` said the package is ok |
-| 1, the failure case | With the NSGo web build of `30ae4bdf` (the commit before the switch, built by its `make web-build`) in `build/web`, `make deb` exited 2 at `deb-check`, with 6 errors: no `assets/index-*.css`, no `assets/*.woff2`, and `nsgo.json`, `assets/app.6b822b7059.wasm`, `assets/nsgo.455f930283.js` and `assets/wasm_exec.0c949f4996.js` each named as a file the package must not hold |
+| 1. `make deb-check` on the new `.deb` | `make deb` at `ff00e212`, which holds row A and its click, built `frostyard-maild_0.0.0-ff00e212-snapshot_amd64.deb` (sha256 `164e2513…5b795b`), and its `deb-check` said the package is ok |
+| 1, the failure case | On `665bec4d`'s tree, whose `deb-check` recipe is the same: with the NSGo web build of `30ae4bdf` (the commit before the switch, built by its `make web-build`) in `build/web`, `make deb` exited 2 at `deb-check`, with 6 errors: no `assets/index-*.css`, no `assets/*.woff2`, and `nsgo.json`, `assets/app.6b822b7059.wasm`, `assets/nsgo.455f930283.js` and `assets/wasm_exec.0c949f4996.js` each named as a file the package must not hold |
 | 2. Phase 1's test with `--deb` | `dev/lodge/ui-smoke.py --deb` with `--attendance` passed 2 times on that `.deb`, whose maild served its web build, with the 7 observations (below) |
 | 3. CI's snapshot `.deb` job | Not observed yet: it runs on the pull request |
 | 4. No workflow and no make target names the NSGo web build | `TestNothingCallsTheNSGoWebBuild` (`internal/workflowcheck/webbuild_test.go`) read the Makefile and 5 workflows and passed |
-| 4, the failure cases | With the step `run: make nsgo-lodge-app IN_NSL='sh -c'` back in `ci.yml`, the test failed and named `ci.yml:209`. With `GOOS=js GOARCH=wasm go build` back in `nsgo-test`'s recipe, it failed and named `Makefile:398`. `TestNSGoWebBuildCallers` holds both lines, the old `web-build` recipe and the loader's targets as cases, with comments and the React build's lines as the cases that must pass |
+| 4, the failure cases | On `665bec4d`'s tree: with the step `run: make nsgo-lodge-app IN_NSL='sh -c'` back in `ci.yml`, the test failed and named `ci.yml:209`; with `GOOS=js GOARCH=wasm go build` back in `nsgo-test`'s recipe, it failed and named `Makefile:398`. On `ff00e212`'s tree: with `run: make ui-check IN_NSL='sh -c'` in place of `make wails-ui-check`, it failed and named the 2 `run:` lines, `ci.yml:240` and `ci.yml:275`, and not the job's `name:` line, `ci.yml:260`. `TestNSGoWebBuildCallers` holds both lines, the old `web-build` recipe and the loader's targets as cases, with comments and the React build's lines as the cases that must pass |
 
 **The 2 runs on the `.deb`,** in headless Firefox 153.8.0esr:
 
@@ -599,13 +599,20 @@ rules, are his, later.
 | 2 | `sandbox="allow-popups allow-popups-to-escape-sandbox"`, `referrerpolicy="no-referrer"`, the page's origin `null`, 0 scripts | the same |
 | 3 | `/mail`, `/mail/message/6`; history entries wide 1 then 1, narrow 1 then 2; Back to `/mail` | the same |
 | 4 | `/mail/compose/1?fresh`, 1 window | the same |
-| 5 | hidden, not attended after 90 s; attended 0.9 s after the return; counts 1, 0, 1; a second app in front 100 s, the count stayed 1; closed, 0 | 90 s; 1.1 s; the same |
+| 5 | hidden, not attended after 90 s; attended 1.1 s after the return; counts 1, 0, 1; a second app in front 100 s, the count stayed 1; closed, 0 | 90 s; 1.1 s; the same |
 | 6 | 0 calls of the desktop shell, 0 errors and warnings, 1 document; the same after the return and with the second app in front | the same |
 | 7 | 0 window buttons; nothing from a double click or a right click on the title bar | the same |
 
-**The other gates:** `make nsgo-test`, `make nsgo-build` and `make
-nsgo-build-windows` exited 0 after the client's web files went. `make
-lodge-ui-app` staged `build/web`. `TestWebBuildIsTheReactUI` holds the
+An earlier `.deb`, of `665bec4d`, before row A's click was merged in,
+passed the same 2 runs with the same observations (0.9 s and 1.1 s at
+the return).
+
+**The other gates,** on `ff00e212`'s tree: `make verify` exited 0.
+`make wails-ui-check` (325 files, 1866 tests passed, 1 skipped), `make
+wails-build`, `make wails-test` and `make wails-live` exited 0. `make
+nsgo-test`, `make nsgo-build` and `make nsgo-build-windows` exited 0
+after the client's web files went. `make lodge-ui-app` staged
+`build/web`. `TestWebBuildIsTheReactUI` holds the
 recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
 `TestUISmokeDebNeedsAFile` the `--deb` argument's check.
 
