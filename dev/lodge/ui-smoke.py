@@ -407,7 +407,7 @@ def smoke(tools, staged, root, cleanup, attendance, deb=None):
             raise RuntimeError(f"the frame loaded {len(documents)} documents {after}: {documents}")
 
     quiet("during the steps")
-    seen["6 documents the frame loaded"] = documents
+    seen["6 documents the frame loaded"] = list(documents)  # item 8 loads more
     seen["6 errors and warnings"] = 0
     seen["6 calls of the desktop shell"] = 0
 

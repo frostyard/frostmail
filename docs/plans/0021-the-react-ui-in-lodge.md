@@ -8,7 +8,7 @@
   and Brian chose the rows built before the switch, "Row A only" (Phase
   2, The owner's choice), from a table that did not yet have row M, a
   hidden tab's reminders after its socket closes, which is an open
-  question. Phase 3 is built (2026-12-03) and not released:
+  question, or row N, the modules' URLs, which the switch builds. Phase 3 is built (2026-12-03) and not released:
   row A (Phase 3, Row A's record) and the switch (Phase 3, The switch's
   record, which names what CI has not yet shown). Phase 4 is not started.
   Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
@@ -604,9 +604,11 @@ rules, are his, later.
 
 | Item | What was observed |
 | --- | --- |
-| 1. `make deb-check` on the new `.deb` | `make deb` at `ff00e212`, which holds row A and its click, built `frostyard-maild_0.0.0-ff00e212-snapshot_amd64.deb` (sha256 `164e2513…5b795b`), and its `deb-check` said the package is ok |
+| 1. `make deb-check` on the new `.deb` | `make deb` at `34eb7f98`, which holds row A, its click and the review's 2 fixes (below), built `frostyard-maild_0.0.0-34eb7f98-snapshot_amd64.deb` (sha256 `35b60229…158271`), and its `deb-check`, with the page's check, said the package is ok |
 | 1, the failure case | On `665bec4d`'s tree, whose `deb-check` recipe is the same: with the NSGo web build of `30ae4bdf` (the commit before the switch, built by its `make web-build`) in `build/web`, `make deb` exited 2 at `deb-check`, with 6 errors: no `assets/index-*.css`, no `assets/*.woff2`, and `nsgo.json`, `assets/app.6b822b7059.wasm`, `assets/nsgo.455f930283.js` and `assets/wasm_exec.0c949f4996.js` each named as a file the package must not hold |
-| 2. Phase 1's test with `--deb` | `dev/lodge/ui-smoke.py --deb` with `--attendance` passed 2 times on that `.deb`, whose maild served its web build, with the 7 observations (below) |
+| 1, the second failure case | With the desktop's build of the UI (`make wails-ui`) copied into `build/web`, `make deb` exited 2 at `deb-check`, with 2 errors: `index.html loads /assets/index-NN8YIhZ_.js, which is not under /app/mail/`, and the same for `/assets/index-trzBEwKa.css` |
+| 2. Phase 1's test with `--deb` | `dev/lodge/ui-smoke.py --deb` with `--attendance` passed 2 times on that `.deb`, whose maild served its web build, with the 8 observations (below) |
+| 2, the failure case | On the staged build of `ff00e212`, without the modules' routes, the test failed at item 8: `at /mail/calendar the module shown is 'Mail', after a reload 'Mail', and the shell's address is /mail` |
 | 3. CI's snapshot `.deb` job | Not observed yet: it runs on the pull request |
 | 4. No workflow and no make target names the NSGo web build | `TestNothingCallsTheNSGoWebBuild` (`internal/workflowcheck/webbuild_test.go`) read the Makefile and 5 workflows and passed |
 | 4, the failure cases | On `665bec4d`'s tree: with the step `run: make nsgo-lodge-app IN_NSL='sh -c'` back in `ci.yml`, the test failed and named `ci.yml:209`; with `GOOS=js GOARCH=wasm go build` back in `nsgo-test`'s recipe, it failed and named `Makefile:398`. On `ff00e212`'s tree: with `run: make ui-check IN_NSL='sh -c'` in place of `make wails-ui-check`, it failed and named the 2 `run:` lines, `ci.yml:240` and `ci.yml:275`, and not the job's `name:` line, `ci.yml:260`. `TestNSGoWebBuildCallers` holds both lines, the old `web-build` recipe and the loader's targets as cases, with comments and the React build's lines as the cases that must pass |
@@ -622,17 +624,39 @@ rules, are his, later.
 | 5 | hidden, not attended after 90 s; attended 1.1 s after the return; counts 1, 0, 1; a second app in front 100 s, the count stayed 1; closed, 0 | 90 s; 1.1 s; the same |
 | 6 | 0 calls of the desktop shell, 0 errors and warnings, 1 document; the same after the return and with the second app in front | the same |
 | 7 | 0 window buttons; nothing from a double click or a right click on the title bar | the same |
+| 8 | `/mail/calendar`, `/mail/people` and `/mail/tasks`: entered directly, the module bar showed Calendar, People and Tasks pressed; after a reload the same, each with its own address. The module bar's Mail took the address to `/mail`, and Back to `/mail/tasks`, with Tasks shown. 0 errors, warnings and shell calls there | the same |
 
-An earlier `.deb`, of `665bec4d`, before row A's click was merged in,
-passed the same 2 runs with the same observations (0.9 s and 1.1 s at
-the return).
+In these 2 runs item 6's line listed 7 documents: the 1 of the steps,
+which item 6 read, and the 6 of item 8's entries and reloads, since the
+line was printed from the list at the end. The test now prints item 6's
+own; no run has shown that line yet.
 
-**The other gates,** on `ff00e212`'s tree: `make verify` exited 0.
-`make wails-ui-check` (325 files, 1866 tests passed, 1 skipped), `make
+2 earlier `.deb`s passed the first 7 items 2 times each with the same
+observations: of `665bec4d`, before row A's click was merged in (0.9 s
+and 1.1 s at the return), and of `ff00e212`, before the review's fixes
+(1.1 s and 1.1 s).
+
+**After the review of the switch** (frostmail#493, 2026-12-03), 2 fixes
+in `34eb7f98`:
+
+- **The modules' URLs** (Phase 2, row N). `lodge/routes.ts` and
+  `lodge/shell.ts` put the module in the route. On the route code as it
+  was, 5 of `lodge/shell.test.ts`'s 12 cases failed: the 3 direct
+  entries on `expected 'mail' to be 'calendar'` (and `'people'`,
+  `'tasks'`), and the 2 of a module pushed and of a module under a
+  window on the routes reported. Item 8 above is the same in a browser.
+- **The page's base.** `deb-check.py --page` reads the entry page (item
+  1's second failure case). `TestDebCheckFailsAnotherWebBuild` feeds the
+  check 13 bad packages, 7 of them pages, and each failed on its own
+  error. The checker's web tests had still been the NSGo build's (a
+  `.wasm` file required, a font refused), which the switch had missed.
+
+**The other gates,** on `34eb7f98`'s tree: `make verify` exited 0.
+`make wails-ui-check` (325 files, 1872 tests passed, 1 skipped), `make
 wails-build`, `make wails-test` and `make wails-live` exited 0. `make
-nsgo-test`, `make nsgo-build` and `make nsgo-build-windows` exited 0
-after the client's web files went. `make lodge-ui-app` staged
-`build/web`. `TestWebBuildIsTheReactUI` holds the
+lodge-ui-app` staged `build/web`. `make nsgo-test`, `make nsgo-build`
+and `make nsgo-build-windows` exited 0 on `ff00e212`'s tree, after the
+client's web files went; no file of the NSGo client changed since. `TestWebBuildIsTheReactUI` holds the
 recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
 `TestUISmokeDebNeedsAFile` the `--deb` argument's check.
 
@@ -649,7 +673,12 @@ recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
   true, in a client that Windows alone has. They were left as they are.
 - **The specs' text for the React build** (`specs/lodge-app.md`, The web
   build) is the text of 2026-11-26 brought up to date by reading the
-  code. The 7 items above are what a browser showed of it.
+  code. The 8 items above are what a browser showed of it.
+- **Inside a module, nothing is in the route:** a day of the calendar, a
+  contact or a task is not kept by a reload, as before.
+- **The module's route in a narrow window,** and with Compose open over
+  a module in a browser, were not driven: the unit tests hold the
+  second.
 
 ## Phase 4 — On the owner's Lodge (S)
 
