@@ -715,7 +715,7 @@ opens once the window has its new connection.
 
 `cmd/frostmail-wails` is the desktop app on Wails v3
 ([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md),
-proposed; [plan 0020](../plans/0020-the-wails-client.md)). It is built
+accepted 2026-12-02; [plan 0020](../plans/0020-the-wails-client.md)). It is built
 beside the NSGo client, which stays the released one. This section says
 how it works; the sections above describe what a desktop client does, and
 hold for it unless this section says otherwise.

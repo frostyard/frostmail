@@ -1,9 +1,10 @@
 # Plan 0020: The Wails client
 
-- **Status:** Proposed (2026-12-02), with
+- **Status:** In progress, with
   [ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)
-  (Proposed). Phase 1 is built. Phase 2 has the owner's first run
-  (2026-12-02) and is open. No later phase has started.
+  (Accepted, Brian, 2026-12-02). Phase 1 is built and merged (#473,
+  2026-12-02). Phase 2 has the owner's 2 reports of that day and is open.
+  No later phase has started.
 
 This plan brings the desktop app to Wails v3: the React UI of the first
 desktop app, restored, with a Go shell in place of Tauri's Rust
@@ -108,6 +109,24 @@ Phase 1 did not observe (the window's frame on his compositor, the tray
 icon, the accent color, notifications, spelling, a dropped file, the
 launcher's count, Quit's saving of a draft). The phase stays open until
 the record has them.
+
+### The owner's second report (2026-12-02)
+
+After #473 merged, Brian accepted ADR-0066 with these words: "desktop
+testing all succeed, draft saved on quit".
+
+What this shows: on his desktop, Quit with a draft open saved the draft,
+which neither Phase 1 nor his first run observed; and his own testing of
+the client on his desktop found nothing wrong. What it does not say: the
+build he ran (Quit's wait for a compose window's save came with commit
+5c33ac64), what his testing held, whether he sent mail, and what he saw
+of each other item Phase 1 did not observe (the window's frame on his
+compositor, the tray icon, the accent color, notifications, spelling, a
+dropped file, the launcher's count). The 2 open questions below are not
+answered by it.
+
+The phase stays open: its "Done when" asks for those, or for the owner's
+word that the phase closes without them.
 
 ## Phase 3 — What the NSGo client has that this one lacks
 
