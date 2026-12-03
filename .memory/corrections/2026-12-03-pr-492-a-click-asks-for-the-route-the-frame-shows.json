@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "cmd/frostmail-wails/frontend (a notification's click in the build for lodge)",
+  "correction": "A click that brings mail forward in lodge asks the shell for the route the frame should show after it, not for the route under a window: the shell's navigate to another route closes the window the frame shows. Its test runs in the build's lodge mode, with the page wired to a shell that sends navigate as a later task, and starts from the state the real app is in: the main window has already opened the reminders on the same event.",
+  "evidence": "frostmail#492 review of 30ae4bdf (openbotgit[bot]), frontend/src/app/announce.ts: the reminder notification's click called show(), which opens the mail's own route, then openReminders(), which returns while a frame window is open; lodge's navigate then cleared the reminders, or Compose. The first test started with no frame window, outside lodge mode, and missed it. Guard: app/announce.reminders.lodge.test.ts, 3 cases; 2 fail on the click as it was, on the frame showing no window.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/announce.reminders.lodge.test.ts"
+}
