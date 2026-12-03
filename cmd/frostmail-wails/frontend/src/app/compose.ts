@@ -61,6 +61,15 @@ export async function startDraft(client: Client, kind: DraftKind, sourceId?: num
   await openCompose(d.id, true);
 }
 
+/**
+ * startNewMessage creates a new message and opens it. It is written from
+ * accountId when one is given; without one maild takes the first account.
+ */
+export async function startNewMessage(client: Client, accountId?: number): Promise<void> {
+  const d = await client.draft.create(accountId === undefined ? { kind: "new" } : { kind: "new", accountId });
+  await openCompose(d.id, true);
+}
+
 /** composeTo opens a new message to an address (the People module, contact cards). */
 export async function composeTo(client: Client, address: string, name = ""): Promise<void> {
   const d = await client.draft.create({ kind: "new", to: [{ name, address }] });
