@@ -12,10 +12,12 @@
   row A (Phase 3, Row A's record) and the switch (Phase 3, The switch's
   record), merged on 2026-12-03 (frostmail#493). Phase 4 is in progress:
   main's snapshot `.deb` is installed on the owner's Lodge (2026-12-03,
-  Phase 4, The install's record). He tried it on a desktop and a phone
-  the same day and named nothing wrong (Phase 4, The owner's words); the
-  phase stays open, since his words do not say that he read and sent
-  mail.
+  Phase 4, The install's record). Phase 4 is closed (2026-12-03) on
+  the owner's word: Brian read and sent a message with it on a desktop
+  and a phone and said to close the phase, without some of its "Done
+  when" evidence (Phase 4, Closed on the owner's word, which names each
+  missing piece). The bug he found, a new message always from the first
+  account, is frostmail#495, not fixed in the phase.
   Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
@@ -774,10 +776,43 @@ did not wait for mail arriving or reminder checks."
 | A due reminder while a second Lodge app is in front (row A) | Not tried: "did not wait for … reminder checks". A reminder's notification worked; he did not say where mail was then |
 | A reminder that falls due while the tab has been hidden for more than 2 minutes (row M) | Not tried, by the same words |
 
-He named nothing wrong. **The phase stays open:** his words do not say
-that he read and sent mail, which the "Done when" asks first, and no one
-has accepted closing without it. The 3 things not tried are recorded as
-not tried, which the "Done when" allows.
+He named nothing wrong then, and the phase stayed open: those words do
+not say that he read and sent mail, which the "Done when" asks first.
+
+Asked whether he read and sent a message, he wrote: "read and sent a
+message. one bug: I can't select my gmail account as send-from, it's not
+an option no matter where I am when I click on the compose button.
+Probably pre-existing bug though. close p4, file the issue, let's
+continue".
+
+### Closed on the owner's word (2026-12-03)
+
+Phase 4 is closed. Brian said that he read and sent a message with the
+build on his Lodge, on a desktop and a phone, and said to close the
+phase. What the "Done when" asks and the record does not hold, which he
+accepted closing without:
+
+- **What a notification's click did.** He said the notification and the
+  reminder work, not what a click opened.
+- **An attachment opened.** He said one was saved.
+- **Which browsers.** He named none (Open questions).
+
+The 3 things he did not try are recorded as not tried, as the "Done
+when" allows: mail arriving with a second Lodge app in front, a due
+reminder with a second app in front (row A), and a reminder due in a
+tab hidden for more than 2 minutes (row M).
+
+**The bug he found is not fixed in this phase,** which said that what he
+finds wrong is fixed here before a release holds the build. On his word
+("file the issue") it is frostmail#495: a new message is always a draft
+of the first account, and From offers only that account's identities.
+He thought it older than the switch. The code says otherwise, by
+reading, with no test yet: the NSGo client gave a new message the
+selected mailbox's account (`cmd/frostmail-nsgo/compose.go`, `newDraft`),
+and the React UI gives `draft.create` none
+(`frontend/src/app/compose.ts`, `startDraft`). So Lodge has it since the
+switch, and the Linux desktop since `v0.13.0`. Neither comparison of the
+2 clients had the row.
 
 ## The owner's answers
 
