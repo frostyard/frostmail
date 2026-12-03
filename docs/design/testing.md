@@ -17,7 +17,7 @@
 | Wails client, UI | `cmd/frostmail-wails/frontend/src/**/*.test.{ts,tsx}`: Vitest on happy-dom, against `rpc/mock`, with the shell's modules (`src/shell`) mocked where a test needs an answer of the shell | `make wails-ui-check` |
 | Wails client, shell | `cmd/frostmail-wails/shell_test.go`: the navigation policy, the parts cache and its policies, the windows' roles, the line bridge on a socket, the desktop's settings as the page reads them, and the page's and the shell's lists of calls | `make wails-test` |
 | Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files raw in the reader's frame, against a canary server; a page that asks its window to go elsewhere; links pressed with the X server's pointer (`xdotool`) | `make wails-live`, under Xvfb |
-| Wails client, real WebView2 window | The same tests on a Windows desktop, with `cmd/frostmail-wails/live_windows_test.go`: links pressed through WebView2's own input; the web view is found by the read of [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and has the policy; the web view Wails makes after the browser process is ended refuses as the first did. `FROSTMAIL_LIVE_SKIP` leaves a part of the policy off for a failure case ([design/desktop.md](desktop.md#the-page-policy-on-webview2)) | `scripts\wails-live.ps1`, by hand on a Windows desktop; no CI job yet |
+| Wails client, real WebView2 window | The same tests on a Windows desktop, with `cmd/frostmail-wails/live_windows_test.go`: links pressed through WebView2's own input; the web view is found by the read of [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and has the policy; the web view Wails makes after the browser process is ended refuses as the first did. `FROSTMAIL_LIVE_SKIP` leaves a part of the policy off for a failure case ([design/desktop.md](desktop.md#the-page-policy-on-webview2)) | `scripts\wails-live.ps1`: CI's job "Windows app (native window)", on its runner, and by hand on a Windows desktop |
 
 ## The NSGo client's live suite
 
@@ -117,7 +117,8 @@ check that the loader's job had, and `make ui-check` is gone),
 runs inside),
 **Windows** (`go test ./...` on
 Windows) and **Windows app** (the notifier, the client built on Windows,
-and its window; see below). The MyGo client's real-window suite
+and its window, then the Wails client's tests with its live tests in a
+WebView2 window; see below). The MyGo client's real-window suite
 (`internal/desktop/e2e`) went with it (plan 0017, Phase 3).
 The app targets normally run in the nsl machine; CI installs the same
 Node, pnpm (corepack, from the UI's `package.json`), Rust and system libraries
@@ -207,7 +208,9 @@ too:
   `make` there; the client sits beside the maild it starts), and starts
   the client, which must open a window within 60 s in the runner's
   interactive session; `internal/workflowcheck` holds that the job keeps
-  the window check. It builds no installer and uploads no artifact: the
+  the window check. It then builds the Wails client's UI and runs
+  `scripts/wails-live.ps1`: the shell's tests, and the live tests in a
+  WebView2 window on the runner (plan 0022, Phase 1). It builds no installer and uploads no artifact: the
   trial installer build is suspended until plan 0018 is built (Brian's
   decision of 2026-12-01), and `scripts/windows-installer.sh`,
   `packaging/windows/` and `tools/nsgoinstaller` stay as that plan's

@@ -8,7 +8,9 @@
   the runs do not show);
   [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
   the read of Wails' window it rests on, is Accepted (Brian,
-  2026-12-03), and CI does not run the tests yet. Brian set the
+  2026-12-03), and CI's Windows job runs the tests in a WebView2 window
+  (Phase 1, On CI, which holds a pull request's run; main's run is still
+  to record). Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
   planner answered the plan the same day (Beside the suite kit, The
@@ -290,8 +292,8 @@ again (run 5).
 
 **What the runs do not show:**
 
-- No run was on CI or on a hosted runner, and no CI job runs these tests
-  yet. Until one does, a bump of Wails is checked by hand.
+- No run of this record was on CI or on a hosted runner: On CI, below,
+  holds that.
 - 1 machine, 1 WebView2 runtime version, 1 Windows build. No run on
   Windows 10.
 - The failure case of property 2 failed on the opener, not on a count
@@ -315,9 +317,38 @@ again (run 5).
   app in a window on Windows, and no picture of it was reviewed. Its
   window has no frame of Windows' yet (Phase 3).
 
-**Still open in this phase:** CI's Windows job running the shell's
-tests and the live tests, with what its log must show (Done when); and
-the design section and this record on main.
+**Still open in this phase** when this record was written: CI's Windows
+job running the shell's tests and the live tests, with what its log must
+show (Done when), which On CI, below, takes up. The design section and
+this record are on main since 2026-12-03 (#499).
+
+### On CI (2026-12-03)
+
+CI's job "Windows app (native window)" builds the client's UI on its
+runner and runs `scripts/wails-live.ps1`, which builds the test program
+there and runs it (#500).
+
+**The run on that pull request,** at its first commit: a hosted
+`windows-2025` runner, Windows Server 2025 Datacenter (build 26100),
+WebView2 runtime 157.0.4341.60. The script exited 0; 36 tests passed and
+none was skipped, the 4 that need a symbolic link among them. The job's
+log shows what "Done when" asks:
+
+- `the page loaded from "http://wails.localhost", with the app's policy`;
+- `53 hostile files were shown in the frame; the canary got 0 requests
+  of theirs, and the control's`;
+- `the opener was given ["https://example.test/opened?x=1"]; 1 windows
+  before the presses and 1 after; the canary got 0 requests`;
+- `TestZTheWindowLoadsOnlyTheApp`, `TestTheWebViewIsFound` and
+  `TestTheNextWebViewRefusesToo` passed: the browser process was ended,
+  the window had a web view in another browser process 349 ms later,
+  and the shell logged the policy on it at its first asking.
+
+So the policy is shown on a second machine, a second Windows build and a
+second WebView2 version. **What this does not show:** it is 1 run, of a
+pull request and not of main; no failure case ran on the runner; and
+"Done when" asks for the job's log on main, which is read and recorded
+here after the merge, before the phase closes.
 
 ## Phase 2 — The reader and the policy, on a Windows desktop (M)
 
