@@ -5,10 +5,10 @@
   (Accepted, Brian, 2026-12-02). Phase 1 is built and merged (#473,
   2026-12-02). Phase 2 is closed (2026-12-02): Brian accepted closing it
   on his word, without its "Done when" evidence (Phase 2, Closed on the
-  owner's word, names what is missing). Phase 3 is in progress: its
-  comparison is made, with 12 of 15 rows built. Rows 6, 7 and 13 are not
-  built, and Brian has not said that they are left out (Phase 3, Not
-  built). No later phase has started.
+  owner's word, names what is missing). Phase 3 is done (2026-12-02): its
+  comparison is made, 12 of its 15 rows are built, and Brian left rows 6,
+  7 and 13 out (Phase 3, Left out on the owner's word). No later phase
+  has started.
 
 This plan brings the desktop app to Wails v3: the React UI of the first
 desktop app, restored, with a Go shell in place of Tauri's Rust
@@ -164,7 +164,7 @@ accent color, and the window's frame worked. They do not say which
 compositor, or what of the frame he tried (the shadow, a resize by its
 border, the window menu).
 
-## Phase 3 — What the NSGo client has that this one lacks (in progress)
+## Phase 3 — What the NSGo client has that this one lacks (done 2026-12-02)
 
 - The comparison below is this phase's list. Each row is built here, or
   left out on the owner's word.
@@ -213,17 +213,22 @@ on the fixture maild showed, and what no run showed.
 | 14 | A search across the settings | A search field in the Settings window's toolbar (`SettingsSearch.tsx`, `settingsIndex.ts`): it lists the settings whose words match, each with its pane, and a choice shows the pane and goes to the row. Observed: `settingsIndex.test.ts` and `SettingsSearch.test.tsx`; live, typing "client" listed "Google sign-in client" and "Microsoft sign-in client", each marked Sign-In, and Down with Return showed the Sign-In pane. The list is written by hand: a new setting needs its entry. |
 | 15 | The due calendar reminders, opened on the user's ask | Calendar's toolbar has a Reminders button, the palette has Show Reminders, and the key is Ctrl+Alt+B; the window says "No Reminders" when none is due. Observed: `ReminderPanel.empty.test.tsx` and the keymap's tests; live, Ctrl+Alt+B in Calendar opened a second window named Reminders (380 by 300) that said "No Reminders". The button was not pressed there, and no due reminder was listed on the ask: the fixture had none due. |
 
-### Not built
+### Left out on the owner's word (2026-12-02)
 
-Brian's list named 8 of the 11 open rows. It did not name rows 6, 7 and
-13, and he has not said that they are left out, so this phase stays open
-until he says so or asks for them.
+Brian's list named 8 of the 11 open rows. Asked about the other 3, he
+wrote: "leaving 6,7,13 out intentionally (permanently)." So these rows
+are not built in this client, and no later phase of this plan builds
+them. He gave no reason.
 
-| # | The NSGo client has | This client today |
+| # | The NSGo client has | This client |
 | --- | --- | --- |
 | 6 | The appearance, on this device: Light, Dark or System | Follows the desktop, with no choice. |
-| 7 | Verify an account: the local and the server's counts for each mailbox (`account.verify`) | Not called. |
+| 7 | Verify an account: the local and the server's counts for each mailbox (`account.verify`) | Not called. `mailctl` still calls it. |
 | 13 | The palette lists the sidebar's mailboxes to go to, and opens with Ctrl+K | Commands only, with Ctrl+Shift+P. |
+
+With that, each of the comparison's 15 rows is built or has the owner's
+word that it is left out, which is this phase's "Done when". What each
+built row's record says no run showed is still not shown.
 
 ## Phase 4 — The Flatpak holds this client
 

@@ -174,10 +174,11 @@ word, without its "Done when" evidence, after he ran the client on a
 maild behind lodge and said his desktop testing succeeded and that Quit
 saved an open draft (plan 0020, Phase 2, Closed on the owner's word,
 which names each missing piece). Phase 3, what the NSGo client has that
-this one lacks, is in progress: its comparison is in the plan, and 12 of
-its 15 rows are built. Rows 6, 7 and 13 (the appearance choice, verify an
-account, mailboxes in the palette) are not built, and Brian has not said
-that they are left out. The NSGo client stays the released client; no
+this one lacks, is done (2026-12-02): its comparison is in the plan, 12
+of its 15 rows are built, and Brian left rows 6, 7 and 13 out for good
+(the appearance choice, verify an account, mailboxes in the palette;
+plan 0020, Phase 3, Left out on the owner's word). Phase 4, the Flatpak,
+has not started. The NSGo client stays the released client; no
 Flatpak, installer or Lodge build holds the Wails client.
 
 ## Two kinds of agent work
