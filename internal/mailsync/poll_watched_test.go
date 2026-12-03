@@ -110,6 +110,15 @@ func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 	}
 }
 
+// TestPollContinuesWhileDraftCopyIsDeferred covers a Drafts copy whose
+// deletion the server refuses with a healthy NO (ADR-0065): the op stays
+// queued with a later next try, and the passes go on storing new mail.
+//
+// A pass replays the ops that were queued when it began. The test queues
+// its ops while the watch's first wake may be running, whose replay can
+// have read the queue already, so it waits for the replay that defers the
+// op before it appends the mail: a pass that stores that mail then ran
+// while the op was deferred.
 func TestPollContinuesWhileDraftCopyIsDeferred(t *testing.T) {
 	mem, _ := imapxtest.StartMemCondStoreRefusingStore(t)
 	cfg := testConfig
@@ -132,17 +141,27 @@ func TestPollContinuesWhileDraftCopyIsDeferred(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// The op of the tag no copy has is replayed and gone; the op of the
+	// copy is tried once, refused, and kept.
+	waitUntil(t, 10*time.Second, "a replay defers the refused copy op", func() bool {
+		ops, err := h.srv.DB.QueuedOps(ctx, h.acct, "delete")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(ops) == 1 && ops[0].Attempts > 0
+	})
+
 	inbox := h.inbox()
 	message := "Message-ID: <poll-while-deferred@x.test>\r\nFrom: Sender <sender@x.test>\r\nSubject: Poll while deferred\r\n\r\nnew\r\n"
 	if _, err := mem.User.Append("INBOX", &memLiteral{data: []byte(message)}, &imap.AppendOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, 10*time.Second, "the poll stores new mail while the copy op is deferred", func() bool {
+	waitUntil(t, 10*time.Second, "a pass stores new mail while the copy op is deferred", func() bool {
 		return slices.Contains(h.subjects(inbox.ID), "Poll while deferred")
 	})
 	ops, err := h.srv.DB.QueuedOps(ctx, h.acct, "delete")
 	if err != nil || len(ops) != 1 || ops[0].Attempts == 0 {
-		t.Fatalf("queued delete ops = %+v, %v; want the refused op deferred", ops, err)
+		t.Fatalf("queued delete ops = %+v, %v; want the refused op still deferred", ops, err)
 	}
 	var next string
 	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
