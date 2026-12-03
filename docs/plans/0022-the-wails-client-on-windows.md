@@ -1,0 +1,389 @@
+# Plan 0022: The Wails client on Windows
+
+- **Status:** Accepted (Brian, 2026-12-03), with
+  [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)
+  (Accepted, Brian, 2026-12-03). Phase 1 is in progress. Brian set the
+  order Lodge, then Windows, and on 2026-12-03, told that the first step
+  would be this plan and its ADR, said: "Start Windows". The suite kit's
+  planner answered the plan the same day (Beside the suite kit, The
+  planner's answers), and Brian then accepted both documents: "Accept,
+  start Phase 1".
+
+This plan makes the Wails client (`cmd/frostmail-wails`) the Windows
+desktop app, in place of the NSGo client, so that Linux, Lodge and
+Windows show 1 UI. It follows
+[plan 0020](0020-the-wails-client.md), which brought the client to the
+Linux desktop, and [plan 0021](0021-the-react-ui-in-lodge.md), which
+brought its UI to Lodge. It ends with the NSGo client's removal from the
+repository. It builds an installer and puts none on a release:
+[plan 0018](0018-the-windows-installer-on-each-release.md) keeps that,
+and takes this plan's client and installer once both are accepted.
+
+Who may tag and release is [AGENTS.md's release rule](../../AGENTS.md).
+No phase here needs a tag.
+
+## What is true today (2026-12-03)
+
+Read or run at main's `4a87946f`.
+
+- **Windows' app is the NSGo client** (`cmd/frostmail-nsgo`,
+  [ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md)). CI's
+  job "Windows app (native window)" builds it, maild and mailctl on a
+  Windows runner and opens the client's window. No release holds a
+  Windows app, and the reference installer build cannot run with NSGo
+  v0.4.0 (plan 0018's status).
+- **The Wails client compiles for Windows.** On the Linux host, in
+  `cmd/frostmail-wails`, with the UI's build in `frontend/dist`:
+  `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build` exited 0 and wrote
+  21.8 MB, and `go vet` and `go test -c` for Windows exited 0.
+- **Nothing has run it on Windows.** No window, no test.
+- **Outside Linux the shell has stubs** (`native_other.go`): no
+  navigation policy, no menu of the platform's, nothing done to the
+  frame, no decoration settings. `allowNavigation` (`chrome.go`) already
+  names Wails' origin on Windows, `http://wails.localhost`, beside
+  Linux's `wails://localhost`.
+- **Wails v3.0.0 has no public place for the page's policy on
+  WebView2,** by a reading of its source: its "navigation starting"
+  handler gives the app nothing and refuses nothing, it has no "new
+  window requested" handler, its WebView2 bindings are `internal`, and a
+  window gives its window handle alone. After a web view's process
+  fails, Wails makes a new web view for the window.
+- **Every link of a message asks for a new window** (ADR-0036;
+  `MessageFrame.tsx`'s sandbox has `allow-popups`). By WebView2's
+  documentation a request that nothing handles opens a WebView2 window
+  on the target. No run has shown what this client does.
+- **The shell's live tests** (`live_test.go`, `make wails-live`) hold
+  the policy in a GTK 4 window: the page's policy and an inline script
+  that does not run; the 53 files of
+  `internal/render/testdata/hostile` raw in the reader's frame, with a
+  canary server that must see nothing; a link that opens outside on the
+  press, with a refused `file:` link and a refused navigation of the
+  frame; and a window that stays on the app when its page asks to
+  leave. Their canary sees requests to its own address alone. They
+  assert Linux's origin, and `scripts/wails-live.sh` is Xvfb's.
+- **The Windows VM** has an NSGo trial install with real accounts, and
+  folders for fixture runs with a pipe and data of their own. A window
+  there needs the owner signed in at its desktop, which locks after
+  about 5 minutes without input.
+
+## Beside the suite kit
+
+frostui's suite kit plans the WebView2 frame, menus, accent and page
+policy in its Phase 6 (plan 0021, Beside the suite kit). Its planner's
+brief left the order of that phase and this plan open, and said what
+this plan keeps to if Frostmail goes first. The planner has since agreed
+that it does (The planner's answers, below):
+
+- **Windows' code is in `*_windows.go` files that export nothing,** as
+  `native_linux.go` is, so the kit can take them.
+- **The policy is proved in a real WebView2 window, not on a hosted
+  runner alone,** with 4 checks: a navigation stays on the app's origin,
+  a new window is refused, the opener refuses a scheme that is not
+  listed, and the content security policy is enforced.
+- **ADR-0038's reader checks still apply.**
+- **Nothing the brief asks to keep changes here:** `Shell`'s generic
+  method names, the quit protocol, the file-drop modes, `window.json`'s
+  fields, the page policy, and the names and places of the files the
+  kit's plan moves. A phase that finds it must change one says so to the
+  owner first.
+
+### The planner's answers (2026-12-03)
+
+Brian passed on the planner's answer to this plan's pull request
+(frostmail#498) on 2026-12-03. What it says, and what this plan does
+with it:
+
+- **Frostmail goes first on Windows.** "The kit's Phase 6 will lift
+  this code, as Phase 5 lifts native_linux.go." The 2 rules above
+  stand: `*_windows.go` files that export nothing, and the kit's 4
+  tests in a real WebView2 window.
+- **A `replace` of Wails does not carry over to the kit:** Go applies a
+  `replace` in the main module alone, so every app on the kit would
+  need the same one. The planner prefers an API in Wails or the
+  reflection read, and asks that ADR-0069 say so if a fork is chosen
+  anyway. Phase 1's candidates are in that order now.
+- **The frame, the menus and the accent are built here,** in Phase 3,
+  from its table. The kit takes them in its Phase 6. This was an open
+  question of this plan and is one no longer.
+- **Phase 1's design section and its run in a WebView2 window are put
+  where the kit can cite them:** the kit's Windows spike uses them in
+  place of a run of its own. Phase 1 has the record for that.
+
+## Phase 1 — The web view is reached, and a window opens (M)
+
+This phase sets what the way to the web view must do, not which way it
+is. The choice is the phase's first step: a section of
+[design/desktop.md](../design/desktop.md#the-wails-client) (Windows), in
+the phase's first pull request, with a run in a WebView2 window as its
+evidence. A choice that keeps a patched copy of Wails, or reads what
+Wails does not export, is recorded as an ADR first (ADR-0069).
+
+- **The candidates, in the order they are preferred:**
+  - **first,** a supported way in Wails, if one exists or its
+    maintainers add one;
+  - **then** the web view's pointer read out of Wails' window by
+    reflection, with WebView2's calls made from the shell's own file;
+  - **last,** a patched copy of Wails behind a `replace`, as go-imap's
+    is. Go applies a `replace` in the main module alone, so every app
+    on the kit would need the same one (The planner's answers). If it
+    is chosen all the same, ADR-0069 or an ADR that amends it says so
+    and why.
+- **What the way must do,** in `native_windows.go`:
+  1. It sees each navigation of a window's web view, with its address,
+     and can refuse it before a request leaves.
+  2. It sees each request for a new window, with its target and whether
+     the user's press started it, and refuses the window.
+  3. It is on every web view of every window, and on the web view Wails
+     makes after a process failure.
+  4. When a Wails version breaks it, a test fails. It never goes
+     quietly unset.
+- `prepareWindow` on Windows calls `allowNavigation` for 1 and hands 2's
+  target to the opener on the user's press, as
+  `frostmailDecidePolicy` does on Linux. `native_other.go` keeps the
+  stubs for what is neither Linux nor Windows.
+- `make wails-build-windows` builds the UI and then
+  `build/windows/frostmail-wails.exe`, with `CGO_ENABLED=0` and
+  `-H windowsgui`.
+- The live tests run on Windows: they take the app's origin from the
+  platform, and a script beside `scripts/wails-live.sh` runs them on a
+  Windows desktop. `go test .` of the shell passes on Windows too.
+- CI's Windows job runs the shell's tests and the live tests, in a
+  WebView2 window on the runner. Its display name is not changed.
+- **The record the kit cites.** The design section, and a record in
+  this plan (Phase 1, The record), are written to be read without this
+  repository's history: the way chosen and the ones refused, each with
+  its reason; Wails' version, the WebView2 runtime's version and
+  Windows' build; the commands that were run; and what each run
+  showed, with what it did not show. Both are on main, at addresses
+  that do not move.
+- **Done when:**
+  - the design section is merged, and names for each of 1 to 4 what its
+    test observes;
+  - this plan holds Phase 1's record as the paragraph above asks, with
+    a run in a WebView2 window on a Windows desktop among its runs, and
+    not on a hosted runner alone;
+  - on main, CI's Windows job runs the 4 live tests in a WebView2
+    window, and its log shows the origin the page loaded from, the
+    number of hostile files shown (the folder's count), the canary's 0
+    requests, the address the opener was given for the allowed link, and
+    the window count before and after the presses;
+  - **failure case of 1:** on the pull request's branch, with the
+    navigation handler not attached, `TestZTheWindowLoadsOnlyTheApp`
+    fails on the canary's request for `/top`, or on the window's
+    address (recorded in the pull request);
+  - **failure case of 2:** with the new-window handler not attached,
+    `TestALinkOpensOutsideOnThePress` fails on the window count, or on
+    an opener that was given nothing (recorded in the pull request);
+  - **3:** a test ends a window's web view process, waits for Wails'
+    new web view, and then runs the navigation of 1 again, which must
+    still be refused. How a test ends that process and knows the new
+    web view is there is not known yet: it is designed in the first
+    step. Its failure case attaches the handler to the first web view
+    alone, and fails on the canary's request;
+  - **4:** a test fails when the way finds no web view on a window
+    that has one. Its failure case gives the way a wrong name or index
+    for what it reads, and fails on that assertion.
+
+## Phase 2 — The reader and the policy, on a Windows desktop (M)
+
+ADR-0038's checks, of this client, and the kit's 4. This phase replaces
+plan 0018's Phase 2, which set the same properties for the NSGo client's
+reader. How a test sees every request of WebView2 is not known yet: the
+design is this phase's first step, a section of
+[design/testing.md](../design/testing.md#windows) that says for each
+property what the test observes and why that covers it. One candidate:
+WebView2 takes a proxy from the browser arguments that Wails' options
+pass on, and a proxy of the test's sees a request to any name.
+
+- **The observer sees every request the page starts, to any
+  destination** (a loopback address, a name such as `canary.test`, any
+  scheme it can carry), not only requests to a server of the test.
+- **The observer's control:** a test-only page that does start a
+  request to a destination outside the test's own servers. The observer
+  must report it, else the test fails.
+- **The reader test** shows each file of
+  `internal/render/testdata/hostile` raw in the reader's frame, and
+  again as maild's renderer writes it. It fails on any request, and
+  when the number of files shown is not the folder's. It prints both
+  numbers.
+- **The link test** is `TestALinkOpensOutsideOnThePress`, with these
+  added: for each refused target, the test first asserts that the
+  handler received the target as the test wrote it, and only then that
+  the opener's log has nothing. A target that WebView2 changes before
+  the handler sees it is tested at the opener's own boundary
+  (`internal/desktop/opener`'s tests), with the exact string.
+- **The 4 checks** are named in the test's output, each with what it
+  observed: the navigation refused and its address; the window count
+  after a new-window request; the opener's refusal of `file:` and of 1
+  more scheme that is not listed; the content security policy's header
+  and the inline script that did not run.
+- CI's Windows job runs them. Then they run in the Windows VM, in the
+  desktop's session, with a pipe, data and settings of the test's own,
+  in 1 sitting after the owner signs in.
+- **Done when:**
+  - on main, CI's Windows job's log shows the number of hostile files
+    shown 2 times (raw, rendered), 0 requests, the control's request,
+    each link case, and the 4 checks' lines;
+  - the same run's output from the VM is in this plan's record, with
+    the WebView2 runtime's version, Windows' build and the date, and a
+    screen picture taken during the run that shows the app's window and
+    not the lock screen;
+  - **failure cases:** the reader test with the app's content security
+    policy left off the frame's page fails on the observer's request
+    from a hostile file that loads an image; the observer's control
+    with the observer's proxy left off fails on "the control's request
+    was not seen". Both are recorded in the pull request;
+  - the design section is merged.
+
+## Phase 3 — What is Windows' own (M)
+
+The first step is a table in this plan: each row a thing the desktop
+gives, with what the Linux client does, what the NSGo client does on
+Windows, what this client does on Windows after Phase 1, and what is
+proposed. The owner chooses the rows that are built, as he did in plan
+0020's Phase 3 and plan 0021's Phase 2. Each row is filled from a run
+or a reading, and says which.
+
+- **The rows, at least:**
+  - the frame: resize border, shadow, snapping, the corners;
+  - the title bar: its buttons and their side, a double click, a right
+    click's system menu, a drag;
+  - menus at a point, and a text field's own menu;
+  - the accent color, the dark mode, the fonts;
+  - spelling and its languages;
+  - the tray icon and its menu;
+  - the count on the taskbar, where Linux has the launcher's;
+  - a notification, its click and its Reply, by maild's notifier
+    (`--open-message`, `--reply-message`), and a second start of the
+    app;
+  - how the app starts maild, and what it shows while none answers;
+  - an attachment's save and open, a drop of files on compose, print;
+  - the kept window (`window.json`): where it is kept, and the
+    window's place, which Windows can tell an app;
+  - the keys: what is Ctrl on Windows, and the keys Windows keeps;
+  - the text size;
+  - the problem record `bridge.socket_lost`;
+  - the change between a local maild and Lodge.
+- The chosen rows are built in `*_windows.go` files, or in the UI where
+  the row is the page's.
+- **Done when:** the table and the owner's choice, in his words, are in
+  this plan; and each chosen row has a test that names what it
+  observes, or a record from the VM of what a run showed, with the
+  rows no run showed named as such.
+
+## Phase 4 — The installer (M)
+
+- `packaging/windows/` gets Frostmail's own NSIS script, which installs
+  this client, `maild.exe`, `mailctl.exe`, the notifier and the icon
+  for 1 user, with the steps of `installer.nsh`: the refused folder,
+  the AppUserModelID and `frostmail-toast:` registrations, `maild
+  -autostart on`, the start of maild, and on uninstall the question
+  about `Data` and `Cache`, which a silent uninstall keeps.
+  `scripts/windows-installer.sh` builds it, and `tools/nsgoinstaller`
+  goes. NSIS is pinned and checked by its SHA-256 where the script
+  downloads it.
+- The check build stays (`FROSTMAIL_INSTALLER_CHECK`): it installs
+  beside a real install, with names, a pipe and a data folder of its
+  own.
+- The installer installs over the Tauri app, over the MyGo client
+  (`v0.10.0` or before) and over an NSGo trial build, and leaves the
+  mail where maild looks for it.
+- What it does when WebView2's runtime is missing is the open question
+  below, answered before the script is written.
+- No CI job builds or uploads an installer, by Brian's decision of
+  2026-12-01: plan 0018's candidate workflow is where one returns.
+  `make windows-installer` works again by hand, and
+  `internal/workflowcheck` holds what it held of the script's refusal
+  in a form that fits.
+- **Done when,** on the Windows VM, with the check build:
+  - a silent install exits 0, and a script prints the `DisplayVersion`
+    of the check's uninstall entry, the 5 installed files, the 2
+    registrations, and the first line of `maild.exe -version` and
+    `mailctl.exe --version`;
+  - the installed client, started with the check's pipe and fixture
+    data, shows its window (a screen picture) and `mailctl account
+    list` on that pipe prints the fixture's account alone;
+  - a silent uninstall exits 0, removes the files and the 2
+    registrations, and leaves the check's `Data` folder with the same
+    file count as before;
+  - **failure case:** a silent install whose folder is the check's
+    mail folder is refused: the installer's exit code is not 0, and the
+    folder's file list is the same before and after;
+  - each of the 3 installs-over is recorded with what was installed
+    before, what the folder held after, and whether maild listed the
+    same accounts; one that cannot be staged in the VM is recorded as
+    not run.
+
+## Phase 5 — On the owner's Windows desktop (S)
+
+- The owner installs a named build over what his Windows desktop has,
+  and uses it on his mail.
+- What he finds wrong is fixed here, before plan 0018 puts an installer
+  on a release.
+- **Done when:** the owner says, of a named build, that he read and
+  sent mail with it on Windows, and the record holds his words. The
+  record also says what he saw of each of these, or that he did not try
+  it: the install over the earlier app with his accounts kept, a
+  notification and its click, an attachment opened and saved, a link in
+  a message, compose in a window of its own, print, the tray, and the
+  app started again after signing out of Windows and in.
+
+## Phase 6 — The NSGo client goes (M)
+
+After Phase 5 closes.
+
+- `cmd/frostmail-nsgo` goes, with its module, its pin of
+  `frostui/workspaceui` and of NSGo, its comparison pictures,
+  `scripts/build-nsgo-native.sh`, the `nsgo-*` make targets and CI's
+  NSGo jobs. The packages of `internal/desktop/` that nothing else
+  imports go with it.
+- `build/windows/frostmail.exe` is this client's build. CI's job
+  "Windows app (native window)" builds and opens it.
+- `packaging/flatpak/install.sh`, the development bundle that still
+  wraps the NSGo client (plan 0020, Later), wraps this client or goes.
+- Dependabot's `gomod` directories, `.github/risk-paths.json`,
+  `AGENTS.md`, the designs and `README.md` name what is left. ADR-0063's
+  status says it is superseded.
+- **Done when:**
+  - `go list -m all` in each module names neither NSGo nor
+    `frostui/workspaceui`, and a test of `internal/workflowcheck` reads
+    the Makefile and every workflow and finds no call of an NSGo build;
+  - **failure case:** with `make nsgo-build-windows` put back into
+    `ci.yml`, that test fails and names the line (recorded in the pull
+    request);
+  - on main, CI's Windows jobs pass, and the log of "Windows app
+    (native window)" shows this client's window title.
+
+## Later / ideas
+
+- An installer on each release: plan 0018, revised to this client, with
+  ADR-0064.
+- Signing, and updates from inside the app (ADR-0038 leaves both for
+  later).
+- Windows on arm64.
+- The kit's own WebView2 code in place of this plan's, when the kit has
+  it.
+
+## Open questions
+
+- **How the shell reaches the web view:** Phase 1's first step decides
+  it, with a run as evidence, and an ADR if it forks Wails or reads
+  what Wails does not export.
+- **WebView2's runtime on Windows 10:** Windows 11 has it. The
+  installer can carry Microsoft's bootstrapper, which downloads a
+  runtime whose version nobody pins, carry the whole runtime, or stop
+  with a message. The owner decides, with whether Windows 10 stays
+  supported, by Phase 4.
+- **Which of the VM's installs Phase 5 uses:** the VM's NSGo trial
+  install with the owner's accounts, or another machine of his. His
+  choice, by Phase 5.
+
+## References
+
+- Implements: [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md),
+  [ADR-0038](../adr/0038-windows-as-a-second-platform.md),
+  [design/desktop.md](../design/desktop.md#the-wails-client),
+  [design/testing.md](../design/testing.md#windows)
+- Beside: [plan 0018](0018-the-windows-installer-on-each-release.md),
+  [plan 0020](0020-the-wails-client.md),
+  [plan 0021](0021-the-react-ui-in-lodge.md)

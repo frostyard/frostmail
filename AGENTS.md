@@ -124,7 +124,7 @@ are left, which waits on NSGo.
 Plan 0017 ([NSGo as the only client](docs/plans/0017-nsgo-as-the-only-client.md))
 and [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)
 (Accepted, 2026-11-24; superseded for the Linux desktop by ADR-0066 on
-2026-12-02, and for Lodge by ADR-0068 on 2026-12-03) make the NSGo client the only client, in 3 steps:
+2026-12-02, for Lodge by ADR-0068 on 2026-12-03, and for Windows by ADR-0069 on 2026-12-03) make the NSGo client the only client, in 3 steps:
 the default on the desktop, MyGo removed on Linux and Windows, then the
 React app's place in Lodge. The owner answered the plan's questions the
 same day. Of Phase 2, the NSGo client keeps its window, its panes' widths
@@ -158,7 +158,7 @@ React UI again, and the client has no `js/wasm` build and no loader.
 Plan 0020 ([the Wails client](docs/plans/0020-the-wails-client.md)) and
 [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)
 (Accepted, Brian, 2026-12-02; it supersedes ADR-0063 for the Linux desktop,
-ADR-0068 supersedes it for Lodge, and ADR-0063 stands for Windows) bring the desktop app to Wails
+ADR-0068 supersedes it for Lodge, and ADR-0069 supersedes ADR-0063 for Windows) bring the desktop app to Wails
 v3: the React UI of the first desktop app, restored from the history,
 with a Go shell in place of Tauri's Rust (`cmd/frostmail-wails`). Phase
 1, the client on Linux, is built and merged (#473, 2026-12-02): it shows
@@ -229,6 +229,22 @@ is merged and on his Lodge (`e99c3f53`, 2026-12-03; plan 0021, Phase 4,
 The fix on the owner's Lodge), and he has not said that he tried it.
 The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
+
+Plan 0022 ([the Wails client on Windows](docs/plans/0022-the-wails-client-on-windows.md))
+and [ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)
+(Accepted, Brian, 2026-12-03; it supersedes ADR-0063 for Windows) make
+the Wails client the Windows desktop app, in place of the NSGo client,
+which stays Windows' app in the repository until the plan's Phase 6
+removes it. Phase 1 is in progress. The client
+compiles for Windows with `CGO_ENABLED=0` and has run in no Windows
+window. Wails v3.0.0 has no public place for the page's policy on
+WebView2 (the plan's "What is true today"), so the plan's Phase 1
+chooses how the shell reaches the web view before anything is built on
+it, an API of Wails' or a read by reflection before a patched copy,
+which the kit could not carry. Windows' code goes in `*_windows.go`
+files that export nothing: the suite kit's planner agreed (2026-12-03)
+that Frostmail goes first on Windows and that the kit's Phase 6 takes
+this code (plan 0022, The planner's answers).
 
 ## Two kinds of agent work
 
