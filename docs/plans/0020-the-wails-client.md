@@ -10,7 +10,8 @@
   7 and 13 out (Phase 3, Left out on the owner's word). Phase 4 is in
   progress: the Flatpak's build holds this client
   ([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
-  Proposed), and no candidate has been tagged, so its gate has not run.
+  Accepted, Brian, 2026-12-03; merged in #482), and no candidate has been
+  tagged, so its gate has not run.
 
 This plan brings the desktop app to Wails v3: the React UI of the first
 desktop app, restored, with a Go shell in place of Tauri's Rust
@@ -253,11 +254,13 @@ built row's record says no run showed is still not shown.
 
 Brian asked for this phase on 2026-12-02 ("continue to phase 4").
 
-- **The ADR:** [ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
-  Proposed. The UI's npm packages do not reach the Flatpak's build: the
-  workflow's `ui` job builds the UI from the frozen lockfile, and the
-  `flatpak` job hands the built files to the build, which stays without
-  network. Accepting it is Brian's.
+- **The ADR:** [ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md).
+  The UI's npm packages do not reach the Flatpak's build: the workflow's
+  `ui` job builds the UI from the frozen lockfile, and the `flatpak` job
+  hands the built files to the build, which stays without network. It
+  was Proposed when #482 merged; Brian accepted it on 2026-12-03, after
+  the merge ("Accept ADR-0067"), as written, with the NSGo client held
+  in the Flatpak for 1 release.
 - **The manifest** builds the client with cgo in the SDK
   (`scripts/build-wails-native.sh`) and installs it as
   `/app/libexec/frostmail-wails`; `make flatpak-sources` takes the
