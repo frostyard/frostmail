@@ -177,6 +177,29 @@ function GeneralPaneContainer() {
   const smarts = useMail((s) => s.smarts);
   const blocked = useMail((s) => s.blocked);
   const [error, setError] = useState<string>();
+  // The close-to-tray choice is this computer's, kept by the shell, not maild's.
+  const [tray, setTray] = useState<{ on: boolean; hosted: boolean } | null>(null);
+  useEffect(() => {
+    if (!isDesktop()) return;
+    let live = true;
+    invoke<{ on: boolean; hosted: boolean }>("tray_choice")
+      .then((choice) => {
+        if (live) setTray(choice);
+      })
+      .catch((err: unknown) => console.warn("tray choice", err));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const chooseTray = async (on: boolean) => {
+    try {
+      await invoke("set_tray_choice", { on });
+      setTray((choice) => (choice ? { ...choice, on } : choice));
+      setError(undefined);
+    } catch (err) {
+      setError(message(err));
+    }
+  };
   const change = async (params: SettingsSetParams) => {
     try {
       await client.settings.set(params);
@@ -202,6 +225,7 @@ function GeneralPaneContainer() {
       onChange={(params) => void change(params)}
       onUnblock={(address) => void unblock(address)}
       browser={browser}
+      tray={tray ? { ...tray, onChange: (on) => void chooseTray(on) } : undefined}
     />
   );
 }

@@ -28,6 +28,8 @@ const COMMANDS = {
   open_event: (a: Args) => ["OpenEvent", a.label, a.target, a.title, a.maild ?? null],
   open_settings: (a: Args) => ["OpenSettings", a.pane ?? null],
   open_reminders: () => ["OpenReminders"],
+  open_activity: () => ["OpenActivity"],
+  activity_lines: (a: Args) => ["ActivityLines", a.entries, a.accounts, a.mailboxes],
   startup_message: () => ["StartupMessage"],
   app_config_get: () => ["AppConfigGet"],
   app_config_set: (a: Args) => ["AppConfigSet", a.config],
@@ -40,6 +42,8 @@ const COMMANDS = {
   chrome: () => ["Chrome"],
   context_menu: (a: Args) => ["ContextMenu", a.items, a.x, a.y],
   badge: (a: Args) => ["SetBadge", a.count],
+  tray_choice: () => ["TrayChoice"],
+  set_tray_choice: (a: Args) => ["SetTrayChoice", a.on],
   quit_saved: (a: Args) => ["QuitSaved", a.ok],
 } as const satisfies Record<string, (a: Args) => readonly [string, ...unknown[]]>;
 

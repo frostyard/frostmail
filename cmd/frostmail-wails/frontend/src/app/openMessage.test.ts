@@ -6,15 +6,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { useUI } from "../data/stores";
 import type { Client } from "../rpc/gen/api";
 
+/** What the shell says of a launch: a message's id, or the id with whether to reply. */
+type Launch = number | { message: number; reply?: boolean };
+
 const env = vi.hoisted(() => ({
-  startup: null as number | null,
+  startup: null as Launch | null,
   invoke: vi.fn(),
-  handlers: new Set<(e: { payload: number }) => void>(),
+  startDraft: vi.fn(async (..._args: unknown[]) => {}),
+  handlers: new Set<(e: { payload: Launch }) => void>(),
 }));
 
 vi.mock("../shell/core", () => ({ invoke: env.invoke, isDesktop: () => true }));
+vi.mock("./compose", () => ({ startDraft: env.startDraft }));
 vi.mock("../shell/event", () => ({
-  listen: async (_name: string, h: (e: { payload: number }) => void) => {
+  listen: async (_name: string, h: (e: { payload: Launch }) => void) => {
     env.handlers.add(h);
     return () => {
       env.handlers.delete(h);
@@ -40,7 +45,7 @@ const found: Summaries = async ({ ids }) => [{ id: ids[0], accountId: 1, mailbox
 const lost = async () => {
   throw new RPCError(CodeNotConnected, "the connection closed: x");
 };
-const emit = (payload: number) => {
+const emit = (payload: Launch) => {
   for (const h of [...env.handlers]) h({ payload });
 };
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -54,6 +59,7 @@ beforeEach(async () => {
   env.startup = null;
   env.handlers.clear();
   env.invoke.mockReset();
+  env.startDraft.mockClear();
   env.invoke.mockImplementation(async () => env.startup);
   mod = await import("./openMessage");
   ({ RPCError } = await import("../rpc/transport"));
@@ -125,6 +131,43 @@ describe("watchOpenRequests", () => {
     await flush();
     expect(env.invoke.mock.calls.filter((c) => c[0] === "startup_message")).toHaveLength(1);
     expect(useUIRef.getState().anchor).toBe(4);
+  });
+
+  it("starts a reply to the message of a --reply-message launch, once it shows", async () => {
+    env.startup = { message: 4, reply: true };
+    const c = fake(found);
+    mod.watchOpenRequests(c);
+    await flush();
+    expect(useUIRef.getState().anchor).toBe(4);
+    expect(env.startDraft.mock.calls).toEqual([[c, "reply", 4]]);
+  });
+
+  it("starts a reply for a later launch's --reply-message, and none for --open-message", async () => {
+    const c = fake(found);
+    mod.watchOpenRequests(c);
+    await flush();
+    emit(9);
+    await flush();
+    expect(useUIRef.getState().anchor).toBe(9);
+    expect(env.startDraft).not.toHaveBeenCalled();
+    emit({ message: 6, reply: true });
+    await flush();
+    expect(useUIRef.getState().anchor).toBe(6);
+    expect(env.startDraft.mock.calls).toEqual([[c, "reply", 6]]);
+  });
+
+  it("starts no reply to a message maild does not have, and takes no id that is not one", async () => {
+    const none = fake(async () => []);
+    mod.watchOpenRequests(none);
+    await flush();
+    emit({ message: 6, reply: true });
+    await flush();
+    expect(env.startDraft).not.toHaveBeenCalled();
+    emit(0);
+    emit({ message: -2, reply: true });
+    emit({ message: 1.5 });
+    await flush();
+    expect(none.message.summaries).toHaveBeenCalledTimes(1);
   });
 
   it("lets a newer request replace an older one", async () => {

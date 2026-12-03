@@ -117,8 +117,10 @@ not decide.
   policy, spelling, the client-side frame, the window menu, menus that say
   when they close) is the app's own cgo, in 1 file.
 - The window's client-side frame was seen under Xvfb, with and without a
-  compositor. It was seen on no Wayland desktop. `FROSTMAIL_CSD=0` leaves
-  a window with no frame at all.
+  compositor, before the decision. On 2026-12-02 the owner said that on
+  his desktop the frame "worked perfectly" and that the client "kept the
+  desktop accent color", and to keep both. `FROSTMAIL_CSD=0` leaves a
+  window with no frame at all.
 - Windows and Lodge are not decided here. Wails builds for Windows on
   WebView2, and the React UI has Lodge's paths still; plan 0020 names both
   as later phases.
@@ -133,7 +135,7 @@ not decide.
   the shell would multiplex JSON-RPC and route view subscriptions, and
   would parse the API it now only carries.
 - **Wails' generated bindings in place of calls by name:** the build would
-  need Wails' command-line tool. 22 methods called by name, with a test
+  need Wails' command-line tool. 22 methods called by name at the decision, with a test
   that holds the 2 lists together, need only `go build` and Vite.
 - **The page's own menus and dialogs, as the React app drew them:** they
   work, and stay for a narrow window's sheets and a browser. They are not

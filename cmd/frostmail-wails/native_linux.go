@@ -115,6 +115,14 @@ static gboolean fm_prepare(GtkWindow *win, uintptr_t handle, const char *title, 
 
 static void fm_set_title(GtkWindow *win, const char *title) { gtk_window_set_title(win, title); }
 
+// fm_default_size is the size GTK would open the window at again: it
+// follows the user's resizing, and stays the size before a maximize. It
+// is the measure gtk_window_set_default_size takes, frame and all, which
+// the widget's own width is not when the frame has a border.
+static void fm_default_size(GtkWindow *win, int *width, int *height) {
+	gtk_window_get_default_size(win, width, height);
+}
+
 // fm_window_menu shows the compositor's window menu for the window's last
 // button press, which the menu's request must carry: the page asks for it on
 // the right click that press began.
@@ -293,6 +301,20 @@ func (h *host) setTitle(w application.Window, title string) {
 		defer C.free(unsafe.Pointer(ctitle))
 		C.fm_set_title(win, ctitle)
 	})
+}
+
+// windowSize is the size the window opens at again (fm_default_size).
+func (h *host) windowSize(w application.Window) (width, height int) {
+	application.InvokeSync(func() {
+		win := (*C.GtkWindow)(w.NativeWindow())
+		if win == nil {
+			return
+		}
+		var cw, ch C.int
+		C.fm_default_size(win, &cw, &ch)
+		width, height = int(cw), int(ch)
+	})
+	return width, height
 }
 
 // windowMenu shows the compositor's window menu where the window was last

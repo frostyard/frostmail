@@ -124,19 +124,39 @@ func TestOnlyTheSettingsWindowClosesWithTheMainWindow(t *testing.T) {
 func TestOpenRequest(t *testing.T) {
 	cases := []struct {
 		args []string
-		want int64
+		want launch
 	}{
-		{nil, 0},
-		{[]string{"--open-message", "42"}, 42},
-		{[]string{"-x", "--open-message", "42", "y"}, 42},
-		{[]string{"--open-message"}, 0},
-		{[]string{"--open-message", "-3"}, 0},
-		{[]string{"--open-message", "x"}, 0},
+		{nil, launch{}},
+		{[]string{"--open-message", "42"}, launch{Message: 42}},
+		{[]string{"-x", "--open-message", "42", "y"}, launch{Message: 42}},
+		{[]string{"--open-message"}, launch{}},
+		{[]string{"--open-message", "-3"}, launch{}},
+		{[]string{"--open-message", "x"}, launch{}},
+		// The Reply of maild's own notification.
+		{[]string{"--reply-message", "42"}, launch{Message: 42, Reply: true}},
+		{[]string{"--reply-message"}, launch{}},
+		{[]string{"--reply-message", "0"}, launch{}},
+		// The first request is the launch's.
+		{[]string{"--reply-message", "7", "--open-message", "9"}, launch{Message: 7, Reply: true}},
+		{[]string{"--open-message", "x", "--reply-message", "9"}, launch{}},
 	}
 	for _, c := range cases {
 		if got := openRequest(c.args); got != c.want {
-			t.Errorf("%v: %d, want %d", c.args, got, c.want)
+			t.Errorf("%v: %+v, want %+v", c.args, got, c.want)
 		}
+	}
+}
+
+// The first launch's request waits for the main window, which takes it once.
+func TestStartupMessageOnce(t *testing.T) {
+	h := newHost(func(string) string { return "" }, nil)
+	h.launch = launch{Message: 5, Reply: true}
+	s := &Shell{h: h}
+	if got := s.StartupMessage(); got == nil || *got != (launch{Message: 5, Reply: true}) {
+		t.Errorf("the first ask: %+v", got)
+	}
+	if got := s.StartupMessage(); got != nil {
+		t.Errorf("the second ask: %+v", got)
 	}
 }
 
@@ -533,5 +553,161 @@ func TestQuitIsHeldByAnUnsavedDraft(t *testing.T) {
 	q.answer("compose-1", true)
 	if ok, held := q.result(never); ok || !slices.Equal(held, []string{"compose-1"}) {
 		t.Errorf("a second answer: quit %v, held %v", ok, held)
+	}
+}
+
+// The main window opens at the size the device kept, and at its first size
+// where the kept one is missing or cannot be a window's.
+func TestWindowStateSize(t *testing.T) {
+	cases := []struct {
+		kept          windowState
+		width, height int
+	}{
+		{windowState{}, mainWidth, mainHeight},
+		{windowState{Width: 1500, Height: 900}, 1500, 900},
+		{windowState{Width: mainMinWidth, Height: mainMinHeight}, mainMinWidth, mainMinHeight},
+		{windowState{Width: 300, Height: 900}, mainWidth, mainHeight},
+		{windowState{Width: 1500, Height: 100}, mainWidth, mainHeight},
+		{windowState{Width: -5, Height: -5}, mainWidth, mainHeight},
+		{windowState{Width: 1 << 30, Height: 900}, mainWidth, mainHeight},
+	}
+	for _, c := range cases {
+		if w, h := c.kept.size(); w != c.width || h != c.height {
+			t.Errorf("%+v opens at %dx%d, want %dx%d", c.kept, w, h, c.width, c.height)
+		}
+	}
+}
+
+// What the keeper observes is on the device after flush, and the next
+// start reads it. A maximized window keeps the size it returns to, and a
+// size no window has (hidden, not laid out) is not kept.
+func TestWindowKeeper(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "frostmail", "window.json")
+	if got := readWindowState(path); got != (windowState{}) {
+		t.Fatalf("with no file: %+v", got)
+	}
+	k := newWindowKeeper(path, func(err error) { t.Errorf("keeping: %v", err) })
+	k.flush()
+	if _, err := os.Stat(path); err == nil {
+		t.Error("a window that was never observed was written")
+	}
+
+	k.observe(1400, 880, false)
+	k.observe(1, 1, false) // hidden: no size
+	k.observe(1920, 1048, true)
+	k.flush()
+	want := windowState{Width: 1400, Height: 880, Maximised: true}
+	if got := readWindowState(path); got != want {
+		t.Errorf("kept %+v, want %+v", got, want)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the file: %v, %v", info, err)
+	}
+	// The next start.
+	next := newWindowKeeper(path, nil)
+	if got := next.kept(); got != want {
+		t.Errorf("the next start reads %+v, want %+v", got, want)
+	}
+	next.observe(1400, 880, false)
+	next.flush()
+	if got := readWindowState(path); got != (windowState{Width: 1400, Height: 880}) {
+		t.Errorf("after it left the maximized state: %+v", got)
+	}
+
+	// A file that is not the app's is no kept state.
+	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := readWindowState(path); got != (windowState{}) {
+		t.Errorf("an unreadable file: %+v", got)
+	}
+}
+
+func TestWindowStateFileIsBesideAppJSON(t *testing.T) {
+	dir := t.TempDir()
+	env := map[string]string{"XDG_CONFIG_HOME": dir, "APPDATA": dir, "HOME": dir}
+	got, err := windowStateFile(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(dir, "frostmail", "window.json"); got != want {
+		t.Errorf("the state is kept at %s, want %s", got, want)
+	}
+}
+
+// The page hands maild's activity entries to the shell as maild sent them,
+// and gets each one's line from the one formatter (entry.Line): its source
+// by the names the page gave, and its text.
+func TestActivityLines(t *testing.T) {
+	raw := []byte(`[
+		{"seq": 4, "at": "2026-12-02T10:00:00Z", "level": "info", "kind": "connect", "accountId": 1, "service": "imap", "ms": 120},
+		{"seq": 5, "at": "2026-12-02T10:00:01Z", "level": "info", "kind": "list", "accountId": 7, "n": 3},
+		{"seq": 6, "at": "2026-12-02T10:00:02Z", "level": "warn", "kind": "offline"}
+	]`)
+	names := activityNames{accounts: map[int64]string{1: "ann@example.com"}, mailboxes: map[int64]string{}}
+	lines, err := activityLines(raw, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 3 {
+		t.Fatalf("%d lines for 3 entries", len(lines))
+	}
+	if lines[0].Seq != 4 || lines[0].Source != "ann@example.com" || !strings.HasPrefix(lines[0].Text, "connected to ") {
+		t.Errorf("the first line: %+v", lines[0])
+	}
+	// An account the page gave no name for is named by its id.
+	if lines[1].Seq != 5 || lines[1].Source != "Account 7" || !strings.Contains(lines[1].Text, "3 mailboxes") {
+		t.Errorf("the second line: %+v", lines[1])
+	}
+	// An entry of no account is maild's own.
+	if lines[2].Seq != 6 || lines[2].Source != "maild" || lines[2].Text == "" {
+		t.Errorf("the third line: %+v", lines[2])
+	}
+
+	if _, err := activityLines([]byte(`{"seq":1}`), names); err == nil {
+		t.Error("an object passed as the entries")
+	}
+	if _, err := activityLines([]byte(`[{"seq":"x"}]`), names); err == nil {
+		t.Error("an entry that is not one passed")
+	}
+	many := "[" + strings.Repeat(`{"seq":1,"at":"2026-12-02T10:00:00Z","level":"info","kind":"idle"},`, 500) + `{"seq":1,"at":"2026-12-02T10:00:00Z","level":"info","kind":"idle"}]`
+	if _, err := activityLines([]byte(many), names); err == nil || !strings.Contains(err.Error(), "at most 500") {
+		t.Errorf("501 entries: %v", err)
+	}
+	if lines, err := activityLines([]byte(`[]`), names); err != nil || len(lines) != 0 {
+		t.Errorf("no entries: %v, %v", lines, err)
+	}
+}
+
+// The close-to-tray choice is this computer's: the shell keeps it beside
+// app.json, and says whether a panel hosts the tray icon.
+func TestTrayChoice(t *testing.T) {
+	dir := t.TempDir()
+	env := map[string]string{"XDG_CONFIG_HOME": dir, "APPDATA": dir, "HOME": dir}
+	s := &Shell{h: newHost(func(k string) string { return env[k] }, nil)}
+	got, err := s.TrayChoice()
+	if err != nil || got != (TrayChoice{}) {
+		t.Fatalf("at first: %+v, %v", got, err)
+	}
+	if err := s.SetTrayChoice(true); err != nil {
+		t.Fatal(err)
+	}
+	// With no tray icon made, nothing hosts it, whatever the choice.
+	if got, err := s.TrayChoice(); err != nil || got != (TrayChoice{On: true}) {
+		t.Errorf("after choosing it: %+v, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "frostmail", "close-to-tray")); err != nil {
+		t.Errorf("the choice is not beside app.json: %v", err)
+	}
+	// The same choice is what closing the main window reads; with no tray
+	// it still closes.
+	if s.h.keepInTray() {
+		t.Error("the window would hide with no tray to bring it back")
+	}
+	if err := s.SetTrayChoice(false); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.TrayChoice(); got.On {
+		t.Error("the choice stayed on")
 	}
 }

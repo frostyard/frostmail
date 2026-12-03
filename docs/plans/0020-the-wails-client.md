@@ -5,7 +5,9 @@
   (Accepted, Brian, 2026-12-02). Phase 1 is built and merged (#473,
   2026-12-02). Phase 2 is closed (2026-12-02): Brian accepted closing it
   on his word, without its "Done when" evidence (Phase 2, Closed on the
-  owner's word, names what is missing). No later phase has started.
+  owner's word, names what is missing). Phase 3 is in progress: its
+  comparison is made, with 4 of 15 rows built. No later phase has
+  started.
 
 This plan brings the desktop app to Wails v3: the React UI of the first
 desktop app, restored, with a Go shell in place of Tauri's Rust
@@ -145,23 +147,71 @@ What the phase does have: his 2 reports above, that everything he tested
 worked on a maild behind lodge, that his desktop testing succeeded, and
 that Quit saved an open draft.
 
-The 2 open questions below were this phase's to answer and are not
-answered: the client keeps the desktop's accent color and GTK's
-client-side frame until he says otherwise.
+The 2 open questions were this phase's to answer and were not answered
+at its close; the next record answers them.
 
-## Phase 3 — What the NSGo client has that this one lacks
+### The owner's answers (2026-12-02)
 
-- maild's activity console
-  ([ADR-0055](../adr/0055-maild-streams-its-activity-as-typed-entries.md)):
-  the React UI was removed from the desktop before it.
-- The first run's welcome and the Flatpak's move note, as the NSGo client
-  shows them ([plan 0017](0017-nsgo-as-the-only-client.md), Phase 2).
-- The kept window size, panes' widths and list view
-  (`cmd/frostmail-nsgo/window.go`).
-- A comparison, command by command, of `cmd/frostmail-nsgo` with the UI,
-  whose result is this phase's list.
+After the phase closed, Brian wrote: "the client kept the desktop accent
+color, the frame worked perfectly. Keep this behavior."
+
+So both stay as ADR-0066 decided them: the client takes the desktop's
+accent color when the settings portal names one, and the window keeps
+GTK's client-side frame. His words also give 2 of the observations the
+phase closed without: on his desktop the client showed the desktop's
+accent color, and the window's frame worked. They do not say which
+compositor, or what of the frame he tried (the shadow, a resize by its
+border, the window menu).
+
+## Phase 3 — What the NSGo client has that this one lacks (in progress)
+
+- The comparison below is this phase's list. Each row is built here, or
+  left out on the owner's word.
 - **Done when:** the comparison is in this plan, and each of its rows is
   built or has the owner's word that it is left out.
+
+### The comparison (2026-12-02)
+
+How it was made: 2 read-only inventories, one of `cmd/frostmail-nsgo`'s
+non-test Go files and one of this client's shell and UI, each a list of
+what a user can do with the file and line that does it. The rows below
+are the capabilities the NSGo client's inventory names that this client
+lacked; each was then checked by a search of this client's sources. An
+inventory can miss a capability, so a capability that is in no row is not
+shown to be in both clients. Not compared: turning single address books
+and task lists on and off, and which is the default.
+
+Three things this plan named before the comparison proved not to be
+missing. This client has the first run's welcome and the Flatpak's move
+note (`frontend/src/app/FirstRun.tsx`), and it keeps the panes' widths,
+how the list is shown and the To-Do Bar's state (the browser storage key
+`frostmail.ui`, `frontend/src/data/stores.ts`). No live run observed
+either here.
+
+Built (2026-12-02, with this comparison):
+
+| # | The NSGo client has | In this client |
+| --- | --- | --- |
+| 1 | maild's activity (ADR-0055): the entries, a filter by level, each account's sync state with a sync button | The Activity window (`ActivityWindow.tsx`; Ctrl+Alt+0, and Activity in the palette), a window of its own as Mail.app's is. Its lines come from the one formatter (`Shell.ActivityLines`, `internal/activity/entry`). Observed: the page's tests against a scripted maild, `TestActivityLines`, and a live run under Xvfb on the fixture maild, whose window showed 2 accounts as offline with their errors and 12 entries of maild's ("IMAP cannot be reached (network); retrying" and the like), newest first. Sync Now and a live new entry were not pressed or seen there. |
+| 2 | The window's size, kept between runs | `windowstate.go`: the main window's size and whether it is maximized, in `window.json` beside `app.json`. Observed live under Xvfb, with and without a compositor: a window resized to 1010 by 720, quit with Ctrl+Q, opens at 1010 by 720. The maximized state was not observed live. Its place on the screen is not kept: a Wayland compositor gives and takes none. |
+| 3 | `--reply-message <id>`, which the Reply of maild's own notification runs | The shell takes it at a first and at a later launch, shows the message and starts a reply (`host.go`, `openMessage.ts`). Observed: `TestOpenRequest` and the page's tests; no live notification. |
+| 4 | The close-to-tray choice in Settings (ADR-0060) | Settings, General: "Keep Frostmail in the tray", shown while a panel hosts the tray icon (`Shell.TrayChoice`). Observed: `TestTrayChoice` and the pane's tests; no live tray host. |
+
+Open: each is built in this phase, or left out on the owner's word.
+
+| # | The NSGo client has | This client today |
+| --- | --- | --- |
+| 5 | The message text size: Smaller, Default, Larger, Largest (maild's `textSize`) | No setting, and the size is not applied. |
+| 6 | The appearance, on this device: Light, Dark or System | Follows the desktop, with no choice. |
+| 7 | Verify an account: the local and the server's counts for each mailbox (`account.verify`) | Not called. |
+| 8 | Save an attachment to a file, and a thumbnail of an image attachment | A press opens the attachment in the system's application. Save is Lodge's alone (`ReaderContainer.tsx`, `onSave`). |
+| 9 | Insert an inline image in a draft | The editor shows a draft's images; it has no way to add one. |
+| 10 | Insert a signature by hand in a draft | No way to; the identity's signature is read for the attachment reminder only. |
+| 11 | A new subtask of a task | Subtasks show and are deleted with their task; none can be made. |
+| 12 | Microsoft's sign-in client in Settings, Sign-In | The pane has Google's alone. maild has a Microsoft client of its own (ADR-0039). |
+| 13 | The palette lists the sidebar's mailboxes to go to, and opens with Ctrl+K | Commands only, with Ctrl+Shift+P. |
+| 14 | A search across the settings | None. |
+| 15 | The due calendar reminders, opened on the user's ask | The reminder window opens when an alert is due, and not otherwise. |
 
 ## Phase 4 — The Flatpak holds this client
 
@@ -184,12 +234,8 @@ client-side frame until he says otherwise.
 
 ## Open questions
 
-- **Does the desktop's accent color replace Frostyard's?** The client
-  takes the desktop's when the settings portal names one. Phase 2 closed
-  without his answer; it does, until he says otherwise.
-- **Does the window keep GTK's client-side frame?** It gives the shadow
-  and the resize border. `FROSTMAIL_CSD=0` turns it off. Phase 2 closed
-  without his answer; it does, until he says otherwise.
+None. The 2 questions of Phase 2 are answered (Phase 2, The owner's
+answers), as ADR-0066 decided them.
 
 ## References
 

@@ -60,7 +60,8 @@ export type Command =
   | "rawSource"
   | "allHeaders"
   | "palette"
-  | "settings";
+  | "settings"
+  | "activity";
 
 /** KeyInput is the part of a KeyboardEvent the keymap reads. */
 export interface KeyInput {
@@ -128,6 +129,8 @@ const BINDINGS: Binding[] = [
   { key: "u", ctrl: true, alt: true, shift: false, command: "rawSource" },
   { key: "h", ctrl: true, alt: false, shift: true, command: "allHeaders" },
   { key: ",", ctrl: true, alt: false, shift: false, command: "settings" },
+  // Mail.app's Window > Activity.
+  { key: "0", ctrl: true, alt: true, shift: false, command: "activity" },
   { key: "p", ctrl: true, alt: false, shift: true, command: "palette" },
 ];
 
@@ -234,6 +237,7 @@ export const PALETTE: Readonly<Record<Command, PaletteEntry | null>> = {
   showTasks: { name: each("Show Tasks") },
   toggleSidebar: { name: each("Show/Hide Sidebar") },
   settings: { name: each("Settings…") },
+  activity: { name: each("Activity") },
 
   previous: null,
   next: null,

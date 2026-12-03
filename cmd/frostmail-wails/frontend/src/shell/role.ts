@@ -11,6 +11,7 @@ interface Role {
   settings?: boolean;
   pane?: string;
   reminders?: boolean;
+  activity?: boolean;
   maild?: string;
 }
 
@@ -40,5 +41,6 @@ export function applyRole(search: string = window.location.search): void {
     if (typeof role.pane === "string") w.__frostmailSettingsPane = role.pane;
   }
   if (role.reminders === true) w.__frostmailReminders = true;
+  if (role.activity === true) w.__frostmailActivity = true;
   if (typeof role.maild === "string") w.__frostmailMaild = role.maild;
 }

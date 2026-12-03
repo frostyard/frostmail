@@ -21,6 +21,7 @@ const (
 	mainWindow      = "main"
 	settingsWindow  = "settings"
 	remindersWindow = "reminders"
+	activityWindow  = "activity"
 )
 
 // The events the shell sends a window's page (frontend/src/shell).
@@ -50,6 +51,7 @@ type role struct {
 	Settings  bool            `json:"settings,omitzero"`
 	Pane      string          `json:"pane,omitzero"`
 	Reminders bool            `json:"reminders,omitzero"`
+	Activity  bool            `json:"activity,omitzero"`
 	Maild     *string         `json:"maild,omitzero"`
 }
 
@@ -75,6 +77,9 @@ type spec struct {
 	onTop         bool
 	fileDrop      bool
 	role          role
+	// keeper, for the main window, keeps its size and whether it is
+	// maximized between runs (windowstate.go).
+	keeper *windowKeeper
 }
 
 // window returns an open window by name.
@@ -110,8 +115,13 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 	if dark {
 		background = application.NewRGB(30, 30, 30)
 	}
+	start := application.WindowStateNormal
+	if s.keeper != nil && s.keeper.kept().Maximised {
+		start = application.WindowStateMaximised
+	}
 	w := h.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             s.name,
+		StartState:       start,
 		Title:            s.title,
 		Width:            s.width,
 		Height:           s.height,
@@ -146,9 +156,24 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 			w.EmitEvent(eventFilesDropped, files)
 		}
 	})
+	if k := s.keeper; k != nil {
+		observe := func(*application.WindowEvent) {
+			width, height := h.windowSize(w)
+			k.observe(width, height, w.IsMaximised())
+		}
+		for _, event := range []events.WindowEventType{
+			events.Linux.WindowDidResize, events.Common.WindowDidResize,
+			events.Common.WindowMaximise, events.Common.WindowUnMaximise,
+		} {
+			w.OnWindowEvent(event, observe)
+		}
+	}
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if e.IsCancelled() {
 			return
+		}
+		if s.keeper != nil {
+			s.keeper.flush()
 		}
 		if s.name == mainWindow && h.keepInTray() {
 			e.Cancel()
@@ -226,8 +251,20 @@ func closesWith(closed string) []string {
 	return nil
 }
 
+// openMain opens the main window as the device kept it: at its last size,
+// maximized if it was (windowstate.go).
 func (h *host) openMain() {
-	if _, err := h.openWindow(spec{name: mainWindow, title: "Frostmail", width: 1200, height: 780, minW: 800, minH: 500}); err != nil {
+	s := spec{name: mainWindow, title: "Frostmail", width: mainWidth, height: mainHeight, minW: mainMinWidth, minH: mainMinHeight}
+	if path, err := windowStateFile(h.getenv); err == nil {
+		h.mu.Lock()
+		if h.keeper == nil {
+			h.keeper = newWindowKeeper(path, func(err error) { h.app.Logger.Warn("keeping the window's size", "err", err) })
+		}
+		s.keeper = h.keeper
+		h.mu.Unlock()
+		s.width, s.height = s.keeper.kept().size()
+	}
+	if _, err := h.openWindow(s); err != nil {
 		h.app.Logger.Error("open the main window", "err", err)
 	}
 }
@@ -335,6 +372,16 @@ func (h *host) openReminders() error {
 	_, err := h.openWindow(spec{
 		name: remindersWindow, title: "Reminders", width: 380, height: 300, minW: 320, minH: 160,
 		onTop: true, role: role{Reminders: true},
+	})
+	return err
+}
+
+// openActivity opens the activity window, which shows what maild does in
+// the background (ADR-0055), or raises it.
+func (h *host) openActivity() error {
+	_, err := h.openWindow(spec{
+		name: activityWindow, title: "Activity", width: 560, height: 460, minW: 420, minH: 260,
+		role: role{Activity: true},
 	})
 	return err
 }

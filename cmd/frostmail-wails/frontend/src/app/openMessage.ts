@@ -1,13 +1,16 @@
 // Opening a message from outside the window: a notification runs
-// frostmail --open-message <id> (docs/design/desktop.md, One app instance).
-// The first launch asks for its request once; later launches arrive as the
-// open-message event.
+// frostmail --open-message <id>, and its Reply runs frostmail
+// --reply-message <id>, which shows the message and starts a reply to it
+// (docs/design/desktop.md, One app instance). The first launch asks for its
+// request once; later launches arrive as the open-message event, whose
+// payload is the message's id, or the id with reply set.
 import { CodeNotConnected } from "@frostyard/lodge-client/rpc";
 import { useMail, useUI } from "../data/stores";
 import type { Client, MessageSummary } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 import { invoke, isDesktop } from "../shell/core";
 import { listen } from "../shell/event";
+import { startDraft } from "./compose";
 
 type Source = ReturnType<typeof useUI.getState>["source"];
 interface Target {
@@ -49,7 +52,12 @@ export async function revealMessage(client: Client, id: number): Promise<void> {
 // finds that pending is another object, and changes nothing.
 interface Request {
   id: number;
+  /** Start a reply to the message once it shows. */
+  reply: boolean;
 }
+
+/** What the shell says of a launch: a message's id, or the id with whether to reply. */
+type Launch = number | { message: number; reply?: boolean };
 let pending: Request | null = null;
 let current: Client | null = null;
 let inFlight: { client: Client; req: Request } | null = null;
@@ -73,6 +81,9 @@ function deliver(): void {
       if (pending !== req) return; // replaced, or delivered by another client
       if (t) apply(t);
       pending = null;
+      if (t && req.reply) {
+        void startDraft(client, "reply", req.id).catch((err: unknown) => console.warn("reply to message", err));
+      }
     })
     .catch((err: unknown) => {
       if (lostConnection(err)) return; // the next client delivers it
@@ -84,18 +95,20 @@ function deliver(): void {
     });
 }
 
-function request(id: number): void {
-  pending = { id };
+function request(launch: Launch): void {
+  const id = typeof launch === "number" ? launch : launch.message;
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return;
+  pending = { id, reply: typeof launch !== "number" && launch.reply === true };
   deliver();
 }
 
 function startListening(): void {
   if (listening) return;
   listening = true;
-  void invoke<number | null>("startup_message").then((id) => {
-    if (id !== null) request(id);
+  void invoke<Launch | null>("startup_message").then((launch) => {
+    if (launch !== null) request(launch);
   });
-  void listen<number>("open-message", (e) => request(e.payload));
+  void listen<Launch>("open-message", (e) => request(e.payload));
 }
 
 /** watchOpenRequests shows the launch's message and every later one in this client's window; it returns the cleanup. */
