@@ -246,7 +246,7 @@ plan 0022, Phase 2, The first step). The reader's proof in 2 forms, the
 link test's additions and the 4 checks are built and run on Linux and on
 the Windows VM (plan 0022, Phase 2, The reader's proof, which names 2
 differences from "Done when" that the owner has not accepted, and what
-no run shows); CI has not run them. Wails v3.0.0 has no public place
+no run shows); CI ran them on the pull request, and not yet on main. Wails v3.0.0 has no public place
 for the page's policy on WebView2, so the shell reads a window's web
 view out of Wails' window by reflection and sets the policy with
 WebView2's own COM calls, from Go with no cgo

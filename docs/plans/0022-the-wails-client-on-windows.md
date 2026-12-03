@@ -19,7 +19,8 @@
   test's additions and the 4 checks are built and run on Linux and on
   the Windows VM, with their failure cases (Phase 2, The reader's
   proof), and differ from "Done when" in 2 places that the owner has
-  not accepted; CI has not run them.
+  not accepted; CI ran them on the pull request (Phase 2, The reader's
+  proof, On CI), and not yet on main.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -613,6 +614,19 @@ the desktop's session, a test program cross-built with `CGO_ENABLED=0`
 `make verify` (host), `make flatpak-sources` (no change to the file) and
 `make wails-test wails-live wails-build-windows` (nsl) exited 0.
 
+**On CI,** the pull request's first run (frostyard/frostmail#503,
+commit `07600aa8`): every job passed. The job "Windows app (native
+window)" ran on a hosted `windows-2025` runner (Windows Server 2025
+Datacenter, build 26100, WebView2 158.0.4370.45): 39 tests passed, none
+skipped and none failed. Its log has the reader test's line with the
+numbers of the VM's run (53 files, 53 raw, 53 rendered, 0 requests of
+theirs, 0 connections at the canary, and the control's image asked of
+the sink), each of the 5 links' lines as in the table above, and the 4
+checks' lines, checks 1 to 3 a second time on the next web view. The
+job "Wails client (UI checks, live window)" passed on its Linux runner;
+its log was not read for the tests' lines (it does not run them with
+`-v`). No failure case ran on a runner.
+
 A picture of the VM's screen, taken about 9 s after the run of all
 tests was started,
 shows the app's window on the desktop with the taskbar, at 4:13 PM, and
@@ -637,8 +651,8 @@ other run's last line has them. With the sink they ended there.
 - *The design section merged:* the sink's part is on main (#502); the
   rest is in this branch.
 
-**What these runs do not show.** 1 machine for each platform. No CI run
-of this code. No person used the app in a window. The rendered form is
+**What these runs do not show.** 1 machine for each platform beside
+CI's runners. No run on main. No person used the app in a window. The rendered form is
 the renderer's HTML in the test's frame, not `MessageFrame`'s own
 document. Each link was pressed 1 time in a run (2 on Windows, where
 the test runs again on the next web view). A scheme that the system has
