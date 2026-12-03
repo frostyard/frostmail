@@ -204,8 +204,13 @@ LODGE_TOOLS=DIR`, by hand, on the host) passed 2 times on it in a
 disposable Lodge in headless Firefox, with its 4 failure cases (plan
 0021, Phase 1, The record, which names what the runs do not show). It
 found that maild still counts mail attended while another Lodge app is
-in front. Phase 2, the comparison, is next: the owner says which of its
-rows are built before the switch. The plan's "Beside the suite kit"
+in front. Phase 2, the comparison, is done (2026-12-03): Brian chose the
+rows built before the switch, "Row A only", a due reminder's
+notification while another Lodge app is in front (plan 0021, Phase 2,
+The owner's choice). Row M, found in review after his choice, is an open
+question: a tab hidden for more than about 90 s loses its socket, so a
+reminder due after that is not notified, where the NSGo build's is. Phase 3, the switch, is next, with row A first.
+The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 
 ## Two kinds of agent work

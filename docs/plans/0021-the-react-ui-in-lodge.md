@@ -4,7 +4,12 @@
   [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
   (Accepted, Brian, 2026-12-03). Phase 1 is done (2026-12-03): its test
   passed 2 times and its 4 failure cases failed where they should (Phase
-  1, The record). Phases 2 to 4 are not started. Brian asked for the
+  1, The record). Phase 2 is done (2026-12-03): its table is in the plan,
+  and Brian chose the rows built before the switch, "Row A only" (Phase
+  2, The owner's choice), from a table that did not yet have row M, a
+  hidden tab's reminders after its socket closes, which is an open
+  question. Phases 3 and 4 are not started. Brian asked
+  for the
   plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
@@ -302,16 +307,108 @@ item 6's change; the assertions they failed on did not change after.
      build shows in each one's place in Lodge.
 - What happens to a browser's old `mail:` local-storage keys, and to the
   NSGo build's.
-- **Seen in Phase 1, for the second part:** with another Lodge app in
-  front, maild still counts mail attended, where the NSGo build's bridge
-  also reads lodge's `visible` (Phase 1, The record, step 4).
 - **Done when:** the table is in the plan with a row for each item, each
   row says how it was observed or that it was read in the code alone, and
   the owner has said which rows are built before the switch.
 
+### The comparison (2026-12-03)
+
+The table, and under it the owner's choice of rows, which closed the
+phase. "Seen" is Phase 1's test, in
+headless Firefox in a disposable Lodge (Phase 1, The record). "Read" is
+the code alone, on `55aee542`: the React UI under
+`cmd/frostmail-wails/frontend/src`, the NSGo client under
+`cmd/frostmail-nsgo`, the loader under `app/src`. No row was tried by a
+person in a browser.
+
+**Part 1: plan 0017's 11 items.** Each is a thing the NSGo web build
+lacked on 2026-11-26.
+
+| # | The item | The React build | How |
+| --- | --- | --- | --- |
+| 1 | A due calendar reminder notifies a hidden page | In part. While the tab is hidden and its socket is still open: a browser notification for each due reminder not announced before, whose click opens the reminders (`app/announce.ts`, `remind`). The event comes over the page's socket, which a hidden page loses (item 8): a reminder that falls due after that is not notified until the page is seen again (Part 2, row M). Not while another Lodge app is in front: Part 2, row A | Read. No test of the UI covers it. Not seen: the fixture has no due reminder, and headless Firefox grants no notification |
+| 2 | A notification's click brings Mail forward in Lodge | Yes: `lodge.open("/mail" + route)` (`app/announce.ts`, `show`) | Read; `announce.test.ts`, for a new mail's note. No click was made in a browser |
+| 3 | The reader frame's narrow `sandbox` and its `referrerpolicy` | Yes | Seen: item 2 |
+| 4 | Links of mail's own UI open through the shell | Yes: `lodge.open`, by `openOutside` (`ReaderContainer.tsx`, `openLink`; `settings.ts`, `openInBrowser`). An unsubscribe page still opens after `message.unsubscribe` answers, not in the click | Read. Whether a browser blocks that tab was not tried, as on 2026-11-26 |
+| 5 | Files dropped on Compose are attached | Yes: outside the desktop the page takes the drop and sends the bytes (`ComposeWindow.tsx`, `draft.attachData`) | Read. No drop was made in a browser |
+| 6 | `/compose/<id>?fresh` | Yes: the route has it, and a new draft closed untouched is deleted (`ComposeWindow.tsx`) | Seen: item 4, the route. The delete at close: read |
+| 7 | Raw Source has its own Save As | Yes: the whole message, as a download from the content route (`RawSourceSheet.tsx`, `saveMessage.ts`) | Read; `RawSourceSheet.save.test.tsx` |
+| 8 | The socket closes for a hidden page | Yes: maild's count was 0 after 90 or 91 s hidden, in each run | Seen: item 5, steps 2 and 3 |
+| 9 | maild counts the client as the app | Yes: the hello names `frostmail-app`, and maild's count follows it | Seen: items 1 and 5 |
+| 10 | The saved layout | The React build keeps it under `mail:frostmail.ui`, the key and the 8 kept fields of the React app that left on 2026-11-26 (`data/stores.ts`, compared with `29e5865f`) | Read. See "Old keys" below |
+| 11 | Tests | 323 test files under `frontend/src` run in `make wails-ui-check`, 3 of them of `src/lodge`; the browser path is Phase 1's test | Counted. The rows of [parity.md](../specs/parity.md) were not read again for this table |
+
+**Part 2: what the NSGo web build does that the React build does not,
+and what the desktop's shell does that a browser cannot.**
+
+| Row | The thing | The NSGo web build | The React build in Lodge | How |
+| --- | --- | --- | --- | --- |
+| A | A due reminder while another Lodge app is in front | A notification: its bridge's `hidden` is true when the tab is hidden or lodge's `visible` is false (`app/src/notices.ts`) | None: `app/announce.ts` reads the document's visibility alone, and the reminders open in mail's frame, which is not drawn. maild still counts mail attended | Read; the count is seen: item 5, step 4. `@frostyard/lodge-client` gives the page lodge's `visible` |
+| B | maild's activity (ADR-0055) | The Activity module, from the navigation's foot (`shell.go`, `activity.go`) | None: the Activity window is the desktop's, and its lines come from the Go shell's formatter (`activity.ts`, `Shell.ActivityLines`) | Read |
+| C | Verify an account (`account.verify`) | In an account's dialog (`accounts.go`) | Not called. On the desktop the owner left it out for good (plan 0020, Phase 3, row 7) | Read |
+| D | The palette lists mailboxes to go to | Yes (`palette.go`) | Commands only. On the desktop the owner left it out for good (plan 0020, Phase 3, row 13) | Read |
+| E | A confirmation (delete a mailbox, a contact, a draft, a rule, an account, a snippet, an address; close without saving) | NSGo's alert dialog (plan 0016, Phase 4a) | The browser's own `window.confirm`, with its OK and Cancel (8 places, each `isDesktop() ? ask(...) : window.confirm(...)`). The desktop has GTK's alert | Read |
+| F | Menus | NSGo's | lodge-ui's menu, where the desktop has GTK's (`shell/ContextMenu.tsx`, `nativeMenus`) | Read |
+| G | Save an attachment or a message | A download | A download from Lodge's content route (`?download=1`), where the desktop has GTK's save dialog | Read |
+| H | A thumbnail of an image attachment | None (`platform_web.go`, `partThumbnail`) | None: the desktop's shell draws it (`ReaderContainer.tsx`) | Read |
+| I | Spelling in Compose | Not read | The browser's own, in the browser's languages (the `spellcheck` attribute), where the desktop's shell sets the system's languages | Read |
+| J | Attach a file | A file picker | A file input, and a drop (Part 1, item 5), where the desktop has GTK's file chooser | Read |
+| K | The message text size, and the appearance choice | Neither on the web: both settings are the desktop's (`settings_view.go`, `desktopServer`) | Neither: the text size is the desktop's (`SettingsWindow.tsx`), and the look follows Lodge's theme (`lodge/shell.ts`) | Read. No difference |
+| L | Get Mail in the Mail toolbar (NSGo's since 2026-12-01) | Yes | Yes (`Toolbar.tsx`) | Read. No difference |
+| M | A reminder that falls due after the tab has been hidden a while | A notification: its socket stays open, with a ping every 30 s whether the page is visible or not (plan 0017, Phase 3.5, item 8), so the event reaches a hidden tab | None once the socket is gone. lodge-client pings only a visible page, lodge ends the session, and the page reconnects only when it is visible again. maild's count was 0 after 90 or 91 s hidden (item 8). No event reaches the tab after that, so no notification is made at the due time | The React side is seen for the socket (item 5, steps 2 and 3) and read for the reminder. The NSGo side is read; how long a browser lets a hidden tab's timer run was not observed |
+
+What only a desktop has, and neither web build shows: the window's kept
+size, the tray, the launcher's count, the Server pane, `--reply-message`,
+the quit that waits for a draft's save. In Lodge the unread count is
+lodge's own badge, from maild's `/health`.
+
+**Old keys.** A browser that used the React app before 2026-11-26 still
+has `mail:frostmail.ui`, and the React build reads it again: the same key
+and the same fields, so its old layout returns. The NSGo build's keys
+(`nsgo:org.frostyard.Frostmail:`) are not read, and nothing removes them.
+Proposed: leave both as they are. The old layout is the same store's, and
+the NSGo keys are a few values of 1 origin that no code reads.
+
+**What was proposed to the owner.** Rows C and D follow his word for the
+desktop unless he says otherwise for Lodge. Row A is the 1 thing the
+React build takes away from what Lodge's users have today that a small
+change gives back (`app/announce.ts`, with lodge's `visible`; no file of
+the suite kit's plan). Rows B and E need a new window or a new generic
+control, which this plan leaves to the kit (Beside the suite kit). Rows F
+to J are how a browser does what the desktop's shell does.
+
+**Row M was not in the table when the owner chose.** A review of the
+table found it afterwards (frostmail#491, 2026-12-03): Part 1's item 1
+said a hidden tab is notified, and item 8 that its socket closes, and
+the 2 were not read together. Row M follows from ADR-0068's decision,
+point 2: the React build's socket opens only while the page is visible,
+and a hidden page sends no ping. Giving a hidden tab its reminders
+means keeping its socket, which changes that point and what maild
+counts as attended. It is the owner's to decide (Open questions), and
+no change builds it.
+
+### The owner's choice (2026-12-03)
+
+Asked which rows are built before the switch, with row A only, none, or
+another set as the answers, Brian said: **"Row A only"**.
+
+- **Row A is built before the switch** (Phase 3's first item).
+- **Rows B to J are not built before the switch.** Rows C and D stay as
+  on the desktop, where he left them out for good. Rows B and E are not
+  decided beyond that: they wait for the kit, or for his word.
+- **The old keys** were not asked about apart from the rows. They stay
+  as they are, which needs no change.
+- **Row M was not put to him:** it was written after his answer. His
+  choice covers rows A to L. Row M is an open question, and a difference
+  of the switch until he answers.
+
 ## Phase 3 — The switch (M)
 
-- The rows Phase 2 chose.
+- **Row A, the 1 row Phase 2 chose:** a due reminder notifies while
+  another Lodge app is in front. The page counts itself hidden when the
+  document is hidden or lodge's `visible` is false, as the NSGo build's
+  bridge does (`app/src/notices.ts`). It is a change of its own, before
+  the switch's.
 - `make web-build` builds the React UI in its Lodge mode into `build/web`;
   the `.deb` holds it. `make deb-check` requires its files and refuses
   the NSGo build's (`nsgo.json`, a `.wasm` file).
@@ -324,12 +421,16 @@ item 6's change; the assertions they failed on did not change after.
   - `make nsgo-lodge-app` goes, and CI's job "Desktop app (Linux e2e,
     cross-builds)" no longer calls it (`.github/workflows/ci.yml`, "Build
     the Lodge app with the shared client");
-  - `make lodge-ui-app` stages `make web-build`'s output, and CI's job
-    "Wails client (UI checks, live window)", which has the UI's packages,
-    calls it: that is the build's CI entry point;
-  - `make ui-check` and CI's job "App UI (make ui-check)" go with
-    `app/src/`. Where that job is a required check of the branch, the
-    owner takes it out of the branch's rules in the same change.
+  - `make lodge-ui-app` stages `make web-build`'s output;
+  - `make ui-check` goes with `app/src/`, and CI's job "App UI (make
+    ui-check)" keeps its name, which is a required check of the branch
+    (2 rulesets, read on 2026-12-03), and runs the React UI's checks
+    (`make wails-ui-check`) and `make lodge-ui-app` in the loader's
+    place. **A required check so runs the Lodge-mode build:** that job,
+    and "Snapshot .deb (make deb)", which runs `make web-build` and
+    `deb-check`. "Wails client (UI checks, live window)" is in no
+    ruleset, so the Lodge build is not left to it. The owner changes no
+    rule; renaming the check is his, later.
 - The browser test has no CI run, as `dev/lodge/nsgo-smoke.py` has none:
   it needs Lodge's tools, a geckodriver and a Firefox. It runs by hand,
   as `make lodge-ui-smoke` (Open questions holds Phase 1's answer).
@@ -338,6 +439,16 @@ item 6's change; the assertions they failed on did not change after.
   `.github/risk-paths.json` and `.github/dependabot.yml` follow the files
   that moved.
 - **Done when:**
+  0. **Row A.** A test of the UI gives the page a `calendar.reminders`
+     event with a count above 0 and 1 due reminder, in 3 states, and
+     observes the notifications the page makes: the document visible and
+     lodge's `visible` true, none; the document hidden, 1; the document
+     visible and lodge's `visible` false, 1, and none more when the same
+     event comes again. **The failure case:** the same test on
+     `app/announce.ts` without the change fails on the third state's
+     assertion. No browser shows it: the fixture has no due reminder, and
+     headless Firefox grants no notification. Phase 4 asks the owner what
+     he saw of it.
   1. `make deb-check` passes on the new `.deb`. **The failure case:** it
      fails on a `.deb` made with the NSGo web build in `build/web`, and
      names the file it refuses.
@@ -360,14 +471,18 @@ item 6's change; the assertions they failed on did not change after.
   mail with it in Lodge in a browser, and the record holds his words. The
   record also says what he saw of each of these, or that he did not try
   it: a narrow window or a phone, a notification and its click, an
-  attachment opened and saved, a link in a message, and a second Lodge
-  app in front while mail arrives.
+  attachment opened and saved, a link in a message, a second Lodge app
+  in front while mail arrives, a due reminder while a second Lodge
+  app is in front (row A), and a reminder that falls due while the tab
+  has been hidden for more than 2 minutes (row M).
 
 ## The owner's answers
 
 - **No held way back in Lodge (2026-12-03).** Brian accepted ADR-0068 as
   written ("Accept ADR-0068"): Lodge holds no second web build, and the
   `.deb` before a release with this build is the way back.
+- **Row A only (2026-12-03).** Of Phase 2's comparison, row A is built
+  before the switch, and no other row (Phase 2, The owner's choice).
 
 ## Later / ideas
 
@@ -387,6 +502,13 @@ item 6's change; the assertions they failed on did not change after.
   Lodge's test build, which is lodge's to publish.
 - **Which browsers does Phase 4 name?** The owner's, by Phase 4. Phase 1
   and 3 run headless Firefox alone.
+- **Row M: does a hidden tab get its due reminders?** Not decided. With
+  the switch, a tab hidden for more than about 90 s gets none until it
+  is seen again, where the NSGo build's hidden tab keeps its socket.
+  The answers: leave it, as ADR-0068's point 2 has it; or keep a hidden
+  page's socket, which needs a change of that point and of what maild
+  counts as attended. Nothing notifies with no page open in either
+  build (Web Push, lodge's decision).
 
 ## References
 
