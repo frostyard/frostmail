@@ -35,6 +35,7 @@ updates:
     directories:
       - /
       - /cmd/frostmail-nsgo
+      - /cmd/frostmail-wails
     schedule:
       interval: monthly
     commit-message:
@@ -46,7 +47,9 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: npm
-    directory: /app
+    directories:
+      - /app
+      - /cmd/frostmail-wails/frontend
     schedule:
       interval: monthly
     commit-message:

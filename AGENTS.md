@@ -159,6 +159,20 @@ that the web build does not; the first 2, a hidden page's calendar
 reminders and a notification's click in Lodge's shell, are built, and
 the reader frame's own sandbox is next.
 
+Plan 0020 ([the Wails client](docs/plans/0020-the-wails-client.md)) and
+[ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)
+(Proposed, 2026-12-02: Brian asked for the port that day, and accepting the
+ADR is his) bring the desktop app to Wails v3: the React UI of the first
+desktop app, restored from the history, with a Go shell in place of
+Tauri's Rust (`cmd/frostmail-wails`). Phase 1, the client on Linux, is
+built: it shows fixture mail in a GTK 4 window under Xvfb, and its live
+tests pass (plan 0020, Phase 1, which names what was not observed).
+Phase 2, on the owner's desktop, is open: Brian ran the build on a maild
+behind lodge on 2026-12-02 and said what he tested worked (plan 0020,
+The owner's first run, which names what his words do not cover). The
+NSGo client stays the released client; no Flatpak, installer or Lodge
+build holds the Wails client.
+
 ## Two kinds of agent work
 
 - **Planning and core work** (architecture, contracts, the sync engine,
@@ -174,7 +188,9 @@ the reader frame's own sandbox is next.
 - `cmd/maild`: the daemon. `cmd/mailctl`: the CLI (clix/cobra; one
   `newXxxCmd(opts)` per file).
 - `api/`: the RPC contract. `zz_generated.go` comes from `schema/rpc/*.yaml`
-  via `tools/rpcgen` (`make gen`); `api.go`, `client.go` and `conn.go` name
+  via `tools/rpcgen` (`make gen`), and so does the Wails client's
+  TypeScript client (`cmd/frostmail-wails/frontend/src/rpc/gen/api.ts`);
+  `api.go`, `client.go` and `conn.go` name
   the runtime, which lodge's kit provides (`github.com/frostyard/lodge/kit/jsonrpc`).
   Never edit generated files.
 - `internal/store`: SQLite (modernc, pure Go): migrations, the single-writer
@@ -222,6 +238,21 @@ the reader frame's own sandbox is next.
   `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
   icon) and `launcher`, which shows the All Inboxes count on the launcher
   icon on Linux (Unity's LauncherEntry signal; no Flatpak permission).
+- `cmd/frostmail-wails`: the Wails client (ADR-0066, proposed), a module of
+  its own (`cmd/frostmail-wails/go.mod`) on Wails v3, with cgo, GTK 4 and
+  WebKitGTK 6.0. The Go shell: `bridge.go` (the `maild` stream, a line
+  bridge per window that parses nothing), `shell.go` (`Shell`, the only
+  methods a page may call), `windows.go` (the windows and their roles),
+  `assets.go` (the app's CSP and the parts cache under `/mailpart/`),
+  `host.go` (the tray, the launcher's count, notifications, the change of
+  maild), `chrome.go` and `native_linux.go` (the navigation policy,
+  spelling, the client-side frame, GTK menus: the package's only cgo).
+  `frontend/` is its React UI (Vite, Tailwind, `@frostyard/lodge-ui`):
+  `src/shell/` is the only place that touches Wails' runtime,
+  `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the
+  Go program embeds (only `dist/.gitkeep` is committed). It uses
+  `internal/desktop/`'s packages, and adds `conn.DialLines`
+  ([design/desktop.md](docs/design/desktop.md#the-wails-client)).
 - `app/`: the loader of the NSGo client's web build in lodge's frame
   (`index.html`, `src/nsgo-lodge.ts`, the bridge `window.frostmailLodge`
   that `cmd/frostmail-nsgo/platform_web.go` and `notify_web.go` call;
@@ -277,6 +308,14 @@ the reader frame's own sandbox is next.
 - `make flatpak-sources` regenerates the Flatpak's `go-sources.json`. Run it
   after any change to `go.mod` or `go.sum`; CI's job
   "Flatpak sources (make flatpak-sources)" fails on a stale file.
+- The Wails client's gates run where GTK 4 and WebKitGTK 6.0 are (the nsl
+  machine, CI's job "Wails client (UI checks, live window)"), not on the
+  host: `make wails-ui-check` (Biome, types, Vitest), `make wails-test`
+  (the shell's vet and tests) and `make wails-live` (the same with the
+  live tests, in a real GTK 4 window under Xvfb, after `make wails-ui`).
+  A change under `cmd/frostmail-wails` runs all 3; a change of the page's
+  calls of the shell changes `frontend/src/shell/core.ts` and `Shell`
+  together (`TestShellMethods`).
 - `make nsgo-test` runs the NSGo client's workflows headless on fixture mail
   (`cmd/frostmail-nsgo`, `-tags integration`); `make nsgo-live` runs the same
   suite in a real GTK 4 window under Xvfb. A change of the client's look runs
@@ -331,6 +370,12 @@ the reader frame's own sandbox is next.
   and PocketGo was retired (plan 0017), and `github.com/nsgo-dev/nsgo`
   v0.4.0, which frostyard does not own. The kit is a module of its own in
   frostui (tags `workspaceui/vX.Y.Z`; frostui's `docs/design/workspaceui.md`).
+- The Wails client's own module (`cmd/frostmail-wails/go.mod`) requires
+  `github.com/wailsapp/wails/v3` v3.0.0, which frostyard does not own, and
+  needs cgo with GTK 4 and WebKitGTK 6.0. Its UI
+  (`cmd/frostmail-wails/frontend/package.json`) takes `@wailsio/runtime`
+  3.0.0, `@frostyard/lodge-client` `client/v0.3.2` and
+  `@frostyard/lodge-ui` `ui/v0.7.0`.
 - Internal UI packages (`app/package.json`, github tags): `@frostyard/lodge-client`
   `client/v0.3.2`, the loader's.
 - The generated `packaging/flatpak/go-sources.json` (`make flatpak-sources`) mirrors
@@ -404,8 +449,9 @@ The repository follows core's baseline (frostyard/core ADR-0071, its spec
   risk categories, `L2` for governance. A glob that matches no file fails.
 - `.github/dependabot.yml` (B13, core ADR-0089): exactly 1 entry for each
   ecosystem. Each schedule has only `interval: monthly`. The entries are
-  `github-actions` at `/`, `gomod` with `/` and `/cmd/frostmail-nsgo` in
-  its `directories`, `npm` at `/app`, and `cargo` at `/app/notify`.
+  `github-actions` at `/`, `gomod` with `/`, `/cmd/frostmail-nsgo` and
+  `/cmd/frostmail-wails` in its `directories`, `npm` with `/app` and
+  `/cmd/frostmail-wails/frontend`, and `cargo` at `/app/notify`.
   A new manifest joins its ecosystem's entry. A new ecosystem gets an
   entry. Each entry has 1 group with `patterns: ["*"]`, no `group-by`
   and no `applies-to`.

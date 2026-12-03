@@ -346,6 +346,42 @@ task-finish: ## Verify, move the card to done/ and commit the task's work
 clean: ## Remove build output
 	rm -rf build dist coverage.out coverage.html
 
+# The Wails client (cmd/frostmail-wails; ADR-0066): a Go shell on Wails v3 and
+# the React UI in cmd/frostmail-wails/frontend. It needs GTK 4 and WebKitGTK
+# 6.0 with their headers, which the host lacks: its targets run in the nsl
+# machine (dev/nsl/provision.sh), as the loader's do, and CI runs them with
+# IN_NSL='sh -c'. The UI builds into frontend/dist, which the Go program
+# embeds.
+.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-test wails-live wails-shot
+WAILS := cmd/frostmail-wails
+WAILS_UI = cd $(WAILS)/frontend && pnpm install --frozen-lockfile --silent
+wails-ui: ## Build the Wails client's UI into cmd/frostmail-wails/frontend/dist (nsl)
+	$(IN_NSL) '$(WAILS_UI) && pnpm exec vite build'
+
+wails-ui-check: ## Lint (Biome), typecheck and test the Wails client's UI (nsl)
+	$(IN_NSL) '$(WAILS_UI) && pnpm run check'
+
+wails-ui-fmt: ## Format the Wails client's UI sources with Biome (nsl)
+	$(IN_NSL) '$(WAILS_UI) && pnpm run fmt'
+
+# FROSTMAIL_VERSION is the release's version, which the client's problem
+# records carry (internal/problemrec); any other build is "dev".
+wails-build: wails-ui ## Build the Wails client into build/frostmail-wails (nsl: GTK 4, WebKitGTK 6.0)
+	$(IN_NSL) 'cd $(WAILS) && go build -trimpath -ldflags "-s -w -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/frostmail-wails .'
+
+wails-test: ## Vet and test the Wails client's Go shell (nsl)
+	$(IN_NSL) 'cd $(WAILS) && go vet . && go vet -tags integration . && go test .'
+
+wails-live: ## Run the Wails client's tests with its live ones, in a real GTK 4 window under Xvfb (nsl; after make wails-ui)
+	$(IN_NSL) 'scripts/wails-live.sh'
+
+# Pictures of the client on made-up mail (tools/uifixture's showcase), into
+# build/wails-shots. STEPS names a shell fragment of presses and pictures
+# (scripts/wails-shot.sh); COMPOSITOR=1 draws shadows as a desktop does.
+wails-shot: build wails-build ## Take pictures of the Wails client on made-up mail, under Xvfb (nsl)
+	go build -o build/uifixture ./tools/uifixture
+	$(IN_NSL) 'APP_BINARY=build/frostmail-wails COMPOSITOR=$(COMPOSITOR) scripts/wails-shot.sh build/wails-shots $(STEPS)'
+
 .PHONY: nsgo-build nsgo-build-windows nsgo-test nsgo-live nsgo-pictures webkit-check nsgo-lodge-app
 nsgo-build: ## Build the desktop app, the NSGo client, into build/frostmail-nsgo
 	scripts/build-nsgo-native.sh build/frostmail-nsgo

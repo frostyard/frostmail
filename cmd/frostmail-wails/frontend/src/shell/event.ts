@@ -1,0 +1,28 @@
+// Events between the app's windows and from the shell: Wails carries them
+// through the Go program, which hands each to every window that listens.
+import { Events } from "@wailsio/runtime";
+
+export interface ShellEvent<T> {
+  payload: T;
+}
+
+/** listen calls handler with each event of the name; it resolves to the cleanup. */
+export function listen<T>(name: string, handler: (event: ShellEvent<T>) => void): Promise<() => void> {
+  const off = Events.On(name, (event) => handler({ payload: event.data as T }));
+  return Promise.resolve(off);
+}
+
+/**
+ * emitTo sends an event to the windows that listen for its name. The first
+ * argument names the window it is meant for, as a note to the reader: only
+ * that window listens for the name.
+ */
+export async function emitTo(_window: string, name: string, payload: unknown): Promise<void> {
+  await Events.Emit(name, payload);
+}
+
+/** QUITTING is the shell's event that the app is about to quit: a window saves what it holds. */
+export const QUITTING = "frostmail:quitting";
+
+/** FILES_DROPPED is the shell's event of files dropped on the window, with their paths. */
+export const FILES_DROPPED = "frostmail:files-dropped";

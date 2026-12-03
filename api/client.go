@@ -43,6 +43,17 @@ func Dial(ctx context.Context, socketPath, clientName string) (*Client, *Hello, 
 	return c, h, nil
 }
 
+// DialConn connects to the maild socket (a named pipe on Windows) and says
+// nothing on it: for a client that speaks JSON-RPC somewhere else, as the
+// Wails client's page does, and sends rpc.hello itself.
+func DialConn(ctx context.Context, socketPath string) (net.Conn, error) {
+	conn, err := dialSocket(ctx, socketPath)
+	if err != nil {
+		return nil, fmt.Errorf("connect to maild: %w", err)
+	}
+	return conn, nil
+}
+
 // NewClient starts a client on an established connection. The caller must
 // call rpc.hello before anything else; Dial does.
 func NewClient(conn net.Conn) *Client {

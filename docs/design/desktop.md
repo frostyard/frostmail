@@ -710,3 +710,119 @@ refuses is dropped. This matters after an update: a click on a
 notification of the old maild runs the new launcher, which replaces maild
 and runs the app while the window reconnects (issue #149). The message
 opens once the window has its new connection.
+
+## The Wails client
+
+`cmd/frostmail-wails` is the desktop app on Wails v3
+([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md),
+proposed; [plan 0020](../plans/0020-the-wails-client.md)). It is built
+beside the NSGo client, which stays the released one. This section says
+how it works; the sections above describe what a desktop client does, and
+hold for it unless this section says otherwise.
+
+It has 2 halves. The UI is a React app (`frontend/`), which Vite builds
+into `frontend/dist` and the Go program embeds. The shell is a Go program
+on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
+`wails://localhost/`. A page reaches the shell in 2 ways only:
+
+- **The stream `maild`** (`bridge.go`, `frontend/src/rpc/transport/wails.ts`).
+  A window opens it for its connection to maild. The shell dials the maild
+  that `app.json` names (`conn.DialLines`): the local socket, or lodge's
+  `/app/mail/api`. The stream's first frame is the shell's greeting, which
+  says whether maild is behind lodge and whether the app is in its
+  Flatpak, or why no maild answered. Every later frame is one line of
+  maild's, and every frame the page sends is one line for maild. The shell
+  parses none of them. Each window has a stream of its own, so each has
+  its own connection and its own views. The stream's end is the
+  connection's; the page's session then connects again. A local socket
+  that ends under a window, by maild's close or a failed read, is the
+  problem record `bridge.socket_lost`.
+- **The service `Shell`** (`shell.go`, `frontend/src/shell/core.ts`): 21
+  methods the page calls by name, which open windows, open a link or an
+  attachment after `opener`'s check, show notifications, read and change
+  the choice of maild, and ask GTK for a menu or the window menu.
+  `TestShellMethods` holds the page's list and the service's together.
+  Every method is any page's to call, so each checks what it is given.
+
+### Windows
+
+The main window, each compose window (`compose-<draft>`), each event
+editor (`event-<id>`), Settings and the reminders are GTK windows that
+load the same page. The shell says in the page's query which window it
+is, as 1 JSON value (`windows.go`, `role`; `frontend/src/shell/role.ts`):
+the draft, the event, the pane, and the key of the maild that owns it.
+The first module the page loads reads it. A window starts hidden and
+shows when its page has rendered, or after 1.5 s. Settings closes with
+the main window; the others outlive it, and the app ends with its last
+window. With the tray chosen and hosted (ADR-0060), closing the main
+window hides it.
+
+Every window draws its own title bar. The shell gives the window GTK's
+client-side frame with a hidden title bar, so the desktop draws the
+window's shadow and resize border (`native_linux.go`, `fm_prepare`);
+`FROSTMAIL_CSD=0` leaves no frame. A title bar's empty space drags the
+window (`data-drag-region`; the CSS property `--wails-draggable`, which
+is registered as not inherited, so a control inside a region does not
+drag). `Shell.Chrome` gives the page GTK's decoration layout and title
+bar double click action, and the settings portal's accent color: a title
+bar draws the window buttons the layout names, a double click does what
+the setting says, and a right click shows the compositor's window menu.
+A press on a title bar starts the window's move, after which the page
+hears no double click of its own, so the shell tells the page of a double
+press it sees on the web view (`fm_on_pressed`), and the page acts when
+the point is a title bar's own space. A title's text is such space too:
+it drags the window, as a native title bar's does.
+
+### The reader and the app's policy
+
+The 3 layers of [ADR-0005](../adr/0005-html-mail-rendering.md):
+
+1. maild's sanitizer, unchanged.
+2. The frame: `MessageFrame` shows the message in a `srcdoc` frame whose
+   sandbox allows no script. The frame inherits the app's content
+   security policy, which the shell sends with every page (`assets.go`,
+   `appCSP`): scripts, styles and fonts from the app alone, images from
+   the app and `data:` URLs, and no other source for anything.
+3. The web view's navigation policy (`native_linux.go`,
+   `allowNavigation`): only `wails://localhost/` and the empty pages a
+   frame starts as load in a window. A request for a new window, which
+   every link of a message makes, gets no window; on the user's own
+   press, and after `opener`'s check, the link opens in the system's
+   handler.
+
+Mail parts load from the page's own origin: maild writes
+`mailpart://localhost/<path>`, the page turns that into `/mailpart/<path>`
+(`frontend/src/lib/partURL.ts`), and the shell serves the file from
+maild's parts cache with a sandbox policy of its own, after resolving the
+path inside the cache (`resolvePart`).
+
+### What is the desktop's own
+
+- **Menus.** A menu at a point is a GTK popover menu
+  (`frontend/src/shell/ContextMenu.tsx`, `Shell.ContextMenu`). The call
+  answers the item chosen, or nothing at the menu's close. A narrow
+  window's sheet, and a browser, keep the UI kit's menu.
+- **Dialogs.** Questions and the file chooser are GTK's
+  (`frontend/src/shell/dialog.ts`), which in the Flatpak are the
+  portals'.
+- **Spelling** is WebKitGTK's, in the system's languages.
+- **The tray icon, the launcher's count and notifications**: Wails'
+  tray, `internal/desktop/launcher`, and Wails' notification service. A
+  local maild notifies by itself; the app notifies for a maild behind
+  lodge.
+
+### Building and testing
+
+The host has no GTK headers, so the targets run in the nsl machine
+(`dev/nsl/provision.sh` installs GTK 4 and WebKitGTK 6.0):
+
+- `make wails-ui` builds the UI; `make wails-build` builds
+  `build/frostmail-wails`.
+- `make wails-ui-check` runs Biome, the type check and Vitest.
+- `make wails-test` vets and tests the shell.
+- `make wails-live` runs the same tests with the live ones, in a real
+  GTK 4 window under Xvfb ([design/testing.md](testing.md)).
+- `make wails-shot` takes pictures of the client on made-up mail.
+
+`FROSTMAIL_DEVTOOLS=1` enables WebKit's inspector (Ctrl+Shift+I), and
+`FROSTMAIL_WEBKIT_SAFE=1` selects WebKitGTK's CPU paths.

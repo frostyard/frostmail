@@ -39,6 +39,7 @@ apt-get install -y -q --no-install-recommends \
 	build-essential ca-certificates curl file git make pkg-config wget xz-utils \
 	libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev \
 	librsvg2-dev webkit2gtk-driver xvfb xauth \
+	libgtk-4-dev libwebkitgtk-6.0-dev openbox xdotool dbus-x11 imagemagick \
 	python3-venv \
 	llvm # llvm-rc: the Windows resource step of `make app-check-windows`
 
