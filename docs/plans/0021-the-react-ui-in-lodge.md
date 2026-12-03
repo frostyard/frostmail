@@ -17,7 +17,9 @@
   and a phone and said to close the phase, without some of its "Done
   when" evidence (Phase 4, Closed on the owner's word, which names each
   missing piece). The bug he found, a new message always from the first
-  account, is frostmail#495, not fixed in the phase.
+  account, is frostmail#495, not fixed in the phase. Its fix
+  (frostmail#496) is merged and on his Lodge since 2026-12-03 (Phase 4,
+  The fix on the owner's Lodge); he has not said that he tried it.
   Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
@@ -813,6 +815,66 @@ and the React UI gives `draft.create` none
 (`frontend/src/app/compose.ts`, `startDraft`). So Lodge has it since the
 switch, and the Linux desktop since `v0.13.0`. Neither comparison of the
 2 clients had the row.
+
+### The fix on the owner's Lodge (2026-12-03)
+
+The fix came after the phase closed: frostmail#496, merged on Brian's
+word ("Yes, merge 496"), gives a new message the selected mailbox's
+account when that account can send, and otherwise names none, so that
+maild takes the first account (`frontend/src/app/commands.ts`,
+`newMessageAccount`; [specs/compose-ui.md](../specs/compose-ui.md), Entry
+points). Its tests read what `draft.create` is asked; no test sends a
+message. Asked whether to install main's snapshot again so that his
+Lodge has it, he said: "Yes, redeploy".
+
+**The build.** `make web-build` and `make deb` at main's `e99c3f53`, the
+merge of the fix, built
+`frostyard-maild_0.0.0-e99c3f53-snapshot_amd64.deb` (sha256
+`76d66f0a…84035a`), which `deb-check` passed. `dev/lodge/ui-smoke.py
+--deb` with `--attendance` passed 1 time on it before the install, with
+the 8 observations of the switch's record (attended 1.1 s after the
+return). That test does not click New Message from a second account's
+mailbox.
+
+**The install,** by hand as before, at 18:20 UTC: the script started at
+18:20:08 and maild was active again at 18:20:22, so maild was stopped
+for less than 14 s. Before it the host had `0.0.0-39ef19dc-snapshot`, above. No file
+of maild's or of the store's differs between the 2 commits (`git diff
+39ef19dc e99c3f53` over `cmd/maild`, `internal/store`, `internal/engine`
+and `schema` is empty), so this install has no store migration.
+
+**The way back** is a second root-only archive on the host, made with
+maild stopped: the store, the 2 binaries and the app directory as they
+were (234 MB). The archive of the first install is still there.
+
+**What was observed after it:**
+
+- `frostmail.socket` and `frostmail.service` were active, with 0
+  restarts, and `maild --version` said `0.0.0-e99c3f53-snapshot`.
+- After `lodgectl reload`, `lodgectl apps` listed `mail` at
+  `0.0.0-e99c3f53-snapshot`, up, with `content,contentLinks,mcp`; Notes,
+  Bookmarks and Porter were up as before.
+- The installed `maild` and `mailctl` have the sha256 of the `.deb`'s,
+  and the app directory's 14 files have the sha256 of the `.deb`'s 14.
+  The page names `/app/mail/assets/index-B0Zc6KIy.js` and
+  `/app/mail/assets/index-BBaH3pQk.css`, and the directory has no
+  `nsgo.json`.
+- `mailctl account list` printed the same 4 lines before and after.
+- The unit's journal had 14 lines from 18:20:00 to 18:20:55 UTC, a span
+  with the old maild's stop and the new one's start. None was at WARN or
+  ERROR; the lines themselves were not read.
+
+**What this does not show:**
+
+- **Nobody has used the fix on his Lodge.** No browser was opened on it
+  after this install, and no message was written or sent there. Whether
+  Compose from his second account's mailbox now offers that account's
+  address is his to see.
+- **A page already open keeps the old script** until it is loaded again;
+  no run looked at what an open tab did across the install.
+- **From still lists 1 account's identities,** the draft's. A From that
+  lists every account's, as Mail's does, is the open question of
+  frostmail#495.
 
 ## The owner's answers
 
