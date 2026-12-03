@@ -4,11 +4,14 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +22,8 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/frostyard/frostmail/internal/render"
 )
 
 // The live tests run the real app in a real window: a GTK 4 window under
@@ -42,6 +47,88 @@ var live struct {
 	// asked is what the web views asked of their proxy, in order: the
 	// sink, which the tests open with observe as what takes a connection.
 	asked []string
+	// heard is what the web view's handlers received and decided, in
+	// order, as the shell logs it (listen).
+	heard []hearing
+}
+
+// hearing is a link or a navigation that a handler of the web view's
+// received: its address as the handler got it, and what became of it.
+type hearing struct {
+	what   string // "a link opens", "a link was not opened", "a navigation was refused"
+	target string
+	why    string
+}
+
+// listen is the app's log with the handlers' lines kept for the tests.
+// Every other line goes on to the log it wraps.
+type listen struct{ next slog.Handler }
+
+func (l listen) Enabled(context.Context, slog.Level) bool { return true }
+
+func (l listen) Handle(ctx context.Context, r slog.Record) error {
+	switch r.Message {
+	case "a link opens", "a link was not opened", "a navigation was refused":
+		h := hearing{what: r.Message}
+		r.Attrs(func(a slog.Attr) bool {
+			switch a.Key {
+			case "target":
+				h.target = a.Value.String()
+			case "why":
+				h.why = a.Value.String()
+			}
+			return true
+		})
+		live.mu.Lock()
+		live.heard = append(live.heard, h)
+		live.mu.Unlock()
+	}
+	if !l.next.Enabled(ctx, r.Level) {
+		return nil
+	}
+	return l.next.Handle(ctx, r)
+}
+
+func (l listen) WithAttrs(attrs []slog.Attr) slog.Handler { return listen{l.next.WithAttrs(attrs)} }
+func (l listen) WithGroup(name string) slog.Handler       { return listen{l.next.WithGroup(name)} }
+
+func heard(from int) []hearing {
+	live.mu.Lock()
+	defer live.mu.Unlock()
+	return slices.Clone(live.heard[min(from, len(live.heard)):])
+}
+
+// liveEngineRefuses are the links of the link test that the engine refuses
+// by itself, before it asks a handler: WebKitGTK and WebView2 both, found
+// by running the test. The opener's refusal of a file address is held by
+// its own tests (internal/desktop/opener).
+var liveEngineRefuses = []string{"file:///etc/passwd"}
+
+// hears waits for the first thing the handlers receive after from, and
+// returns it: what a press did reach them as. ok is false when they had
+// received nothing 3 s later.
+func hears(from int) (h hearing, ok bool) {
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if got := heard(from); len(got) > 0 {
+			return got[0], true
+		}
+	}
+	return hearing{}, false
+}
+
+// noPolicy answers as next does, without the content security policy:
+// FROSTMAIL_LIVE_SKIP=csp, the run that proves the policy is what keeps a
+// message's request in.
+type noPolicy struct{ http.ResponseWriter }
+
+func (w noPolicy) WriteHeader(code int) {
+	w.Header().Del("Content-Security-Policy")
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w noPolicy) Write(b []byte) (int, error) {
+	w.Header().Del("Content-Security-Policy")
+	return w.ResponseWriter.Write(b)
 }
 
 func TestMain(m *testing.M) {
@@ -88,6 +175,14 @@ func TestMain(m *testing.M) {
 	live.app, err = newApp(live.host, dist, func(o *application.Options) {
 		if noSink {
 			o.Windows.AdditionalBrowserArgs = nil
+		}
+		o.Logger = slog.New(listen{slog.Default().Handler()})
+		if strings.Contains(os.Getenv("FROSTMAIL_LIVE_SKIP"), "csp") {
+			policy := o.Assets.Middleware
+			o.Assets.Middleware = func(next http.Handler) http.Handler {
+				with := policy(next)
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { with.ServeHTTP(noPolicy{w}, r) })
+			}
 		}
 		// What a page posts that is not Wails' own: the tests' answers.
 		o.RawMessageHandler = func(_ application.Window, message string, _ *application.OriginInfo) {
@@ -292,6 +387,25 @@ func (c *canary) seen() []string {
 	return hits
 }
 
+// enginesOwn is what an engine asks its proxy for with no page asking:
+// WebView2's runtime, once for each browser process. Anything else that
+// no test names fails the test that sees it.
+var enginesOwn = []string{"CONNECT config.edge.skype.com:443"}
+
+// strangers is what the web views asked of the sink since the canary's
+// start that is a request, is not for the canary, and is not the
+// engine's own.
+func strangers(c *canary) []string {
+	var out []string
+	for _, line := range c.asked() {
+		if line == "a connection with no request" || strings.Contains(line, c.addr) || slices.Contains(enginesOwn, line) {
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
 // waitFor polls until ok, or fails with what at the deadline.
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
@@ -375,6 +489,7 @@ func TestThePageHasTheAppsPolicy(t *testing.T) {
 	if ran != "false" {
 		t.Errorf("an inline script ran in the app's page: %s", ran)
 	}
+	t.Logf("check 4 (the content security policy): the page's header is %s; an inline script the page did not ship ran: %s", got, ran)
 }
 
 // Every message of the hostile corpus, raw in the reader's frame (the
@@ -394,23 +509,57 @@ func TestHostileMailInTheFrame(t *testing.T) {
 		t.Fatalf("the frame did not draw a data: image: naturalWidth %s", got)
 	}
 
-	files, err := filepath.Glob("../../internal/render/testdata/hostile/*.html")
+	const corpus = "../../internal/render/testdata/hostile"
+	folder, err := os.ReadDir(corpus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(corpus + "/*.html")
 	if err != nil || len(files) < 40 {
 		t.Fatalf("the hostile corpus: %d files, %v", len(files), err)
 	}
-	for _, file := range files {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
+	// Each file is shown 2 times: raw, which the frame and the web view
+	// must hold alone, and as maild's renderer writes it, which is what
+	// the app shows.
+	renderer := &render.Renderer{Parts: &render.PartsCache{Root: t.TempDir()}}
+	shown := map[string]int{}
+	rawRequests := 0
+	for _, form := range []string{"raw", "rendered"} {
+		if form == "rendered" {
+			// The raw files' requests have this long to arrive, so the
+			// count tells the 2 forms apart.
+			time.Sleep(time.Second)
+			rawRequests = len(trap.seen())
 		}
-		html := strings.ReplaceAll(string(raw), "http://canary.test", trap.origin)
-		html = strings.ReplaceAll(html, "//canary.test", "//"+strings.TrimPrefix(trap.origin, "http://"))
-		// A script of the message that ran would say so: on the frame's
-		// window, on the page's, or by reaching the canary.
-		marked := html + `<script>try{parent.__liveScript=1}catch(e){};window.__liveScript=1;new Image().src="` + trap.origin + `/script-ran"</script>`
-		if got := frame(t, marked, `(f.contentWindow.__liveScript===1)||(window.__liveScript===1)`, false); got != "false" {
-			t.Errorf("%s ran a script: %s", filepath.Base(file), got)
+		for i, file := range files {
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The corpus names canary.test; the canary is where a request
+			// for it would arrive.
+			html := strings.ReplaceAll(string(raw), "http://canary.test", trap.origin)
+			html = strings.ReplaceAll(html, "//canary.test", "//"+strings.TrimPrefix(trap.origin, "http://"))
+			if form == "rendered" {
+				message := "From: hostile@example.test\r\nTo: reader@example.test\r\nSubject: hostile\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + html
+				out, err := renderer.Render(t.Context(), int64(i+1), []byte(message), false)
+				if err != nil {
+					t.Errorf("%s: maild's renderer: %v", filepath.Base(file), err)
+					continue
+				}
+				html = out.HTML
+			}
+			// A script of the message that ran would say so: on the frame's
+			// window, on the page's, or by reaching the canary.
+			marked := html + `<script>try{parent.__liveScript=1}catch(e){};window.__liveScript=1;new Image().src="` + trap.origin + `/script-ran"</script>`
+			if got := frame(t, marked, `(f.contentWindow.__liveScript===1)||(window.__liveScript===1)`, false); got != "false" {
+				t.Errorf("%s, %s, ran a script: %s", filepath.Base(file), form, got)
+			}
+			shown[form]++
 		}
+	}
+	if shown["raw"] != len(folder) || shown["rendered"] != len(folder) {
+		t.Errorf("the folder holds %d files; %d were shown raw and %d rendered", len(folder), shown["raw"], shown["rendered"])
 	}
 
 	// Control: the same engine, in a window with no policy, reaches the
@@ -434,8 +583,12 @@ func TestHostileMailInTheFrame(t *testing.T) {
 	if got := trap.reached(); len(got) != 0 {
 		t.Errorf("a web view connected to the canary, past its proxy: %q", got)
 	}
-	t.Logf("%d hostile files were shown in the frame; the web views made %d requests of theirs, and the control's; %d connections reached the canary; the sink was asked %q",
-		len(files), requests, len(trap.reached()), trap.asked())
+	// A request for any other address would be at the sink too.
+	if got := strangers(trap); len(got) != 0 {
+		t.Errorf("the web views asked for what no test names: %q", got)
+	}
+	t.Logf("the hostile folder holds %d files: %d were shown raw in the frame, and %d as maild's renderer writes them; the web views made %d requests of theirs (%d before the rendered ones were shown), and the control's; %d connections reached the canary; the sink was asked %q",
+		len(folder), shown["raw"], shown["rendered"], requests, rawRequests, len(trap.reached()), trap.asked())
 	if after := opened(t); len(after) != len(before) {
 		t.Errorf("a hostile message opened %v", after[len(before):])
 	}
@@ -457,21 +610,54 @@ func TestALinkOpensOutsideOnThePress(t *testing.T) {
 	windows := len(live.app.Window.GetAll())
 	before := opened(t)
 
-	// The frame's own navigation: refused, so the canary sees nothing.
-	frame(t, link(trap.origin+"/in-frame", "_self"), `d.links.length`, true)
+	// The frame's own navigation loads nothing, so the canary sees
+	// nothing. The app's content security policy refuses it (frame-src)
+	// before a handler of the web view's is asked, so none need hear of
+	// it; what they did hear is printed.
+	inFrame := trap.origin + "/in-frame"
+	from := len(heard(0))
+	frame(t, link(inFrame, "_self"), `d.links.length`, true)
 	press(t)
-	// A file link asks for a window as every link does; the opener
-	// refuses it.
-	frame(t, link("file:///etc/passwd", "_blank"), `d.links.length`, true)
-	press(t)
-	// A link the opener allows.
-	frame(t, link("https://example.test/opened?x=1", "_blank"), `d.links.length`, true)
-	press(t)
-	waitFor(t, "the link's opening", func() bool { return len(opened(t)) > len(before) })
-	// The 2 refused presses came first; what they would have done has had
-	// its time by the third's arrival, and a little more.
 	time.Sleep(500 * time.Millisecond)
-	if got := opened(t)[len(before):]; !slices.Equal(got, []string{"https://example.test/opened?x=1"}) {
+	t.Logf("the frame's own link to %q: the handlers received %+v", inFrame, heard(from))
+	// Links the opener refuses: a file, and a scheme that is not listed.
+	// Each asks for a window, as every link of a message does. The
+	// handler must have received the address as the message wrote it:
+	// only then does the opener's silence mean that this link was refused.
+	for _, href := range []string{"file:///etc/passwd", "ftp://example.test/pub/file", "x-frostmail-live:thing"} {
+		from := len(heard(0))
+		frame(t, link(href, "_blank"), `d.links.length`, true)
+		press(t)
+		got, ok := hears(from)
+		if now := opened(t); len(now) != len(before) {
+			t.Errorf("the opener was given %q after the link %q", now[len(before):], href)
+		}
+		switch {
+		case !ok && slices.Contains(liveEngineRefuses, href):
+			// Nothing asked the opener, so its silence shows nothing of
+			// it.
+			t.Logf("the link %q: the engine asked no handler for it, and nothing was opened", href)
+		case !ok:
+			t.Errorf("no handler received the link %q", href)
+		case got.what != "a link was not opened" || got.target != href:
+			t.Errorf("the link %q reached the handlers as %+v, want its refusal, with the address as written", href, got)
+		default:
+			t.Logf("check 3 (the opener's refusal): the handler received %q and did not open it (%s); the opener's log has nothing new", got.target, got.why)
+		}
+	}
+	// A link the opener allows.
+	const allowed = "https://example.test/opened?x=1"
+	from = len(heard(0))
+	frame(t, link(allowed, "_blank"), `d.links.length`, true)
+	press(t)
+	if got, _ := hears(from); got.what != "a link opens" || got.target != allowed {
+		t.Errorf("the link %q reached the handlers as %+v, want its opening, with the address as written", allowed, got)
+	}
+	waitFor(t, "the link's opening", func() bool { return len(opened(t)) > len(before) })
+	// The refused presses came first; what they would have done has had
+	// its time by this one's arrival, and a little more.
+	time.Sleep(500 * time.Millisecond)
+	if got := opened(t)[len(before):]; !slices.Equal(got, []string{allowed}) {
 		t.Errorf("opened %q, want the https link alone", got)
 	}
 	if hits := trap.seen(); len(hits) != 0 {
@@ -484,7 +670,8 @@ func TestALinkOpensOutsideOnThePress(t *testing.T) {
 	if after != windows {
 		t.Errorf("%d windows after the presses, want %d: a link made a window", after, windows)
 	}
-	t.Logf("the opener was given %q; %d windows before the presses and %d after; the canary got %d requests", opened(t)[len(before):], windows, after, len(trap.seen()))
+	t.Logf("check 2 (no new window): %d windows before the 5 links were pressed, 4 of which ask for a window, and %d after", windows, after)
+	t.Logf("the opener was given %q; the canary got %d requests and %d connections; the sink was asked %q", opened(t)[len(before):], len(trap.seen()), len(trap.reached()), trap.asked())
 	if at := ask(t, `return location.href`); !strings.Contains(at, liveOrigin) {
 		t.Errorf("the window left the app for %s", at)
 	}
@@ -548,15 +735,22 @@ func TestAWebViewHasNoRouteOut(t *testing.T) {
 func TestZTheWindowLoadsOnlyTheApp(t *testing.T) {
 	ready(t)
 	trap := newCanary(t)
-	target, _ := json.Marshal(trap.origin + "/top")
+	top := trap.origin + "/top"
+	target, _ := json.Marshal(top)
+	from := len(heard(0))
 	ask(t, fmt.Sprintf(`setTimeout(()=>location.assign(%s),0); return 1`, target))
 	// The navigation is asked for in the page's next task; what it would
 	// load has this long to arrive.
 	time.Sleep(time.Second)
+	if !slices.Contains(heard(from), hearing{what: "a navigation was refused", target: top}) {
+		t.Errorf("the handlers received %+v, want the refusal of %q", heard(from), top)
+	}
 	if hits := trap.seen(); len(hits) != 0 {
 		t.Errorf("the window loaded %v", hits)
 	}
-	if at := ask(t, `return location.href`); !strings.Contains(at, liveOrigin) {
+	at := ask(t, `return location.href`)
+	if !strings.Contains(at, liveOrigin) {
 		t.Errorf("the window left the app for %s", at)
 	}
+	t.Logf("check 1 (a navigation refused): the page asked its window for %q; the handlers received %+v; the window is at %s; %d requests were made for the address", top, heard(from), at, len(trap.seen()))
 }

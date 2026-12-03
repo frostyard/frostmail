@@ -236,8 +236,6 @@ import (
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-
-	"github.com/frostyard/frostmail/internal/desktop/opener"
 )
 
 // menus are the native menus that are open, by token: each waits for the
@@ -516,14 +514,12 @@ func frostmailDecidePolicy(_ C.uintptr_t, newWindow C.int, uri *C.char, gesture 
 	if h == nil {
 		return gbool(allowNavigation(n, ""))
 	}
-	if n.NewWindow && n.Gesture {
-		if link, err := (opener.Opener{}).CheckURL(n.URL); err == nil {
-			go func() {
-				if err := h.openTarget(link, false); err != nil {
-					h.app.Logger.Warn("open a link", "err", err)
-				}
-			}()
-		}
+	if n.NewWindow {
+		h.linkAsked(n.URL, n.Gesture)
 	}
-	return gbool(allowNavigation(n, h.getenv("FROSTMAIL_DEV_URL")))
+	allow := allowNavigation(n, h.getenv("FROSTMAIL_DEV_URL"))
+	if !allow && !n.NewWindow {
+		h.app.Logger.Debug("a navigation was refused", "target", n.URL)
+	}
+	return gbool(allow)
 }

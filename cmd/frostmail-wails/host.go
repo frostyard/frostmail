@@ -21,6 +21,7 @@ import (
 	"github.com/frostyard/frostmail/internal/desktop/conn"
 	"github.com/frostyard/frostmail/internal/desktop/icons"
 	"github.com/frostyard/frostmail/internal/desktop/launcher"
+	"github.com/frostyard/frostmail/internal/desktop/opener"
 	"github.com/frostyard/frostmail/internal/desktop/settings"
 	"github.com/frostyard/frostmail/internal/desktop/trayhost"
 )
@@ -289,6 +290,30 @@ func run(ctx context.Context, name string, arg ...string) error {
 		return errors.New(strings.TrimSpace(string(out)))
 	}
 	return err
+}
+
+// linkAsked is a link that a page asked a window for, as every link of the
+// reader's message frame does: on the user's own press, and after the
+// opener's check, it opens in the system's handler (ADR-0036). What was
+// asked and what became of it is logged for debugging, which is also where
+// the live tests read what the web view's handler received. It is called
+// on the window's thread, so the opening is not.
+func (h *host) linkAsked(target string, gesture bool) {
+	if !gesture {
+		h.app.Logger.Debug("a link was not opened", "target", target, "why", "no press of the user's asked for it")
+		return
+	}
+	link, err := (opener.Opener{}).CheckURL(target)
+	if err != nil {
+		h.app.Logger.Debug("a link was not opened", "target", target, "why", err.Error())
+		return
+	}
+	h.app.Logger.Debug("a link opens", "target", target)
+	go func() {
+		if err := h.openTarget(link, false); err != nil {
+			h.app.Logger.Warn("open a link", "err", err)
+		}
+	}()
 }
 
 // openTarget hands a checked link or file to the system's handler, or, with
