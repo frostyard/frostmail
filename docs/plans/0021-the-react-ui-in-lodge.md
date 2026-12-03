@@ -6,9 +6,9 @@
   passed 2 times and its 4 failure cases failed where they should (Phase
   1, The record). Phase 2 is done (2026-12-03): its table is in the plan,
   and Brian chose the rows built before the switch, "Row A only" (Phase
-  2, The owner's choice). Phases 3 and 4 are not started. Brian asked
-  for the
-  plan on 2026-12-03, after the NSGo client's removal from the Flatpak
+  2, The owner's choice). Of Phase 3, row A is built (2026-12-03; Phase
+  3, Row A's record); the switch is not started, and Phase 4 is not
+  started. Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
   planned work").
@@ -379,7 +379,8 @@ to J are how a browser does what the desktop's shell does.
 Asked which rows are built before the switch, with row A only, none, or
 another set as the answers, Brian said: **"Row A only"**.
 
-- **Row A is built before the switch** (Phase 3's first item).
+- **Row A is built before the switch** (Phase 3's first item; built
+  2026-12-03, Phase 3, Row A's record).
 - **Rows B to J are not built before the switch.** Rows C and D stay as
   on the desktop, where he left them out for good. Rows B and E are not
   decided beyond that: they wait for the kit, or for his word.
@@ -420,11 +421,11 @@ another set as the answers, Brian said: **"Row A only"**.
   that moved.
 - **Done when:**
   0. **Row A.** A test of the UI gives the page a `calendar.reminders`
-     event with a count above 0 and 1 due reminder, in 3 states, and
-     observes the notifications the page makes: the document visible and
-     lodge's `visible` true, none; the document hidden, 1; the document
-     visible and lodge's `visible` false, 1, and none more when the same
-     event comes again. **The failure case:** the same test on
+     event with a count above 0 and the fixture's due reminders, in 3
+     states, and observes the notifications the page makes: the document
+     visible and lodge's `visible` true, none; the document hidden, 1 for
+     each due reminder; the document visible and lodge's `visible` false,
+     1 for each, and none more when the same event comes again. **The failure case:** the same test on
      `app/announce.ts` without the change fails on the third state's
      assertion. No browser shows it: the fixture has no due reminder, and
      headless Firefox grants no notification. Phase 4 asks the owner what
@@ -439,6 +440,55 @@ another set as the answers, Brian said: **"Row A only"**.
      `internal/workflowcheck` holds it. **The failure case:** the test
      fails on a `ci.yml` that still calls `make nsgo-lodge-app`, and on a
      Makefile whose `nsgo-test` still builds for `js/wasm`.
+
+### Row A's record (2026-12-03)
+
+**The change.** `app/announce.ts` has `pageHidden`: the document is
+hidden, or the page's lodge connection says `visible` is false. The
+`calendar.reminders` handler asks it where it read the document's
+visibility alone. Outside Lodge the page has no lodge connection, so the
+desktop's rule is the same as before. Nothing else changed: no file of
+the suite kit's plan, and no call of the shell.
+
+**The test,** `app/announce.reminders.test.ts`, on the mock's fixture,
+which has 2 due reminders (`reminder-standup`, `reminder-review`), with
+a stand-in for the browser's `Notification`. It passed, 5 of 5:
+
+| The state | What the test observed |
+| --- | --- |
+| The document visible, lodge's `visible` true | `pageHidden()` false; after the event the page did not read the due reminders, and made 0 notifications |
+| The document hidden, lodge's `visible` true | 2 notifications, tagged `reminder:reminder-standup` and `reminder:reminder-review` |
+| The document visible, lodge's `visible` false | `pageHidden()` true; the same 2 notifications. After the same event again, the page read the due reminders a second time and the notifications were still those 2 |
+| The same, then a click on the first notification | `lodge.open("/mail/")`, and the reminders opened (under the test, which is not a Lodge build, as a window named `reminders` at `#/reminders`; `lodge/windows.test.tsx` holds the reminders' route in the frame of a Lodge build) |
+| The document visible, no lodge connection | `pageHidden()` false; the page did not read the due reminders |
+
+**The failure case.** With the handler's condition put back to
+`document.visibilityState === "hidden"`, the same file failed 2 of 5: the
+third state, on `expected [] to deeply equal [ 'reminder:reminder-standup',
+…(1) ]`, and the click, on `expected 0 to be greater than 0`. The other 3
+passed.
+
+**The gates,** on the change: `make wails-ui-check` (324 files, 1863
+tests passed, 1 skipped), `make wails-build`, `make wails-test` and
+`make wails-live` exited 0. `make lodge-ui-app` built the Lodge build
+with the change, and `dev/lodge/ui-smoke.py --attendance` passed 1 time
+on it with the 7 observations of Phase 1's record: 0 calls of the
+desktop shell, 0 errors and warnings, and maild's count stayed 1 through
+100 s with the second app in front.
+
+**What this does not show:**
+
+- **No browser showed a reminder's notification.** The browser test's
+  fixture has no due reminder, and headless Firefox grants no
+  notification. Phase 4 asks the owner what he saw.
+- **Lodge's `visible` in a real shell was read, not observed.** The
+  shell sends `visible` straight after `init` when a frame is ready
+  (`@frostyard/lodge-client`, `shell.ts`), and the client's flag is false
+  before it. No run measured the time between the 2, or whether an event
+  can reach the page in it.
+- **maild's count is as before:** it still counts mail attended while
+  another Lodge app is in front (Phase 1, What the runs found). Row A
+  changes the page's notification of a due reminder only.
 
 ## Phase 4 — On the owner's Lodge (S)
 

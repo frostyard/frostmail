@@ -4,8 +4,9 @@
 // note with the Notification API, as maild words them on a desktop, and
 // the desktop app hands them to its own notifier (src-tauri/src/announce.rs).
 // Calendar reminders raise the reminder window, which a hidden page cannot
-// show, so a hidden page notifies them too. Nothing notifies while no page
-// is open: that waits on Web Push, lodge's decision.
+// show, so a hidden page notifies them too: one whose tab is hidden, or in
+// lodge one behind another app. Nothing notifies while no page is open: that
+// waits on Web Push, lodge's decision.
 
 import { useMail, useUI } from "../data/stores";
 import { lodge } from "../lodge/lodge";
@@ -39,6 +40,16 @@ export async function notify(title: string, body: string, tag: string, onClick: 
     const registration = await navigator.serviceWorker?.getRegistration();
     await registration?.showNotification(title, { body, tag });
   }
+}
+
+/**
+ * pageHidden reports whether the person cannot see this page: its tab is
+ * hidden, or in lodge another app is in front. The shell keeps mail's frame
+ * then, undrawn, and tells it so (lodge's `visible`); the document's own
+ * visibility stays "visible" (docs/plans/0021, Phase 2, row A).
+ */
+export function pageHidden(): boolean {
+  return document.visibilityState === "hidden" || lodge()?.visible === false;
 }
 
 /** show brings mail to the front in lodge's shell, at what the window now shows. */
@@ -98,7 +109,7 @@ export function watchAnnouncements(client: Client): () => void {
         const tag = id === undefined ? `mail:${accountId}` : `mail:${accountId}:${id}`;
         void notify(n.title, n.body, tag, () => (id === undefined ? openInbox(accountId) : openMessage(id)));
       }
-    } else if (event.event === "calendar.reminders" && event.data.count > 0 && document.visibilityState === "hidden") {
+    } else if (event.event === "calendar.reminders" && event.data.count > 0 && pageHidden()) {
       remind();
     }
   });
