@@ -53,7 +53,7 @@ describe("wireShell", () => {
   });
 
   beforeEach(() => {
-    useUI.setState({ source: { kind: "allInboxes" }, selected: [] });
+    useUI.setState({ module: "mail", source: { kind: "allInboxes" }, selected: [] });
     useFrameWindow.setState({ open: null });
     delete document.documentElement.dataset.theme;
   });
@@ -140,6 +140,49 @@ describe("wireShell", () => {
     emit("navigate", { route: "/mailbox/2/message/6" });
     expect(backToList()).toBe(false);
     expect(back).not.toHaveBeenCalled();
+  });
+
+  // The NSGo web build gave each module a URL, which bookmarks and the
+  // browser's history hold (cmd/frostmail-nsgo/routes.go).
+  it.each(["calendar", "people", "tasks"] as const)("opens the %s module at its route", (module) => {
+    const { l, routes } = fakeLodge();
+    useUI.setState({ source: { kind: "mailbox", mailboxId: 2 }, selected: [5] });
+    wireShell(l, `/${module}`);
+    expect(useUI.getState().module).toBe(module);
+    expect(routes).toEqual([{ path: `/${module}`, replace: true }]);
+  });
+
+  it("pushes a module, and follows Back to the mail and forward to the module", () => {
+    const { l, routes, emit } = fakeLodge();
+    wireShell(l, "/mailbox/2/message/5");
+    useUI.getState().setModule("tasks");
+    useUI.getState().setModule("calendar");
+    expect(routes.slice(1)).toEqual([
+      { path: "/tasks", replace: false },
+      { path: "/calendar", replace: false },
+    ]);
+    emit("navigate", { route: "/mailbox/2/message/5" });
+    expect(useUI.getState().module).toBe("mail");
+    expect(useUI.getState().source).toEqual({ kind: "mailbox", mailboxId: 2 });
+    expect(useUI.getState().selected).toEqual([5]);
+    emit("navigate", { route: "/people" });
+    expect(useUI.getState().module).toBe("people");
+    expect(routes).toHaveLength(3);
+    useUI.getState().setModule("mail");
+    expect(routes.slice(3)).toEqual([{ path: "/mailbox/2/message/5", replace: false }]);
+  });
+
+  it("keeps a module's route under a window, and returns to it", () => {
+    const { l, routes, emit } = fakeLodge();
+    wireShell(l, "/calendar");
+    useFrameWindow.setState({ open: { kind: "settings" } });
+    useFrameWindow.setState({ open: null });
+    expect(routes.slice(1)).toEqual([
+      { path: "/settings", replace: false },
+      { path: "/calendar", replace: false },
+    ]);
+    emit("navigate", { route: "/message/plan%40x.test" });
+    expect(useUI.getState().module).toBe("mail");
   });
 
   it("opens the window a frame's route names", () => {

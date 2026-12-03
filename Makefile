@@ -202,7 +202,9 @@ deb: ## Build dist/frostyard-maild_<DEB_VERSION>_amd64.deb with nFPM, after make
 	$(MAKE) --no-print-directory deb-check DEB_VERSION='$(DEB_VERSION)'
 
 # The web build is the React UI's (make web-build): its page, 1 stylesheet,
-# its scripts and its fonts under assets/. The NSGo client's web build that
+# its scripts and its fonts under assets/. The page must load them under
+# /app/mail/, where Lodge serves the app: the desktop's build has the same
+# file names, and its page names them at the root (--page). The NSGo client's web build that
 # it replaced left nsgo.json beside the page and a Wasm program and NSGo's
 # scripts in assets/; none may come back (ADR-0068).
 DEB_WEB = /usr/share/lodge/apps/mail/web
@@ -213,6 +215,7 @@ deb-check: ## Check the .deb that make deb built (metadata, /usr only, root-owne
 		--file /usr/lib/systemd/system/frostmail-secrets-key.service \
 		--file /usr/lib/sysusers.d/frostmail.conf \
 		--file $(DEB_WEB)/index.html --file $(DEB_WEB)/icon.svg \
+		--page $(DEB_WEB)/index.html /app/mail/ \
 		--glob '$(DEB_WEB)/assets/index-*.js' --glob '$(DEB_WEB)/assets/index-*.css' \
 		--glob '$(DEB_WEB)/assets/*.woff2' \
 		--absent '$(DEB_WEB)/nsgo.json' --absent '$(DEB_WEB)/*.wasm' \

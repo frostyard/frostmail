@@ -171,41 +171,97 @@ func runDebCheck(t *testing.T, deb string, extra ...string) (string, error) {
 	return string(out), err
 }
 
-// The web build's checks, as make deb-check gives them for the NSGo
-// client's build: a file by a pattern of its hashed name, no file by a
-// pattern, and no file holding a text (here the React app's).
+// The web build's checks, as make deb-check gives them for the React UI's
+// build in its Lodge mode (ADR-0068): the page loads packaged files under
+// Lodge's mount, the bundle's files are there by patterns of their hashed
+// names, and no file of the NSGo client's web build is.
+const webDir = "/usr/share/lodge/apps/mail/web"
+
 var webArgs = []string{
-	"--glob", "/usr/share/lodge/apps/mail/web/assets/app.*.wasm",
-	"--absent", "/usr/share/lodge/apps/mail/web/*.woff2",
-	"--no-text", "/usr/share/lodge/apps/mail/web/*", "__reactFiber",
+	"--file", webDir + "/icon.svg",
+	"--page", webDir + "/index.html", "/app/mail/",
+	"--glob", webDir + "/assets/index-*.js",
+	"--glob", webDir + "/assets/index-*.css",
+	"--glob", webDir + "/assets/*.woff2",
+	"--absent", webDir + "/nsgo.json",
+	"--absent", webDir + "/*.wasm",
+	"--absent", webDir + "/assets/nsgo.*.js",
+	"--absent", webDir + "/assets/wasm_exec.*.js",
 }
 
-func webDeb(extra ...debEntry) []debEntry {
-	return append(goodDeb(), append([]debEntry{
-		{name: "./usr/share/lodge/apps/mail/web/assets/", typ: tar.TypeDir, mode: 0o755},
-		file("./usr/share/lodge/apps/mail/web/assets/app.0123abcd.wasm", "\x00asm"),
-		file("./usr/share/lodge/apps/mail/web/assets/index-x.js", "mount()"),
-	}, extra...)...)
+// webPage is Vite's entry page, with its script and style sheet at base.
+func webPage(base string) string {
+	return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Frostmail</title>
+    <script type="module" crossorigin src="` + base + `assets/index-M2qHs_Hy.js"></script>
+    <link rel="stylesheet" crossorigin href="` + base + `assets/index-BBaH3pQk.css">
+  </head>
+  <body><div id="root"></div></body>
+</html>
+`
 }
 
-func TestDebCheckPassesTheNSGoWebBuild(t *testing.T) {
-	if out, err := runDebCheck(t, writeDeb(t, control(debVersion), webDeb()), webArgs...); err != nil {
-		t.Fatalf("deb-check failed the NSGo web build: %v\n%s", err, out)
+// webDeb is a package with the React UI's web build, whose entry page is
+// page, and extra. An extra entry takes the place of a file of the same name.
+func webDeb(page string, extra ...debEntry) []debEntry {
+	out := goodDeb()
+	for i := range out {
+		if out[i].name == "."+webDir+"/index.html" {
+			out[i].body = page
+		}
+	}
+	web := []debEntry{
+		{name: "." + webDir + "/assets/", typ: tar.TypeDir, mode: 0o755},
+		file("."+webDir+"/icon.svg", "<svg/>"),
+		file("."+webDir+"/assets/index-M2qHs_Hy.js", "mount()"),
+		file("."+webDir+"/assets/index-BBaH3pQk.css", "body{}"),
+		file("."+webDir+"/assets/inter-latin-wght-normal-Dx4kXJAl.woff2", "wOF2"),
+	}
+	for _, e := range web {
+		replaced := false
+		for _, x := range extra {
+			replaced = replaced || x.name == e.name
+		}
+		if !replaced {
+			out = append(out, e)
+		}
+	}
+	return append(out, extra...)
+}
+
+func TestDebCheckPassesTheReactWebBuild(t *testing.T) {
+	if out, err := runDebCheck(t, writeDeb(t, control(debVersion), webDeb(webPage("/app/mail/"))), webArgs...); err != nil {
+		t.Fatalf("deb-check failed the React UI's web build: %v\n%s", err, out)
 	}
 }
 
 func TestDebCheckFailsAnotherWebBuild(t *testing.T) {
-	var noWasm []debEntry
-	for _, e := range webDeb() {
-		if !strings.HasSuffix(e.name, ".wasm") {
-			noWasm = append(noWasm, e)
-		}
-	}
+	good := webPage("/app/mail/")
+	asset := func(name, body string) debEntry { return file("."+webDir+"/assets/"+name, body) }
 	cases := []debCase{
-		{"no client's Wasm", control(debVersion), noWasm, "no nonempty regular file matches /usr/share/lodge/apps/mail/web/assets/app.*.wasm"},
-		{"an empty Wasm", control(debVersion), append(noWasm, file("./usr/share/lodge/apps/mail/web/assets/app.0.wasm", "")), "no nonempty regular file matches"},
-		{"a font beside it", control(debVersion), webDeb(file("./usr/share/lodge/apps/mail/web/assets/inter-latin.woff2", "wOF2")), "inter-latin.woff2 matches"},
-		{"React's bundle", control(debVersion), webDeb(file("./usr/share/lodge/apps/mail/web/assets/index-r.js", `e="__reactFiber$"+k`)), "index-r.js holds '__reactFiber'"},
+		// The desktop's build has the same file names, and its page names
+		// them at the root, where Lodge serves nothing of the app's.
+		{"a page built for the desktop's base", control(debVersion), webDeb(webPage("/")),
+			webDir + "/index.html loads /assets/index-M2qHs_Hy.js, which is not under /app/mail/"},
+		{"a style sheet at the desktop's base", control(debVersion), webDeb(webPage("/")),
+			webDir + "/index.html loads /assets/index-BBaH3pQk.css, which is not under /app/mail/"},
+		{"a page with a relative base", control(debVersion), webDeb(webPage("./")), "loads ./assets/index-M2qHs_Hy.js, which is not under /app/mail/"},
+		{"a page from another origin", control(debVersion), webDeb(webPage("https://cdn.example/app/mail/")), "which is not under /app/mail/"},
+		{"a page of another build, whose script the package lacks", control(debVersion),
+			webDeb(strings.ReplaceAll(good, "index-M2qHs_Hy.js", "index-0ldBu1ld.js")),
+			"loads /app/mail/assets/index-0ldBu1ld.js, and the package has no nonempty file " + webDir + "/assets/index-0ldBu1ld.js"},
+		{"an empty script", control(debVersion), webDeb(good, asset("index-M2qHs_Hy.js", "")), "the package has no nonempty file " + webDir + "/assets/index-M2qHs_Hy.js"},
+		{"a script out of the app's directory", control(debVersion),
+			webDeb(strings.ReplaceAll(good, "assets/index-M2qHs_Hy.js", "../mail/web/assets/index-M2qHs_Hy.js")), "the package has no nonempty file"},
+		{"a page with no script", control(debVersion), webDeb(strings.ReplaceAll(good, "<script", "<!-- <script") + "-->"), "/index.html loads no script"},
+		{"a page with no style sheet", control(debVersion), webDeb(strings.ReplaceAll(good, `rel="stylesheet"`, `rel="preload"`)), "/index.html loads no style sheet"},
+		{"no font", control(debVersion), webDeb(good, asset("inter-latin-wght-normal-Dx4kXJAl.woff2", "")), "no nonempty regular file matches " + webDir + "/assets/*.woff2"},
+		{"the NSGo build's manifest", control(debVersion), webDeb(good, file("."+webDir+"/nsgo.json", "{}")), "nsgo.json matches"},
+		{"the NSGo client's Wasm", control(debVersion), webDeb(good, asset("app.0123abcd.wasm", "\x00asm")), "app.0123abcd.wasm matches"},
+		{"NSGo's script", control(debVersion), webDeb(good, asset("nsgo.455f930283.js", "x")), "nsgo.455f930283.js matches"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -217,6 +273,18 @@ func TestDebCheckFailsAnotherWebBuild(t *testing.T) {
 				t.Errorf("deb-check's output lacks %q:\n%s", c.want, out)
 			}
 		})
+	}
+}
+
+// --no-text refuses a file that holds a text; make deb-check gives none now.
+func TestDebCheckNoText(t *testing.T) {
+	deb := writeDeb(t, control(debVersion), webDeb(webPage("/app/mail/"), file("."+webDir+"/assets/extra.js", `e="__marker$"+k`)))
+	out, err := runDebCheck(t, deb, "--no-text", webDir+"/*", "__marker")
+	if err == nil || !strings.Contains(out, "extra.js holds '__marker'") {
+		t.Fatalf("deb-check did not refuse the text: %v\n%s", err, out)
+	}
+	if out, err := runDebCheck(t, deb, "--no-text", webDir+"/*", "__absent"); err != nil {
+		t.Fatalf("deb-check refused a text no file holds: %v\n%s", err, out)
 	}
 }
 

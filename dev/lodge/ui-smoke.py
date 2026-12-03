@@ -26,6 +26,10 @@ What it observes, by the plan's items:
      error or warning in the page, during the steps and the attendance's.
   7. The frame has no window of its own: no window buttons, and nothing
      from a double click or a right click on the title bar.
+  8. The other modules have routes: /mail/calendar, /mail/people and
+     /mail/tasks each show their module when entered directly and after a
+     reload, as the NSGo web build's URLs did; the module bar's choice is
+     the shell's address, and Back returns to the module.
 
 --staged DIR runs on another staged app directory: the plan's failure cases
 are builds with 1 change, staged beside the real one.
@@ -414,9 +418,58 @@ def smoke(tools, staged, root, cleanup, attendance, deb=None):
             seen["5."+key] = value
         seen["6 read again"] = "after the tab's return, and with the second app in front: the same"
 
+    # 8. The other modules have routes. Each entry loads the shell anew, so
+    # this comes after item 6's readings of the first document.
+    pressed = """const b = document.querySelector('[role="toolbar"][aria-label="Modules"] button[aria-pressed="true"]');
+        return b ? b.getAttribute("aria-label") : null"""
+
+    def module_shown(want):
+        enter_mail()
+        try:
+            wait(f"the {want} module", lambda: script(pressed) == want, 10)
+        except RuntimeError:
+            pass  # what is shown instead is the observation
+        return script(pressed)
+
+    modules = {}
+    for label in ("Calendar", "People", "Tasks"):
+        route = "/mail/"+label.lower()
+        top()
+        post("/url", {"url": origin+route})
+        entered = module_shown(label)
+        top()
+        post("/refresh", {})
+        reloaded = module_shown(label)
+        top()
+        address = url().removeprefix(origin)
+        if (entered, reloaded, address) != (label, label, route):
+            raise RuntimeError(f"at {route} the module shown is {entered!r}, after a reload {reloaded!r}, "
+                               f"and the shell's address is {address}")
+        modules[route] = [entered, reloaded]
+    seen["8 module routes, entered and reloaded"] = modules
+    # The module bar's choice is the shell's address, and Back's too.
+    enter_mail()
+    press(wait("the module bar's Mail button", lambda: script(
+        """return document.querySelector('[role="toolbar"][aria-label="Modules"] button[aria-label="Mail"]')""")))
+    top()
+    wait("the mail's route after the module bar's Mail", lambda: url() == list_url, 10)
+    post("/back", {})
+    try:
+        wait("the Tasks route after Back", lambda: url() == origin+"/mail/tasks", 10)
+    except RuntimeError:
+        raise RuntimeError(f"after Back from {list_url} the shell's address is {url()}, not /mail/tasks")
+    back_shows = module_shown("Tasks")
+    if back_shows != "Tasks":
+        raise RuntimeError(f"after Back to /mail/tasks the module shown is {back_shows!r}")
+    seen["8 the module bar's Mail, then Back"] = [list_url.removeprefix(origin), "/mail/tasks", back_shows]
+    late = script("return window.__smokeErrors || []") + script(WAILS_REQUESTS)
+    if late:
+        raise RuntimeError(f"the page's errors, warnings and shell calls at the modules' routes: {late}")
+
     for key in sorted(seen):
         print(f"  {key}: {seen[key]}")
-    print("PASS: mail, the narrow reader frame, routes, Compose as a route, no page error, no window buttons"
+    print("PASS: mail, the narrow reader frame, routes, Compose as a route, no page error, no window buttons, "
+          "the modules' routes"
           + (", attendance through a hide and a return" if attendance else ""))
 
 

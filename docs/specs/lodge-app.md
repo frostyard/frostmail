@@ -105,7 +105,8 @@ only root-owned, non-writable directories and regular files (no links) under `/u
 binaries (mode 0755), the units, the sysusers.d entry, the manifest (whose `version`
 is the package's) and the React UI's web build (`index.html`, `icon.svg`, and
 under `assets/` an `index-*.js`, an `index-*.css` and a font; and no `nsgo.json`,
-Wasm file or NSGo script: the NSGo client's web build). It also checks the key
+Wasm file or NSGo script: the NSGo client's web build; and the page's script and
+style sheet named under `/app/mail/`, each a file of the package). It also checks the key
 unit and its helper: the helper's mode, and the lines `Type=oneshot` and
 `ConditionPathExists=!/etc/credstore.encrypted/frostmail-secrets-key` in the
 key unit, and `Requires=` and `After=` on it in `frostmail.service`.
@@ -601,6 +602,10 @@ to WebAssembly under a loader; that build and its loader are gone.
   tags. `make deb-check` fails a package without the page, the icon, an
   `index-*.js`, an `index-*.css` or a font, or with a file of the NSGo
   build: `nsgo.json`, a `.wasm` file, `nsgo.*.js` or `wasm_exec.*.js`.
+  It also fails a package whose page loads a script or a style sheet
+  that is not under `/app/mail/` or that the package does not hold
+  (`--page`): the desktop's build has the same file names, and its page
+  names them at `/assets/`, where Lodge serves nothing of the app's.
 - **Start.**
   1. `connectLodge({app: "mail"})`. Outside a frame, lodge-client moves
      the page to its canonical URL.
@@ -643,9 +648,13 @@ to WebAssembly under a loader; that build and its loader are gone.
   | `/vips` | the VIPs' mail |
   | `…/message/<id>` | that source with one message selected, by maild's ID |
   | `/message/<Message-ID>` | the message with that Message-ID, which maild resolves (`message.byMessageId`) |
+  | `/calendar`, `/people`, `/tasks` | that module |
 
-  Calendar, People and Tasks have no route of their own: the module shown
-  is not in the route.
+  Calendar, People and Tasks have 1 route each, as they had in the NSGo
+  web build, whose URLs bookmarks and the browser's history hold
+  (`lodge/routes.ts`, `moduleOfRoute`). Every other route is Mail's, and
+  shows the Mail module. What a module shows inside (a day, a contact, a
+  task) is not in the route.
 
   A Message-ID route is a message's permanent one, which other apps link
   to (`/mail/message/<Message-ID>`): the Message-ID without its angle
@@ -658,8 +667,9 @@ to WebAssembly under a loader; that build and its loader are gone.
   Message-ID, the window stays as it was.
 
   A route the app does not know shows All Inboxes. The app reports
-  `route` as the source and selection change (a new source pushes, a new
-  message replaces), and obeys `navigate`. In a narrow window, under 600
+  `route` as the module, the source and the selection change (a new
+  module or source pushes, a new message replaces), and obeys
+  `navigate`. In a narrow window, under 600
   CSS pixels wide, where the message shows in place of its list
   ([ui.md](ui.md#narrow-windows-m8)), a message opened from its list
   pushes instead, and the toolbar's Back from it calls `history.back()`,

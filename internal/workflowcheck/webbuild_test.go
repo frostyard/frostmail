@@ -125,7 +125,8 @@ func TestNSGoWebBuildCallers(t *testing.T) {
 
 // TestWebBuildIsTheReactUI: make web-build builds the Wails client's UI in
 // its Lodge mode from the frozen lockfile, make lodge-ui-app stages that
-// build and no other, and make deb-check refuses the NSGo build's files.
+// build and no other, and make deb-check refuses the NSGo build's files
+// and a page built for another base than Lodge's mount.
 func TestWebBuildIsTheReactUI(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
 	if err != nil {
@@ -151,6 +152,8 @@ func TestWebBuildIsTheReactUI(t *testing.T) {
 	check := recipes["deb-check"]
 	for _, want := range []string{
 		"--absent '$(DEB_WEB)/nsgo.json'", "--absent '$(DEB_WEB)/*.wasm'",
+		// The same base as web-build's --base, above.
+		"--page $(DEB_WEB)/index.html /app/mail/",
 		"--glob '$(DEB_WEB)/assets/index-*.js'", "--glob '$(DEB_WEB)/assets/index-*.css'",
 	} {
 		if !strings.Contains(check, want) {

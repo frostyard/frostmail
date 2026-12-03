@@ -1,20 +1,22 @@
 // Mail's half of lodge's shell protocol (docs/specs/lodge-app.md, The web
-// build): the route follows the sidebar's source and the selection, or the
-// window the frame shows (frameWindow.ts); a navigate message moves them,
-// and the theme follows the shell's.
+// build): the route follows the module shown, and in Mail the sidebar's
+// source and the selection, or the window the frame shows
+// (frameWindow.ts); a navigate message moves them, and the theme follows
+// the shell's.
 import { isNarrow } from "../app/narrow";
 import { permalinkPending, requestPermalink } from "../app/permalink";
 import { type Source, sourceKey, sourceTitle, useMail, useUI } from "../data/stores";
+import { MODULE_LABEL, type Module } from "../lib/modules";
 import { type FrameWindow, useFrameWindow, windowFromRoute, windowRoute } from "./frameWindow";
 import type { Lodge } from "./lodge";
-import { parseRoute, routeOf } from "./routes";
+import { moduleOfRoute, moduleRoute, parseRoute, routeOf } from "./routes";
 
 /** applyTheme sets the page's scheme, which tokens.css reads from data-theme. */
 export function applyTheme(scheme: "light" | "dark", root: HTMLElement = document.documentElement): void {
   root.dataset.theme = scheme;
 }
 
-/** go shows a route: a window, or a source and the message it names. */
+/** go shows a route: a window, a module, or a source and the message it names. */
 export function go(route: string): void {
   const w = windowFromRoute(route.split("#", 1)[0] ?? "");
   if (w) {
@@ -22,6 +24,13 @@ export function go(route: string): void {
     return;
   }
   useFrameWindow.setState({ open: null });
+  const module = moduleOfRoute(route);
+  if (module) {
+    if (useUI.getState().module !== module) useUI.getState().setModule(module);
+    return;
+  }
+  // Every other route is one of Mail's.
+  if (useUI.getState().module !== "mail") useUI.getState().setModule("mail");
   const where = parseRoute(route);
   if (where.messageId !== undefined) {
     // maild resolves it; the window stays as it is until then.
@@ -57,11 +66,13 @@ interface Place {
   depth: number;
 }
 
-function place(source: Source, selected: readonly number[], w: FrameWindow | null): Place {
+function place(module: Module, source: Source, selected: readonly number[], w: FrameWindow | null): Place {
   if (w) {
     const route = windowRoute(w);
     return { route, title: WINDOW_TITLES[w.kind], key: `window:${route}`, depth: 0 };
   }
+  if (module !== "mail")
+    return { route: moduleRoute(module), title: MODULE_LABEL[module], key: `module:${module}`, depth: 0 };
   return {
     route: routeOf(source, selected),
     title: sourceTitle(source, useMail.getState()),
@@ -72,7 +83,7 @@ function place(source: Source, selected: readonly number[], w: FrameWindow | nul
 
 function current(): Place {
   const ui = useUI.getState();
-  return place(ui.source, ui.selected, useFrameWindow.getState().open);
+  return place(ui.module, ui.source, ui.selected, useFrameWindow.getState().open);
 }
 
 // While a permanent route resolves, the shell keeps showing it, and the

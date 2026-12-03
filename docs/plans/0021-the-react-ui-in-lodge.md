@@ -359,6 +359,7 @@ and what the desktop's shell does that a browser cannot.**
 | K | The message text size, and the appearance choice | Neither on the web: both settings are the desktop's (`settings_view.go`, `desktopServer`) | Neither: the text size is the desktop's (`SettingsWindow.tsx`), and the look follows Lodge's theme (`lodge/shell.ts`) | Read. No difference |
 | L | Get Mail in the Mail toolbar (NSGo's since 2026-12-01) | Yes | Yes (`Toolbar.tsx`) | Read. No difference |
 | M | A reminder that falls due after the tab has been hidden a while | A notification: its socket stays open, with a ping every 30 s whether the page is visible or not (plan 0017, Phase 3.5, item 8), so the event reaches a hidden tab | None once the socket is gone. lodge-client pings only a visible page, lodge ends the session, and the page reconnects only when it is visible again. maild's count was 0 after 90 or 91 s hidden (item 8). No event reaches the tab after that, so no notification is made at the due time | The React side is seen for the socket (item 5, steps 2 and 3) and read for the reminder. The NSGo side is read; how long a browser lets a hidden tab's timer run was not observed |
+| N | A URL for Calendar, People and Tasks | Yes: `/mail/calendar`, `/mail/people` and `/mail/tasks` go into Lodge's history and open their module (`cmd/frostmail-nsgo/routes.go`, `location` and `applyRoute`), and so does `/mail/activity` (row B) | The same 3 routes, built with the switch (`lodge/routes.ts`, `lodge/shell.ts`). Before that the module was not in the route, and each of those URLs showed All Inboxes. `/mail/activity` shows All Inboxes: the build has no Activity (row B) | The React side is seen in a browser (the switch's record, item 8). The NSGo side is read |
 
 What only a desktop has, and neither web build shows: the window's kept
 size, the tray, the launcher's count, the Server pane, `--reply-message`,
@@ -390,6 +391,14 @@ means keeping its socket, which changes that point and what maild
 counts as attended. It is the owner's to decide (Open questions), and
 no change builds it.
 
+**Row N was not in the table either.** A review of the switch found it
+(frostmail#493, 2026-12-03): the NSGo build gave each module a URL, and
+the React build read those URLs as All Inboxes, so a bookmark or a
+history entry of Calendar, People or Tasks would have opened the mail.
+It is built with the switch, since it keeps what Lodge's users have and
+changes no decision. `/mail/activity` is the 1 module URL that still
+shows All Inboxes, with row B.
+
 ### The owner's choice (2026-12-03)
 
 Asked which rows are built before the switch, with row A only, none, or
@@ -405,6 +414,10 @@ another set as the answers, Brian said: **"Row A only"**.
 - **Row M was not put to him:** it was written after his answer. His
   choice covers rows A to L. Row M is an open question, and a difference
   of the switch until he answers.
+- **Row N was not put to him** either: it was written after his answer,
+  in the review of the switch, and built with the switch without a word
+  of his for it. It keeps URLs the NSGo build made. It is his to take
+  back.
 
 ## Phase 3 — The switch (M)
 
@@ -453,11 +466,18 @@ another set as the answers, Brian said: **"Row A only"**.
      assertion. No browser shows it: the fixture has no due reminder, and
      headless Firefox grants no notification. Phase 4 asks the owner what
      he saw of it.
-  1. `make deb-check` passes on the new `.deb`. **The failure case:** it
+  1. `make deb-check` passes on the new `.deb`. **The failure cases:** it
      fails on a `.deb` made with the NSGo web build in `build/web`, and
-     names the file it refuses.
+     names the file it refuses; and it fails on a `.deb` made with the
+     desktop's build of the same UI in `build/web`, and names the script
+     and the style sheet that are not under `/app/mail/`.
   2. Phase 1's test with `--deb` passes 2 times on what that `.deb`
-     installs, with the same 7 observations in its record.
+     installs, with the same 7 observations in its record, and an 8th
+     since the review of the switch: `/mail/calendar`, `/mail/people`
+     and `/mail/tasks`, entered directly and reloaded, each show their
+     module with that address. **The failure case:** on a build without
+     the modules' routes the test fails on that item, and names the
+     module shown and the address.
   3. CI's snapshot `.deb` job builds the package with the new web build.
   4. No workflow and no make target names the NSGo web build. A test of
      `internal/workflowcheck` holds it. **The failure case:** the test
