@@ -1,20 +1,20 @@
 # Plan 0020: The Wails client
 
-- **Status:** In progress, with
+- **Status:** Its 4 phases are done or closed (2026-12-03), with
   [ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)
   (Accepted, Brian, 2026-12-02). Phase 1 is built and merged (#473,
   2026-12-02). Phase 2 is closed (2026-12-02): Brian accepted closing it
   on his word, without its "Done when" evidence (Phase 2, Closed on the
   owner's word, names what is missing). Phase 3 is done (2026-12-02): its
   comparison is made, 12 of its 15 rows are built, and Brian left rows 6,
-  7 and 13 out (Phase 3, Left out on the owner's word). Phase 4 is in
-  progress: the Flatpak's build holds this client
+  7 and 13 out (Phase 3, Left out on the owner's word). Phase 4 is
+  closed (2026-12-03): the Flatpak holds this client
   ([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
   Accepted, Brian, 2026-12-03; merged in #482), and `v0.13.0`
   (2026-12-03) is the first release whose Flatpak holds it. Brian reported
-  that the clean-install gate passed in a fresh VM; the phase stays open,
-  because no record holds what the gate observed (Phase 4, The first
-  release with this client).
+  that the clean-install gate passed in a fresh VM, and accepted closing
+  the phase on his word, without its "Done when" evidence (Phase 4,
+  Closed on the owner's word, names what is missing).
 
 This plan brings the desktop app to Wails v3: the React UI of the first
 desktop app, restored, with a Go shell in place of Tauri's Rust
@@ -236,7 +236,7 @@ With that, each of the comparison's 15 rows is built or has the owner's
 word that it is left out, which is this phase's "Done when". What each
 built row's record says no run showed is still not shown.
 
-## Phase 4 — The Flatpak holds this client (in progress)
+## Phase 4 — The Flatpak holds this client (closed 2026-12-03, on the owner's word)
 
 - The Flatpak's manifest builds `cmd/frostmail-wails` (cgo, on the GNOME
   runtime's GTK 4 and WebKitGTK 6.0) and its UI, offline, in place of the
@@ -361,9 +361,34 @@ record holds:
 - the save over a file that exists, through the file chooser portal,
   which this phase's "Done when" asks for by name.
 
-The phase stays open: its "Done when" asks for a record of what was
-observed. It closes when the record has that, or when Brian accepts
-closing without it, and then the record names each missing piece.
+The phase's "Done when" asks for a record of what was observed, so this
+report did not close it; the next record does.
+
+### Closed on the owner's word (2026-12-03)
+
+Asked whether Phase 4 closes on his word or on a record of what the gate
+observed, Brian answered: "Close it on my word". Brian accepted closing
+the phase without this evidence, which its "Done when" asks for and no
+record holds:
+
+- the candidate and the digest the VM installed;
+- the VM: its distribution, its desktop, and whether a panel there hosts
+  a tray icon;
+- what was observed of each item of plan 0013's gate;
+- what was observed of each of the 6 items of "What the gate observes":
+  the window with mail from the Flatpak's own maild and from a maild
+  behind lodge; the frame; a link, an attachment and Save; a second
+  start and a notification's click; the tray icon and the close-to-tray
+  choice; `FROSTMAIL_UI=nsgo`;
+- the save of an attachment over a file that exists, through the file
+  chooser portal, and that the file then held the attachment's bytes
+  (#481's review asked for the check). No run has shown
+  `conn.WriteFrom`'s rename through the document portal.
+
+What the phase does have: his report that the clean-install gate passed
+in a fresh VM, and the records above: 1 candidate, `v0.13.0-rc.1`, whose
+build's tests printed `frostmail-wails 0.13.0` and passed the smoke test,
+and whose attested digest the registry's `v0.13.0` and `latest` name.
 
 ## Later / ideas
 
