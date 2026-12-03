@@ -1,12 +1,13 @@
 # Plan 0022: The Wails client on Windows
 
-- **Status:** Proposed (2026-12-03), with
+- **Status:** Accepted (Brian, 2026-12-03), with
   [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)
-  (Proposed). No phase has started. Brian set the order Lodge, then
-  Windows, and on 2026-12-03, told that the first step would be this
-  plan and its ADR, said: "Start Windows". The suite kit's planner
-  answered the plan the same day (Beside the suite kit, The planner's
-  answers).
+  (Accepted, Brian, 2026-12-03). Phase 1 is in progress. Brian set the
+  order Lodge, then Windows, and on 2026-12-03, told that the first step
+  would be this plan and its ADR, said: "Start Windows". The suite kit's
+  planner answered the plan the same day (Beside the suite kit, The
+  planner's answers), and Brian then accepted both documents: "Accept,
+  start Phase 1".
 
 This plan makes the Wails client (`cmd/frostmail-wails`) the Windows
 desktop app, in place of the NSGo client, so that Linux, Lodge and
@@ -329,7 +330,7 @@ or a reading, and says which.
 
 ## Phase 6 — The NSGo client goes (M)
 
-After Phase 5 closes, and after ADR-0069 is accepted.
+After Phase 5 closes.
 
 - `cmd/frostmail-nsgo` goes, with its module, its pin of
   `frostui/workspaceui` and of NSGo, its comparison pictures,

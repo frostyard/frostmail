@@ -1,6 +1,6 @@
 # 0069 — Make the Wails client the Windows desktop app
 
-- **Status:** Proposed
+- **Status:** Accepted (Brian, 2026-12-03)
 - **Date:** 2026-12-03
 
 ## Context
@@ -127,8 +127,9 @@ NSGo client. It is the same program as on Linux: the React UI of
   and its CI jobs. No release holds a Windows app, so no release keeps
   the NSGo client beside this one.
 
-When this ADR is accepted it supersedes ADR-0063 for Windows, which is
-the last host that ADR stands for.
+This ADR supersedes ADR-0063 for Windows, which was the last host that
+ADR stood for. The NSGo client stays Windows' app in the repository
+until the plan removes it.
 
 [Plan 0022](../plans/0022-the-wails-client-on-windows.md) holds the
 order.
@@ -202,5 +203,5 @@ order.
   [ADR-0038](0038-windows-as-a-second-platform.md),
   [ADR-0066](0066-draw-the-desktop-app-in-a-wails-window.md),
   [ADR-0068](0068-serve-the-react-ui-as-lodges-mail-app.md)
-- Supersedes, for Windows, when accepted:
+- Supersedes, for Windows:
   [ADR-0063](0063-make-the-nsgo-client-the-only-client.md)
