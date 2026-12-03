@@ -67,6 +67,7 @@ func newGmailModel() *gmailModel {
 			"[Gmail]/Starred": `\Starred`, "[Gmail]/Important": `\Important`, "Work": "Work",
 		},
 		modseq: 100, nextID: 1000,
+		refuse: map[string]bool{},
 	}
 	for _, f := range []string{gAll, gSpam, gTrash} {
 		g.folders[f] = &gmFolder{validity: 7, next: 1}
@@ -302,6 +303,9 @@ func (g *gmailModel) SearchHeader(ctx context.Context, field, value string) ([]u
 		return g.SearchMessageID(ctx, value)
 	}
 	if strings.EqualFold(field, "X-Frostmail-Copy") {
+		if g.refuse["SEARCH copy tag in Trash"] && g.selected == gTrash {
+			return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "refused by the test"}
+		}
 		var out []uint32
 		for _, m := range g.in(g.selected) {
 			if strings.Contains(m.copyTag, value) {
@@ -314,6 +318,9 @@ func (g *gmailModel) SearchHeader(ctx context.Context, field, value string) ([]u
 }
 
 func (g *gmailModel) FetchCopyHeaders(_ context.Context, uids []uint32) ([]imapx.CopyHeader, error) {
+	if g.refuse["FETCH copy headers in Trash"] && g.selected == gTrash {
+		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "refused by the test"}
+	}
 	var out []imapx.CopyHeader
 	for _, u := range uids {
 		for _, m := range g.in(g.selected) {
@@ -1580,6 +1587,255 @@ func TestGmailTrashRefusalsDefer(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// queuedCopyOp returns the account's one queued draft-copy op.
+func queuedCopyOp(t *testing.T, env *gmailEnv) store.Op {
+	t.Helper()
+	ops, err := env.db.QueuedOps(t.Context(), env.a.acct.ID, opRemoveCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 1 {
+		t.Fatalf("queued ops = %+v; want exactly one", ops)
+	}
+	return ops[0]
+}
+
+// assertCopyOpDeferred checks that the refused op is still the same queued op,
+// counted once, with its retry in the future. A deferral may not replace it,
+// settle it or drop it.
+func assertCopyOpDeferred(t *testing.T, env *gmailEnv, wantID int64) {
+	t.Helper()
+	op := queuedCopyOp(t, env)
+	if op.ID != wantID {
+		t.Fatalf("queued op id = %d; want the deferred op %d", op.ID, wantID)
+	}
+	if op.Attempts != 1 {
+		t.Fatalf("deferred op attempts = %d; want 1", op.Attempts)
+	}
+	var next string
+	env.query(func(tx *store.Tx) error {
+		return tx.QueryRowContext(t.Context(), `SELECT next_try_at FROM pending_ops WHERE id = ?`, op.ID).Scan(&next)
+	})
+	at, err := store.ParseTime(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if at.Before(time.Now().Add(30 * time.Second)) {
+		t.Fatalf("next_try_at = %v; want a future retry", at)
+	}
+}
+
+// assertNoDeleteCommand checks a refusal sent no destructive command.
+func assertNoDeleteCommand(t *testing.T, log []string) {
+	t.Helper()
+	for _, line := range log {
+		if strings.HasPrefix(line, "STORE") || strings.HasPrefix(line, "EXPUNGE") {
+			t.Fatalf("a refusal sent %q", line)
+		}
+	}
+}
+
+// TestGmailTrashTagSearchRefusalDefers: a NO to the tag SEARCH in Trash keeps
+// the same op queued with one attempt and a future retry, and neither deletes
+// the copy nor sends STORE or EXPUNGE.
+func TestGmailTrashTagSearchRefusalDefers(t *testing.T) {
+	env := newGmailEnv(t)
+	// The copy is already in Trash: the run's only proof commands are the
+	// source's (empty) search and Trash's tag SEARCH.
+	gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	env.g.add(gTrash, "Unrelated", 0)
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+	id := queuedCopyOp(t, env).ID
+	env.g.refuse["SEARCH copy tag in Trash"] = true
+
+	if err := restartedActor(env).replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	assertCopyOpDeferred(t, env, id)
+	assertNoDeleteCommand(t, env.g.log)
+	if env.g.find("draft") == nil {
+		t.Fatal("a refused Trash tag SEARCH deleted the copy")
+	}
+	if env.g.find("Unrelated") == nil {
+		t.Fatal("a refused Trash tag SEARCH deleted unrelated mail")
+	}
+}
+
+// TestGmailTrashHeaderFetchRefusalDefers: the same holds when Trash's header
+// FETCH of the destination UIDs is refused after the MOVE. The source's own
+// proof still runs, so this exercises finishGmailTrash's FETCH alone.
+func TestGmailTrashHeaderFetchRefusalDefers(t *testing.T) {
+	env := newGmailEnv(t)
+	m := gmailCopyIn(t, env, gAll, "draft", "draft@x", "tag")
+	queueOn(t, env, gAll, env.g.uidIn(m, gAll), "draft@x", "tag")
+	id := queuedCopyOp(t, env).ID
+	env.g.refuse["FETCH copy headers in Trash"] = true
+
+	if err := restartedActor(env).replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	assertCopyOpDeferred(t, env, id)
+	assertNoDeleteCommand(t, env.g.log)
+	if env.g.find("draft") == nil {
+		t.Fatal("a refused Trash header FETCH deleted the copy")
+	}
+}
+
+// nonExistentTrash answers Trash's SELECT with NO [NONEXISTENT], as a folder
+// deleted on the server does.
+type nonExistentTrash struct{ *gmailModel }
+
+func (c nonExistentTrash) Select(ctx context.Context, path string) (imapx.Selected, error) {
+	if path == gTrash {
+		return imapx.Selected{}, &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeNonExistent,
+			Text: "no such folder"}
+	}
+	return c.gmailModel.Select(ctx, path)
+}
+
+// TestGmailTrashSelectNonexistentSettles: NO [NONEXISTENT] on Trash's SELECT
+// is final, unlike an ordinary NO: the op settles, no deferred retry is left,
+// and no destructive command goes out. The ordinary NO stays covered by
+// TestGmailTrashRefusalsDefer.
+func TestGmailTrashSelectNonexistentSettles(t *testing.T) {
+	env := newGmailEnv(t)
+	hub := activity.New(nil)
+	env.a.m.cfg.Activity = hub
+	gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+
+	if err := restartedActor(env).replay(t.Context(), nonExistentTrash{gmailModel: env.g}); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.count(`SELECT COUNT(*) FROM pending_ops`); n != 0 {
+		t.Fatalf("%d operations are still queued; want the op settled", n)
+	}
+	assertNoDeleteCommand(t, env.g.log)
+	if env.g.find("draft") == nil {
+		t.Fatal("a missing Trash deleted the copy")
+	}
+	assertKept(t, hub, gAll, api.DraftCopyKeptReasonNotproven)
+}
+
+// TestGmailTrashCleanupKeepsLocalRowOfAnotherUIDValidity: Trash's proof
+// selects one UIDVALIDITY, and a local Trash row of another one at the same
+// UID is another message, so it survives while the proven remote copy is
+// cleaned up. The matching-UIDVALIDITY case below is the removal control.
+func TestGmailTrashCleanupKeepsLocalRowOfAnotherUIDValidity(t *testing.T) {
+	env := newGmailEnv(t)
+	ctx := t.Context()
+	m := gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	trashUID := env.g.uidIn(m, gTrash)
+	mb := env.mbs[gTrash]
+	seedLocalCopy(t, env, mb, trashUID, "other@x")
+	setUIDValidity(t, env, mb, 6) // Trash's selection has 7
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+
+	if err := restartedActor(env).replay(ctx, env.g); err != nil {
+		t.Fatal(err)
+	}
+	if env.g.find("draft") != nil {
+		t.Fatal("the proven remote copy was not cleaned up")
+	}
+	if uids, err := env.db.MailboxUIDs(ctx, mb); err != nil || len(uids) != 1 || uids[0] != trashUID {
+		t.Fatalf("local Trash row of another UIDVALIDITY = %v (%v); want UID %d kept", uids, err, trashUID)
+	}
+}
+
+// TestGmailTrashCleanupRemovesLocalRowOfTheSelectedUIDValidity is the control
+// for the guard above: at the selected UIDVALIDITY the local row is the
+// proven copy and goes.
+func TestGmailTrashCleanupRemovesLocalRowOfTheSelectedUIDValidity(t *testing.T) {
+	env := newGmailEnv(t)
+	ctx := t.Context()
+	m := gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	trashUID := env.g.uidIn(m, gTrash)
+	mb := env.mbs[gTrash]
+	seedLocalCopy(t, env, mb, trashUID, "draft@x")
+	setUIDValidity(t, env, mb, 7) // Trash's selection has 7
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+
+	if err := restartedActor(env).replay(ctx, env.g); err != nil {
+		t.Fatal(err)
+	}
+	if env.g.find("draft") != nil {
+		t.Fatal("the proven remote copy was not cleaned up")
+	}
+	if uids, err := env.db.MailboxUIDs(ctx, mb); err != nil || len(uids) != 0 {
+		t.Fatalf("local Trash row of the selected UIDVALIDITY = %v (%v); want it removed", uids, err)
+	}
+}
+
+// TestGmailTrashRoleLookupFailurePropagates: a role lookup failure that is not
+// store.ErrNotFound is a real error. It propagates unchanged out of the
+// replay, and the op stays queued untouched (no settle, defer, undo or
+// server command), unlike the missing-role case that defers. The failing
+// lookup is the test's own: a renamed table, restored before the retry.
+func TestGmailTrashRoleLookupFailurePropagates(t *testing.T) {
+	env := newGmailEnv(t)
+	ctx := t.Context()
+	gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+	id := queuedCopyOp(t, env).ID
+	var queuedNext string
+	env.query(func(tx *store.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT next_try_at FROM pending_ops WHERE id = ?`, id).Scan(&queuedNext)
+	})
+	env.query(func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `ALTER TABLE mailboxes RENAME TO mailboxes_hidden`)
+		return err
+	})
+
+	err := restartedActor(env).replay(ctx, env.g)
+	if err == nil {
+		t.Fatal("a real role lookup failure was swallowed")
+	}
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, errDraftCopyDeferred) {
+		t.Fatalf("role lookup failure = %v; want a propagated store error", err)
+	}
+	if !strings.Contains(err.Error(), "mailboxes") {
+		t.Fatalf("role lookup failure = %v; want the lookup's own error", err)
+	}
+	if env.g.find("draft") == nil {
+		t.Fatal("a role lookup failure deleted the copy")
+	}
+	assertNoDeleteCommand(t, env.g.log)
+	for _, line := range env.g.log {
+		if strings.HasPrefix(line, "SELECT") || strings.HasPrefix(line, "MOVE") {
+			t.Fatalf("a role lookup failure sent %q", line)
+		}
+	}
+
+	env.query(func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `ALTER TABLE mailboxes_hidden RENAME TO mailboxes`)
+		return err
+	})
+	op := queuedCopyOp(t, env)
+	if op.ID != id || op.Attempts != 0 {
+		t.Fatalf("op after the failure = %+v; want op %d untouched", op, id)
+	}
+	var next string
+	env.query(func(tx *store.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT next_try_at FROM pending_ops WHERE id = ?`, id).Scan(&next)
+	})
+	if next != queuedNext {
+		t.Fatalf("op next_try_at = %q; want the untouched %q, not a deferred retry", next, queuedNext)
+	}
+
+	// With the lookup working again the same op settles, so the error was the
+	// lookup's and not a missing Trash role (that case defers; see
+	// TestGmailMissingTrashRoleDefersBeforeSettling).
+	if err := restartedActor(env).replay(ctx, env.g); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.count(`SELECT COUNT(*) FROM pending_ops`); n != 0 {
+		t.Fatalf("%d operations are still queued after the retry", n)
+	}
+	if env.g.find("draft") != nil {
+		t.Fatal("the copy is still in Trash after the retry")
 	}
 }
 
