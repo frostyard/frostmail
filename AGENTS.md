@@ -235,7 +235,8 @@ and [ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)
 (Accepted, Brian, 2026-12-03; it supersedes ADR-0063 for Windows) make
 the Wails client the Windows desktop app, in place of the NSGo client,
 which stays Windows' app in the repository until the plan's Phase 6
-removes it. Phase 1 is in progress. Wails v3.0.0 has no public place
+removes it. Phase 1 is done (2026-12-03; plan 0022, Phase 1, Done), and
+Phase 2 is next. Wails v3.0.0 has no public place
 for the page's policy on WebView2, so the shell reads a window's web
 view out of Wails' window by reflection and sets the policy with
 WebView2's own COM calls, from Go with no cgo
@@ -248,8 +249,9 @@ request. The live tests pass in a real WebView2 window on the Windows
 VM, and each property's failure case fails (2026-12-03; plan 0022,
 Phase 1, The record, which names what the runs do not show). CI's job
 "Windows app (native window)" runs them in a WebView2 window on its
-runner (plan 0022, Phase 1, On CI). The frame, the menus, the accent
-and the installer are not built. Windows' code goes in `*_windows.go` files that export
+runner, on main too (plan 0022, Phase 1, On CI). The reader's proof on
+a Windows desktop (Phase 2) is not done, and the frame, the menus, the
+accent and the installer are not built. Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
 0022, The planner's answers).

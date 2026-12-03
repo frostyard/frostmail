@@ -2,15 +2,15 @@
 
 - **Status:** Accepted (Brian, 2026-12-03), with
   [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)
-  (Accepted, Brian, 2026-12-03). Phase 1 is in progress: the policy is
-  built on WebView2 and proved in a real window on the Windows VM, with
-  each property's failure case (Phase 1, The record, which names what
-  the runs do not show);
+  (Accepted, Brian, 2026-12-03). Phase 1 is done (2026-12-03): the
+  policy is built on WebView2 and proved in a real window on the Windows
+  VM, with each property's failure case (Phase 1, The record, which
+  names what the runs do not show);
   [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
   the read of Wails' window it rests on, is Accepted (Brian,
-  2026-12-03), and CI's Windows job runs the tests in a WebView2 window
-  (Phase 1, On CI, which holds a pull request's run; main's run is still
-  to record). Brian set the
+  2026-12-03); and CI's Windows job runs the tests in a WebView2 window
+  on main (Phase 1, On CI, and Done). Phase 2 is next and not started.
+  Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
   planner answered the plan the same day (Beside the suite kit, The
@@ -345,10 +345,54 @@ log shows what "Done when" asks:
   and the shell logged the policy on it at its first asking.
 
 So the policy is shown on a second machine, a second Windows build and a
-second WebView2 version. **What this does not show:** it is 1 run, of a
-pull request and not of main; no failure case ran on the runner; and
-"Done when" asks for the job's log on main, which is read and recorded
-here after the merge, before the phase closes.
+second WebView2 version.
+
+**The run on main,** of the merge of #500 (`8192bd8e`), on the same kind
+of runner with the same WebView2 runtime: the CI run succeeded, and in
+the job the script exited 0, with 36 tests passed, none skipped and
+none failed. Its log shows the same 3 lines, word for word: the origin
+`http://wails.localhost`, 53 hostile files with 0 requests of theirs at
+the canary, and the opener given `https://example.test/opened?x=1`
+alone, with 1 window before the presses and 1 after. In
+`TestTheNextWebViewRefusesToo` the window had a web view in another
+browser process 319 ms after the first was ended, and the shell logged
+the policy on it at its first asking.
+
+**The failure cases on main's code.** The record above ran them on the
+branch's code before its last change. They ran again on the Windows VM,
+in its desktop session, on a program built from `8192bd8e` (SHA-256
+begins `d7d478fd`), each with exit 1 and the same failure as in the
+table: the canary's `GET /top` without the request handler; the window
+at `chrome-error://chromewebdata/` without the navigation handlers; the
+link's opening timed out without the new-window handler; the canary's
+`GET /top` and `GET /favicon.ico`, and a window that left the app,
+without the policy on later web views; and the missing field's name
+without the field's right name.
+
+**What CI's runs do not show:** they are 2 runs, on 1 kind of runner
+with 1 WebView2 version; no failure case ran on a runner; and no person
+saw the window there.
+
+### Done (2026-12-03)
+
+Each line of "Done when" has its evidence:
+
+- the design section is on main (#499) and names what each property's
+  test observes;
+- the record above holds the way chosen and refused, the versions, the
+  commands and the runs, with a Windows desktop among them;
+- on main, CI's Windows job runs the live tests in a WebView2 window,
+  and its log shows the origin, the count of hostile files, the
+  canary's 0 requests, the opener's address and the window counts (On
+  CI);
+- the failure cases of properties 1 to 4 each failed on an assertion of
+  the guarded behavior, on the branch's code (#499's description) and
+  again on main's.
+
+What the phase leaves, for later phases and not for this one: the
+reader's proof on the owner's Windows desktop with an observer of every
+request (Phase 2), a window with Windows' frame and menus (Phase 3), and
+what "What the runs do not show" lists.
 
 ## Phase 2 — The reader and the policy, on a Windows desktop (M)
 
