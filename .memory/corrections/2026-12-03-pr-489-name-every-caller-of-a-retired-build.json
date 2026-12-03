@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "docs/plans (a phase that removes a build)",
+  "correction": "A plan phase that removes a build names every caller of it, each make target and each CI step, with what replaces it and where CI calls the replacement. A check of the artifact alone can pass while another job still calls the build that is gone.",
+  "evidence": "frostmail#489 review of 3ebd67cb (openbotgit[bot]), docs/plans/0021-the-react-ui-in-lodge.md, Phase 3: the plan removed the NSGo web build and named the .deb's check, while ci.yml's desktop job still called make nsgo-lodge-app and make nsgo-test still built for js/wasm",
+  "promoted_to": ""
+}

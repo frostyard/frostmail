@@ -78,11 +78,12 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0060 — Close to the tray is an opt-in setting; the tray icon shows while the app runs](adr/0060-close-to-the-tray-is-an-opt-in-setting.md) (Accepted)
 - [0061 — Share the mail client with NSGo](adr/0061-share-the-mail-client-with-nsgo.md) (Accepted)
 - [0062 — Give the NSGo client the Frostyard look from the shared kit](adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md) (Accepted)
-- [0063 — Make the NSGo client the only client](adr/0063-make-the-nsgo-client-the-only-client.md) (Accepted; superseded for the Linux desktop by 0066)
+- [0063 — Make the NSGo client the only client](adr/0063-make-the-nsgo-client-the-only-client.md) (Accepted; superseded for the Linux desktop by 0066 and for Lodge by 0068)
 - [0064 — Attach the candidate's Windows installer to each release](adr/0064-attach-the-candidates-windows-installer-to-each-release.md) (Proposed)
 - [0065 — Delete a draft's server copy only when its content proves it](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md) (Proposed)
 - [0066 — Draw the desktop app in a Wails window](adr/0066-draw-the-desktop-app-in-a-wails-window.md) (Accepted)
 - [0067 — The Flatpak takes the Wails client's UI as built files](adr/0067-the-flatpak-takes-the-ui-as-built-files.md) (Accepted)
+- [0068 — Serve the React UI as Lodge's mail app](adr/0068-serve-the-react-ui-as-lodges-mail-app.md) (Accepted)
 
 ### Design
 
@@ -134,6 +135,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0018 — The Windows installer on each release](plans/0018-the-windows-installer-on-each-release.md): the installer built and attested at the candidate, its reader checked on WebView2, gated before `make bump`, and attached to the release; proposed (2026-11-29)
 - [0019 — Prove a draft copy before deleting it](plans/0019-prove-a-draft-copy-before-deleting-it.md): tag every Drafts copy, then delete a copy only when its Message-ID and tag match on the server ([ADR-0065](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md), #449); proposed (2026-12-02)
 - [0020 — The Wails client](plans/0020-the-wails-client.md): the React UI restored, with a Go shell on Wails v3 beside the NSGo client ([ADR-0066](adr/0066-draw-the-desktop-app-in-a-wails-window.md)); its 4 phases are done or closed (2026-12-03): Phase 1 built and merged, Phase 2 closed on Brian's word without its evidence (2026-12-02; the plan's Phase 2 names what is missing), and Phase 3 done (2026-12-02): 12 of its comparison's 15 rows built, and rows 6, 7 and 13 left out on Brian's word; Phase 4 closed on Brian's word without its evidence (2026-12-03; the plan's Phase 4 names what is missing): `v0.13.0` is the first release whose Flatpak holds this client (ADR-0067, merged in #482), and Brian reported that its clean-install gate passed in a fresh VM
+- [0021 — The React UI in Lodge](plans/0021-the-react-ui-in-lodge.md): the Wails client's React UI as Lodge's mail app, in place of the NSGo web build ([ADR-0068](adr/0068-serve-the-react-ui-as-lodges-mail-app.md), Accepted, Brian, 2026-12-03); accepted with the ADR, no phase done; Lodge still serves the NSGo web build
 
 ## Conventions
 

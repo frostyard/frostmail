@@ -123,7 +123,7 @@ are left, which waits on NSGo.
 Plan 0017 ([NSGo as the only client](docs/plans/0017-nsgo-as-the-only-client.md))
 and [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)
 (Accepted, 2026-11-24; superseded for the Linux desktop by ADR-0066 on
-2026-12-02) make the NSGo client the only client, in 3 steps:
+2026-12-02, and for Lodge by ADR-0068 on 2026-12-03) make the NSGo client the only client, in 3 steps:
 the default on the desktop, MyGo removed on Linux and Windows, then the
 React app's place in Lodge. The owner answered the plan's questions the
 same day. Of Phase 2, the NSGo client keeps its window, its panes' widths
@@ -163,7 +163,7 @@ the reader frame's own sandbox is next.
 Plan 0020 ([the Wails client](docs/plans/0020-the-wails-client.md)) and
 [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)
 (Accepted, Brian, 2026-12-02; it supersedes ADR-0063 for the Linux desktop,
-and ADR-0063 stands for Windows and Lodge) bring the desktop app to Wails
+ADR-0068 supersedes it for Lodge, and ADR-0063 stands for Windows) bring the desktop app to Wails
 v3: the React UI of the first desktop app, restored from the history,
 with a Go shell in place of Tauri's Rust (`cmd/frostmail-wails`). Phase
 1, the client on Linux, is built and merged (#473, 2026-12-02): it shows
@@ -192,6 +192,15 @@ closing the phase on his word, without its "Done when" evidence: no
 record holds what the gate observed (plan 0020, Phase 4, Closed on the
 owner's word, which names each missing piece).
 Windows' installer and Lodge's build still hold the NSGo client.
+
+Plan 0021 ([the React UI in Lodge](docs/plans/0021-the-react-ui-in-lodge.md))
+and [ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
+(Accepted, Brian, 2026-12-03; it supersedes ADR-0063's step 3) make the
+Wails client's React UI Lodge's mail app again, in place of the NSGo web
+build. No phase is done: Lodge serves the NSGo web build until Phase 3,
+the switch. A build of the UI in its Lodge mode compiles; no run has
+shown it in Lodge, which Phase 1 is for. The plan's "Beside the suite
+kit" holds what it keeps to for frostui's kit of the Wails apps.
 
 ## Two kinds of agent work
 

@@ -1,6 +1,6 @@
 # 0063 — Make the NSGo client the only client
 
-- **Status:** Superseded for the Linux desktop by [0066](0066-draw-the-desktop-app-in-a-wails-window.md) (2026-12-02); Accepted (Brian, 2026-11-24), and standing for Windows and Lodge
+- **Status:** Superseded for the Linux desktop by [0066](0066-draw-the-desktop-app-in-a-wails-window.md) (2026-12-02) and for Lodge by [0068](0068-serve-the-react-ui-as-lodges-mail-app.md) (2026-12-03); Accepted (Brian, 2026-11-24), and standing for Windows
 - **Date:** 2026-11-24
 
 ## Context
