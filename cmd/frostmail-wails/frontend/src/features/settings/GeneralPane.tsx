@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 
 import { flagName } from "../../lib/flags";
 import { previewLines } from "../../lib/listPreview";
+import { TEXT_SIZES, textSize } from "../../lib/textSize";
 import type {
   BlockAction,
   BlockedSender,
@@ -11,6 +12,7 @@ import type {
   Settings,
   SettingsSetParams,
   SmartMailbox,
+  TextSize,
 } from "../../rpc/gen/api";
 import { ALERT, BUTTON, FIELD, GRID, LABEL } from "./labels";
 
@@ -31,6 +33,8 @@ export interface GeneralPaneProps {
    * panel does, or while the choice is on and can be turned off.
    */
   tray?: { on: boolean; hosted: boolean; onChange: (on: boolean) => void };
+  /** In the desktop app: the Text size row (P-957). The web build keeps its own text size. */
+  textSize?: boolean;
 }
 
 const FLAG_CLASSES = [
@@ -53,6 +57,7 @@ export function GeneralPane({
   onUnblock,
   browser,
   tray,
+  textSize: showTextSize,
 }: GeneralPaneProps) {
   const id = useId();
   const flagNames = settings?.flagNames;
@@ -148,6 +153,26 @@ export function GeneralPane({
           <option value="4">4 Lines</option>
           <option value="5">5 Lines</option>
         </select>
+        {showTextSize && (
+          <>
+            <label htmlFor={`${id}-text-size`} className={LABEL}>
+              Text size:
+            </label>
+            <select
+              id={`${id}-text-size`}
+              className={FIELD}
+              disabled={!settings}
+              value={textSize(settings)}
+              onChange={(event) => onChange({ textSize: event.target.value as TextSize })}
+            >
+              {TEXT_SIZES.map((size) => (
+                <option key={size.value} value={size.value}>
+                  {size.label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <span className={`${LABEL} self-start pt-1`}>Flag names:</span>
         <div className="flex flex-col gap-2">
           {FLAG_CLASSES.map((className, i) => (

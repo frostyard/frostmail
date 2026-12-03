@@ -2,9 +2,13 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -709,5 +713,75 @@ func TestTrayChoice(t *testing.T) {
 	}
 	if got, _ := s.TrayChoice(); got.On {
 		t.Error("the choice stayed on")
+	}
+}
+
+// A part is copied out of the parts cache to the file the user chose, and
+// nothing outside the cache is: the path is resolved inside it first.
+func TestSavePart(t *testing.T) {
+	cache, outside := partsCache(t)
+	env := map[string]string{"FROSTMAIL_CACHE_DIR": filepath.Dir(cache), "FROSTMAIL_DATA_DIR": t.TempDir(), "FROSTMAIL_SOCKET": filepath.Join(t.TempDir(), "s"), "XDG_CONFIG_HOME": t.TempDir()}
+	h := newHost(func(k string) string { return env[k] }, nil)
+	dest := filepath.Join(t.TempDir(), "saved.pdf")
+	if err := os.WriteFile(dest, []byte("an older file, longer than the part"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.savePart(t.Context(), "m/1/doc.pdf", nil, dest); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(dest); err != nil || string(got) != "%PDF" {
+		t.Errorf("saved %q, %v; want the part's bytes alone", got, err)
+	}
+	// The save makes no other file beside the one chosen: the Flatpak's
+	// document portal lets the app write that file alone.
+	if entries, _ := os.ReadDir(filepath.Dir(dest)); len(entries) != 1 {
+		t.Errorf("%d files beside the saved one", len(entries)-1)
+	}
+	secret, _ := os.ReadFile(outside)
+	for _, path := range []string{"../secret.txt", "m/1/link.txt", "/etc/passwd", "m/1/none.pdf", ""} {
+		out := filepath.Join(t.TempDir(), "out")
+		if err := h.savePart(t.Context(), path, nil, out); err == nil {
+			t.Errorf("%q was saved", path)
+		}
+		if got, err := os.ReadFile(out); err == nil && bytes.Contains(got, secret) {
+			t.Errorf("%q wrote a file from outside the cache", path)
+		}
+	}
+}
+
+// A thumbnail is a PNG the shell drew, within its bounds, of an image part
+// of the cache; a part that is no picture, or is outside the cache, has none.
+func TestPartThumbnail(t *testing.T) {
+	cache, _ := partsCache(t)
+	env := map[string]string{"FROSTMAIL_CACHE_DIR": filepath.Dir(cache), "FROSTMAIL_DATA_DIR": t.TempDir(), "FROSTMAIL_SOCKET": filepath.Join(t.TempDir(), "s"), "XDG_CONFIG_HOME": t.TempDir()}
+	h := newHost(func(k string) string { return env[k] }, nil)
+	big := image.NewRGBA(image.Rect(0, 0, 1280, 370))
+	var src bytes.Buffer
+	if err := png.Encode(&src, big); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cache, "m", "1", "photo.png"), src.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	url, err := h.partThumbnail(t.Context(), "m/1/photo.png", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, ok := strings.CutPrefix(url, "data:image/png;base64,")
+	if !ok {
+		t.Fatalf("the thumbnail is %.40q", url)
+	}
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || cfg.Width > thumbWidth || cfg.Height > thumbHeight || cfg.Width < 1 {
+		t.Errorf("the thumbnail is %d by %d, %v; want at most %d by %d", cfg.Width, cfg.Height, err, thumbWidth, thumbHeight)
+	}
+	for _, path := range []string{"m/1/doc.pdf", "m/1/x.svg", "../secret.txt", "m/1/link.txt", "m/1/none.png"} {
+		if url, err := h.partThumbnail(t.Context(), path, nil); err == nil {
+			t.Errorf("%q has a thumbnail: %.40q", path, url)
+		}
 	}
 }

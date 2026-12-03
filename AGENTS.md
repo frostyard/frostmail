@@ -174,10 +174,11 @@ word, without its "Done when" evidence, after he ran the client on a
 maild behind lodge and said his desktop testing succeeded and that Quit
 saved an open draft (plan 0020, Phase 2, Closed on the owner's word,
 which names each missing piece). Phase 3, what the NSGo client has that
-this one lacks, is in progress: its comparison is in the plan, and 4 of
-its 15 rows are built (the Activity window, the kept window size,
-`--reply-message`, the close-to-tray choice). The NSGo client stays the released client; no Flatpak,
-installer or Lodge build holds the Wails client.
+this one lacks, is in progress: its comparison is in the plan, and 12 of
+its 15 rows are built. Rows 6, 7 and 13 (the appearance choice, verify an
+account, mailboxes in the palette) are not built, and Brian has not said
+that they are left out. The NSGo client stays the released client; no
+Flatpak, installer or Lodge build holds the Wails client.
 
 ## Two kinds of agent work
 
@@ -250,6 +251,7 @@ installer or Lodge build holds the Wails client.
   bridge per window that parses nothing), `shell.go` (`Shell`, the only
   methods a page may call), `windows.go` (the windows and their roles),
   `assets.go` (the app's CSP and the parts cache under `/mailpart/`),
+  `parts.go` (an attachment's save, by GTK's dialog, and its thumbnail),
   `host.go` (the tray, the launcher's count, notifications, the change of
   maild), `chrome.go` and `native_linux.go` (the navigation policy,
   spelling, the client-side frame, GTK menus: the package's only cgo).

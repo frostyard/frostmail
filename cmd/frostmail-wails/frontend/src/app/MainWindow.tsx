@@ -40,7 +40,7 @@ import { watchPermalinks } from "./permalink";
 import { undoPim, watchRestores } from "./pimUndo";
 import { ReaderContainer, type ReaderHandle } from "./ReaderContainer";
 import { RefusedNotices } from "./RefusedNotices";
-import { watchOccurrenceRequests, watchReminders } from "./reminders";
+import { openReminders, watchOccurrenceRequests, watchReminders } from "./reminders";
 import { SidebarContainer } from "./SidebarContainer";
 import { SmartSheetContainer } from "./SmartSheetContainer";
 import { openSettings } from "./settings";
@@ -313,6 +313,11 @@ function runCommand(
   }
   if (command === "nextPane" || command === "previousPane") {
     focusPane(handles, command === "nextPane" ? 1 : -1);
+    return true;
+  }
+  if (command === "reminders") {
+    // The due reminders, on the user's ask: the window also opens by itself when one is due.
+    void openReminders().catch((err: unknown) => console.warn("reminders", err));
     return true;
   }
   if (command === "activity") {

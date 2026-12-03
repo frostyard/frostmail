@@ -110,6 +110,16 @@
     --wails-draggable: drag;
   }
 
+  /* The desktop app's text size (docs/specs/ui.md, Tokens; P-957): the
+     message list's rows and the reader's plain text draw at the user's
+     scale on screen, and at their own size on paper. The app sets
+     --text-scale on the root (app/useTextScale.ts). */
+  @media screen {
+    .text-scale {
+      zoom: var(--text-scale, 1);
+    }
+  }
+
   body {
     background: var(--bg-window);
     color: var(--text-primary);

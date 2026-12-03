@@ -21,7 +21,9 @@ import { OAuthClientForm } from "../features/settings/OAuthClientForm";
 import { RulesPane } from "../features/settings/RulesPane";
 import { ServerPane, saveStatus } from "../features/settings/ServerPane";
 import { ServicesSection } from "../features/settings/ServicesSection";
+import { SettingsSearch } from "../features/settings/SettingsSearch";
 import { type SnippetChange, SnippetsPane } from "../features/settings/SnippetsPane";
+import { locateSetting } from "../features/settings/settingsIndex";
 import { closeFrameWindow } from "../lodge/frameWindow";
 import type {
   Account,
@@ -30,6 +32,7 @@ import type {
   Identity,
   MailboxRole,
   OAuthClient,
+  OAuthProvider,
   Rule,
   ServerConfig,
   ServiceKind,
@@ -64,6 +67,24 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
   // The pane outlives the window's connection, so a reconnection keeps it.
   const pane = useSettingsPane((s) => s.pane);
   const setPane = useSettingsPane((s) => s.setPane);
+  // The search's choice: once its pane has drawn, the window shows the
+  // setting's row and puts the keyboard in its control.
+  const content = useRef<HTMLDivElement>(null);
+  const goTo = useRef<string | null>(null);
+  const [went, setWent] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: went is the trigger; pane says the choice's pane has drawn.
+  useEffect(() => {
+    const find = goTo.current;
+    if (find === null || content.current === null) return;
+    const frame = requestAnimationFrame(() => {
+      const found = content.current ? locateSetting(content.current, find) : null;
+      if (!found) return;
+      goTo.current = null;
+      found.show.scrollIntoView?.({ block: "center" });
+      found.focus?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [went, pane]);
   useEffect(() => {
     document.title = "Settings";
   }, []);
@@ -108,6 +129,14 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
           </button>
         ))}
         <div data-drag-region className="flex-1" />
+        <SettingsSearch
+          panes={TABS.map((t) => t.pane)}
+          onChoose={(entry) => {
+            setPane(entry.pane);
+            goTo.current = entry.find ?? null;
+            setWent((n) => n + 1);
+          }}
+        />
         <button
           type="button"
           aria-label="Close"
@@ -118,7 +147,7 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
           <X size={16} />
         </button>
       </div>
-      <div className="min-h-0 flex-1">
+      <div ref={content} className="min-h-0 flex-1">
         <PaneContent pane={pane} offline={offline} />
       </div>
     </div>
@@ -226,6 +255,7 @@ function GeneralPaneContainer() {
       onUnblock={(address) => void unblock(address)}
       browser={browser}
       tray={tray ? { ...tray, onChange: (on) => void chooseTray(on) } : undefined}
+      textSize={isDesktop()}
     />
   );
 }
@@ -885,23 +915,33 @@ function ServerPaneContainer() {
 }
 
 function SignInPane() {
+  return (
+    <div className="h-full overflow-y-auto">
+      <ProviderClient provider="google" />
+      <ProviderClient provider="microsoft" />
+    </div>
+  );
+}
+
+/** ProviderClient loads and saves one provider's sign-in client. */
+function ProviderClient({ provider }: { provider: OAuthProvider }) {
   const client = useClient();
   const [stored, setStored] = useState<OAuthClient | null>(null);
   const { busy, error, setError, run } = useRequest();
   useEffect(() => {
-    client.oauth.getClient({ provider: "google" }).then(setStored, (err: unknown) => {
+    client.oauth.getClient({ provider }).then(setStored, (err: unknown) => {
       if (!(err instanceof RPCError && err.code === ErrorCode.notFound)) setError(message(err));
     });
-  }, [client, setError]);
+  }, [client, provider, setError]);
   const save = (clientId: string, clientSecret: string) =>
     void run(async () => {
       setStored(
         await client.oauth.setClient({
-          provider: "google",
+          provider,
           clientId,
           ...(clientSecret === "" ? {} : { clientSecret }),
         }),
       );
     });
-  return <OAuthClientForm client={stored} busy={busy} error={error} onSave={save} />;
+  return <OAuthClientForm provider={provider} client={stored} busy={busy} error={error} onSave={save} />;
 }

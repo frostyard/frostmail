@@ -143,9 +143,9 @@
       "why": "auth: the Lodge bridge for authenticated mail content, downloads and navigation"
     },
     {
-      "glob": "cmd/frostmail-wails/{shell.go,assets.go,bridge.go,chrome.go,windows.go,native_linux.go}",
+      "glob": "cmd/frostmail-wails/{shell.go,assets.go,parts.go,bridge.go,chrome.go,windows.go,native_linux.go}",
       "level": "L1",
-      "why": "secrets and credentials: the Wails client's boundary between untrusted mail and the user's data: the shell's calls, the CSP, mail parts, the maild bridge, and what a link may open"
+      "why": "secrets and credentials: the Wails client's boundary between untrusted mail and the user's data: the shell's calls, the CSP, mail parts and saves, the maild bridge, and what a link may open"
     },
     {
       "glob": "cmd/frostmail-wails/frontend/src/{features/reader/MessageFrame.tsx,shell/core.ts,lib/partURL.ts}",

@@ -142,6 +142,15 @@ export function useTasks() {
           : {};
     void client.tasks.create({ title, ...params }).catch((err: unknown) => console.warn("create task", err));
   };
+  // A subtask goes in its parent's list. A subtask has none of its own:
+  // the servers keep 1 level.
+  const createSubtask = (parentId: number, title: string) => {
+    const parent = tasks.find((task) => task.id === parentId);
+    if (!parent || parent.readOnly || parent.parentId !== undefined) return;
+    void client.tasks
+      .create({ title, listId: parent.listId, parentId })
+      .catch((err: unknown) => console.warn("create subtask", err));
+  };
   const createDefault = (title: string) => {
     void client.tasks.create({ title }).catch((err: unknown) => console.warn("create task", err));
   };
@@ -193,6 +202,7 @@ export function useTasks() {
     },
     toggle,
     create,
+    createSubtask,
     createDefault,
     edit,
     remove,

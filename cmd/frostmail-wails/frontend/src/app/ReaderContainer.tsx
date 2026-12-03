@@ -55,6 +55,7 @@ import { ContactCardContainer } from "./ContactCardContainer";
 import { remindMessages } from "./commands";
 import { saveMessage } from "./saveMessage";
 import { useCalendarFrame } from "./useCalendar";
+import { useTextScale } from "./useTextScale";
 
 /** MAX_CONVERSATION is how many messages the reader shows before "Show earlier". */
 export const MAX_CONVERSATION = 20;
@@ -348,6 +349,8 @@ function ConversationMessage({
   onCollapse?: (() => void) | undefined;
 }) {
   const client = useClient();
+  // The body draws at the user's text size in the desktop app (P-957).
+  const scale = useTextScale();
   const vips = useMail((s) => s.vips);
   const vipAddresses = useMemo(() => vipSet(vips), [vips]);
   const [message, setMessage] = useState<Message | null>(null);
@@ -428,16 +431,27 @@ function ConversationMessage({
   );
 
   // In lodge, a part saves as a download from the content origin
-  // (docs/specs/lodge-app.md, The web build).
+  // (docs/specs/lodge-app.md, The web build). In the desktop app the shell
+  // asks where with the desktop's own dialog and writes the file there.
   const savePart = useCallback(
     (part: Part) => {
       void client.message
         .part({ id, path: part.path })
         .then((f) => {
+          if (isDesktop())
+            return invoke("save_part", { path: f.path, contentPath: f.contentPath ?? null, filename: f.filename });
           const l = lodge();
           if (l && f.contentPath) l.open(`${l.contentURL(f.contentPath)}?download=1`);
         })
         .catch((err: unknown) => console.warn("save part", err));
+    },
+    [client, id],
+  );
+  // A small picture of an image attachment, which the shell draws.
+  const thumbnail = useCallback(
+    async (part: Part): Promise<string> => {
+      const f = await client.message.part({ id, path: part.path });
+      return invoke<string>("part_thumbnail", { path: f.path, contentPath: f.contentPath ?? null });
     },
     [client, id],
   );
@@ -619,18 +633,21 @@ function ConversationMessage({
               </p>
             )
           ) : (
-            <MessageFrame html={rendering.html} onOpenLink={openLink} quoteSource={summary.id} />
+            <MessageFrame html={rendering.html} onOpenLink={openLink} quoteSource={summary.id} scale={scale} />
           )
         ) : (
           <div data-quote-source={summary.id}>
-            <PlainText text={rendering.text} onOpenLink={openLink} />
+            <div className="text-scale">
+              <PlainText text={rendering.text} onOpenLink={openLink} />
+            </div>
           </div>
         ))}
       {message && (
         <AttachmentStrip
           parts={invitation ? message.parts.filter((p) => p !== part) : message.parts}
           onOpen={openPart}
-          {...(IN_LODGE ? { onSave: savePart } : {})}
+          {...(IN_LODGE || isDesktop() ? { onSave: savePart } : {})}
+          {...(isDesktop() ? { thumbnail } : {})}
         />
       )}
     </article>

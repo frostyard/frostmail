@@ -1,14 +1,18 @@
 // The Sign-In pane of the settings window (docs/specs/settings-ui.md,
-// OAuthClientForm): shows whether a Google OAuth client is stored and lets
-// the user enter its ID and secret.
+// OAuthClientForm): shows whether a provider's OAuth client is stored and
+// lets the user enter its ID and secret. Google has no client until the
+// user registers one; Microsoft has maild's built-in one (ADR-0039), which
+// a client entered here replaces.
 import { useEffect, useState } from "react";
 
-import type { OAuthClient } from "../../rpc/gen/api";
+import type { OAuthClient, OAuthProvider } from "../../rpc/gen/api";
 import { ALERT, FIELD, GRID, LABEL, PRIMARY_BUTTON } from "./labels";
 
-/** OAuthClientFormProps are the Google client form's inputs. */
+/** OAuthClientFormProps are a provider's client form's inputs. */
 export interface OAuthClientFormProps {
-  /** The stored Google client, or null when there is none. */
+  /** Whose client the form edits; Google's by default. */
+  provider?: OAuthProvider;
+  /** The stored client, or null when there is none. */
   client: OAuthClient | null;
   busy: boolean;
   error: string | null;
@@ -16,13 +20,30 @@ export interface OAuthClientFormProps {
   onSave: (clientId: string, clientSecret: string) => void;
 }
 
-function statusText(client: OAuthClient | null): string {
-  if (!client) return "No client stored";
+function statusText(client: OAuthClient | null, provider: OAuthProvider): string {
+  if (!client) return provider === "microsoft" ? "Frostmail's built-in client" : "No client stored";
   return client.hasSecret ? "Client and secret stored" : "Client stored without a secret";
 }
 
-/** OAuthClientForm edits the Google client. */
-export function OAuthClientForm({ client, busy, error, onSave }: OAuthClientFormProps) {
+/** What the form says of each provider. */
+const PROVIDERS: Record<OAuthProvider, { name: string; about: string }> = {
+  google: {
+    name: "Google",
+    about:
+      "Gmail sign-in uses your own Google OAuth client until Frostmail has a verified one. Create a Desktop app client in Google Cloud and enter it here.",
+  },
+  microsoft: {
+    name: "Microsoft",
+    about:
+      "Outlook.com and Hotmail sign-in uses Frostmail's built-in client. To use your own app registration instead, enter its client here.",
+  },
+};
+
+/** OAuthClientForm edits a provider's client. */
+export function OAuthClientForm({ provider = "google", client, busy, error, onSave }: OAuthClientFormProps) {
+  const { name, about } = PROVIDERS[provider];
+  // Google's fields keep the ids they had; another provider's are its own.
+  const prefix = provider === "google" ? "oauth-client" : `oauth-client-${provider}`;
   const storedId = client?.clientId ?? "";
   const [clientId, setClientId] = useState(storedId);
   const [secret, setSecret] = useState("");
@@ -39,18 +60,15 @@ export function OAuthClientForm({ client, busy, error, onSave }: OAuthClientForm
   }
 
   return (
-    <form aria-label="Google client" className="flex max-w-[560px] flex-col px-6 py-5" onSubmit={submit}>
-      <h2 className="mb-4 text-[15px] leading-5 font-semibold">Google Client</h2>
-      <p className="mb-4 text-[12px] leading-4 text-secondary">
-        Gmail sign-in uses your own Google OAuth client until Frostmail has a verified one. Create a Desktop app client
-        in Google Cloud and enter it here.
-      </p>
+    <form aria-label={`${name} client`} className="flex max-w-[560px] flex-col px-6 py-5" onSubmit={submit}>
+      <h2 className="mb-4 text-[15px] leading-5 font-semibold">{name} Client</h2>
+      <p className="mb-4 text-[12px] leading-4 text-secondary">{about}</p>
       <div className={GRID}>
-        <label className={LABEL} htmlFor="oauth-client-id">
+        <label className={LABEL} htmlFor={`${prefix}-id`}>
           Client ID:
         </label>
         <input
-          id="oauth-client-id"
+          id={`${prefix}-id`}
           className={FIELD}
           type="text"
           autoComplete="off"
@@ -58,11 +76,11 @@ export function OAuthClientForm({ client, busy, error, onSave }: OAuthClientForm
           value={clientId}
           onChange={(e) => setClientId(e.target.value)}
         />
-        <label className={LABEL} htmlFor="oauth-client-secret">
+        <label className={LABEL} htmlFor={`${prefix}-secret`}>
           Client Secret:
         </label>
         <input
-          id="oauth-client-secret"
+          id={`${prefix}-secret`}
           className={FIELD}
           type="password"
           autoComplete="off"
@@ -71,7 +89,7 @@ export function OAuthClientForm({ client, busy, error, onSave }: OAuthClientForm
           onChange={(e) => setSecret(e.target.value)}
         />
       </div>
-      <p className="mt-3 text-[12px] leading-4 text-secondary">{statusText(client)}</p>
+      <p className="mt-3 text-[12px] leading-4 text-secondary">{statusText(client, provider)}</p>
       {error ? (
         <p role="alert" className={ALERT}>
           {error}

@@ -13,6 +13,7 @@
 import { IconButton, type WindowPlatform, windowPlatform } from "@frostyard/lodge-ui/react";
 import {
   Archive,
+  Bell,
   ChevronLeft,
   ChevronRight,
   ChevronsRight,
@@ -59,6 +60,7 @@ export type ToolbarCommand =
   | { kind: "toggleCompleted" }
   | { kind: "toggleTodoBar" }
   | { kind: "today" }
+  | { kind: "reminders" }
   | { kind: "previousPeriod" }
   | { kind: "nextPeriod" }
   | { kind: "calendarView"; view: CalendarView }
@@ -889,6 +891,7 @@ function CalendarSegment({
           </button>
         ))}
       </div>
+      <IconButton label="Reminders" icon={Bell} onClick={() => onCommand({ kind: "reminders" })} />
       <IconButton
         label="Search Events"
         keys="Ctrl+Alt+F"

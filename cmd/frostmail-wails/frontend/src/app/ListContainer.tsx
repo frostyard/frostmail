@@ -49,6 +49,7 @@ import {
   toggleSpam,
 } from "./commands";
 import { openCompose, openDraftMessage } from "./compose";
+import { useTextScale } from "./useTextScale";
 import { draftsScope, useUnsavedDrafts } from "./useUnsavedDrafts";
 
 /** ListHandle lets the window send keyboard commands to the list. */
@@ -208,19 +209,21 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
 
     // Every row is as high as the preview lines the user chose (P-211).
     const lines = previewLines(useMail((s) => s.settings));
+    // In the desktop app a row draws at the user's text size, and takes that much room (P-957).
+    const scale = useTextScale();
     const virtualizer = useVirtualizer({
       count,
       getScrollElement: () => scroller.current,
-      estimateSize: () => rowHeight(lines),
+      estimateSize: () => rowHeight(lines) * scale,
       observeElementRect: observeListRect,
       overscan: 8,
       scrollMargin: unsavedTop,
     });
     // The sizes the virtualizer measured are for the lines before a change.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: lines is the trigger; measure reads the new estimate.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: lines and scale are the triggers; measure reads the new estimate.
     useEffect(() => {
       virtualizer.measure();
-    }, [virtualizer, lines]);
+    }, [virtualizer, lines, scale]);
     const items = virtualizer.getVirtualItems();
     const first = items[0]?.index ?? 0;
     const last = items[items.length - 1]?.index ?? 0;
@@ -680,27 +683,29 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
                   }}
                   onDoubleClick={() => row && openIfDraft(row.id)}
                 >
-                  {row ? (
-                    <MessageRow
-                      message={row}
-                      photo={contactPhotos ? (photos.get(row.from.address.toLowerCase()) ?? null) : undefined}
-                      vip={isVip(row.from.address, vipAddresses)}
-                      selected={selected.includes(row.id)}
-                      focused={focused}
-                      showThreadCount={conversations}
-                      now={now}
-                      onSelect={onSelect}
-                      onContextMenu={openMenu}
-                      onDragStart={onDragStart}
-                      onAction={
-                        accounts.find((account) => account.id === row.accountId)?.readOnly ? undefined : onRowAction
-                      }
-                      canArchive={archiveOf(row.accountId, mailboxes) !== undefined}
-                      previewLines={lines}
-                    />
-                  ) : (
-                    <div style={{ height: rowHeight(lines) }} />
-                  )}
+                  <div className="text-scale">
+                    {row ? (
+                      <MessageRow
+                        message={row}
+                        photo={contactPhotos ? (photos.get(row.from.address.toLowerCase()) ?? null) : undefined}
+                        vip={isVip(row.from.address, vipAddresses)}
+                        selected={selected.includes(row.id)}
+                        focused={focused}
+                        showThreadCount={conversations}
+                        now={now}
+                        onSelect={onSelect}
+                        onContextMenu={openMenu}
+                        onDragStart={onDragStart}
+                        onAction={
+                          accounts.find((account) => account.id === row.accountId)?.readOnly ? undefined : onRowAction
+                        }
+                        canArchive={archiveOf(row.accountId, mailboxes) !== undefined}
+                        previewLines={lines}
+                      />
+                    ) : (
+                      <div style={{ height: rowHeight(lines) }} />
+                    )}
+                  </div>
                 </div>
               );
             })}

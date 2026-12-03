@@ -31,6 +31,7 @@ import {
   toEditorHTML,
   toMailHTML,
 } from "./composeEditor";
+import { inlineImage } from "./inlineImage";
 import { openSettings } from "./settings";
 import { useSnippets } from "./useSnippets";
 
@@ -109,6 +110,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const dirty = useRef(false);
   const touched = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const imageInput = useRef<HTMLInputElement>(null);
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
 
   // flush saves what was edited since the last save, after any save in
@@ -211,6 +213,8 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     return () => void off.then((f) => f());
   }, []);
 
+  // The sending identity's signature, for the Snippets menu's Signature.
+  const signatureHtml = identities.find((i) => i.id === content.identityId)?.signatureHtml ?? "";
   const recipients = [...content.to, ...content.cc, ...content.bcc];
   const canSend =
     identitiesSettled &&
@@ -452,6 +456,14 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         maximized={maximized}
         laterChoices={laterChoices}
         snippets={snippets}
+        {...(signatureHtml === ""
+          ? {}
+          : {
+              onInsertSignature: () => {
+                if (editor) editor.chain().focus().insertContent(signatureHtml).run();
+              },
+            })}
+        onInsertImage={() => imageInput.current?.click()}
         onInsertSnippet={(snippetId) => {
           const snippet = snippets.find((item) => item.id === snippetId);
           if (snippet && editor) editor.chain().focus().insertContent(snippet.html).run();
@@ -532,6 +544,25 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         onChange={(e) => {
           attachFiles([...(e.currentTarget.files ?? [])]);
           e.currentTarget.value = "";
+        }}
+      />
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/png,image/jpeg,image/gif"
+        hidden
+        aria-label="Image to insert"
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          if (!file || !editor) return;
+          // The image goes into the text as the draft holds it: a data: URL.
+          inlineImage(file, toMailHTML(editor.getHTML()).length)
+            .then((src) => {
+              editor.chain().focus().setImage({ src, alt: file.name }).run();
+              setError("");
+            })
+            .catch((err: unknown) => setError(message(err)));
         }}
       />
       <ComposeAttachments

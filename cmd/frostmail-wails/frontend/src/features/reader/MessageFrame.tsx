@@ -7,6 +7,7 @@
 // inside a frame sandboxed without scripts.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toPageParts } from "../../lib/partURL";
+import { zoomStyle } from "../../lib/textSize";
 
 /** MessageFrameProps are the frame's inputs. */
 export interface MessageFrameProps {
@@ -16,6 +17,8 @@ export interface MessageFrameProps {
   quoteSource?: number;
   /** A link was clicked: an http, https or mailto URL. */
   onOpenLink: (url: string) => void;
+  /** How much larger than usual the page draws, in the desktop app (lib/textSize.ts); 1 by default. */
+  scale?: number;
 }
 
 const OPENABLE = new Set(["http:", "https:", "mailto:"]);
@@ -34,10 +37,11 @@ const PAGE_STYLE = [
 ].join("");
 
 /** frameDocument wraps sanitized HTML in the frame's page. */
-export function frameDocument(html: string): string {
+export function frameDocument(html: string, scale = 1): string {
   // The page loads mail parts from its own origin (lib/partURL.ts).
   const body = toPageParts(html);
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><base target="_blank"><style>${PAGE_STYLE}</style></head><body>${body}</body></html>`;
+  // The text size's layer comes first in the page, before any the message has.
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><base target="_blank"><style>${zoomStyle(scale)}${PAGE_STYLE}</style></head><body>${body}</body></html>`;
 }
 
 /** linkTarget returns the URL a click should open, or null. */
@@ -55,10 +59,10 @@ export function linkTarget(target: EventTarget | null): string | null {
 }
 
 /** MessageFrame shows sanitized HTML in a sandboxed, content-sized frame. */
-export function MessageFrame({ html, onOpenLink, quoteSource }: MessageFrameProps) {
+export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: MessageFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(0);
-  const doc = useMemo(() => frameDocument(html), [html]);
+  const doc = useMemo(() => frameDocument(html, scale), [html, scale]);
   const openLink = useRef(onOpenLink);
   openLink.current = onOpenLink;
 

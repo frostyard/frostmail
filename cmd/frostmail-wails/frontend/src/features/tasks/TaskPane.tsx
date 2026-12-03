@@ -26,6 +26,8 @@ export interface TaskPaneProps {
   /** The Title field, which the container focuses for Enter. */
   titleRef?: Ref<HTMLInputElement>;
   onChange: (id: number, edit: TaskEdit) => void;
+  /** Adds a subtask of the task; offered for a task that can have one. */
+  onNewSubtask?: (parentId: number, title: string) => void;
   onDelete: (id: number) => void;
   onOpenMessage: (messageId: number) => void;
   onClearFlag: (messageId: number) => void;
@@ -37,6 +39,31 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       <dt className="flex min-h-8 items-center justify-end text-[12px] leading-4 text-secondary">{label}</dt>
       <dd className="flex min-h-8 min-w-0 items-center text-[13px] leading-[18px]">{children}</dd>
     </>
+  );
+}
+
+/** NewSubtask is the field that adds a subtask of the task shown: Enter adds, Escape clears. */
+function NewSubtask({ onAdd }: { onAdd: (title: string) => void }) {
+  const [title, setTitle] = useState("");
+  return (
+    <input
+      aria-label="New Subtask"
+      placeholder="New Subtask"
+      value={title}
+      className="mb-4 h-7 w-full rounded-md border border-separator bg-transparent px-2 text-[13px]"
+      onChange={(event) => setTitle(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          const trimmed = title.trim();
+          if (trimmed !== "") onAdd(trimmed);
+          setTitle("");
+          event.preventDefault();
+        } else if (event.key === "Escape" && title !== "") {
+          setTitle("");
+          event.stopPropagation();
+        }
+      }}
+    />
   );
 }
 
@@ -94,6 +121,7 @@ function DraftNotes({ task, onChange }: { task: Task; onChange: TaskPaneProps["o
 /** TaskPane shows and edits the selected task, or the flagged message. */
 export function TaskPane(props: TaskPaneProps) {
   const { task, message, list, timeZone, locale, titleRef, onChange, onDelete, onOpenMessage, onClearFlag } = props;
+  const { onNewSubtask } = props;
   if (!task && !message)
     return (
       <div className="flex h-full items-center justify-center bg-window p-5 text-[13px] leading-4 text-tertiary">
@@ -181,6 +209,9 @@ export function TaskPane(props: TaskPaneProps) {
           </Field>
         )}
       </dl>
+      {onNewSubtask && !task.readOnly && task.parentId === undefined && (
+        <NewSubtask key={task.id} onAdd={(title) => onNewSubtask(task.id, title)} />
+      )}
       <h3 className="mb-2 text-[12px] leading-4 text-secondary">Notes</h3>
       <DraftNotes key={JSON.stringify([task.id, task.notes])} task={task} onChange={onChange} />
       {!task.readOnly && (

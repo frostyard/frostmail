@@ -47,7 +47,7 @@ describe("snippets in compose", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((item) => item.textContent),
-    ).toEqual(["A", "b", "Edit Snippets…"]);
+    ).toEqual(["A", "b", "Image…", "Edit Snippets…"]);
   });
 
   it("shows a disabled No Snippets item", async () => {
