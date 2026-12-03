@@ -30,6 +30,38 @@ that a release holds changes before Phase 3.
 - The UI's calls of the desktop shell go through `src/shell/core.ts`; 17
   modules make them, and 9 modules outside `src/lodge` name `IN_LODGE`.
 
+## Beside the suite kit
+
+frostui plans a shared kit for frostyard's Wails apps
+([its plan](https://github.com/frostyard/frostui/blob/main/docs/plans/suite.md),
+frostui's ADR-0015 to ADR-0017 and lodge's ADR-0027; frostui #114 and
+lodge #127, both merged on 2026-12-03). This client is its first user.
+Its planner's brief, which Brian passed on on 2026-12-03, gives what this
+plan keeps to:
+
+- **The look** uses only what `@frostyard/lodge-ui` `ui/v0.7.0` has. This
+  plan asks for no change of lodge's `ui/`; new look work belongs to
+  frostui's `suite/web`.
+- **No new generic control** (a dialog, a toast, a field, a palette) is
+  built for Lodge, unless a row of Phase 2 needs one and the owner
+  chooses it. One that is built holds nothing of mail: the kit's controls
+  replace it later.
+- **In Lodge's frame** the title bar shows no window buttons and window
+  commands do nothing, as the kit's browser adapter will have it (Phase
+  1, item 7).
+- **This plan does not change** `Shell`'s generic method names, the quit
+  protocol (`frostmail:quitting`, `QuitSaved`), the file-drop modes,
+  `window.json`, the page policy, or the Flatpak's UI path (ADR-0067).
+- **Phase 1's fixes stay small** in `frontend/src/shell`, which the kit's
+  plan moves later (its P5-S10), and in the Go files its P5-S9 names. A
+  rename, a move or a split of one of them is told to the maintainer
+  before it is made.
+- **The kit's first step here** (its P1-S8) re-pins the UI from
+  `@frostyard/lodge-ui` to `@frostyard/frostui`: the package, the lock,
+  the imports and the `@source` path. It and this plan's Phase 3 build
+  from the same `frontend/package.json`. Neither waits for the other; the
+  second to land builds the web build and the Flatpak's UI again.
+
 ## Phase 1 — The build runs in a disposable Lodge (M)
 
 - A make target builds the UI in its Lodge mode into a directory of its
@@ -64,6 +96,9 @@ that a release holds changes before Phase 3.
      that from maild is part of its design.
   6. **No desktop call leaves the page.** The browser's console holds no
      error from a call of the desktop shell during the steps above.
+  7. **The frame has no window of its own.** The title bar shows no
+     window buttons, and a window command (close, minimize, the window
+     menu) changes nothing in the page or the shell.
 
 ## Phase 2 — The comparison (S)
 
@@ -101,7 +136,7 @@ that a release holds changes before Phase 3.
      fails on a `.deb` made with the NSGo web build in `build/web`, and
      names the file it refuses.
   2. Phase 1's test with `--deb` passes 2 times on what that `.deb`
-     installs, with the same 6 observations in its record.
+     installs, with the same 7 observations in its record.
   3. CI's snapshot `.deb` job builds the package with the new web build.
 
 ## Phase 4 — On the owner's Lodge (S)
@@ -122,7 +157,8 @@ that a release holds changes before Phase 3.
 
 - The NSGo client's removal from the repository, once Windows no longer
   holds it (plan 0020, Later).
-- Splitting the desktop's code out of the browser's bundle.
+- Splitting the desktop's code out of the browser's bundle: the kit's
+  browser adapter is where that belongs (Beside the suite kit).
 
 ## Open questions
 
