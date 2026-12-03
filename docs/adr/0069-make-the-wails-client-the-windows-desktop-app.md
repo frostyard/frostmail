@@ -68,8 +68,11 @@ The facts below were read or run at main's `4a87946f` on 2026-12-03.
   page policy for frostyard's Wails apps (its Phase 6), and will take
   the mail-free parts of this shell. Its planner's brief (2026-12-03,
   [plan 0021](../plans/0021-the-react-ui-in-lodge.md), Beside the suite
-  kit) says the order of the 2 is not decided, and what Frostmail keeps
-  to if it goes first.
+  kit) left the order of the 2 open, and said what Frostmail keeps to if
+  it goes first. On 2026-12-03 the planner agreed that Frostmail goes
+  first, and that the kit's Phase 6 takes this code
+  ([plan 0022](../plans/0022-the-wails-client-on-windows.md), The
+  planner's answers).
 
 ## Decision
 
@@ -89,9 +92,14 @@ NSGo client. It is the same program as on Linux: the React UI of
   part keeps its own sandbox policy.
   [ADR-0005](0005-html-mail-rendering.md)'s 3 layers stand.
 - **How the shell reaches the web view is chosen in the plan's first
-  phase,** from what Wails gives, with a run in a real window as its
-  evidence. A choice that keeps a patched copy of Wails, or that reads
-  what Wails does not export, is recorded as an ADR before it is built.
+  phase,** with a run in a real window as its evidence. An API of
+  Wails' own is preferred, then a read of the web view out of Wails'
+  window by reflection. A patched copy of Wails behind a `replace` is
+  last: Go applies a `replace` in the main module alone, so the kit
+  could not carry it, and every app on the kit would need the same one.
+  A choice that reads what Wails does not export, or that keeps a
+  patched copy, is recorded as an ADR before it is built, which for a
+  patched copy says why the 2 others would not do.
 - **No Windows artifact holds this client before its reader is proved on
   WebView2** (ADR-0038): the hostile mail makes no request, and the
   links go through the opener and make no window. The proof is in a real
@@ -153,8 +161,9 @@ order.
   desktop, which locks after about 5 minutes without input. The plan's
   checks there run in 1 sitting.
 - Code written here for the frame, the menus, the accent and the policy
-  overlaps the kit's Phase 6. The kit may move it or replace it. The
-  owner tells the kit's planner that this work has started.
+  is the kit's to take in its Phase 6, as its Phase 5 takes
+  `native_linux.go`. The plan's first phase writes its design and its
+  runs where the kit can cite them.
 - An install of the Tauri app, of the MyGo client (`v0.10.0` or before)
   or of an NSGo trial build can be on a machine. The installer installs
   over each, and the plan checks each.
@@ -167,9 +176,9 @@ order.
   module kept for 1 platform, an installer that waits on a generator
   NSGo no longer has, and reader checks designed for a client only
   Windows runs.
-- **Wait for the kit's Phase 6:** its order and date are not decided,
-  and Windows has no release meanwhile. The owner said to start. This
-  ADR keeps what the kit's brief asks of a Frostmail that goes first.
+- **Wait for the kit's Phase 6:** Windows has no release meanwhile.
+  The owner said to start, and the kit's planner agreed that Frostmail
+  goes first. This ADR keeps what the kit's brief asks of it.
 - **A reader without new-window links on Windows** (a frame that allows
   no popups, with links that load a path of the app's own, which the
   shell hands to the opener): it needs no handler on the web view, but

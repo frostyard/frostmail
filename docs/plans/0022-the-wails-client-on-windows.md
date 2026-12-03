@@ -4,7 +4,9 @@
   [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)
   (Proposed). No phase has started. Brian set the order Lodge, then
   Windows, and on 2026-12-03, told that the first step would be this
-  plan and its ADR, said: "Start Windows".
+  plan and its ADR, said: "Start Windows". The suite kit's planner
+  answered the plan the same day (Beside the suite kit, The planner's
+  answers).
 
 This plan makes the Wails client (`cmd/frostmail-wails`) the Windows
 desktop app, in place of the NSGo client, so that Linux, Lodge and
@@ -67,8 +69,9 @@ Read or run at main's `4a87946f`.
 
 frostui's suite kit plans the WebView2 frame, menus, accent and page
 policy in its Phase 6 (plan 0021, Beside the suite kit). Its planner's
-brief says the order of that phase and this plan is not decided, and
-what this plan keeps to if Frostmail goes first:
+brief left the order of that phase and this plan open, and said what
+this plan keeps to if Frostmail goes first. The planner has since agreed
+that it does (The planner's answers, below):
 
 - **Windows' code is in `*_windows.go` files that export nothing,** as
   `native_linux.go` is, so the kit can take them.
@@ -83,9 +86,27 @@ what this plan keeps to if Frostmail goes first:
   kit's plan moves. A phase that finds it must change one says so to the
   owner first.
 
-**For the kit's planner,** through the owner: Phase 1's finding about
-Wails v3.0.0 and WebView2 (above) is the kit's Phase 6's too, and
-whatever Phase 1 chooses is a candidate for the kit.
+### The planner's answers (2026-12-03)
+
+Brian passed on the planner's answer to this plan's pull request
+(frostmail#498) on 2026-12-03. What it says, and what this plan does
+with it:
+
+- **Frostmail goes first on Windows.** "The kit's Phase 6 will lift
+  this code, as Phase 5 lifts native_linux.go." The 2 rules above
+  stand: `*_windows.go` files that export nothing, and the kit's 4
+  tests in a real WebView2 window.
+- **A `replace` of Wails does not carry over to the kit:** Go applies a
+  `replace` in the main module alone, so every app on the kit would
+  need the same one. The planner prefers an API in Wails or the
+  reflection read, and asks that ADR-0069 say so if a fork is chosen
+  anyway. Phase 1's candidates are in that order now.
+- **The frame, the menus and the accent are built here,** in Phase 3,
+  from its table. The kit takes them in its Phase 6. This was an open
+  question of this plan and is one no longer.
+- **Phase 1's design section and its run in a WebView2 window are put
+  where the kit can cite them:** the kit's Windows spike uses them in
+  place of a run of its own. Phase 1 has the record for that.
 
 ## Phase 1 — The web view is reached, and a window opens (M)
 
@@ -96,10 +117,16 @@ the phase's first pull request, with a run in a WebView2 window as its
 evidence. A choice that keeps a patched copy of Wails, or reads what
 Wails does not export, is recorded as an ADR first (ADR-0069).
 
-- **The candidates:** a supported way in Wails, if one exists or its
-  maintainers add one; a patched copy of Wails behind a `replace`, as
-  go-imap's is; the web view's pointer read out of Wails' window by
-  reflection, with WebView2's calls made from the shell's own file.
+- **The candidates, in the order they are preferred:**
+  - **first,** a supported way in Wails, if one exists or its
+    maintainers add one;
+  - **then** the web view's pointer read out of Wails' window by
+    reflection, with WebView2's calls made from the shell's own file;
+  - **last,** a patched copy of Wails behind a `replace`, as go-imap's
+    is. Go applies a `replace` in the main module alone, so every app
+    on the kit would need the same one (The planner's answers). If it
+    is chosen all the same, ADR-0069 or an ADR that amends it says so
+    and why.
 - **What the way must do,** in `native_windows.go`:
   1. It sees each navigation of a window's web view, with its address,
      and can refuse it before a request leaves.
@@ -121,9 +148,19 @@ Wails does not export, is recorded as an ADR first (ADR-0069).
   Windows desktop. `go test .` of the shell passes on Windows too.
 - CI's Windows job runs the shell's tests and the live tests, in a
   WebView2 window on the runner. Its display name is not changed.
+- **The record the kit cites.** The design section, and a record in
+  this plan (Phase 1, The record), are written to be read without this
+  repository's history: the way chosen and the ones refused, each with
+  its reason; Wails' version, the WebView2 runtime's version and
+  Windows' build; the commands that were run; and what each run
+  showed, with what it did not show. Both are on main, at addresses
+  that do not move.
 - **Done when:**
   - the design section is merged, and names for each of 1 to 4 what its
     test observes;
+  - this plan holds Phase 1's record as the paragraph above asks, with
+    a run in a WebView2 window on a Windows desktop among its runs, and
+    not on a hosted runner alone;
   - on main, CI's Windows job runs the 4 live tests in a WebView2
     window, and its log shows the origin the page loaded from, the
     number of hostile files shown (the folder's count), the canary's 0
@@ -336,10 +373,6 @@ After Phase 5 closes, and after ADR-0069 is accepted.
   runtime whose version nobody pins, carry the whole runtime, or stop
   with a message. The owner decides, with whether Windows 10 stays
   supported, by Phase 4.
-- **Who builds the frame, the menus and the accent, this plan or the
-  kit's Phase 6:** the owner decides with the kit's planner, by Phase
-  3's table. Phase 1 and Phase 2 do not wait for it: no Windows
-  artifact can hold the client without them.
 - **Which of the VM's installs Phase 5 uses:** the VM's NSGo trial
   install with the owner's accounts, or another machine of his. His
   choice, by Phase 5.

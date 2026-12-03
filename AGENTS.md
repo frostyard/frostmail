@@ -240,7 +240,11 @@ compiles for Windows with `CGO_ENABLED=0` and has run in no Windows
 window. Wails v3.0.0 has no public place for the page's policy on
 WebView2 (the plan's "What is true today"), so the plan's Phase 1
 chooses how the shell reaches the web view before anything is built on
-it. Windows' code goes in `*_windows.go` files that export nothing.
+it, an API of Wails' or a read by reflection before a patched copy,
+which the kit could not carry. Windows' code goes in `*_windows.go`
+files that export nothing: the suite kit's planner agreed (2026-12-03)
+that Frostmail goes first on Windows and that the kit's Phase 6 takes
+this code (plan 0022, The planner's answers).
 
 ## Two kinds of agent work
 
