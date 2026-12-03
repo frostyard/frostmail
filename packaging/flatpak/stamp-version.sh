@@ -12,8 +12,8 @@
 # listed before one exists.
 #
 # The manifest names the version twice: in the ldflags of maild and
-# mailctl, and in FROSTMAIL_VERSION, which the NSGo client's build takes it
-# from (scripts/build-nsgo-native.sh). Both are stamped, so that the engine
+# mailctl, and in FROSTMAIL_VERSION, which the client's build takes it
+# from (scripts/build-wails-native.sh). Both are stamped, so that the engine
 # and the client of a release record their problems under 1 version.
 #
 # Frostmail releases by promotion (plan 0013, Phase 10): a candidate tag
@@ -62,10 +62,10 @@ old='-X main.version=flatpak'
 new="-X main.version=$version -X main.commit=$commit"
 found=$(grep -oF -- "$old" "$manifest" | wc -l)
 [ "$found" -eq 1 ] || die "$manifest holds '$old' $found times, want exactly once"
-nsgo_old='FROSTMAIL_VERSION=flatpak'
-nsgo_new="FROSTMAIL_VERSION=$version"
-found=$(grep -oF -- "$nsgo_old" "$manifest" | wc -l)
-[ "$found" -eq 1 ] || die "$manifest holds '$nsgo_old' $found times, want exactly once"
+client_old='FROSTMAIL_VERSION=flatpak'
+client_new="FROSTMAIL_VERSION=$version"
+found=$(grep -oF -- "$client_old" "$manifest" | wc -l)
+[ "$found" -eq 1 ] || die "$manifest holds '$client_old' $found times, want exactly once"
 found=$(grep -oF '<releases>' "$metainfo" | wc -l)
 [ "$found" -eq 1 ] || die "$metainfo holds <releases> $found times, want exactly once"
 if grep -Fq "version=\"$version\"" "$metainfo"; then
@@ -80,9 +80,9 @@ if grep -Fq -- "$old" "$manifest"; then
 	die "$manifest still holds '$old'"
 fi
 sed -i "s/FROSTMAIL_VERSION=flatpak/FROSTMAIL_VERSION=$version/" "$manifest"
-grep -Fq -- "$nsgo_new" "$manifest" || die "$manifest did not take the NSGo client's stamp"
-if grep -Fq -- "$nsgo_old" "$manifest"; then
-	die "$manifest still holds '$nsgo_old'"
+grep -Fq -- "$client_new" "$manifest" || die "$manifest did not take the client's stamp"
+if grep -Fq -- "$client_old" "$manifest"; then
+	die "$manifest still holds '$client_old'"
 fi
 
 # The metainfo: the new release goes first, so it is the newest that

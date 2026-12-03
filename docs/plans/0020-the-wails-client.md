@@ -390,15 +390,39 @@ in a fresh VM, and the records above: 1 candidate, `v0.13.0-rc.1`, whose
 build's tests printed `frostmail-wails 0.13.0` and passed the smoke test,
 and whose attested digest the registry's `v0.13.0` and `latest` name.
 
+## After the phases
+
+- **The NSGo client is out of the Flatpak's build (2026-12-03), and no
+  release holds that yet.** ADR-0067 sets the removal for the release
+  after `v0.13.0`. The manifest builds and installs the Wails client
+  alone, `make flatpak-sources` no longer takes the NSGo client's
+  modules (178 entries before, 138 after), and the launcher ignores
+  `FROSTMAIL_UI=nsgo` as it ignores `mygo`: it says so on its error
+  output and starts the app. The smoke test holds that, with a
+  `frostmail-nsgo` beside the app that must not run; run on the host, it
+  fails on a launcher that still runs that file ("FROSTMAIL_UI=nsgo did
+  not start the Wails client with the notification arguments") and on
+  one that says nothing ("FROSTMAIL_UI=nsgo said nothing on the error
+  output"). `TestFlatpakManifestBuildsAndChecksTheWailsClient` fails on a
+  manifest that names the NSGo client. A local build of the manifest
+  with its tests on (`org.flatpak.Builder`, GNOME 51 SDK, after `make
+  wails-ui`) passed by flatpak-builder's exit code: the client compiled
+  with no network from the 138 entries, `/app/libexec` held
+  `frostmail-wails` (13.7 MiB) and the 2 helpers and no
+  `frostmail-nsgo`, and the installed files were 48 MiB, where the build
+  with both clients had 75 MiB. A first run of the same build stopped
+  before the client's build with the host's "Extension
+  org.freedesktop.Platform.GL.default has invalid merge-dirs"; the
+  second, unchanged, passed. No run started the installed app.
+
 ## Later / ideas
 
 - Windows: Wails builds on WebView2. ADR-0038's reader checks on WebView2
   apply before any Windows artifact holds this client.
 - Lodge: the React UI keeps its Lodge paths (`frontend/src/lodge`), and
   could be Lodge's web app again, which would end the NSGo client there.
-- The NSGo client's removal from the Flatpak, in the release after the
-  first one that holds this client (ADR-0067), and from the repository
-  once no artifact holds it.
+- The NSGo client's removal from the repository, once no artifact holds
+  it: Windows' installer and Lodge's build still do.
 - `packaging/flatpak/install.sh`, the development bundle with a host
   maild, still wraps the NSGo client.
 

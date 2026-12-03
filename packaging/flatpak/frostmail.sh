@@ -33,7 +33,7 @@
 # starts exits at once.
 #
 # FROSTMAIL_LIBEXEC_DIR, when set, is the directory of frostmail-wails,
-# frostmail-nsgo, frostmail-request-background and frostmail-open:
+# frostmail-request-background and frostmail-open:
 # /app/libexec in the Flatpak, and a test's own directory in its tests.
 #
 # A maild that the window's sandbox started would die with the sandbox, and
@@ -63,14 +63,12 @@
 # over D-Bus, and the app keeps the same TMPDIR. maild keeps the TMPDIR it
 # had.
 #
-# FROSTMAIL_UI=nsgo starts the NSGo client (ADR-0063), the app before this
-# one, which the Flatpak holds for 1 release after the switch (ADR-0067):
-# /app/libexec/frostmail-nsgo. Any other value, and none, starts the Wails
-# client.
-#
-# FROSTMAIL_UI=mygo started the MyGo client for 1 release after an earlier
-# switch (v0.10.0). That client is gone: the launcher says so on its error
-# output and starts the app, so a start that sets it still opens a window.
+# FROSTMAIL_UI chooses no client. FROSTMAIL_UI=nsgo started the NSGo client
+# (ADR-0063), the app before this one, for 1 release after the switch
+# (v0.13.0, ADR-0067), and FROSTMAIL_UI=mygo the MyGo client for 1 release
+# after an earlier switch (v0.10.0). Both clients are gone from the
+# Flatpak: the launcher says so on its error output and starts the app, so
+# a start that sets either still opens a window.
 #
 # --latest-version makes the portal start the command from the newest
 # installed deployment of this app, never from the one this window runs. An
@@ -81,13 +79,9 @@
 
 set -u
 
-# The app is the Wails client (ADR-0066). FROSTMAIL_UI=nsgo runs the NSGo
-# client, which the Flatpak holds for 1 release after the switch.
+# The app is the Wails client (ADR-0066), the only client the Flatpak holds.
 libexec="${FROSTMAIL_LIBEXEC_DIR:-/app/libexec}"
 app="$libexec/frostmail-wails"
-if [ "${FROSTMAIL_UI:-}" = nsgo ]; then
-    app="$libexec/frostmail-nsgo"
-fi
 app_open="$libexec/frostmail-open"
 request_background="$libexec/frostmail-request-background"
 
@@ -225,10 +219,13 @@ ask_background() {
     "$request_background" >>"$state/background.log" 2>&1 &
 }
 
-# prepare_app: say that FROSTMAIL_UI=mygo no longer chooses a client, and
-# give the app the app's shared runtime directory as TMPDIR, when it exists
+# prepare_app: say that FROSTMAIL_UI=nsgo and FROSTMAIL_UI=mygo no longer
+# choose a client, and give the app the app's shared runtime directory as TMPDIR, when it exists
 # (see the header). Without it, the app keeps the TMPDIR it had.
 prepare_app() {
+    if [ "${FROSTMAIL_UI:-}" = nsgo ]; then
+        echo "frostmail: FROSTMAIL_UI=nsgo is ignored: the NSGo client was removed after 0.13.0; starting Frostmail" >&2
+    fi
     if [ "${FROSTMAIL_UI:-}" = mygo ]; then
         echo "frostmail: FROSTMAIL_UI=mygo is ignored: the MyGo client was removed after 0.10.0; starting Frostmail" >&2
     fi
