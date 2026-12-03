@@ -16,8 +16,8 @@
 | NSGo client, real window | The same suite in a GTK 4 window with the platform's own input (`TestMain` is `nsgotest.Main`). The tours' `app.Screenshot` calls are PNGs there. No workflow skips on a target | `make nsgo-live`, under Xvfb |
 | Wails client, UI | `cmd/frostmail-wails/frontend/src/**/*.test.{ts,tsx}`: Vitest on happy-dom, against `rpc/mock`, with the shell's modules (`src/shell`) mocked where a test needs an answer of the shell | `make wails-ui-check` |
 | Wails client, shell | `cmd/frostmail-wails/shell_test.go`: the navigation policy, the parts cache and its policies, the windows' roles, the line bridge on a socket, the desktop's settings as the page reads them, and the page's and the shell's lists of calls | `make wails-test` |
-| Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files raw in the reader's frame, against a canary server; a page that asks its window to go elsewhere; links pressed with the X server's pointer (`xdotool`) | `make wails-live`, under Xvfb |
-| Wails client, real WebView2 window | The same tests on a Windows desktop, with `cmd/frostmail-wails/live_windows_test.go`: links pressed through WebView2's own input; the web view is found by the read of [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and has the policy; the web view Wails makes after the browser process is ended refuses as the first did. `FROSTMAIL_LIVE_SKIP` leaves a part of the policy off for a failure case ([design/desktop.md](desktop.md#the-page-policy-on-webview2)) | `scripts\wails-live.ps1`: CI's job "Windows app (native window)", on its runner, and by hand on a Windows desktop |
+| Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files raw in the reader's frame, against a canary; a page that asks its window to go elsewhere; links pressed with the X server's pointer (`xdotool`); hints and presses that would connect, against the web view's proxy ([the observer at the sink](#the-observer-at-the-sink)) | `make wails-live`, under Xvfb |
+| Wails client, real WebView2 window | The same tests on a Windows desktop, with `cmd/frostmail-wails/live_windows_test.go`: links pressed through WebView2's own input; the web view is found by the read of [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and has the policy; the web view Wails makes after the browser process is ended refuses as the first did. `FROSTMAIL_LIVE_SKIP` leaves a part of the policy off for a failure case ([design/desktop.md](desktop.md#the-page-policy-on-webview2)), on both platforms the sink (`proxy`) | `scripts\wails-live.ps1`: CI's job "Windows app (native window)", on its runner, and by hand on a Windows desktop |
 
 ## The NSGo client's live suite
 
@@ -98,6 +98,63 @@ The shared client has one suite, run two ways
 - **The client has no web target** since plan 0021's Phase 3: Lodge's
   mail app is the React UI, whose browser test is
   `dev/lodge/ui-smoke.py`.
+
+## The observer at the sink
+
+The Wails client's live tests see what a web view starts in 2 places
+(`cmd/frostmail-wails/live_test.go`;
+[ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md);
+[design/desktop.md](desktop.md#no-route-to-the-network)). This is also
+the observer that [plan 0022](../plans/0022-the-wails-client-on-windows.md)'s
+Phase 2 asks for.
+
+**The sink's observer** (`observe`). Every web view has the shell's sink
+as its proxy for every address. The tests open the sink themselves, with
+an observer in the place of what closes a connection: it reads the
+connection's first line, records it, and closes it, so it sends nothing
+on, as the app's sink does not. What it records, and why that covers a
+request to any destination:
+
+| What a web view starts | What the observer records | Why |
+|---|---|---|
+| a request for an `http` address | `GET http://host/path` (the method and the whole address) | an engine sends a proxy the request itself |
+| a request or a connection for an `https` address | `CONNECT host:port` | an engine asks a proxy for a tunnel first; the path is inside the tunnel, which is never made |
+| a connection for an `http` address with no request (a hint, a press) | `a connection with no request` | an engine connects to its proxy and names no host until it has a request |
+
+The name need not exist, and no server need be at it: the engine hands
+the name to its proxy. The observer's list is the app's whole run's
+(`asked`), and a test reads it from its own start on. At the run's end
+the test program prints what was asked for no loopback address, which no
+test names: the engine's own asking (`config.edge.skype.com` on
+WebView2).
+
+**The canary** (`newCanary`). A loopback port of the test's that records
+every TCP connection made to it: an HTTP request's method and path, `a
+TLS hello`, or `a connection with no request`. With the sink in place no
+connection can reach it, since loopback addresses go to the proxy too,
+so one that does went past the proxy. `seen` is the requests a web view
+made for the canary, by either way: those that reached it, and those
+asked of the sink for its address. The tests of the policy read `seen`,
+so a request the policy lets out fails them whether or not the sink
+stopped it.
+
+**The control.** `TestAWebViewHasNoRouteOut` opens a window with no
+policy of the app's, whose page asks for an image at the canary's
+address. The request must be in the observer's list. That shows that the
+observer sees what a web view starts; with the sink left off
+(`FROSTMAIL_LIVE_SKIP=proxy`) the test fails on it, and on the
+connections that reach the canary.
+
+**What the observer does not see:**
+
+- a connection past the proxy to an address that is not the canary's.
+  The tests name the canary in what they show, and nothing watches
+  another address;
+- a name's lookup, and anything that is not TCP;
+- for an `https` address, more than its host and port;
+- which hint or press a connection with no request came from. A test
+  that needs to know shows one thing at a time and reads the list
+  between.
 
 ## CI
 

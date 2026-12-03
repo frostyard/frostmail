@@ -236,7 +236,13 @@ and [ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)
 the Wails client the Windows desktop app, in place of the NSGo client,
 which stays Windows' app in the repository until the plan's Phase 6
 removes it. Phase 1 is done (2026-12-03; plan 0022, Phase 1, Done), and
-Phase 2 is next. Wails v3.0.0 has no public place
+Phase 2 is in progress: its first step, an observer of what a web view
+starts, found that a web view connects to a link's host on the press and
+on a hint of the page's, on both engines, and
+[ADR-0071](docs/adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
+(Proposed, 2026-12-03) gives every web view of the Wails client a proxy
+that sends nothing on, the shell's sink (`cmd/frostmail-wails/sink.go`;
+plan 0022, Phase 2, The first step). Wails v3.0.0 has no public place
 for the page's policy on WebView2, so the shell reads a window's web
 view out of Wails' window by reflection and sets the policy with
 WebView2's own COM calls, from Go with no cgo
@@ -332,8 +338,9 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   `host.go` (the tray, the launcher's count, notifications, the change of
   maild), `chrome.go` and `native_linux.go` (the navigation policy,
   spelling, the client-side frame, GTK menus: the package's only cgo),
-  and `native_windows.go` (the page's policy on WebView2, with no cgo:
-  the web view read out of Wails' window, ADR-0070).
+  `native_windows.go` (the page's policy on WebView2, with no cgo:
+  the web view read out of Wails' window, ADR-0070), and `sink.go` (the
+  proxy every web view is given, which sends nothing on, ADR-0071).
   `frontend/` is its React UI (Vite, Tailwind, `@frostyard/lodge-ui`):
   `src/shell/` is the only place that touches Wails' runtime,
   `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the
@@ -530,7 +537,10 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   [ADR-0005](docs/adr/0005-html-mail-rendering.md),
   [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)).
   Its links open in the system browser, after `internal/desktop/opener`'s
-  check, and never make a window.
+  check, and never make a window. A web view of the Wails client has no
+  route to the network: its proxy for every address is the shell's sink,
+  and no change takes a web view off it or adds a host it leaves out
+  (ADR-0071, Proposed).
   In lodge's web build, the reader frame loads the page from lodge's content
   origin instead, under its sandbox policy, which allows no script and no
   same-origin access ([specs/lodge-app.md](docs/specs/lodge-app.md)).
