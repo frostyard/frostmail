@@ -34,14 +34,15 @@ const (
 )
 
 type gmailModel struct {
-	folders  map[string]*gmFolder
-	labels   map[string]string // label folder path → X-GM-LABELS name
-	msgs     []*gmMsg
-	modseq   uint64
-	nextID   uint64
-	selected string
-	log      []string        // commands run, "SELECT path" and so on
-	refuse   map[string]bool // commands answered NO, by name ("STORE labels")
+	folders     map[string]*gmFolder
+	labels      map[string]string // label folder path → X-GM-LABELS name
+	msgs        []*gmMsg
+	modseq      uint64
+	nextID      uint64
+	selected    string
+	log         []string        // commands run, "SELECT path" and so on
+	refuse      map[string]bool // commands answered NO, by name ("STORE labels")
+	tagSearched bool            // a tag search has run in the current selection
 }
 
 type gmFolder struct{ validity, next uint32 }
@@ -145,6 +146,7 @@ func (g *gmailModel) Capabilities() imapx.Capabilities {
 
 func (g *gmailModel) Select(_ context.Context, path string) (imapx.Selected, error) {
 	g.log = append(g.log, "SELECT "+path)
+	g.tagSearched = false
 	f := g.folders[path]
 	if f == nil && g.labels[path] != "" {
 		f = &gmFolder{validity: 9, next: labelBase + g.folders[gAll].next}
@@ -312,6 +314,7 @@ func (g *gmailModel) SearchHeader(ctx context.Context, field, value string) ([]u
 				out = append(out, g.uidIn(m, g.selected))
 			}
 		}
+		g.tagSearched = true
 		return out, nil
 	}
 	return nil, nil // the model's messages have no other headers
@@ -319,6 +322,9 @@ func (g *gmailModel) SearchHeader(ctx context.Context, field, value string) ([]u
 
 func (g *gmailModel) FetchCopyHeaders(_ context.Context, uids []uint32) ([]imapx.CopyHeader, error) {
 	if g.refuse["FETCH copy headers in Trash"] && g.selected == gTrash {
+		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "refused by the test"}
+	}
+	if g.refuse["FETCH copy headers after tag search in Trash"] && g.selected == gTrash && g.tagSearched {
 		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "refused by the test"}
 	}
 	var out []imapx.CopyHeader
@@ -1666,7 +1672,9 @@ func TestGmailTrashTagSearchRefusalDefers(t *testing.T) {
 
 // TestGmailTrashHeaderFetchRefusalDefers: the same holds when Trash's header
 // FETCH of the destination UIDs is refused after the MOVE. The source's own
-// proof still runs, so this exercises finishGmailTrash's FETCH alone.
+// proof still runs, so this exercises the first, destination-UID FETCH in
+// finishGmailTrash alone; the tag-results FETCH has its own guard in
+// TestGmailTrashTagResultsHeaderFetchRefusalDefers.
 func TestGmailTrashHeaderFetchRefusalDefers(t *testing.T) {
 	env := newGmailEnv(t)
 	m := gmailCopyIn(t, env, gAll, "draft", "draft@x", "tag")
@@ -1681,6 +1689,35 @@ func TestGmailTrashHeaderFetchRefusalDefers(t *testing.T) {
 	assertNoDeleteCommand(t, env.g.log)
 	if env.g.find("draft") == nil {
 		t.Fatal("a refused Trash header FETCH deleted the copy")
+	}
+}
+
+// TestGmailTrashTagResultsHeaderFetchRefusalDefers: the tag SEARCH in Trash
+// succeeds and the header FETCH of its results is refused. This is the second
+// FETCH in finishGmailTrash, after the destination-UID one, which a lost MOVE
+// leaves empty. The op keeps its identity, counts one attempt and retries
+// later; the tagged copy and unrelated mail both survive in Trash, with no
+// STORE or EXPUNGE.
+func TestGmailTrashTagResultsHeaderFetchRefusalDefers(t *testing.T) {
+	env := newGmailEnv(t)
+	// The copy is only in Trash, so the source has no destination UIDs to
+	// fetch: the tag search's results are the FETCH this run refuses.
+	gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	env.g.add(gTrash, "Unrelated", 0)
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+	id := queuedCopyOp(t, env).ID
+	env.g.refuse["FETCH copy headers after tag search in Trash"] = true
+
+	if err := restartedActor(env).replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	assertCopyOpDeferred(t, env, id)
+	assertNoDeleteCommand(t, env.g.log)
+	if env.g.find("draft") == nil {
+		t.Fatal("a refused tag-results header FETCH deleted the tagged copy")
+	}
+	if env.g.find("Unrelated") == nil {
+		t.Fatal("a refused tag-results header FETCH deleted unrelated mail")
 	}
 }
 

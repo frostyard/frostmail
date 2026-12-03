@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "mailsync",
+  "correction": "The Trash FETCH guard refused the first destination-UID FETCH after a MOVE, so it never reached the separate tag-results FETCH; disabling only that second deferral silently settled the op. A guard now puts the tagged copy and unrelated mail in Trash, queues from an empty source, lets the tag SEARCH succeed, and refuses the header FETCH of its results; the earlier test's comment now names the destination-UID FETCH alone.",
+  "evidence": "frostmail#479, round-1 cross-review of head c0842dd9, blocking finding 1; TestGmailTrashTagResultsHeaderFetchRefusalDefers fails by assertion when only the tag-results FETCH deferral returns nil",
+  "promoted_to": "internal/mailsync/gmail_test.go"
+}
