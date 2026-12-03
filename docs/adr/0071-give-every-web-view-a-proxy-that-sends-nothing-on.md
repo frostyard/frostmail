@@ -1,6 +1,6 @@
 # 0071 — Give every web view a proxy that sends nothing on
 
-- **Status:** Proposed
+- **Status:** Accepted (Brian, 2026-12-03)
 - **Date:** 2026-12-03
 
 ## Context

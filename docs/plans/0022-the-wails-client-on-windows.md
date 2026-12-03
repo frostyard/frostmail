@@ -14,7 +14,7 @@
   a web view connects to a link's host on the press, and on a hint of
   the page's with no press, on WebView2 and on WebKitGTK;
   [ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
-  (Proposed) gives every web view a proxy that sends nothing on, and is
+  (Accepted, Brian, 2026-12-03) gives every web view a proxy that sends nothing on, and is
   built with it (Phase 2, The first step). The reader's proof, the link
   test's additions and the 4 checks are not built.
   Brian set the
@@ -471,7 +471,7 @@ on WebView2 the 53 hostile files, raw in the frame, gave the canary 2
 connections with no request. WebKitGTK does the same for the press and
 the `preconnect` hint.
 [ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
-(Proposed) holds each run's numbers, and the decision built here: every
+(Accepted, Brian, 2026-12-03) holds each run's numbers, and the decision built here: every
 web view has the shell's sink as its proxy
 ([design/desktop.md](../design/desktop.md#no-route-to-the-network)). So
 Phase 1's line "0 requests of theirs at the canary" stands as written,

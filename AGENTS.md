@@ -240,7 +240,7 @@ Phase 2 is in progress: its first step, an observer of what a web view
 starts, found that a web view connects to a link's host on the press and
 on a hint of the page's, on both engines, and
 [ADR-0071](docs/adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
-(Proposed, 2026-12-03) gives every web view of the Wails client a proxy
+(Accepted, Brian, 2026-12-03) gives every web view of the Wails client a proxy
 that sends nothing on, the shell's sink (`cmd/frostmail-wails/sink.go`;
 plan 0022, Phase 2, The first step). Wails v3.0.0 has no public place
 for the page's policy on WebView2, so the shell reads a window's web
@@ -540,7 +540,7 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   check, and never make a window. A web view of the Wails client has no
   route to the network: its proxy for every address is the shell's sink,
   and no change takes a web view off it or adds a host it leaves out
-  (ADR-0071, Proposed).
+  (ADR-0071).
   In lodge's web build, the reader frame loads the page from lodge's content
   origin instead, under its sandbox policy, which allows no script and no
   same-origin access ([specs/lodge-app.md](docs/specs/lodge-app.md)).
