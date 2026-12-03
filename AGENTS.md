@@ -203,7 +203,10 @@ found that maild still counts mail attended while another Lodge app is
 in front. Phase 2, the comparison, is done (2026-12-03): Brian chose the
 rows built before the switch, "Row A only", a due reminder's
 notification while another Lodge app is in front (plan 0021, Phase 2,
-The owner's choice). Phase 3 is built and not released (2026-12-03):
+The owner's choice). Row M, found in review after his choice, is an open
+question: a tab hidden for more than about 90 s loses its socket, so a
+reminder due after that is not notified, where the NSGo build's is.
+Phase 3 is built and not released (2026-12-03):
 row A (`frontend/src/app/announce.ts`, `pageHidden`; plan 0021, Phase 3,
 Row A's record, which names what no browser showed), and the switch:
 `make web-build` builds the React UI in its Lodge mode, the `.deb` holds
@@ -211,9 +214,9 @@ it, `make deb-check` refuses the NSGo build's files, and the loader, the
 NSGo client's `js/wasm` files, `dev/lodge/nsgo-smoke.py` and `make
 ui-check` are gone. `dev/lodge/ui-smoke.py --deb` passed 2 times on a
 snapshot `.deb` (plan 0021, Phase 3, The switch's record, which names
-what CI and no person have shown). The owner takes "App UI (make
-ui-check)" out of the 2 rulesets' required checks. Phase 4, on the
-owner's Lodge, is next.
+what CI and no person have shown). CI's job "App UI (make ui-check)"
+keeps its name, a required check, and runs the React UI's checks and
+`make lodge-ui-app`. Phase 4, on the owner's Lodge, is next.
 The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 

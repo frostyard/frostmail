@@ -6,7 +6,9 @@
   passed 2 times and its 4 failure cases failed where they should (Phase
   1, The record). Phase 2 is done (2026-12-03): its table is in the plan,
   and Brian chose the rows built before the switch, "Row A only" (Phase
-  2, The owner's choice). Phase 3 is built (2026-12-03) and not released:
+  2, The owner's choice), from a table that did not yet have row M, a
+  hidden tab's reminders after its socket closes, which is an open
+  question. Phase 3 is built (2026-12-03) and not released:
   row A (Phase 3, Row A's record) and the switch (Phase 3, The switch's
   record, which names what CI has not yet shown). Phase 4 is not started.
   Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
@@ -327,7 +329,7 @@ lacked on 2026-11-26.
 
 | # | The item | The React build | How |
 | --- | --- | --- | --- |
-| 1 | A due calendar reminder notifies a hidden page | Yes, while the tab is hidden: a browser notification for each due reminder not announced before, whose click opens the reminders (`app/announce.ts`, `remind`). Not while another Lodge app is in front: Part 2, row A | Read. No test of the UI covers it. Not seen: the fixture has no due reminder, and headless Firefox grants no notification |
+| 1 | A due calendar reminder notifies a hidden page | In part. While the tab is hidden and its socket is still open: a browser notification for each due reminder not announced before, whose click opens the reminders (`app/announce.ts`, `remind`). The event comes over the page's socket, which a hidden page loses (item 8): a reminder that falls due after that is not notified until the page is seen again (Part 2, row M). Not while another Lodge app is in front: Part 2, row A | Read. No test of the UI covers it. Not seen: the fixture has no due reminder, and headless Firefox grants no notification |
 | 2 | A notification's click brings Mail forward in Lodge | Yes: `lodge.open("/mail" + route)` (`app/announce.ts`, `show`) | Read; `announce.test.ts`, for a new mail's note. No click was made in a browser |
 | 3 | The reader frame's narrow `sandbox` and its `referrerpolicy` | Yes | Seen: item 2 |
 | 4 | Links of mail's own UI open through the shell | Yes: `lodge.open`, by `openOutside` (`ReaderContainer.tsx`, `openLink`; `settings.ts`, `openInBrowser`). An unsubscribe page still opens after `message.unsubscribe` answers, not in the click | Read. Whether a browser blocks that tab was not tried, as on 2026-11-26 |
@@ -356,6 +358,7 @@ and what the desktop's shell does that a browser cannot.**
 | J | Attach a file | A file picker | A file input, and a drop (Part 1, item 5), where the desktop has GTK's file chooser | Read |
 | K | The message text size, and the appearance choice | Neither on the web: both settings are the desktop's (`settings_view.go`, `desktopServer`) | Neither: the text size is the desktop's (`SettingsWindow.tsx`), and the look follows Lodge's theme (`lodge/shell.ts`) | Read. No difference |
 | L | Get Mail in the Mail toolbar (NSGo's since 2026-12-01) | Yes | Yes (`Toolbar.tsx`) | Read. No difference |
+| M | A reminder that falls due after the tab has been hidden a while | A notification: its socket stays open, with a ping every 30 s whether the page is visible or not (plan 0017, Phase 3.5, item 8), so the event reaches a hidden tab | None once the socket is gone. lodge-client pings only a visible page, lodge ends the session, and the page reconnects only when it is visible again. maild's count was 0 after 90 or 91 s hidden (item 8). No event reaches the tab after that, so no notification is made at the due time | The React side is seen for the socket (item 5, steps 2 and 3) and read for the reminder. The NSGo side is read; how long a browser lets a hidden tab's timer run was not observed |
 
 What only a desktop has, and neither web build shows: the window's kept
 size, the tray, the launcher's count, the Server pane, `--reply-message`,
@@ -377,6 +380,16 @@ the suite kit's plan). Rows B and E need a new window or a new generic
 control, which this plan leaves to the kit (Beside the suite kit). Rows F
 to J are how a browser does what the desktop's shell does.
 
+**Row M was not in the table when the owner chose.** A review of the
+table found it afterwards (frostmail#491, 2026-12-03): Part 1's item 1
+said a hidden tab is notified, and item 8 that its socket closes, and
+the 2 were not read together. Row M follows from ADR-0068's decision,
+point 2: the React build's socket opens only while the page is visible,
+and a hidden page sends no ping. Giving a hidden tab its reminders
+means keeping its socket, which changes that point and what maild
+counts as attended. It is the owner's to decide (Open questions), and
+no change builds it.
+
 ### The owner's choice (2026-12-03)
 
 Asked which rows are built before the switch, with row A only, none, or
@@ -389,6 +402,9 @@ another set as the answers, Brian said: **"Row A only"**.
   decided beyond that: they wait for the kit, or for his word.
 - **The old keys** were not asked about apart from the rows. They stay
   as they are, which needs no change.
+- **Row M was not put to him:** it was written after his answer. His
+  choice covers rows A to L. Row M is an open question, and a difference
+  of the switch until he answers.
 
 ## Phase 3 — The switch (M)
 
@@ -409,12 +425,16 @@ another set as the answers, Brian said: **"Row A only"**.
   - `make nsgo-lodge-app` goes, and CI's job "Desktop app (Linux e2e,
     cross-builds)" no longer calls it (`.github/workflows/ci.yml`, "Build
     the Lodge app with the shared client");
-  - `make lodge-ui-app` stages `make web-build`'s output, and CI's job
-    "Wails client (UI checks, live window)", which has the UI's packages,
-    calls it: that is the build's CI entry point;
-  - `make ui-check` and CI's job "App UI (make ui-check)" go with
-    `app/src/`. Where that job is a required check of the branch, the
-    owner takes it out of the branch's rules in the same change.
+  - `make lodge-ui-app` stages `make web-build`'s output;
+  - `make ui-check` goes with `app/src/`, and CI's job "App UI (make
+    ui-check)" keeps its name, which is a required check of the branch
+    (2 rulesets, read on 2026-12-03), and runs the React UI's checks
+    (`make wails-ui-check`) and `make lodge-ui-app` in the loader's
+    place. **A required check so runs the Lodge-mode build:** that job,
+    and "Snapshot .deb (make deb)", which runs `make web-build` and
+    `deb-check`. "Wails client (UI checks, live window)" is in no
+    ruleset, so the Lodge build is not left to it. The owner changes no
+    rule; renaming the check is his, later.
 - The browser test has no CI run, as `dev/lodge/nsgo-smoke.py` has none:
   it needs Lodge's tools, a geckodriver and a Firefox. It runs by hand,
   as `make lodge-ui-smoke` (Open questions holds Phase 1's answer).
@@ -450,8 +470,19 @@ another set as the answers, Brian said: **"Row A only"**.
 hidden, or the page's lodge connection says `visible` is false. The
 `calendar.reminders` handler asks it where it read the document's
 visibility alone. Outside Lodge the page has no lodge connection, so the
-desktop's rule is the same as before. Nothing else changed: no file of
-the suite kit's plan, and no call of the shell.
+desktop's rule is the same as before. No file of the suite kit's plan
+changed, and no call of the shell.
+
+**The click** (`showReminders`). A review found that the notification's
+click closed the reminders in Lodge (frostmail#492). The main window
+opens them on the same event, as the frame's route `/reminders`, behind
+another app too. The click asked the shell for the mail's own route, and
+the shell's `navigate` to it closed them; with Compose or Settings in
+the frame it closed that window and showed no reminders. The click now
+asks the shell for `/mail/reminders`, after it opens them in the frame.
+With a window the person is in, it asks for that window's route and
+leaves it: the reminders never cover one (`reminders.ts`). The React app
+before 2026-11-26 had the same fault for a hidden tab.
 
 **The test,** `app/announce.reminders.test.ts`, on the mock's fixture,
 which has 2 due reminders (`reminder-standup`, `reminder-review`), with
@@ -462,8 +493,26 @@ a stand-in for the browser's `Notification`. It passed, 5 of 5:
 | The document visible, lodge's `visible` true | `pageHidden()` false; after the event the page did not read the due reminders, and made 0 notifications |
 | The document hidden, lodge's `visible` true | 2 notifications, tagged `reminder:reminder-standup` and `reminder:reminder-review` |
 | The document visible, lodge's `visible` false | `pageHidden()` true; the same 2 notifications. After the same event again, the page read the due reminders a second time and the notifications were still those 2 |
-| The same, then a click on the first notification | `lodge.open("/mail/")`, and the reminders opened (under the test, which is not a Lodge build, as a window named `reminders` at `#/reminders`; `lodge/windows.test.tsx` holds the reminders' route in the frame of a Lodge build) |
+| The same, then a click on the first notification, in a build that is not Lodge's | `lodge.open("/mail/")`, and the reminders opened as a window named `reminders` at `#/reminders` |
 | The document visible, no lodge connection | `pageHidden()` false; the page did not read the due reminders |
+
+**The click in Lodge's build,** `app/announce.reminders.lodge.test.ts`,
+with `IN_LODGE` true, the page wired by `wireShell`, and a stand-in
+shell that does what lodge's does with `lodge.open`: it sends `navigate`,
+as a later task, when the route differs from the one mail last reported.
+It passed, 3 of 3:
+
+| Before the click | After it |
+| --- | --- |
+| The main window's `watchReminders` had opened the reminders, behind another app | The frame still shows the reminders, the shell's route is `/reminders`, and the 1 call was `lodge.open("/mail/reminders")` |
+| The frame shows the mail | The frame shows the reminders, and the shell's route is `/reminders` |
+| Compose is open in the frame | Compose is still open, the shell's route is `/compose/5`, and the 1 call was `lodge.open("/mail/compose/5")` |
+
+With the click as it was (`show()`, then `openReminders()`), the first
+failed on `expected null to deeply equal { kind: 'reminders' }` and the
+third on `expected null to deeply equal { kind: 'compose', draftId: 5,
+…(1) }`: the frame showed no window. The second passed, as it did
+before.
 
 **The failure case.** With the handler's condition put back to
 `document.visibilityState === "hidden"`, the same file failed 2 of 5: the
@@ -471,9 +520,9 @@ third state, on `expected [] to deeply equal [ 'reminder:reminder-standup',
 …(1) ]`, and the click, on `expected 0 to be greater than 0`. The other 3
 passed.
 
-**The gates,** on the change: `make wails-ui-check` (324 files, 1863
-tests passed, 1 skipped), `make wails-build`, `make wails-test` and
-`make wails-live` exited 0. `make lodge-ui-app` built the Lodge build
+**The gates,** on the change: `make wails-ui-check` (325 files, 1866
+tests passed, 1 skipped, with the click's tests), `make wails-build`,
+`make wails-test` and `make wails-live` exited 0. `make lodge-ui-app` built the Lodge build
 with the change, and `dev/lodge/ui-smoke.py --attendance` passed 1 time
 on it with the 7 observations of Phase 1's record: 0 calls of the
 desktop shell, 0 errors and warnings, and maild's count stayed 1 through
@@ -481,9 +530,13 @@ desktop shell, 0 errors and warnings, and maild's count stayed 1 through
 
 **What this does not show:**
 
-- **No browser showed a reminder's notification.** The browser test's
-  fixture has no due reminder, and headless Firefox grants no
-  notification. Phase 4 asks the owner what he saw.
+- **No browser showed a reminder's notification, or its click.** The
+  browser test's fixture has no due reminder, and headless Firefox
+  grants no notification. The click's test runs against a stand-in
+  shell, not lodge's. Phase 4 asks the owner what he saw.
+- **A click on a new-mail notification** still asks the shell for the
+  message's route, which closes a window open in the frame. It was not
+  changed.
 - **Lodge's `visible` in a real shell was read, not observed.** The
   shell sends `visible` straight after `init` when a frame is ready
   (`@frostyard/lodge-client`, `shell.ts`), and the client's flag is false
@@ -578,8 +631,9 @@ recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
   record also says what he saw of each of these, or that he did not try
   it: a narrow window or a phone, a notification and its click, an
   attachment opened and saved, a link in a message, a second Lodge app
-  in front while mail arrives, and a due reminder while a second Lodge
-  app is in front (row A).
+  in front while mail arrives, a due reminder while a second Lodge
+  app is in front (row A), and a reminder that falls due while the tab
+  has been hidden for more than 2 minutes (row M).
 
 ## The owner's answers
 
@@ -607,6 +661,13 @@ recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
   Lodge's test build, which is lodge's to publish.
 - **Which browsers does Phase 4 name?** The owner's, by Phase 4. Phase 1
   and 3 run headless Firefox alone.
+- **Row M: does a hidden tab get its due reminders?** Not decided. With
+  the switch, a tab hidden for more than about 90 s gets none until it
+  is seen again, where the NSGo build's hidden tab keeps its socket.
+  The answers: leave it, as ADR-0068's point 2 has it; or keep a hidden
+  page's socket, which needs a change of that point and of what maild
+  counts as attended. Nothing notifies with no page open in either
+  build (Web Push, lodge's decision).
 
 ## References
 
