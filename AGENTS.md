@@ -181,7 +181,7 @@ plan 0020, Phase 3, Left out on the owner's word). Phase 4, the Flatpak,
 is in progress: the Flatpak's build holds the Wails client as the app,
 with the NSGo client behind `FROSTMAIL_UI=nsgo` for 1 release
 ([ADR-0067](docs/adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
-Proposed: accepting it is Brian's). No candidate holds it yet, so the
+Accepted, Brian, 2026-12-03; #482). No candidate holds it yet, so the
 phase's clean-install gate has not run, and no run has shown the client's
 window in the Flatpak (plan 0020, Phase 4). Every release so far holds
 the NSGo client; Windows' installer and Lodge's build still do.
@@ -288,8 +288,8 @@ the NSGo client; Windows' installer and Lodge's build still do.
   behind `FROSTMAIL_UI=nsgo`. The Flatpak's build has no network, so the
   workflow's `ui` job builds the client's UI first (`make wails-ui`) and
   the `flatpak` job puts it at `cmd/frostmail-wails/frontend/dist`
-  ([ADR-0067](docs/adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
-  Proposed); a local build of the manifest runs `make wails-ui` first.
+  ([ADR-0067](docs/adr/0067-the-flatpak-takes-the-ui-as-built-files.md));
+  a local build of the manifest runs `make wails-ui` first.
   CI builds it in `.github/workflows/flatpak.yml`; on a `v*` tag,
   `stamp-version.sh` first stamps the version (without `-rc.N`) into the
   manifest, for maild's, mailctl's and the clients' builds, and the

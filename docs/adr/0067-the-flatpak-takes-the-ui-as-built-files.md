@@ -1,6 +1,6 @@
 # 0067 — The Flatpak takes the Wails client's UI as built files
 
-- **Status:** Proposed
+- **Status:** Accepted (Brian, 2026-12-03)
 - **Date:** 2026-12-02
 
 ## Context
