@@ -230,6 +230,18 @@ The fix on the owner's Lodge), and he has not said that he tried it.
 The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 
+Plan 0022 ([the Wails client on Windows](docs/plans/0022-the-wails-client-on-windows.md))
+and [ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)
+are Proposed (2026-12-03; Brian said "Start Windows" for the 2
+documents): the Wails client as the Windows desktop app, in place of the
+NSGo client, which then leaves the repository. No phase has started, and
+ADR-0063 stands for Windows until ADR-0069 is accepted. The client
+compiles for Windows with `CGO_ENABLED=0` and has run in no Windows
+window. Wails v3.0.0 has no public place for the page's policy on
+WebView2 (the plan's "What is true today"), so the plan's Phase 1
+chooses how the shell reaches the web view before anything is built on
+it. Windows' code goes in `*_windows.go` files that export nothing.
+
 ## Two kinds of agent work
 
 - **Planning and core work** (architecture, contracts, the sync engine,

@@ -419,6 +419,8 @@ and whose attested digest the registry's `v0.13.0` and `latest` name.
 
 - Windows: Wails builds on WebView2. ADR-0038's reader checks on WebView2
   apply before any Windows artifact holds this client.
+  [Plan 0022](0022-the-wails-client-on-windows.md) (Proposed,
+  2026-12-03) holds it.
 - Lodge: the React UI keeps its Lodge paths (`frontend/src/lodge`), and
   could be Lodge's web app again, which would end the NSGo client there.
 - The NSGo client's removal from the repository, once no artifact holds

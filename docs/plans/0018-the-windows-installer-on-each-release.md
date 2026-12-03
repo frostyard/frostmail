@@ -24,6 +24,15 @@
   and `internal/workflowcheck` holds it, so a run cannot pass for an
   installer build.
 
+  **2026-12-03:** [plan 0022](0022-the-wails-client-on-windows.md) and
+  [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)
+  (both Proposed) make the Wails client the Windows app. If they are
+  accepted, this plan's program is that client, its Phase 2 is plan
+  0022's Phase 2, and the generator it waits for is plan 0022's Phase 4,
+  Frostmail's own NSIS script. This plan and ADR-0064 are revised to
+  say so before they are accepted; the text below still names the NSGo
+  client.
+
 Each GitHub release `vX.Y.Z` gets the Windows installer
 `frostmail-X.Y.Z-windows-x64-setup.exe`, beside the `.deb`. The installer
 is built and attested once, at the candidate `vX.Y.Z-rc.N`, the
