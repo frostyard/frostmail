@@ -244,10 +244,23 @@ func indexCreated(ctx context.Context, tx *store.Tx, mailboxID int64, headers []
 
 // remove deletes local copies of UIDs the server no longer has.
 func (a *actor) remove(ctx context.Context, mb store.Mailbox, uids []uint32) error {
+	return a.removeIf(ctx, mb, uids, nil)
+}
+
+// removeIf is remove, but only when guard, run in the same transaction,
+// allows it. The guard reads the mailbox as it is then, so it cannot pass
+// and then see a rewritten mailbox by the time the UIDs are removed.
+func (a *actor) removeIf(ctx context.Context, mb store.Mailbox, uids []uint32, guard func(*store.Tx) (bool, error)) error {
 	if len(uids) == 0 {
 		return nil
 	}
 	return applied(ctx, a.m.db.Tx(ctx, func(tx *store.Tx) error {
+		if guard != nil {
+			ok, err := guard(tx)
+			if err != nil || !ok {
+				return err
+			}
+		}
 		threads, err := tx.ThreadsOfUIDs(ctx, mb.ID, uids)
 		if err != nil {
 			return err

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "draft copy deletion (local consistency)",
+  "correction": "A proven copy cleanup removes the local Drafts membership in the same replay, so the row does not wait for the next poll. It removes only when the local mailbox still has the UIDVALIDITY the proof selected, so a stale UID or an unselected mailbox removes nothing. A deferred or refused remote action removes nothing; the interim Gmail MOVE forgets the source membership and still sends no STORE or EXPUNGE in Trash.",
+  "evidence": "frostmail cross-review round 1 of 28f7776d (repository owner): after draft.delete or send the local Drafts row stayed until the next sync pass (default poll about 5 minutes), where the old protocol replay removed it at once.",
+  "promoted_to": "internal/mailsync/draftcopy.go (forgetProvenCopies); tests TestDiscardForgetsTheProvenCopyLocally, TestSendForgetsTheProvenCopyLocally, TestGmailInterimForgetsTheLocalSourceCopy, TestProvenCleanupKeepsALocalRowOfAnotherUIDValidity, TestProvenCleanupKeepsALocalRowOfAnotherUIDValidityAtTheAPI, TestProvenCleanupKeepsALocalRowOfAnUnselectedMailbox"
+}

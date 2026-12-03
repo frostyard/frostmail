@@ -57,6 +57,25 @@ func (d *DB) MailboxByID(ctx context.Context, accountID, id int64) (Mailbox, err
 	return mb, nil
 }
 
+// MailboxByPath returns 1 mailbox of an account by its server path, without
+// its counts. A mailbox that is missing, or that belongs to another account,
+// wraps ErrNotFound.
+func (d *DB) MailboxByPath(ctx context.Context, accountID int64, path string) (Mailbox, error) {
+	mb := Mailbox{AccountID: accountID, Path: path}
+	var role string
+	err := d.db.QueryRowContext(ctx, `SELECT id, name, delimiter, role, is_gmail_label
+		FROM mailboxes WHERE account_id = ? AND path = ?`, accountID, path).
+		Scan(&mb.ID, &mb.Name, &mb.Delimiter, &role, &mb.Label)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Mailbox{}, fmt.Errorf("mailbox %q: %w", path, ErrNotFound)
+	}
+	if err != nil {
+		return Mailbox{}, fmt.Errorf("mailbox %q: %w", path, err)
+	}
+	mb.Role = api.MailboxRole(role)
+	return mb, nil
+}
+
 // querier is satisfied by *sql.DB and *Tx, so a query helper can run inside
 // a write transaction and see its uncommitted rows.
 type querier interface {

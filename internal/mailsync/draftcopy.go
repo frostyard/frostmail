@@ -70,7 +70,8 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
 		return nil
 	}
-	if _, err := cmd.Select(ctx, p.Path); err != nil {
+	sel, err := cmd.Select(ctx, p.Path)
+	if err != nil {
 		if !imapx.IsServerError(err) {
 			return err
 		}
@@ -145,7 +146,9 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 			}
 			return err
 		}
-		return nil // no STORE or EXPUNGE in Trash until P2-S3
+		// The copies left the source folder, so their local memberships go
+		// with them. Nothing is stored or expunged in Trash (P2-S3).
+		return a.forgetProvenCopies(ctx, p.Path, sel.UIDValidity, deleteUIDs)
 	}
 	if err := cmd.StoreFlags(ctx, deleteUIDs, []string{`\Deleted`}, nil); err != nil {
 		if imapx.IsServerError(err) {
@@ -161,7 +164,31 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 			return err
 		}
 	}
-	return nil
+	return a.forgetProvenCopies(ctx, p.Path, sel.UIDValidity, deleteUIDs)
+}
+
+// forgetProvenCopies removes the local copies of the UIDs a proven op just
+// deleted, or moved out of path. It removes nothing unless the local mailbox
+// still has the UIDVALIDITY the proof selected: after a renumbering, or in a
+// mailbox maild never selected, those UIDs may name other messages.
+func (a *actor) forgetProvenCopies(ctx context.Context, path string, selected uint32, uids []uint32) error {
+	if len(uids) == 0 {
+		return nil
+	}
+	mb, err := a.m.db.MailboxByPath(ctx, a.acct.ID, path)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return a.removeIf(ctx, mb, uids, func(tx *store.Tx) (bool, error) {
+		validity, err := tx.MailboxUIDValidity(ctx, mb.ID)
+		if err != nil {
+			return false, err
+		}
+		return validity != 0 && validity == selected, nil
+	})
 }
 
 func provenCopy(h imapx.CopyHeader, p deleteCopyOp) bool {
@@ -173,6 +200,27 @@ func provenCopy(h imapx.CopyHeader, p deleteCopyOp) bool {
 // keptCopy records the activity entry for a copy left on the server.
 func (a *actor) keptCopy(_ context.Context, path string, reason api.DraftCopyKeptReason) {
 	a.record(activity.DraftCopyKept(a.acct.ID, path, reason))
+}
+
+// replayLegacyRemoveCopy settles a delete op queued before the proven
+// deletion (plan 0019 P2-S2). Such an op names only a mailbox ID and a UID,
+// so it never proves a copy: it sends no server command, deletes nothing and
+// records the copy as kept. Its entry's path is the current path of its
+// mailbox ID, or empty when that ID names no mailbox. An older maild decodes
+// the proven payload with mailbox 0 and so finds no mailbox either.
+func (a *actor) replayLegacyRemoveCopy(ctx context.Context, op store.Op) error {
+	var p removeCopyOp
+	if err := json.Unmarshal(op.Payload, &p); err != nil {
+		return err
+	}
+	path, err := a.mailboxPath(ctx, p.Mailbox)
+	if errors.Is(err, store.ErrNotFound) {
+		path = ""
+	} else if err != nil {
+		return err
+	}
+	a.keptCopy(ctx, path, api.DraftCopyKeptReasonLegacyop)
+	return nil
 }
 
 // deferDraftCopy moves a deferred op's next try on a doubling backoff, from
