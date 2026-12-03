@@ -250,17 +250,42 @@ func (t *Tx) SetDraftServerCopyDetails(ctx context.Context, id int64, path strin
 }
 
 // SetDraftPendingCopy records the copy a save is about to APPEND: its path and
-// tag. A missing draft is an error wrapping ErrNotFound.
-func (t *Tx) SetDraftPendingCopy(ctx context.Context, id int64, path, tag string) error {
+// tag. It returns the draft as it was before the update, so the caller can
+// queue the deletion of a pending copy an earlier save left (ADR-0065). A
+// missing draft is an error wrapping ErrNotFound.
+func (t *Tx) SetDraftPendingCopy(ctx context.Context, id int64, path, tag string) (Draft, error) {
+	prev, err := getDraftRow(ctx, t, id)
+	if err != nil {
+		return Draft{}, err
+	}
 	res, err := t.ExecContext(ctx, `UPDATE drafts SET pending_path = ?, pending_tag = ? WHERE id = ?`,
 		path, tag, id)
 	if err != nil {
-		return fmt.Errorf("set draft pending copy %d: %w", id, err)
+		return Draft{}, fmt.Errorf("set draft pending copy %d: %w", id, err)
 	}
 	if err := oneRow(res, fmt.Sprintf("draft %d", id)); err != nil {
-		return err
+		return Draft{}, err
 	}
-	return nil
+	return prev, nil
+}
+
+// TakePendingDraftCopies returns the account's drafts that hold a pending copy
+// (a save that stopped between its APPEND and its record) and clears the pair
+// in the same transaction, so each is queued for deletion exactly once
+// (ADR-0065).
+func (t *Tx) TakePendingDraftCopies(ctx context.Context, accountID int64) ([]Draft, error) {
+	drafts, err := queryDrafts(ctx, t, draftSelect+` WHERE account_id = ? AND pending_tag <> '' ORDER BY id`, accountID)
+	if err != nil {
+		return nil, err
+	}
+	if len(drafts) == 0 {
+		return nil, nil
+	}
+	if _, err := t.ExecContext(ctx, `UPDATE drafts SET pending_path = '', pending_tag = ''
+		WHERE account_id = ? AND pending_tag <> ''`, accountID); err != nil {
+		return nil, fmt.Errorf("clear the account's pending draft copies: %w", err)
+	}
+	return drafts, nil
 }
 
 // RecordDraftServerCopy reads the draft in this transaction, records the saved

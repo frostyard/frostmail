@@ -38,6 +38,33 @@ func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, co
 	return err
 }
 
+// QueueDraftDeletions queues, in the caller's transaction, the proven deletion
+// of a draft's current copy and of the pending copy a stopped save may have
+// left behind (plan 0019 P2-S4, ADR-0065). The pending copy is named by its tag
+// alone, with UID 0, because maild never learned whether its APPEND happened.
+func QueueDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+	if d.ServerPath != "" || d.ServerTag != "" || d.ServerUID != 0 {
+		if err := QueueRemoveDraftCopy(ctx, tx, accountID, store.DraftCopy{
+			Path: d.ServerPath, UID: d.ServerUID, MessageID: d.MessageID, Tag: d.ServerTag,
+		}); err != nil {
+			return err
+		}
+	}
+	return queuePendingCopyOf(ctx, tx, accountID, d)
+}
+
+// queuePendingCopyOf queues the deletion of the pending copy a draft's row
+// holds, when it holds one. The recorded path and tag find it, so it needs no
+// UID.
+func queuePendingCopyOf(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+	if d.PendingTag == "" || d.PendingPath == "" {
+		return nil
+	}
+	return QueueRemoveDraftCopy(ctx, tx, accountID, store.DraftCopy{
+		Path: d.PendingPath, MessageID: d.MessageID, Tag: d.PendingTag,
+	})
+}
+
 // hasDraftCopyPath reports whether a delete op is the proven payload.
 func hasDraftCopyPath(payload []byte) bool {
 	var p struct {

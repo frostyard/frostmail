@@ -681,12 +681,8 @@ func (d drafts) Delete(ctx context.Context, p *api.DraftDeleteParams) error {
 			return err
 		}
 		acct = dr.AccountID
-		if dr.ServerPath != "" || dr.ServerTag != "" || dr.ServerUID != 0 {
-			if err := mailsync.QueueRemoveDraftCopy(ctx, tx, dr.AccountID, store.DraftCopy{
-				Path: dr.ServerPath, UID: dr.ServerUID, MessageID: dr.MessageID, Tag: dr.ServerTag,
-			}); err != nil {
-				return err
-			}
+		if err := mailsync.QueueDraftDeletions(ctx, tx, dr.AccountID, dr); err != nil {
+			return err
 		}
 		return tx.Emit(ctx, api.DraftChanged{ID: dr.ID, AccountID: dr.AccountID, Deleted: true})
 	})

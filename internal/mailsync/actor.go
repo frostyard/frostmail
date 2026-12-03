@@ -257,6 +257,12 @@ func (a *actor) connected(ctx context.Context) (healthy bool, err error) {
 	a.signedIn(ctx)
 	a.gmail = providers.ForKind(a.acct.Kind).Quirks.Gmail && cmd.Caps.Gmail
 
+	// A stopped save may have APPENDed a copy the row still shows as
+	// pending. Queue its proven deletion before any save of this session
+	// (plan 0019 P2-S4, ADR-0065).
+	if err := a.queuePendingCopies(ctx); err != nil {
+		return false, err
+	}
 	if err := a.replay(ctx, cmd); err != nil {
 		return false, err
 	}
