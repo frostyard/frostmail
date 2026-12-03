@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 
 import { flagName } from "../../lib/flags";
 import { previewLines } from "../../lib/listPreview";
+import { TEXT_SIZES, textSize } from "../../lib/textSize";
 import type {
   BlockAction,
   BlockedSender,
@@ -11,6 +12,7 @@ import type {
   Settings,
   SettingsSetParams,
   SmartMailbox,
+  TextSize,
 } from "../../rpc/gen/api";
 import { ALERT, BUTTON, FIELD, GRID, LABEL } from "./labels";
 
@@ -31,6 +33,8 @@ export interface GeneralPaneProps {
    * panel does, or while the choice is on and can be turned off.
    */
   tray?: { on: boolean; hosted: boolean; onChange: (on: boolean) => void };
+  /** In the desktop app: the Text size row (P-957). The web build keeps its own text size. */
+  textSize?: boolean;
 }
 
 const FLAG_CLASSES = [
@@ -53,6 +57,7 @@ export function GeneralPane({
   onUnblock,
   browser,
   tray,
+  textSize: showTextSize,
 }: GeneralPaneProps) {
   const id = useId();
   const flagNames = settings?.flagNames;
@@ -67,7 +72,7 @@ export function GeneralPane({
   return (
     <div className="h-full overflow-y-auto p-6 narrow:p-4">
       <div className={GRID}>
-        <label htmlFor={`${id}-scope`} className={LABEL}>
+        <label htmlFor={`${id}-scope`} className={LABEL} data-setting="notify">
           New message notifications:
         </label>
         <select
@@ -116,7 +121,7 @@ export function GeneralPane({
             )}
           </>
         )}
-        <label htmlFor={`${id}-delay`} className={LABEL}>
+        <label htmlFor={`${id}-delay`} className={LABEL} data-setting="undo-delay">
           Undo send delay:
         </label>
         <select
@@ -131,7 +136,7 @@ export function GeneralPane({
           <option value="20">20 Seconds</option>
           <option value="30">30 Seconds</option>
         </select>
-        <label htmlFor={`${id}-preview`} className={LABEL}>
+        <label htmlFor={`${id}-preview`} className={LABEL} data-setting="list-preview">
           List preview:
         </label>
         <select
@@ -148,8 +153,28 @@ export function GeneralPane({
           <option value="4">4 Lines</option>
           <option value="5">5 Lines</option>
         </select>
+        {showTextSize && (
+          <>
+            <label htmlFor={`${id}-text-size`} className={LABEL} data-setting="text-size">
+              Text size:
+            </label>
+            <select
+              id={`${id}-text-size`}
+              className={FIELD}
+              disabled={!settings}
+              value={textSize(settings)}
+              onChange={(event) => onChange({ textSize: event.target.value as TextSize })}
+            >
+              {TEXT_SIZES.map((size) => (
+                <option key={size.value} value={size.value}>
+                  {size.label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <span className={`${LABEL} self-start pt-1`}>Flag names:</span>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2" data-setting="flag-names">
           {FLAG_CLASSES.map((className, i) => (
             <div key={className} className="flex items-center gap-2">
               <Flag size={12} fill="currentColor" className={className} aria-hidden="true" />
@@ -172,7 +197,7 @@ export function GeneralPane({
             </div>
           ))}
         </div>
-        <label htmlFor={`${id}-block-action`} className={LABEL}>
+        <label htmlFor={`${id}-block-action`} className={LABEL} data-setting="block-action">
           Blocked mail:
         </label>
         <select
@@ -185,7 +210,9 @@ export function GeneralPane({
           <option value="mark">Mark it, and leave it where it arrives</option>
           <option value="trash">Move it to the Trash</option>
         </select>
-        <span className={`${LABEL} self-start pt-1`}>Blocked senders:</span>
+        <span className={`${LABEL} self-start pt-1`} data-setting="blocked-senders">
+          Blocked senders:
+        </span>
         {blocked.length > 0 ? (
           <ul aria-label="Blocked senders" className="flex flex-col gap-2">
             {blocked.map((sender) => (
@@ -211,7 +238,7 @@ export function GeneralPane({
         {tray && (tray.hosted || tray.on) && (
           <>
             <span className={LABEL}>When the window closes:</span>
-            <label className="flex items-center gap-2">
+            <label className="flex items-center gap-2" data-setting="tray">
               <input type="checkbox" checked={tray.on} onChange={(event) => tray.onChange(event.target.checked)} />
               Keep Frostmail in the tray
               {!tray.hosted && <span className="text-secondary">(no panel shows the tray icon now)</span>}

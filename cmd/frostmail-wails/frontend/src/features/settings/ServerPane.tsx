@@ -85,7 +85,7 @@ export function ServerPane({ lodge, flatpak, localData, busy, status, error, onS
   }
 
   return (
-    <form aria-label="Server" className="flex max-w-[560px] flex-col px-6 py-5" onSubmit={submit}>
+    <form aria-label="Server" data-setting="server" className="flex max-w-[560px] flex-col px-6 py-5" onSubmit={submit}>
       <h2 className="mb-4 text-[15px] leading-5 font-semibold">Server</h2>
       <p className="mb-4 text-[12px] leading-4 text-secondary">
         Frostmail reads your mail through maild: the one on this computer, or the one behind lodge on your tailnet,

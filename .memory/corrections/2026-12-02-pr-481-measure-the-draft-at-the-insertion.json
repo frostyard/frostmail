@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "cmd/frostmail-wails/frontend (compose)",
+  "correction": "A limit on what an edit may make is checked where the edit is applied, on the state as it is then and on the result's serialized UTF-8 bytes, never on a size read before an await: the draft changes while a file is read.",
+  "evidence": "frostmail#481 review of 23eec898 (openbotgit[bot]), ComposeWindow.tsx: the inline image's draft-size check used the HTML length from before the async file read, so 2 images of 3 MiB each passed against the same small draft and together went over 8 MiB",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/insertImage.test.ts, ComposeInsert.test.tsx (2 images picked together)"
+}

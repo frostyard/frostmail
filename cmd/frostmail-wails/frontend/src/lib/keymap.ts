@@ -19,6 +19,7 @@ export type Command =
   | "weekView"
   | "monthView"
   | "today"
+  | "reminders"
   | "previousPeriod"
   | "nextPeriod"
   | "left"
@@ -131,6 +132,7 @@ const BINDINGS: Binding[] = [
   { key: ",", ctrl: true, alt: false, shift: false, command: "settings" },
   // Mail.app's Window > Activity.
   { key: "0", ctrl: true, alt: true, shift: false, command: "activity" },
+  { key: "b", ctrl: true, alt: true, shift: false, command: "reminders" },
   { key: "p", ctrl: true, alt: false, shift: true, command: "palette" },
 ];
 
@@ -226,6 +228,7 @@ export const PALETTE: Readonly<Record<Command, PaletteEntry | null>> = {
   rawSource: { name: mail("Raw Source…"), needs: "message" },
   allHeaders: { name: mail("Show/Hide All Headers"), needs: "message" },
   today: { name: calendar("Go to Today") },
+  reminders: { name: calendar("Show Reminders") },
   dayView: { name: calendar("Day View") },
   weekView: { name: calendar("Week View") },
   monthView: { name: calendar("Month View") },

@@ -4,7 +4,7 @@
 // attachments as chips; the banner reports remote content and trackers that
 // were held back and offers to load them.
 import { Download, Ellipsis, File, Star } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
 
 import { avatarTone, displayName, formatAddressList, formatHeaderDate, formatSize, initials } from "../../lib/format";
 import type { Address, Message, Part } from "../../rpc/gen/api";
@@ -148,8 +148,33 @@ export function MessageHeader(props: MessageHeaderProps) {
 export interface AttachmentStripProps {
   parts: Part[];
   onOpen: (part: Part) => void;
-  /** Saves a part as a download, where the reader offers it (in lodge). */
+  /** Saves a part to a file, where the reader offers it: a download in lodge, a file the user chooses in the desktop app. */
   onSave?: (part: Part) => void;
+  /** In the desktop app: a small picture of an image part, as a data: URL. */
+  thumbnail?: (part: Part) => Promise<string>;
+}
+
+/** THUMBNAILED are the image types the reader asks a thumbnail of. */
+const THUMBNAILED = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp"]);
+
+/** Thumbnail shows an image part's small picture once the shell has drawn it, and nothing until then or without one. */
+function Thumbnail({ part, load }: { part: Part; load: (part: Part) => Promise<string> }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setSrc(null);
+    load(part)
+      .then((url) => {
+        // Only a picture the shell made is shown: a PNG as a data: URL.
+        if (live && url.startsWith("data:image/png;base64,")) setSrc(url);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [part, load]);
+  if (src === null) return null;
+  return <img src={src} alt="" className="max-h-[92px] max-w-[160px] rounded-md border border-separator" />;
 }
 
 /** isAttachment is whether a part is shown as an attachment rather than inline. */
@@ -167,7 +192,10 @@ export function AttachmentStrip(props: AttachmentStripProps) {
   return (
     <ul aria-label="Attachments" className="flex flex-wrap gap-2 px-5 pb-4">
       {attachments.map((part) => (
-        <li key={part.path} className="flex items-center gap-0.5">
+        <li key={part.path} className="flex items-end gap-0.5">
+          {props.thumbnail && THUMBNAILED.has(part.contentType.toLowerCase()) && (
+            <Thumbnail part={part} load={props.thumbnail} />
+          )}
           <button
             type="button"
             title={part.filename}

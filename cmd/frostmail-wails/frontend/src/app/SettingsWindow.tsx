@@ -21,7 +21,9 @@ import { OAuthClientForm } from "../features/settings/OAuthClientForm";
 import { RulesPane } from "../features/settings/RulesPane";
 import { ServerPane, saveStatus } from "../features/settings/ServerPane";
 import { ServicesSection } from "../features/settings/ServicesSection";
+import { SettingsSearch } from "../features/settings/SettingsSearch";
 import { type SnippetChange, SnippetsPane } from "../features/settings/SnippetsPane";
+import { locateSetting } from "../features/settings/settingsIndex";
 import { closeFrameWindow } from "../lodge/frameWindow";
 import type {
   Account,
@@ -30,6 +32,7 @@ import type {
   Identity,
   MailboxRole,
   OAuthClient,
+  OAuthProvider,
   Rule,
   ServerConfig,
   ServiceKind,
@@ -64,6 +67,49 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
   // The pane outlives the window's connection, so a reconnection keeps it.
   const pane = useSettingsPane((s) => s.pane);
   const setPane = useSettingsPane((s) => s.setPane);
+  // The search's choice: once its pane has drawn, the window shows the
+  // setting's row and puts the keyboard in its control.
+  const content = useRef<HTMLDivElement>(null);
+  const goTo = useRef<readonly string[] | null>(null);
+  const [went, setWent] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: went is the trigger; pane says the choice's pane has drawn.
+  useEffect(() => {
+    const targets = goTo.current;
+    if (targets === null) return;
+    // A pane may draw its rows a little after it shows: one that loads what
+    // it lists first. The row is looked for until it is there, for a second.
+    let frame = 0;
+    let tries = 60;
+    const look = () => {
+      const found = content.current ? locateSetting(content.current, targets) : null;
+      if (!found) {
+        tries--;
+        if (tries > 0) frame = requestAnimationFrame(look);
+        else goTo.current = null;
+        return;
+      }
+      goTo.current = null;
+      found.show.scrollIntoView?.({ block: "center" });
+      found.focus?.focus();
+    };
+    frame = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(frame);
+  }, [went, pane]);
+  // What decides which settings the search finds: the ones the window shows.
+  const accountCount = useMail((s) => s.accounts.length);
+  const [tray, setTray] = useState(false);
+  useEffect(() => {
+    if (!isDesktop()) return;
+    let live = true;
+    invoke<{ on: boolean; hosted: boolean }>("tray_choice")
+      .then((choice) => {
+        if (live) setTray(choice.hosted || choice.on);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     document.title = "Settings";
   }, []);
@@ -108,6 +154,16 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
           </button>
         ))}
         <div data-drag-region className="flex-1" />
+        <SettingsSearch
+          // Without a maild only the Server pane has its settings.
+          panes={TABS.map((t) => t.pane).filter((p) => !offline || p === "server")}
+          facts={{ desktop: isDesktop(), tray, accounts: accountCount }}
+          onChoose={(entry) => {
+            setPane(entry.pane);
+            goTo.current = entry.targets;
+            setWent((n) => n + 1);
+          }}
+        />
         <button
           type="button"
           aria-label="Close"
@@ -118,7 +174,7 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
           <X size={16} />
         </button>
       </div>
-      <div className="min-h-0 flex-1">
+      <div ref={content} className="min-h-0 flex-1">
         <PaneContent pane={pane} offline={offline} />
       </div>
     </div>
@@ -226,6 +282,7 @@ function GeneralPaneContainer() {
       onUnblock={(address) => void unblock(address)}
       browser={browser}
       tray={tray ? { ...tray, onChange: (on) => void chooseTray(on) } : undefined}
+      textSize={isDesktop()}
     />
   );
 }
@@ -885,23 +942,33 @@ function ServerPaneContainer() {
 }
 
 function SignInPane() {
+  return (
+    <div className="h-full overflow-y-auto">
+      <ProviderClient provider="google" />
+      <ProviderClient provider="microsoft" />
+    </div>
+  );
+}
+
+/** ProviderClient loads and saves one provider's sign-in client. */
+function ProviderClient({ provider }: { provider: OAuthProvider }) {
   const client = useClient();
   const [stored, setStored] = useState<OAuthClient | null>(null);
   const { busy, error, setError, run } = useRequest();
   useEffect(() => {
-    client.oauth.getClient({ provider: "google" }).then(setStored, (err: unknown) => {
+    client.oauth.getClient({ provider }).then(setStored, (err: unknown) => {
       if (!(err instanceof RPCError && err.code === ErrorCode.notFound)) setError(message(err));
     });
-  }, [client, setError]);
+  }, [client, provider, setError]);
   const save = (clientId: string, clientSecret: string) =>
     void run(async () => {
       setStored(
         await client.oauth.setClient({
-          provider: "google",
+          provider,
           clientId,
           ...(clientSecret === "" ? {} : { clientSecret }),
         }),
       );
     });
-  return <OAuthClientForm client={stored} busy={busy} error={error} onSave={save} />;
+  return <OAuthClientForm provider={provider} client={stored} busy={busy} error={error} onSave={save} />;
 }

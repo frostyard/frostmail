@@ -51,6 +51,10 @@ export interface ComposeToolbarProps {
   maximized: boolean;
   laterChoices?: LaterChoice[];
   snippets?: { id: number; name: string }[];
+  /** The sending identity has a signature: the Snippets menu offers to insert it. */
+  onInsertSignature?: () => void;
+  /** Puts an image the user picks into the text, where the editor can. */
+  onInsertImage?: () => void;
   onInsertSnippet?: (id: number) => void;
   onSendAt?: (at: Date) => void;
   onCommand: (command: ComposeCommand) => void;
@@ -118,6 +122,11 @@ function SnippetsButton(props: ComposeToolbarProps) {
   } else {
     for (const snippet of snippets) items.push({ kind: "item", id: String(snippet.id), label: snippet.name });
   }
+  // The identity's signature goes in where the cursor is, on the user's ask.
+  const inserts: MenuItem[] = [];
+  if (props.onInsertSignature) inserts.push({ kind: "item", id: "signature", label: "Signature" });
+  if (props.onInsertImage) inserts.push({ kind: "item", id: "image", label: "Image…" });
+  if (inserts.length > 0) items.push({ kind: "separator" }, ...inserts);
   items.push({ kind: "separator" }, { kind: "item", id: "edit", label: "Edit Snippets…" });
   return (
     <>
@@ -142,6 +151,8 @@ function SnippetsButton(props: ComposeToolbarProps) {
           y={menu.y}
           onSelect={(id) => {
             if (id === "edit") props.onCommand("editSnippets");
+            else if (id === "signature") props.onInsertSignature?.();
+            else if (id === "image") props.onInsertImage?.();
             else if (id !== "none") props.onInsertSnippet?.(Number(id));
           }}
           onClose={() => setMenu(null)}

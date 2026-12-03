@@ -5,9 +5,10 @@
   (Accepted, Brian, 2026-12-02). Phase 1 is built and merged (#473,
   2026-12-02). Phase 2 is closed (2026-12-02): Brian accepted closing it
   on his word, without its "Done when" evidence (Phase 2, Closed on the
-  owner's word, names what is missing). Phase 3 is in progress: its
-  comparison is made, with 4 of 15 rows built. No later phase has
-  started.
+  owner's word, names what is missing). Phase 3 is done (2026-12-02): its
+  comparison is made, 12 of its 15 rows are built, and Brian left rows 6,
+  7 and 13 out (Phase 3, Left out on the owner's word). No later phase
+  has started.
 
 This plan brings the desktop app to Wails v3: the React UI of the first
 desktop app, restored, with a Go shell in place of Tauri's Rust
@@ -163,7 +164,7 @@ accent color, and the window's frame worked. They do not say which
 compositor, or what of the frame he tried (the shadow, a resize by its
 border, the window menu).
 
-## Phase 3 — What the NSGo client has that this one lacks (in progress)
+## Phase 3 — What the NSGo client has that this one lacks (done 2026-12-02)
 
 - The comparison below is this phase's list. Each row is built here, or
   left out on the owner's word.
@@ -197,21 +198,37 @@ Built (2026-12-02, with this comparison):
 | 3 | `--reply-message <id>`, which the Reply of maild's own notification runs | The shell takes it at a first and at a later launch, shows the message and starts a reply (`host.go`, `openMessage.ts`). Observed: `TestOpenRequest` and the page's tests; no live notification. |
 | 4 | The close-to-tray choice in Settings (ADR-0060) | Settings, General: "Keep Frostmail in the tray", shown while a panel hosts the tray icon (`Shell.TrayChoice`). Observed: `TestTrayChoice` and the pane's tests; no live tray host. |
 
-Open: each is built in this phase, or left out on the owner's word.
+Built (2026-12-02, on Brian's list). Brian wrote: "build: 5, 8, 9, 10,
+11, 12, 14, 15." Each row says what its tests and a live run under Xvfb
+on the fixture maild showed, and what no run showed.
 
-| # | The NSGo client has | This client today |
+| # | The NSGo client has | In this client |
 | --- | --- | --- |
-| 5 | The message text size: Smaller, Default, Larger, Largest (maild's `textSize`) | No setting, and the size is not applied. |
+| 5 | The message text size: Smaller, Default, Larger, Largest (maild's `textSize`) | Settings, General: "Text size", in the desktop app only. The list's rows and the reader take it, as a zoom of 0.9, 1, 1.15 or 1.3 (`lib/textSize.ts`, `useTextScale.ts`); the reader's frame carries the same rule as `mail.ZoomStyle`. Observed: `textSize.test.ts` and `GeneralPane.textsize.test.tsx`; live, with `settings.set {"textSize":"largest"}` sent on maild's socket, the list's rows, a plain-text message and an HTML message drew larger, and the HTML message's frame grew with its text, with no scroll bar in the picture. Smaller and Larger were not seen live, and the row in Settings was not pressed there. |
+| 8 | Save an attachment to a file, and a thumbnail of an image attachment | `parts.go`. `Shell.SavePart` shows GTK's save dialog itself, so a page names no destination, and writes the part from maild's parts cache, or from lodge, through a temporary file beside the choice, so a copy that fails leaves the file that was there (`conn.WriteFrom`). `Shell.PartThumbnail` answers a PNG of at most 320 by 185 (`mail.Thumbnail`), which the strip shows beside the attachment's chip. Observed: `TestSavePart`, `TestPartThumbnail` and `AttachmentThumbnail.test.tsx`; live, the fixture's "Photos from Saturday's hike" showed a thumbnail of `ridge.png`, a press on Save opened GTK's dialog (821 by 360), and a typed path got a file of 1,064 bytes whose SHA-256 is the fixture part's. A save over a file that exists, and one that fails part way, are in `TestSavePart` and `TestWriteFromKeepsTheFileWhenTheCopyFails`. Not observed: a save from a maild behind lodge, and the portal's dialog in the Flatpak, where the temporary file and its rename go through the document portal (Phase 4 checks that). |
+| 9 | Insert an inline image in a draft | Compose's insert menu: "Image…", which takes a PNG, JPEG or GIF of at most 6 MiB and 32 megapixels into the draft's HTML as a `data:` URL, while the draft stays under 8 MiB (`inlineImage.ts`; the type and size are read from the file's bytes). The draft is measured where the image goes in, with the image in it, in UTF-8 bytes (`composeEditor.ts`, `insertImage`). maild makes it a part of the message at the send, as it does for the NSGo client's (`internal/mailsync/outgoing.go`). Observed: `inlineImage.test.ts`, `insertImage.test.ts` and `ComposeInsert.test.tsx`. No live run, and no sent message was read. |
+| 10 | Insert a signature by hand in a draft | Compose's insert menu: "Signature", the chosen identity's, at the cursor; the item is absent when the identity has none. Observed: `ComposeInsert.test.tsx`. No live run. |
+| 11 | A new subtask of a task | The task's pane has a "New Subtask" field under a task that is no subtask itself and whose list can be written (`TaskPane.tsx`, `useTasks.ts`, `createSubtask`). The field keeps its title until the subtask is made, and says why under it when it is not. Observed: `TaskPane.subtask.test.tsx` and `TasksModule.subtask.test.tsx`. No live run. |
+| 12 | Microsoft's sign-in client in Settings, Sign-In | The pane has both clients (`OAuthClientForm.tsx`, `provider`). Observed: `OAuthClientForm.microsoft.test.tsx`; live, the pane showed "Microsoft Client" under Google's, with "Frostmail's built-in client" as its state. Save was not pressed there. |
+| 14 | A search across the settings | A search field in the Settings window's toolbar (`SettingsSearch.tsx`, `settingsIndex.ts`): it lists the settings whose words match among those the window shows now, each with its pane, and a choice shows the pane and goes to the row, which carries the setting's mark (`data-setting`). Observed: `settingsIndex.test.ts`, `SettingsSearch.test.tsx` and `SettingsWindow.search.test.tsx`, which chooses every result a browser's window with an account finds against the panes as they render; live, in a build from before the rows had marks, typing "client" listed "Google sign-in client" and "Microsoft sign-in client", each marked Sign-In, and Down with Return showed the Sign-In pane. The list is written by hand: a new setting needs its entry. |
+| 15 | The due calendar reminders, opened on the user's ask | Calendar's toolbar has a Reminders button, the palette has Show Reminders, and the key is Ctrl+Alt+B; the window says "No Reminders" when none is due. Observed: `ReminderPanel.empty.test.tsx` and the keymap's tests; live, Ctrl+Alt+B in Calendar opened a second window named Reminders (380 by 300) that said "No Reminders". The button was not pressed there, and no due reminder was listed on the ask: the fixture had none due. |
+
+### Left out on the owner's word (2026-12-02)
+
+Brian's list named 8 of the 11 open rows. Asked about the other 3, he
+wrote: "leaving 6,7,13 out intentionally (permanently)." So these rows
+are not built in this client, and no later phase of this plan builds
+them. He gave no reason.
+
+| # | The NSGo client has | This client |
+| --- | --- | --- |
 | 6 | The appearance, on this device: Light, Dark or System | Follows the desktop, with no choice. |
-| 7 | Verify an account: the local and the server's counts for each mailbox (`account.verify`) | Not called. |
-| 8 | Save an attachment to a file, and a thumbnail of an image attachment | A press opens the attachment in the system's application. Save is Lodge's alone (`ReaderContainer.tsx`, `onSave`). |
-| 9 | Insert an inline image in a draft | The editor shows a draft's images; it has no way to add one. |
-| 10 | Insert a signature by hand in a draft | No way to; the identity's signature is read for the attachment reminder only. |
-| 11 | A new subtask of a task | Subtasks show and are deleted with their task; none can be made. |
-| 12 | Microsoft's sign-in client in Settings, Sign-In | The pane has Google's alone. maild has a Microsoft client of its own (ADR-0039). |
+| 7 | Verify an account: the local and the server's counts for each mailbox (`account.verify`) | Not called. `mailctl` still calls it. |
 | 13 | The palette lists the sidebar's mailboxes to go to, and opens with Ctrl+K | Commands only, with Ctrl+Shift+P. |
-| 14 | A search across the settings | None. |
-| 15 | The due calendar reminders, opened on the user's ask | The reminder window opens when an alert is due, and not otherwise. |
+
+With that, each of the comparison's 15 rows is built or has the owner's
+word that it is left out, which is this phase's "Done when". What each
+built row's record says no run showed is still not shown.
 
 ## Phase 4 — The Flatpak holds this client
 
@@ -223,6 +240,12 @@ Open: each is built in this phase, or left out on the owner's word.
   clean-install gate, `make bump`, Promote.
 - **Done when:** the clean-install gate passes on a candidate that holds
   this client, and its record names the candidate and what was observed.
+  The gate saves an attachment in the Flatpak over a file that exists,
+  through the file chooser portal, and observes that the file then holds
+  the attachment's bytes: the save writes a temporary file beside the
+  choice and renames it (`conn.WriteFrom`), which there goes through the
+  document portal, and no run has shown that yet (#481's review asked for
+  the check).
 
 ## Later / ideas
 

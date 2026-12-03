@@ -142,6 +142,7 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       now={data.now}
       titleRef={title}
       onChange={data.edit}
+      onNewSubtask={data.createSubtask}
       onDelete={data.remove}
       onOpenMessage={data.openMessage}
       onClearFlag={data.clearFlag}

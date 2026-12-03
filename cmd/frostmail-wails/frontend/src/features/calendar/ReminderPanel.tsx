@@ -57,7 +57,10 @@ export function ReminderPanel(props: ReminderPanelProps) {
           <X size={14} />
         </button>
       </header>
-      <ul aria-label="Reminders" className="min-h-0 flex-1 overflow-y-auto">
+      {props.reminders.length === 0 && (
+        <p className="flex min-h-0 flex-1 items-center justify-center text-secondary">No Reminders</p>
+      )}
+      <ul aria-label="Reminders" className={props.reminders.length === 0 ? "hidden" : "min-h-0 flex-1 overflow-y-auto"}>
         {props.reminders.map((r) => (
           <li
             key={r.id}

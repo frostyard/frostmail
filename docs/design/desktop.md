@@ -739,7 +739,8 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   problem record `bridge.socket_lost`.
 - **The service `Shell`** (`shell.go`, `frontend/src/shell/core.ts`): the
   methods the page calls by name, which open windows, open a link or an
-  attachment after `opener`'s check, show notifications, read and change
+  attachment after `opener`'s check, save an attachment and make its
+  thumbnail, show notifications, read and change
   the choice of maild and the close-to-tray choice, write the activity
   entries' lines, and ask GTK for a menu or the window menu.
   `TestShellMethods` holds the page's list and the service's together.
@@ -806,6 +807,28 @@ Mail parts load from the page's own origin: maild writes
 maild's parts cache with a sandbox policy of its own, after resolving the
 path inside the cache (`resolvePart`).
 
+An attachment's Save is the shell's (`parts.go`, `Shell.SavePart`): the
+page names the part and a file name to suggest, the shell shows GTK's
+save dialog on the calling window, and writes the part to the place the
+user chose, from maild's parts cache or, behind lodge, from lodge's
+content route. The page never names a destination, so no page can write
+a file the user did not choose. The bytes go to a temporary file beside
+the choice, which takes the choice's place once it is whole
+(`conn.WriteFrom`): a copy that fails leaves the file that was there. An image attachment shows a thumbnail in
+the strip: `Shell.PartThumbnail` answers a PNG of at most 320 by 185 as a
+`data:` URL (`mail.Thumbnail`, which reads at most `mail.MaxPreviewBytes`
+and decodes PNG, JPEG and GIF), and the strip shows nothing else it is
+given.
+
+The text size (the section above) is the page's here. `useTextScale`
+reads maild's `textSize` and sets `--text-scale` on the window's root;
+the list's rows and a plain-text message take it as a CSS zoom (the class
+`text-scale`), the list's virtual rows are measured at the same scale,
+and an HTML message's frame carries the rule `mail.ZoomStyle` writes
+(`frontend/src/lib/textSize.ts`, `zoomStyle`), in a layer of its own
+before the message's. Settings, General shows the Text size row in the
+desktop app only.
+
 The main window opens as it was left: its size, and maximized if it was
 (`windowstate.go`). The shell reads the size GTK would open the window at
 again (`gtk_window_get_default_size`, which follows the user's resizing
@@ -849,6 +872,18 @@ domain shows a line that says so.
   (`frontend/src/shell/dialog.ts`), which in the Flatpak are the
   portals'.
 - **Spelling** is WebKitGTK's, in the system's languages.
+- **Settings' search.** The Settings window's toolbar has a search field
+  (`frontend/src/features/settings/SettingsSearch.tsx`): it lists the
+  settings whose words match, each with its pane, and a choice shows the
+  pane and goes to the row. The list is written by hand
+  (`settingsIndex.ts`): a new setting adds its entry there, and its row
+  carries the entry's mark (`data-setting`), one mark for each form the
+  row takes. A setting the window does not show now (the text size in a
+  browser, the tray row without a tray, an account's own rows without an
+  account) is not found.
+- **Reminders on the user's ask.** The reminder window opens when an
+  alert is due, and also from Calendar's toolbar, the palette's Show
+  Reminders and Ctrl+Alt+B; with none due it says "No Reminders".
 - **The tray icon, the launcher's count and notifications**: Wails'
   tray, `internal/desktop/launcher`, and Wails' notification service.
   Settings, General has the close-to-tray choice (ADR-0060), which the

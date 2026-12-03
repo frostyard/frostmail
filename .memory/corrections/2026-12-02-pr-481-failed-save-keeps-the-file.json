@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "cmd/frostmail-wails (parts.go), internal/desktop/conn",
+  "correction": "A save to a file the user chose writes a temporary file beside it and puts it in the file's place only after every byte is written and the file is closed (conn.WriteFrom). Never open the chosen file with O_TRUNC and copy into it: a copy that fails then leaves a partial file where the user's own was.",
+  "evidence": "frostmail#481 review of 23eec898 (openbotgit[bot]), cmd/frostmail-wails/parts.go: copyFile truncated the destination before the copy; the reviewer ran it with a 4 KiB source under a 1 KiB file-size limit and got an error with 1 KiB of partial data in the chosen file",
+  "promoted_to": "internal/desktop/conn/conn_test.go (TestWriteFromKeepsTheFileWhenTheCopyFails)"
+}

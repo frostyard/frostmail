@@ -29,6 +29,7 @@ import {
   setFlagColor,
   toggleRead,
 } from "./commands";
+import { openReminders } from "./reminders";
 import { openSettings } from "./settings";
 import { type CalendarSearchData, useCalendarFrame } from "./useCalendar";
 import { type PeopleData, personEmail, writeToPerson } from "./usePeople";
@@ -181,6 +182,8 @@ function useToolbarCommand(props: ToolbarContainerProps, pressedActive: RefObjec
       if (ui.module === "calendar") {
         if (command.kind === "newEvent") props.onNewEvent?.();
         else if (command.kind === "today") ui.setCalendarDate(frame.today);
+        else if (command.kind === "reminders")
+          void openReminders().catch((err: unknown) => console.warn("reminders", err));
         else if (command.kind === "calendarView") ui.setCalendarView(command.view);
         else if (command.kind === "calendarSearch") ui.openCalendarSearch();
         else if (command.kind === "previousPeriod" || command.kind === "nextPeriod")

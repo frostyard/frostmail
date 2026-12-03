@@ -1,6 +1,7 @@
 package conn
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -198,12 +199,24 @@ func SafeName(name string) string {
 // by the user only: two downloads to one path cannot share it, and it
 // replaces no file beside path.
 func writeNew(path string, data []byte) error {
+	return WriteFrom(path, bytes.NewReader(data))
+}
+
+// WriteFrom puts what src holds at path, the file the user chose, readable
+// by the user only. It writes a temporary file of its own beside path and
+// puts it in path's place once every byte is written and the file is
+// closed, so a copy that fails leaves the file that was at path as it was,
+// and leaves no file of its own.
+func WriteFrom(path string, src io.Reader) error {
+	if !filepath.IsAbs(path) {
+		return fmt.Errorf("not an absolute path: %s", path)
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".download-*")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
+	if _, err := io.Copy(tmp, src); err != nil {
 		_ = tmp.Close()
 		return err
 	}
