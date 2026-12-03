@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "docs/plans (a comparison of 2 builds, row by row)",
+  "correction": "A row that says a thing happens while a page is out of sight says how long: it follows the connection that brings the event through the time the page stays hidden. Two rows of 1 table that bear on each other (an event that notifies, a socket that closes) are read together before the table is put to its owner, and a row found after his choice is recorded as not chosen.",
+  "evidence": "frostmail#491 review of 378e8451 (openbotgit[bot]), docs/plans/0021-the-react-ui-in-lodge.md, Phase 2: item 1 said a due reminder notifies a hidden tab, and item 8 that a hidden page's socket closes after 90 or 91 s; a reminder due after that reaches no hidden tab, where the NSGo build's socket stays open. The owner chose \"Row A only\" from the table without it. Guard: row M of the comparison, the open question it raises, and Phase 4's item for it; no test can hold a plan's table.",
+  "promoted_to": ""
+}

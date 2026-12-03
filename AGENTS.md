@@ -207,7 +207,9 @@ found that maild still counts mail attended while another Lodge app is
 in front. Phase 2, the comparison, is done (2026-12-03): Brian chose the
 rows built before the switch, "Row A only", a due reminder's
 notification while another Lodge app is in front (plan 0021, Phase 2,
-The owner's choice). Phase 3, the switch, is next, with row A first.
+The owner's choice). Row M, found in review after his choice, is an open
+question: a tab hidden for more than about 90 s loses its socket, so a
+reminder due after that is not notified, where the NSGo build's is. Phase 3, the switch, is next, with row A first.
 The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 
