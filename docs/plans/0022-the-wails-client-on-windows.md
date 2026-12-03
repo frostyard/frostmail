@@ -19,8 +19,10 @@
   test's additions and the 4 checks are built and run on Linux and on
   the Windows VM, with their failure cases (Phase 2, The reader's
   proof), and differ from "Done when" in 2 places that the owner has
-  not accepted; CI ran them on the pull request (Phase 2, The reader's
-  proof, On CI), and not yet on main.
+  not accepted; they are merged (#503), and CI's Windows job ran them
+  on main (Phase 2, On main). The phase stays open on those 2
+  differences and on the picture of the VM's screen, which is not in
+  the record.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -491,7 +493,8 @@ connections as a failure of `TestHostileMailInTheFrame` and
 request to any destination, and its control fails when the proxy is left
 off (the second failure case of "Done when": the run below). The reader
 test's 2 forms, the link test's additions, the 4 checks' lines and the
-VM's run with its picture are not built.
+VM's run were not built in this step: The reader's proof, below, has
+them.
 
 **The runs,** on the code as it is in the pull request. Linux: the nsl
 machine (Debian 13, WebKitGTK 2.54.0, GTK 4.18.6), under Xvfb,
@@ -642,22 +645,71 @@ other run's last line has them. With the sink they ended there.
 
 **Against this phase's "Done when":**
 
-- *CI's Windows job's log on main:* not yet. This code is on main when
-  its pull request merges; the record of main's run follows it.
+- *CI's Windows job's log on main:* On main, below.
 - *The VM's run in this record, with the versions, the date and a
   picture:* the output and the versions are above; the picture is taken
   and not kept (above).
 - *The failure cases:* run, above, with the 2 differences named.
-- *The design section merged:* the sink's part is on main (#502); the
-  rest is in this branch.
+- *The design section merged:* it is on main (#502, #503).
 
 **What these runs do not show.** 1 machine for each platform beside
-CI's runners. No run on main. No person used the app in a window. The rendered form is
+CI's runners. No person used the app in a window. The rendered form is
 the renderer's HTML in the test's frame, not `MessageFrame`'s own
 document. Each link was pressed 1 time in a run (2 on Windows, where
 the test runs again on the next web view). A scheme that the system has
 a program for was not pressed: whether WebView2 hands such a link to
 the handler or to the system is not shown.
+
+### On main (2026-12-03)
+
+The pull request (frostyard/frostmail#503) merged on 2026-12-03
+(`1ee3784c`), on the owner's word, with every job passed on its last
+commit and no review on it. CI's run on main for that commit: every job
+passed. The job "Windows app (native window)" ran on a hosted
+`windows-2025` runner (Windows Server 2025 Datacenter, build 26100,
+WebView2 158.0.4370.45): 39 tests passed, none skipped and none failed.
+Its log shows, for each line of "Done when":
+
+- **The hostile files, 2 times:** "the hostile folder holds 53 files:
+  53 were shown raw in the frame, and 53 as maild's renderer writes
+  them".
+- **0 requests:** "the web views made 0 requests of theirs (0 before
+  the rendered ones were shown)", and 0 connections reached the canary.
+- **The control's request:** the sink was asked for the control's image
+  (`GET http://127.0.0.1:PORT/control.png`), beside 2 connections with
+  no request.
+- **Each link case,** 2 times (the second on the next web view): the
+  frame's own link, received by the handlers as written and refused;
+  the `file:` link, for which the engine asked no handler, and nothing
+  opened; `ftp://example.test/pub/file` and `x-frostmail-live:thing`,
+  received as written and refused by the opener; and
+  `https://example.test/opened?x=1`, the only address the opener was
+  given.
+- **The 4 checks' lines:** check 1, the handlers received the refusal
+  of the canary's `/top` as written, the window stayed at
+  `http://wails.localhost/`, 0 requests; check 2, 1 window before the 5
+  presses and 1 after; check 3, the 2 refusals above, with nothing new
+  in the opener's log; check 4, the header is the app's policy, and the
+  inline script ran: false.
+
+The run's last line: the sink was asked for 28 connections in all, and
+those for no loopback address were `CONNECT config.edge.skype.com:443`
+4 times and `CONNECT example.test:443` 2 times. No failure case ran on
+a runner.
+
+**The phase stays open.** Against "Done when":
+
+- *main's log:* shown, above. It differs in check 3, which has `ftp:`
+  and `x-frostmail-live:` where "Done when" asks for `file:` and 1 more
+  scheme (the first difference, above). The owner has not accepted it.
+- *the VM's run in the record:* the output, the versions and the date
+  are in the record. The picture is not: it is taken, it shows the
+  owner's desktop, and he has not said what of it is kept.
+- *the failure cases:* run on the nsl machine and the VM, and recorded
+  here and in #503's description. The first one fails on WebView2 only
+  with the request handler off too (the second difference, above). The
+  owner has not accepted it.
+- *the design section:* merged (#502, #503).
 
 ## Phase 3 — What is Windows' own (M)
 
