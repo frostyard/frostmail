@@ -211,7 +211,15 @@ by their place in the interface, from Go, with no cgo
   starting" callback gets the sender alone, it registers no "new window
   requested" handler, its bindings are in an `internal` package, and a
   window gives its window handle alone. v3.1.0 was read and has none.
-  Nobody has asked Wails' maintainers for one.
+  Others have asked for one, read on 2026-12-03 after the runs below:
+  Wails' issue [6528](https://github.com/wailsapp/wails/issues/6528)
+  (open) asks for cancellable navigation and new-window policies, and
+  its pull request [6300](https://github.com/wailsapp/wails/pull/6300)
+  (open since 2026-10-18, not merged) adds an `OnBeforeNavigate` option
+  on the 3 platforms. By its description a request for a new window
+  arrives there as a main-frame navigation, with no mark that it is one
+  and none of the user's press, both of which the opener's rule needs.
+  Nothing here has run that pull request.
 - *A patched copy of Wails behind a `replace`:* the kit could not carry
   it (The planner's answers), and the read does the job.
 - *A navigation handler alone:* a refused navigation's request is still
@@ -493,9 +501,11 @@ After Phase 5 closes.
 
 ## Open questions
 
-- **Whether to ask Wails' maintainers for a navigation and a new-window
-  hook:** a public post, so the owner's to decide. It would let a later
-  Wails replace the read.
+- **Whether to tell Wails' maintainers what Phase 1 found,** on their
+  open pull request 6300 (Phase 1, The record): the request that is sent
+  after a navigation is cancelled, and what the opener's rule needs of a
+  request for a new window. A public post, so the owner's to decide. A
+  Wails that merges such an option could replace the read (ADR-0070).
 - **WebView2's runtime on Windows 10:** Windows 11 has it. The
   installer can carry Microsoft's bootstrapper, which downloads a
   runtime whose version nobody pins, carry the whole runtime, or stop
