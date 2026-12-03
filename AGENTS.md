@@ -215,9 +215,16 @@ it, `make deb-check` refuses the NSGo build's files, and the loader, the
 NSGo client's `js/wasm` files, `dev/lodge/nsgo-smoke.py` and `make
 ui-check` are gone. `dev/lodge/ui-smoke.py --deb` passed 2 times on a
 snapshot `.deb` (plan 0021, Phase 3, The switch's record, which names
-what CI and no person have shown). CI's job "App UI (make ui-check)"
+what no person and no release have shown). CI's job "App UI (make ui-check)"
 keeps its name, a required check, and runs the React UI's checks and
-`make lodge-ui-app`. Phase 4, on the owner's Lodge, is next.
+`make lodge-ui-app`. The switch is merged (#493, 2026-12-03). Phase 4,
+on the owner's Lodge, is closed (2026-12-03): main's snapshot `.deb`
+(`39ef19dc`) is installed there (plan 0021, Phase 4, The install's
+record), and Brian read and sent a message with it on a desktop and a
+phone and accepted closing the phase on his word, without some of its
+"Done when" evidence (plan 0021, Phase 4, Closed on the owner's word,
+which names each missing piece). The bug he found, a new message always
+from the first account, is #495, not fixed in the phase.
 The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 

@@ -10,7 +10,14 @@
   hidden tab's reminders after its socket closes, which he then left as
   it is ("1 is fine", The owner's answers), or row N, the modules' URLs, which the switch builds. Phase 3 is built (2026-12-03) and not released:
   row A (Phase 3, Row A's record) and the switch (Phase 3, The switch's
-  record, which names what CI has not yet shown). Phase 4 is not started.
+  record), merged on 2026-12-03 (frostmail#493). Phase 4 is in progress:
+  main's snapshot `.deb` is installed on the owner's Lodge (2026-12-03,
+  Phase 4, The install's record). Phase 4 is closed (2026-12-03) on
+  the owner's word: Brian read and sent a message with it on a desktop
+  and a phone and said to close the phase, without some of its "Done
+  when" evidence (Phase 4, Closed on the owner's word, which names each
+  missing piece). The bug he found, a new message always from the first
+  account, is frostmail#495, not fixed in the phase.
   Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
@@ -609,7 +616,7 @@ rules, are his, later.
 | 1, the second failure case | With the desktop's build of the UI (`make wails-ui`) copied into `build/web`, `make deb` exited 2 at `deb-check`, with 2 errors: `index.html loads /assets/index-NN8YIhZ_.js, which is not under /app/mail/`, and the same for `/assets/index-trzBEwKa.css` |
 | 2. Phase 1's test with `--deb` | `dev/lodge/ui-smoke.py --deb` with `--attendance` passed 2 times on that `.deb`, whose maild served its web build, with the 8 observations (below) |
 | 2, the failure case | On the staged build of `ff00e212`, without the modules' routes, the test failed at item 8: `at /mail/calendar the module shown is 'Mail', after a reload 'Mail', and the shell's address is /mail` |
-| 3. CI's snapshot `.deb` job | Not observed yet: it runs on the pull request |
+| 3. CI's snapshot `.deb` job | The check "Snapshot .deb (make deb)" passed on the pull request's head, `b3ae0109` (frostmail#493), and so did "App UI (make ui-check)", which runs `make lodge-ui-app`. Their logs were not read |
 | 4. No workflow and no make target names the NSGo web build | `TestNothingCallsTheNSGoWebBuild` (`internal/workflowcheck/webbuild_test.go`) read the Makefile and 5 workflows and passed |
 | 4, the failure cases | On `665bec4d`'s tree: with the step `run: make nsgo-lodge-app IN_NSL='sh -c'` back in `ci.yml`, the test failed and named `ci.yml:209`; with `GOOS=js GOARCH=wasm go build` back in `nsgo-test`'s recipe, it failed and named `Makefile:398`. On `ff00e212`'s tree: with `run: make ui-check IN_NSL='sh -c'` in place of `make wails-ui-check`, it failed and named the 2 `run:` lines, `ci.yml:240` and `ci.yml:275`, and not the job's `name:` line, `ci.yml:260`. `TestNSGoWebBuildCallers` holds both lines, the old `web-build` recipe and the loader's targets as cases, with comments and the React build's lines as the cases that must pass |
 
@@ -663,10 +670,9 @@ recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
 **What this does not show:**
 
 - **No person used the build in a browser.** Phase 4 is that.
-- **CI has not built it.** The pull request's jobs are the first: the
-  snapshot `.deb`'s (item 3), the App UI job's `make lodge-ui-app`, and
-  `release.yml`'s build at the next tag, which no run exercises before a
-  tag.
+- **`release.yml` has not built it.** The pull request's jobs built it
+  (item 3). `release.yml`'s build runs at the next tag, and no run
+  exercises it before a tag.
 - **No release holds it.** The `.deb` of the next release is the first.
 - **The NSGo client keeps its stubs of the web's hooks:** `pageHidden`
   and `showInLodge` answer false, and `desktopServer` and `dragRows` are
@@ -695,6 +701,118 @@ recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
   in front while mail arrives, a due reminder while a second Lodge
   app is in front (row A), and a reminder that falls due while the tab
   has been hidden for more than 2 minutes (row M).
+
+### The install's record (2026-12-03)
+
+Asked whether to start the phase by installing main's snapshot `.deb` on
+his Lodge, Brian said: "Yes, install it".
+
+**The build.** `make web-build` and `make deb` at main's `39ef19dc`, the
+merge of the switch (frostmail#493), built
+`frostyard-maild_0.0.0-39ef19dc-snapshot_amd64.deb` (sha256
+`2f787db4…a46c89`), which `deb-check` passed. `dev/lodge/ui-smoke.py
+--deb` with `--attendance` passed 1 time on it before the install, with
+the 8 observations of the switch's record (attended 0.9 s after the
+return).
+
+**The install,** by hand, as the host's unit is in `/etc`
+([specs/lodge-app.md](../specs/lodge-app.md), Hand deploy, the first
+case), at 17:40 UTC: the `.deb`'s `maild`, `mailctl` and app directory
+took the place of the installed ones, and `/etc` was left as it is.
+maild was stopped for 17 s. Before it the host had maild
+`0.0.0-f8f26e8f-snapshot`, installed on 2026-11-27, with the NSGo web
+build.
+
+**The way back** is a root-only archive on the host, made with maild
+stopped: the store, the 2 binaries and the app directory as they were
+(242 MB). Main's maild has 1 store migration that the old one lacks
+(`0024_draft_copy_tags.sql`, in `v0.13.0`), so going back restores the
+archive's store with its binaries; mail that came after the install
+syncs again.
+
+**What was observed after it:**
+
+- `frostmail.socket` and `frostmail.service` were active, with 0
+  restarts, and `maild --version` said `0.0.0-39ef19dc-snapshot`.
+- After `lodgectl reload`, `lodgectl apps` listed `mail` at
+  `0.0.0-39ef19dc-snapshot`, up, with `content,contentLinks,mcp`; Notes,
+  Bookmarks and Porter were up as before.
+- The installed page names its script and style sheet under
+  `/app/mail/assets/`, and the directory has no `nsgo.json`.
+- `mailctl account list` printed 4 lines before and 4 after.
+- maild's journal had 7 lines of maild's in the 16 s from its start:
+  the sealed secrets read, new mail announced to clients for want of a
+  session bus, lodge's app socket served, `maild started` with the
+  version, and 3 lodge sessions started. None was at WARN or ERROR.
+- Lodge's shell, opened in a browser, showed the Mail app's button with
+  an unread count, and Mail's frame.
+
+**What this does not show:**
+
+- **Nothing inside the frame was read on the owner's Lodge.** A
+  script's read of the frame needed an approval that nobody gave. No
+  message was opened and nothing was sent.
+- **The migration's own line was not looked for** beyond a search of
+  the journal for "migrat", which found none; maild started and listed
+  the accounts.
+- **The phase's "Done when" was open** at the install: the owner's
+  words on the build, and what he saw of each listed thing (below).
+
+### The owner's words (2026-12-03)
+
+After the install, of the build on his Lodge (`0.0.0-39ef19dc-snapshot`,
+the only one installed there since), Brian wrote: "tried on desktop and
+phone, notification (and reminder) work, attachment saved. link opens.
+did not wait for mail arriving or reminder checks."
+
+| The "Done when" asks | His words |
+| --- | --- |
+| That he read and sent mail with it in Lodge in a browser | "tried on desktop and phone". He did not say that he read or sent a message |
+| A narrow window or a phone | Tried on a phone |
+| A notification and its click | "notification (and reminder) work". He did not say what a click did |
+| An attachment opened and saved | "attachment saved". He did not say that he opened one |
+| A link in a message | "link opens" |
+| A second Lodge app in front while mail arrives | Not tried: "did not wait for mail arriving" |
+| A due reminder while a second Lodge app is in front (row A) | Not tried: "did not wait for … reminder checks". A reminder's notification worked; he did not say where mail was then |
+| A reminder that falls due while the tab has been hidden for more than 2 minutes (row M) | Not tried, by the same words |
+
+He named nothing wrong then, and the phase stayed open: those words do
+not say that he read and sent mail, which the "Done when" asks first.
+
+Asked whether he read and sent a message, he wrote: "read and sent a
+message. one bug: I can't select my gmail account as send-from, it's not
+an option no matter where I am when I click on the compose button.
+Probably pre-existing bug though. close p4, file the issue, let's
+continue".
+
+### Closed on the owner's word (2026-12-03)
+
+Phase 4 is closed. Brian said that he read and sent a message with the
+build on his Lodge, on a desktop and a phone, and said to close the
+phase. What the "Done when" asks and the record does not hold, which he
+accepted closing without:
+
+- **What a notification's click did.** He said the notification and the
+  reminder work, not what a click opened.
+- **An attachment opened.** He said one was saved.
+- **Which browsers.** He named none (Open questions).
+
+The 3 things he did not try are recorded as not tried, as the "Done
+when" allows: mail arriving with a second Lodge app in front, a due
+reminder with a second app in front (row A), and a reminder due in a
+tab hidden for more than 2 minutes (row M).
+
+**The bug he found is not fixed in this phase,** which said that what he
+finds wrong is fixed here before a release holds the build. On his word
+("file the issue") it is frostmail#495: a new message is always a draft
+of the first account, and From offers only that account's identities.
+He thought it older than the switch. The code says otherwise, by
+reading, with no test yet: the NSGo client gave a new message the
+selected mailbox's account (`cmd/frostmail-nsgo/compose.go`, `newDraft`),
+and the React UI gives `draft.create` none
+(`frontend/src/app/compose.ts`, `startDraft`). So Lodge has it since the
+switch, and the Linux desktop since `v0.13.0`. Neither comparison of the
+2 clients had the row.
 
 ## The owner's answers
 
