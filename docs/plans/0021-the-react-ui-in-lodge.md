@@ -467,8 +467,19 @@ another set as the answers, Brian said: **"Row A only"**.
 hidden, or the page's lodge connection says `visible` is false. The
 `calendar.reminders` handler asks it where it read the document's
 visibility alone. Outside Lodge the page has no lodge connection, so the
-desktop's rule is the same as before. Nothing else changed: no file of
-the suite kit's plan, and no call of the shell.
+desktop's rule is the same as before. No file of the suite kit's plan
+changed, and no call of the shell.
+
+**The click** (`showReminders`). A review found that the notification's
+click closed the reminders in Lodge (frostmail#492). The main window
+opens them on the same event, as the frame's route `/reminders`, behind
+another app too. The click asked the shell for the mail's own route, and
+the shell's `navigate` to it closed them; with Compose or Settings in
+the frame it closed that window and showed no reminders. The click now
+asks the shell for `/mail/reminders`, after it opens them in the frame.
+With a window the person is in, it asks for that window's route and
+leaves it: the reminders never cover one (`reminders.ts`). The React app
+before 2026-11-26 had the same fault for a hidden tab.
 
 **The test,** `app/announce.reminders.test.ts`, on the mock's fixture,
 which has 2 due reminders (`reminder-standup`, `reminder-review`), with
@@ -479,8 +490,26 @@ a stand-in for the browser's `Notification`. It passed, 5 of 5:
 | The document visible, lodge's `visible` true | `pageHidden()` false; after the event the page did not read the due reminders, and made 0 notifications |
 | The document hidden, lodge's `visible` true | 2 notifications, tagged `reminder:reminder-standup` and `reminder:reminder-review` |
 | The document visible, lodge's `visible` false | `pageHidden()` true; the same 2 notifications. After the same event again, the page read the due reminders a second time and the notifications were still those 2 |
-| The same, then a click on the first notification | `lodge.open("/mail/")`, and the reminders opened (under the test, which is not a Lodge build, as a window named `reminders` at `#/reminders`; `lodge/windows.test.tsx` holds the reminders' route in the frame of a Lodge build) |
+| The same, then a click on the first notification, in a build that is not Lodge's | `lodge.open("/mail/")`, and the reminders opened as a window named `reminders` at `#/reminders` |
 | The document visible, no lodge connection | `pageHidden()` false; the page did not read the due reminders |
+
+**The click in Lodge's build,** `app/announce.reminders.lodge.test.ts`,
+with `IN_LODGE` true, the page wired by `wireShell`, and a stand-in
+shell that does what lodge's does with `lodge.open`: it sends `navigate`,
+as a later task, when the route differs from the one mail last reported.
+It passed, 3 of 3:
+
+| Before the click | After it |
+| --- | --- |
+| The main window's `watchReminders` had opened the reminders, behind another app | The frame still shows the reminders, the shell's route is `/reminders`, and the 1 call was `lodge.open("/mail/reminders")` |
+| The frame shows the mail | The frame shows the reminders, and the shell's route is `/reminders` |
+| Compose is open in the frame | Compose is still open, the shell's route is `/compose/5`, and the 1 call was `lodge.open("/mail/compose/5")` |
+
+With the click as it was (`show()`, then `openReminders()`), the first
+failed on `expected null to deeply equal { kind: 'reminders' }` and the
+third on `expected null to deeply equal { kind: 'compose', draftId: 5,
+…(1) }`: the frame showed no window. The second passed, as it did
+before.
 
 **The failure case.** With the handler's condition put back to
 `document.visibilityState === "hidden"`, the same file failed 2 of 5: the
@@ -488,9 +517,9 @@ third state, on `expected [] to deeply equal [ 'reminder:reminder-standup',
 …(1) ]`, and the click, on `expected 0 to be greater than 0`. The other 3
 passed.
 
-**The gates,** on the change: `make wails-ui-check` (324 files, 1863
-tests passed, 1 skipped), `make wails-build`, `make wails-test` and
-`make wails-live` exited 0. `make lodge-ui-app` built the Lodge build
+**The gates,** on the change: `make wails-ui-check` (325 files, 1866
+tests passed, 1 skipped, with the click's tests), `make wails-build`,
+`make wails-test` and `make wails-live` exited 0. `make lodge-ui-app` built the Lodge build
 with the change, and `dev/lodge/ui-smoke.py --attendance` passed 1 time
 on it with the 7 observations of Phase 1's record: 0 calls of the
 desktop shell, 0 errors and warnings, and maild's count stayed 1 through
@@ -498,9 +527,13 @@ desktop shell, 0 errors and warnings, and maild's count stayed 1 through
 
 **What this does not show:**
 
-- **No browser showed a reminder's notification.** The browser test's
-  fixture has no due reminder, and headless Firefox grants no
-  notification. Phase 4 asks the owner what he saw.
+- **No browser showed a reminder's notification, or its click.** The
+  browser test's fixture has no due reminder, and headless Firefox
+  grants no notification. The click's test runs against a stand-in
+  shell, not lodge's. Phase 4 asks the owner what he saw.
+- **A click on a new-mail notification** still asks the shell for the
+  message's route, which closes a window open in the frame. It was not
+  changed.
 - **Lodge's `visible` in a real shell was read, not observed.** The
   shell sends `visible` straight after `init` when a frame is ready
   (`@frostyard/lodge-client`, `shell.ts`), and the client's flag is false

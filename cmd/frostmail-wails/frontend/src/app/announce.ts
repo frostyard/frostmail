@@ -9,6 +9,7 @@
 // waits on Web Push, lodge's decision.
 
 import { useMail, useUI } from "../data/stores";
+import { openFrameWindow, useFrameWindow, windowRoute } from "../lodge/frameWindow";
 import { lodge } from "../lodge/lodge";
 import { routeOf } from "../lodge/routes";
 import type { Client } from "../rpc/gen/api";
@@ -59,6 +60,30 @@ function show(): void {
   lodge()?.open(`/mail${routeOf(ui.source, ui.selected)}`);
 }
 
+/**
+ * showReminders brings mail forward at the reminders, from a reminder's
+ * notification. In lodge they are a route of the frame, which the main
+ * window also opens on the same event, behind another app too: the shell
+ * is asked for that route, not for the mail under it, whose navigate
+ * would close them (lodge/shell.ts, go). A window the person is in
+ * (Compose, Settings, an event) stays, and mail comes forward at it: the
+ * reminders never cover one (reminders.ts).
+ */
+function showReminders(): void {
+  const l = lodge();
+  const covering = useFrameWindow.getState().open;
+  if (l && covering && covering.kind !== "reminders") {
+    l.open(`/mail${windowRoute(covering)}`);
+    return;
+  }
+  if (l && openFrameWindow({ kind: "reminders" })) {
+    l.open("/mail/reminders");
+    return;
+  }
+  show();
+  void openReminders();
+}
+
 /** watchAnnouncements shows new mail and, while the page is hidden, due reminders; it returns the cleanup. */
 export function watchAnnouncements(client: Client): () => void {
   if (isDesktop()) {
@@ -92,10 +117,7 @@ export function watchAnnouncements(client: Client): () => void {
             r.summary || "(no title)",
             r.location ? `Reminder · ${r.location}` : "Reminder",
             `reminder:${r.id}`,
-            () => {
-              show();
-              void openReminders();
-            },
+            showReminders,
           );
         }
       })
