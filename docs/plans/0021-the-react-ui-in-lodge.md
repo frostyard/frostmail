@@ -4,7 +4,9 @@
   [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
   (Accepted, Brian, 2026-12-03). Phase 1 is done (2026-12-03): its test
   passed 2 times and its 4 failure cases failed where they should (Phase
-  1, The record). Phases 2 to 4 are not started. Brian asked for the
+  1, The record). Phase 2's table is written, and waits for the owner's
+  choice of rows (Phase 2, The comparison). Phases 3 and 4 are not
+  started. Brian asked for the
   plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
@@ -302,12 +304,75 @@ item 6's change; the assertions they failed on did not change after.
      build shows in each one's place in Lodge.
 - What happens to a browser's old `mail:` local-storage keys, and to the
   NSGo build's.
-- **Seen in Phase 1, for the second part:** with another Lodge app in
-  front, maild still counts mail attended, where the NSGo build's bridge
-  also reads lodge's `visible` (Phase 1, The record, step 4).
 - **Done when:** the table is in the plan with a row for each item, each
   row says how it was observed or that it was read in the code alone, and
   the owner has said which rows are built before the switch.
+
+### The comparison (2026-12-03)
+
+The table is written; **the owner has not yet said which rows are built
+before the switch,** so the phase is open. "Seen" is Phase 1's test, in
+headless Firefox in a disposable Lodge (Phase 1, The record). "Read" is
+the code alone, on `55aee542`: the React UI under
+`cmd/frostmail-wails/frontend/src`, the NSGo client under
+`cmd/frostmail-nsgo`, the loader under `app/src`. No row was tried by a
+person in a browser.
+
+**Part 1: plan 0017's 11 items.** Each is a thing the NSGo web build
+lacked on 2026-11-26.
+
+| # | The item | The React build | How |
+| --- | --- | --- | --- |
+| 1 | A due calendar reminder notifies a hidden page | Yes, while the tab is hidden: a browser notification for each due reminder not announced before, whose click opens the reminders (`app/announce.ts`, `remind`). Not while another Lodge app is in front: Part 2, row A | Read. No test of the UI covers it. Not seen: the fixture has no due reminder, and headless Firefox grants no notification |
+| 2 | A notification's click brings Mail forward in Lodge | Yes: `lodge.open("/mail" + route)` (`app/announce.ts`, `show`) | Read; `announce.test.ts`, for a new mail's note. No click was made in a browser |
+| 3 | The reader frame's narrow `sandbox` and its `referrerpolicy` | Yes | Seen: item 2 |
+| 4 | Links of mail's own UI open through the shell | Yes: `lodge.open`, by `openOutside` (`ReaderContainer.tsx`, `openLink`; `settings.ts`, `openInBrowser`). An unsubscribe page still opens after `message.unsubscribe` answers, not in the click | Read. Whether a browser blocks that tab was not tried, as on 2026-11-26 |
+| 5 | Files dropped on Compose are attached | Yes: outside the desktop the page takes the drop and sends the bytes (`ComposeWindow.tsx`, `draft.attachData`) | Read. No drop was made in a browser |
+| 6 | `/compose/<id>?fresh` | Yes: the route has it, and a new draft closed untouched is deleted (`ComposeWindow.tsx`) | Seen: item 4, the route. The delete at close: read |
+| 7 | Raw Source has its own Save As | Yes: the whole message, as a download from the content route (`RawSourceSheet.tsx`, `saveMessage.ts`) | Read; `RawSourceSheet.save.test.tsx` |
+| 8 | The socket closes for a hidden page | Yes: maild's count was 0 after 90 or 91 s hidden, in each run | Seen: item 5, steps 2 and 3 |
+| 9 | maild counts the client as the app | Yes: the hello names `frostmail-app`, and maild's count follows it | Seen: items 1 and 5 |
+| 10 | The saved layout | The React build keeps it under `mail:frostmail.ui`, the key and the 8 kept fields of the React app that left on 2026-11-26 (`data/stores.ts`, compared with `29e5865f`) | Read. See "Old keys" below |
+| 11 | Tests | 323 test files under `frontend/src` run in `make wails-ui-check`, 3 of them of `src/lodge`; the browser path is Phase 1's test | Counted. The rows of [parity.md](../specs/parity.md) were not read again for this table |
+
+**Part 2: what the NSGo web build does that the React build does not,
+and what the desktop's shell does that a browser cannot.**
+
+| Row | The thing | The NSGo web build | The React build in Lodge | How |
+| --- | --- | --- | --- | --- |
+| A | A due reminder while another Lodge app is in front | A notification: its bridge's `hidden` is true when the tab is hidden or lodge's `visible` is false (`app/src/notices.ts`) | None: `app/announce.ts` reads the document's visibility alone, and the reminders open in mail's frame, which is not drawn. maild still counts mail attended | Read; the count is seen: item 5, step 4. `@frostyard/lodge-client` gives the page lodge's `visible` |
+| B | maild's activity (ADR-0055) | The Activity module, from the navigation's foot (`shell.go`, `activity.go`) | None: the Activity window is the desktop's, and its lines come from the Go shell's formatter (`activity.ts`, `Shell.ActivityLines`) | Read |
+| C | Verify an account (`account.verify`) | In an account's dialog (`accounts.go`) | Not called. On the desktop the owner left it out for good (plan 0020, Phase 3, row 7) | Read |
+| D | The palette lists mailboxes to go to | Yes (`palette.go`) | Commands only. On the desktop the owner left it out for good (plan 0020, Phase 3, row 13) | Read |
+| E | A confirmation (delete a mailbox, a contact, a draft, a rule, an account, a snippet, an address; close without saving) | NSGo's alert dialog (plan 0016, Phase 4a) | The browser's own `window.confirm`, with its OK and Cancel (8 places, each `isDesktop() ? ask(...) : window.confirm(...)`). The desktop has GTK's alert | Read |
+| F | Menus | NSGo's | lodge-ui's menu, where the desktop has GTK's (`shell/ContextMenu.tsx`, `nativeMenus`) | Read |
+| G | Save an attachment or a message | A download | A download from Lodge's content route (`?download=1`), where the desktop has GTK's save dialog | Read |
+| H | A thumbnail of an image attachment | None (`platform_web.go`, `partThumbnail`) | None: the desktop's shell draws it (`ReaderContainer.tsx`) | Read |
+| I | Spelling in Compose | Not read | The browser's own, in the browser's languages (the `spellcheck` attribute), where the desktop's shell sets the system's languages | Read |
+| J | Attach a file | A file picker | A file input, and a drop (Part 1, item 5), where the desktop has GTK's file chooser | Read |
+| K | The message text size, and the appearance choice | Neither on the web: both settings are the desktop's (`settings_view.go`, `desktopServer`) | Neither: the text size is the desktop's (`SettingsWindow.tsx`), and the look follows Lodge's theme (`lodge/shell.ts`) | Read. No difference |
+| L | Get Mail in the Mail toolbar (NSGo's since 2026-12-01) | Yes | Yes (`Toolbar.tsx`) | Read. No difference |
+
+What only a desktop has, and neither web build shows: the window's kept
+size, the tray, the launcher's count, the Server pane, `--reply-message`,
+the quit that waits for a draft's save. In Lodge the unread count is
+lodge's own badge, from maild's `/health`.
+
+**Old keys.** A browser that used the React app before 2026-11-26 still
+has `mail:frostmail.ui`, and the React build reads it again: the same key
+and the same fields, so its old layout returns. The NSGo build's keys
+(`nsgo:org.frostyard.Frostmail:`) are not read, and nothing removes them.
+Proposed: leave both as they are. The old layout is the same store's, and
+the NSGo keys are a few values of 1 origin that no code reads.
+
+**For the owner: which rows are built before the switch.** Rows C and D
+follow his word for the desktop unless he says otherwise for Lodge. Row A
+is the 1 thing the React build takes away from what Lodge's users have
+today that a small change gives back (`app/announce.ts`, with lodge's
+`visible`; no file of the suite kit's plan). Rows B and E need a new
+window or a new generic control, which this plan leaves to the kit
+(Beside the suite kit). Rows F to J are how a browser does what the
+desktop's shell does.
 
 ## Phase 3 — The switch (M)
 

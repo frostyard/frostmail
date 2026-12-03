@@ -204,8 +204,9 @@ LODGE_TOOLS=DIR`, by hand, on the host) passed 2 times on it in a
 disposable Lodge in headless Firefox, with its 4 failure cases (plan
 0021, Phase 1, The record, which names what the runs do not show). It
 found that maild still counts mail attended while another Lodge app is
-in front. Phase 2, the comparison, is next: the owner says which of its
-rows are built before the switch. The plan's "Beside the suite kit"
+in front. Phase 2's comparison is written (plan 0021, Phase 2, The
+comparison) and open: the owner has not yet said which of its rows are
+built before the switch. The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 
 ## Two kinds of agent work
