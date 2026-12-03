@@ -45,10 +45,11 @@ sanitizer):
   WebKitGTK. The content security policy was on in each run. `prefetch`,
   `preload`, `modulepreload`, `dns-prefetch` and an `<img>` gave the
   canary no connection on either engine.
-- **The hostile corpus reached the canary on WebView2.** The 53 files of
+- **The hostile corpus reached the canary.** The 53 files of
   `internal/render/testdata/hostile`, shown raw in the frame with no
-  press, gave the canary 2 connections with no request. On WebKitGTK they
-  gave it none. One file of the corpus holds a `preconnect` hint.
+  press, gave the canary 2 connections with no request on WebView2. On
+  WebKitGTK they gave it none in 3 runs, and 1 connection with no
+  request in a fourth. One file of the corpus holds a `preconnect` hint.
 - **The shell's handlers were on in these runs.** The navigation was
   refused and the opener got the link, or nothing, as the policy says,
   and on WebView2 the request handler was answering every request that
