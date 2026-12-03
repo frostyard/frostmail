@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/activity/entry"
 	"github.com/frostyard/frostmail/internal/config"
 	"github.com/frostyard/frostmail/internal/desktop/announce"
 	"github.com/frostyard/frostmail/internal/desktop/conn"
@@ -173,14 +176,57 @@ func (s *Shell) OpenSettings(pane *string) error {
 	return s.h.openSettings(*pane)
 }
 
+// OpenActivity opens the activity window.
+func (s *Shell) OpenActivity() error { return s.h.openActivity() }
+
+// ActivityLine is one entry of maild's activity as the console shows it:
+// where it happened, and what happened.
+type ActivityLine struct {
+	Seq    int64  `json:"seq"`
+	Source string `json:"source"`
+	Text   string `json:"text"`
+}
+
+// activityNames are the names a page gives for its accounts and mailboxes.
+type activityNames struct{ accounts, mailboxes map[int64]string }
+
+func (n activityNames) Account(id int64) string { return n.accounts[id] }
+func (n activityNames) Mailbox(id int64) string { return n.mailboxes[id] }
+
+// ActivityLines writes entries of maild's activity as the console's lines.
+// An entry holds no text (ADR-0055): the one formatter of every client
+// writes it (internal/activity/entry, Line), so the page asks for the
+// lines and writes none itself. entries is the JSON array maild sent, at
+// most entry.MaxRecent of them; accounts and mailboxes name what the
+// entries mention by id.
+func (s *Shell) ActivityLines(entries json.RawMessage, accounts, mailboxes map[int64]string) ([]ActivityLine, error) {
+	return activityLines(entries, activityNames{accounts, mailboxes})
+}
+
+func activityLines(raw json.RawMessage, names activityNames) ([]ActivityLine, error) {
+	var entries []api.ActivityEntry
+	if err := jsonv2.Unmarshal(raw, &entries); err != nil {
+		return nil, fmt.Errorf("the activity entries: %w", err)
+	}
+	if len(entries) > entry.MaxRecent {
+		return nil, fmt.Errorf("%d activity entries, at most %d at a time", len(entries), entry.MaxRecent)
+	}
+	lines := make([]ActivityLine, 0, len(entries))
+	for _, e := range entries {
+		source, text := entry.Line(e, names)
+		lines = append(lines, ActivityLine{Seq: e.Seq, Source: source, Text: text})
+	}
+	return lines, nil
+}
+
 // OpenReminders opens the reminder window.
 func (s *Shell) OpenReminders() error { return s.h.openReminders() }
 
-// StartupMessage returns the message the app was started to open, once;
-// null when there is none.
-func (s *Shell) StartupMessage() *int64 {
-	if id := s.h.startupMessage(); id > 0 {
-		return &id
+// StartupMessage returns what the app was started for, once: a message to
+// open, or to reply to; null when the launch asked for neither.
+func (s *Shell) StartupMessage() *launch {
+	if l := s.h.startupMessage(); l.Message > 0 {
+		return &l
 	}
 	return nil
 }
@@ -298,6 +344,36 @@ func (s *Shell) QuitSaved(ctx context.Context, saved bool) error {
 	}
 	s.h.quitSaved(w.Name(), saved)
 	return nil
+}
+
+// TrayChoice is this computer's choice of closing the main window to the
+// tray (ADR-0060), and whether a panel hosts the tray icon now: without a
+// host the window closes whatever the choice, since nothing would bring it
+// back.
+type TrayChoice struct {
+	On     bool `json:"on"`
+	Hosted bool `json:"hosted"`
+}
+
+// TrayChoice reads the choice. It is this computer's, kept beside
+// app.json, not maild's.
+func (s *Shell) TrayChoice() (TrayChoice, error) {
+	path, err := config.AppConfigFile(s.h.getenv)
+	if err != nil {
+		return TrayChoice{}, err
+	}
+	hosted := s.h.tray != nil && s.h.hosts != nil && s.h.hosts.Hosted()
+	return TrayChoice{On: settings.TrayPreference(path), Hosted: hosted}, nil
+}
+
+// SetTrayChoice keeps the choice. The next close of the main window reads
+// it (host.keepInTray).
+func (s *Shell) SetTrayChoice(on bool) error {
+	path, err := config.AppConfigFile(s.h.getenv)
+	if err != nil {
+		return err
+	}
+	return settings.WriteTrayPreference(path, on)
 }
 
 // SetBadge shows the All Inboxes unread count on the launcher icon and the

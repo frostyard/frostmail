@@ -24,6 +24,13 @@ export interface GeneralPaneProps {
   onUnblock?: (address: string) => void;
   /** In a browser: whether it may show notifications, and asking it to (docs/specs/lodge-app.md). */
   browser?: { permission: NotificationPermission; onAllow: () => void };
+  /**
+   * In the desktop app: this computer's choice of closing the main window to
+   * the tray (ADR-0060). hosted says a panel shows the tray icon now; without
+   * one the window closes whatever the choice, so the row shows only while a
+   * panel does, or while the choice is on and can be turned off.
+   */
+  tray?: { on: boolean; hosted: boolean; onChange: (on: boolean) => void };
 }
 
 const FLAG_CLASSES = [
@@ -45,6 +52,7 @@ export function GeneralPane({
   onChange,
   onUnblock,
   browser,
+  tray,
 }: GeneralPaneProps) {
   const id = useId();
   const flagNames = settings?.flagNames;
@@ -199,6 +207,16 @@ export function GeneralPane({
           </ul>
         ) : (
           <span className="text-secondary">None</span>
+        )}
+        {tray && (tray.hosted || tray.on) && (
+          <>
+            <span className={LABEL}>When the window closes:</span>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={tray.on} onChange={(event) => tray.onChange(event.target.checked)} />
+              Keep Frostmail in the tray
+              {!tray.hosted && <span className="text-secondary">(no panel shows the tray icon now)</span>}
+            </label>
+          </>
         )}
       </div>
       {error && (

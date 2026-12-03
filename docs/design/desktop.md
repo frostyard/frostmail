@@ -737,18 +737,19 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   connection's; the page's session then connects again. A local socket
   that ends under a window, by maild's close or a failed read, is the
   problem record `bridge.socket_lost`.
-- **The service `Shell`** (`shell.go`, `frontend/src/shell/core.ts`): 22
+- **The service `Shell`** (`shell.go`, `frontend/src/shell/core.ts`): the
   methods the page calls by name, which open windows, open a link or an
   attachment after `opener`'s check, show notifications, read and change
-  the choice of maild, and ask GTK for a menu or the window menu.
+  the choice of maild and the close-to-tray choice, write the activity
+  entries' lines, and ask GTK for a menu or the window menu.
   `TestShellMethods` holds the page's list and the service's together.
   Every method is any page's to call, so each checks what it is given.
 
 ### Windows
 
 The main window, each compose window (`compose-<draft>`), each event
-editor (`event-<id>`), Settings and the reminders are GTK windows that
-load the same page. The shell says in the page's query which window it
+editor (`event-<id>`), Settings, the reminders and Activity are GTK
+windows that load the same page. The shell says in the page's query which window it
 is, as 1 JSON value (`windows.go`, `role`; `frontend/src/shell/role.ts`):
 the draft, the event, the pane, and the key of the maild that owns it.
 The first module the page loads reads it. A window starts hidden and
@@ -805,6 +806,39 @@ Mail parts load from the page's own origin: maild writes
 maild's parts cache with a sandbox policy of its own, after resolving the
 path inside the cache (`resolvePart`).
 
+The main window opens as it was left: its size, and maximized if it was
+(`windowstate.go`). The shell reads the size GTK would open the window at
+again (`gtk_window_get_default_size`, which follows the user's resizing
+and stays the size before a maximize), writes it to `window.json` beside
+`app.json` once the window rests and when it closes, and opens the next
+main window at it. A kept size under the window's least is not used. The
+window's place on the screen is not kept: a Wayland compositor tells no
+window where it is.
+
+A launch can ask the main window for a message: `--open-message <id>`
+shows it, and `--reply-message <id>`, which the Reply of maild's own
+notification runs, shows it and starts a reply. The first launch's
+request waits for the main window, which takes it once
+(`Shell.StartupMessage`); a later launch's reaches the running app
+through the single instance and arrives as the `open-message` event
+(`host.go`, `openLaunch`; `frontend/src/app/openMessage.ts`).
+
+### Activity
+
+The Activity window (`frontend/src/app/ActivityWindow.tsx`; Ctrl+Alt+0,
+and Activity in the palette) shows what maild does in the background
+([ADR-0055](../adr/0055-maild-streams-its-activity-as-typed-entries.md)):
+maild's recent entries and each new one as it comes, newest first, a
+filter by level, and each account's sync state with Sync Now. On each
+connection it subscribes first and reads the recent entries after, so no
+entry falls between them; maild's `seq` starts again with maild, so
+entries of an earlier run are dropped when the recent ones are all
+older-numbered. An entry holds no text: the page hands the entries to
+`Shell.ActivityLines`, which writes each line with the one formatter of
+every client (`internal/activity/entry`, `Line`), by the names the page
+gives for the accounts and mailboxes. A maild older than the activity
+domain shows a line that says so.
+
 ### What is the desktop's own
 
 - **Menus.** A menu at a point is a GTK popover menu
@@ -816,7 +850,10 @@ path inside the cache (`resolvePart`).
   portals'.
 - **Spelling** is WebKitGTK's, in the system's languages.
 - **The tray icon, the launcher's count and notifications**: Wails'
-  tray, `internal/desktop/launcher`, and Wails' notification service. A
+  tray, `internal/desktop/launcher`, and Wails' notification service.
+  Settings, General has the close-to-tray choice (ADR-0060), which the
+  shell keeps beside `app.json` (`Shell.TrayChoice`); the row shows while
+  a panel hosts the tray icon. A
   local maild notifies by itself; the app notifies for a maild behind
   lodge.
 

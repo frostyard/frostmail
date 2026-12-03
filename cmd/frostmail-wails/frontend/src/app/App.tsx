@@ -10,6 +10,8 @@ import { useFrameWindow } from "../lodge/frameWindow";
 import { IN_LODGE } from "../lodge/lodge";
 import { isDesktop } from "../shell/core";
 import { getCurrentWindow } from "../shell/window";
+import { ActivityWindow } from "./ActivityWindow";
+import { isActivityWindow } from "./activity";
 import { ComposeWindow } from "./ComposeWindow";
 import { composeTarget } from "./compose";
 import { EventWindow } from "./EventWindow";
@@ -131,6 +133,8 @@ export function App(props: { connect: Connect }) {
         <EventWindow target={event} />
       ) : isRemindersWindow() ? (
         <RemindersWindow />
+      ) : isActivityWindow() ? (
+        <ActivityWindow />
       ) : settings ? (
         <SettingsWindow />
       ) : (

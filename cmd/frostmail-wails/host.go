@@ -47,13 +47,15 @@ type host struct {
 	nextID  uint64
 	open    map[string]application.Window // the app's windows, by name
 	ready   map[string]bool               // the windows that are shown
-	launch  int64                         // --open-message, until the main window takes it
+	launch  launch                        // the launch's request, until the main window takes it
 	unread  atomic.Int64
 	badge   *launcher.Entry
 	tray    *application.SystemTray
 	hosts   *trayhost.Hosts
 	menus   menus
 	stopped atomic.Bool
+	// keeper keeps the main window's size between runs (windowstate.go).
+	keeper *windowKeeper
 	// quitting is the Quit that waits for the compose windows' saves, if
 	// one does (quit.go).
 	quitting *quitWait
@@ -77,6 +79,12 @@ func (h *host) start(app *application.App) {
 	h.badge = launcher.Open(slog.Default(), h.unread.Load)
 	app.OnShutdown(func() {
 		h.stopped.Store(true)
+		h.mu.Lock()
+		keeper := h.keeper
+		h.mu.Unlock()
+		if keeper != nil {
+			keeper.flush()
+		}
 		h.badge.Close()
 		h.closeConnections()
 	})
@@ -140,14 +148,27 @@ func (h *host) setUnread(n int64) {
 	}
 }
 
+// launch is what a launch of the app asks the main window for: a message
+// to open (--open-message <id>), or to reply to (--reply-message <id>, the
+// Reply of maild's own notification). The zero launch asks for the window
+// alone.
+type launch struct {
+	Message int64 `json:"message"`
+	Reply   bool  `json:"reply"`
+}
+
 // openMessage brings the main window forward, at message when it is one:
-// a second launch's --open-message, a notification's click, the tray.
-func (h *host) openMessage(message int64) {
+// a notification's click, the tray.
+func (h *host) openMessage(message int64) { h.openLaunch(launch{Message: message}) }
+
+// openLaunch brings the main window forward and hands it a launch's
+// request. With no main window the request waits for the one it opens.
+func (h *host) openLaunch(l launch) {
 	w, ok := h.window(mainWindow)
 	if !ok {
 		h.mu.Lock()
-		if message > 0 {
-			h.launch = message
+		if l.Message > 0 {
+			h.launch = l
 		}
 		h.mu.Unlock()
 		h.openMain()
@@ -156,38 +177,46 @@ func (h *host) openMessage(message int64) {
 	w.UnMinimise()
 	w.Show()
 	w.Focus()
-	if message > 0 {
-		w.EmitEvent(eventOpenMessage, message)
+	switch {
+	case l.Message <= 0:
+	case l.Reply:
+		w.EmitEvent(eventOpenMessage, l)
+	default:
+		w.EmitEvent(eventOpenMessage, l.Message)
 	}
 }
 
 // secondLaunch is another launch of the app (single instance): show the
-// main window and pass on its --open-message.
+// main window and pass on its request.
 func (h *host) secondLaunch(args []string) {
-	h.openMessage(openRequest(args))
+	h.openLaunch(openRequest(args))
 }
 
-// openRequest is the message a launch asked to open with --open-message
-// <id>, or 0.
-func openRequest(args []string) int64 {
+// openRequest is what a launch's arguments ask for: the first
+// --open-message <id> or --reply-message <id>. An id that is no message's
+// asks for the window alone.
+func openRequest(args []string) launch {
 	for i, a := range args {
-		if a == "--open-message" && i+1 < len(args) {
-			if id, err := strconv.ParseInt(args[i+1], 10, 64); err == nil && id > 0 {
-				return id
-			}
-			return 0
+		if a != "--open-message" && a != "--reply-message" {
+			continue
 		}
+		if i+1 < len(args) {
+			if id, err := strconv.ParseInt(args[i+1], 10, 64); err == nil && id > 0 {
+				return launch{Message: id, Reply: a == "--reply-message"}
+			}
+		}
+		return launch{}
 	}
-	return 0
+	return launch{}
 }
 
-// startupMessage is the message the app was started to open, once.
-func (h *host) startupMessage() int64 {
+// startupMessage is what the app was started for, once.
+func (h *host) startupMessage() launch {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	id := h.launch
-	h.launch = 0
-	return id
+	l := h.launch
+	h.launch = launch{}
+	return l
 }
 
 // noteMessage is the message a notification opens, from the data it was

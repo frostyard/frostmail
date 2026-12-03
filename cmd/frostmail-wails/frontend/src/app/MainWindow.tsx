@@ -23,6 +23,7 @@ import { frameWindowOpen } from "../lodge/frameWindow";
 import { IN_LODGE } from "../lodge/lodge";
 import { backToList } from "../lodge/shell";
 import type { Client, InviteNotice } from "../rpc/gen/api";
+import { activityAvailable, openActivity } from "./activity";
 import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";
 import { archiveMailbox, compose, getMail, moveMessages, toggleFlag, toggleRead, toggleSpam } from "./commands";
@@ -312,6 +313,12 @@ function runCommand(
   }
   if (command === "nextPane" || command === "previousPane") {
     focusPane(handles, command === "nextPane" ? 1 : -1);
+    return true;
+  }
+  if (command === "activity") {
+    // The activity window is the desktop app's; elsewhere the command does nothing.
+    if (!activityAvailable()) return false;
+    void openActivity().catch((err: unknown) => console.warn("activity", err));
     return true;
   }
   if (command === "settings") {
