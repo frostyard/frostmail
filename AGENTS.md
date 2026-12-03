@@ -382,8 +382,8 @@ holds what it keeps to for frostui's kit of the Wails apps.
   together (`TestShellMethods`).
 - `make web-build` (nsl) builds Lodge's mail app, the Wails client's UI in
   its Lodge mode, into `build/web`; `make lodge-ui-app` stages it as
-  Lodge's app directory (`build/lodge-ui/apps/mail`), which CI's Wails job
-  builds; `make lodge-ui-smoke LODGE_TOOLS=DIR` drives it in a disposable
+  Lodge's app directory (`build/lodge-ui/apps/mail`), which CI's job
+  "App UI (make ui-check)" builds; `make lodge-ui-smoke LODGE_TOOLS=DIR` drives it in a disposable
   Lodge in headless Firefox (`dev/lodge/ui-smoke.py`, plan 0021), and
   with `DEB=FILE` drives what a `.deb` installs. The browser test runs
   by hand, on the host: no CI job has Lodge's test tools. A change of the

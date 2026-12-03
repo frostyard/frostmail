@@ -720,8 +720,14 @@ to WebAssembly under a loader; that build and its loader are gone.
   the tab is hidden, or lodge's `visible` is false because another app
   is in front), the `calendar.reminders` event also shows each due
   reminder that the page has not announced before as a notification,
-  tagged `reminder:<id>`; its click brings mail forward and shows the
-  reminder window.
+  tagged `reminder:<id>`; its click brings mail forward
+  (`lodge.open`) at the reminders' route, `/mail/reminders`, or, when
+  another window is open in the frame (Compose, Settings), at that
+  window's route, which it leaves open (`showReminders`). The event
+  reaches a page only while its socket is open: a browser tab hidden for
+  more than about 90 s has none (Keepalive, above), so a reminder that
+  falls due after that is not notified until the tab returns (plan 0021,
+  row M, an open question).
   A browser with no `Notification` constructor (Android's Chrome) shows
   them through the page's service worker registration, of which lodge's
   shell has none, and none is planned for now, so it stays silent; with

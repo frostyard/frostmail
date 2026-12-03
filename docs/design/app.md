@@ -49,8 +49,10 @@ holds the layout: the page, the icon, an `index-*.js`, an `index-*.css`
 and a font are there, and no file of the NSGo build is (`nsgo.json`, a
 `.wasm` file, NSGo's scripts; `packaging/deb-check.py`'s `--glob` and
 `--absent`). `make lodge-ui-app` stages `build/web` as Lodge's app
-directory, `build/lodge-ui/apps/mail`, for the browser test; CI's Wails
-job builds it.
+directory, `build/lodge-ui/apps/mail`, for the browser test; CI's job
+"App UI (make ui-check)", a required check, builds it after the UI's
+checks. The job keeps the name the loader's job had: `make ui-check`
+went with the loader.
 
 `app/` holds only `app/notify`, the Windows toast notifier (Rust).
 

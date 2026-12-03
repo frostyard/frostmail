@@ -107,8 +107,11 @@ from `mise.lock`), **Race detector** (`make race`, in shards; see below),
 **Desktop app** (the NSGo client: `make nsgo-test nsgo-build`, then `make
 nsgo-live` under Xvfb, whose pictures it uploads, and the Windows build),
 **Wails client** (`make wails-ui-check wails-build wails-test wails-live`,
-the last under Xvfb, and `make lodge-ui-app`, the UI built for Lodge;
+the last under Xvfb;
 [ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)),
+**App UI** (`make wails-ui-check`, then `make lodge-ui-app`, the UI built
+for Lodge; the job's name, "App UI (make ui-check)", is the required
+check that the loader's job had, and `make ui-check` is gone),
 **Snapshot .deb** (`make web-build`, then `make deb`, whose `deb-check`
 runs inside),
 **Windows** (`go test ./...` on

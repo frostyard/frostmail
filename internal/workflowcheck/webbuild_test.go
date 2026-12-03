@@ -30,7 +30,9 @@ var nsgoWebBuild = []struct {
 
 // nsgoWebBuildCallers lists the lines of a Makefile or a workflow that still
 // call the NSGo web build. A comment calls nothing: the Makefile's lines
-// that start with #, and a workflow's text after a #.
+// that start with #, and a workflow's text after a #. Neither does a
+// workflow's name, of a job or of a step: the job "App UI (make ui-check)"
+// keeps the name of the required check, and runs the React UI's checks.
 func nsgoWebBuildCallers(name, text string) []string {
 	var problems []string
 	for i, line := range strings.Split(text, "\n") {
@@ -40,6 +42,9 @@ func nsgoWebBuildCallers(name, text string) []string {
 		}
 		if strings.HasSuffix(name, ".yml") {
 			code, _, _ = strings.Cut(code, " #")
+			if strings.HasPrefix(strings.TrimPrefix(strings.TrimSpace(code), "- "), "name:") {
+				continue
+			}
 		}
 		for _, n := range nsgoWebBuild {
 			if n.pattern.MatchString(code) {
@@ -101,6 +106,10 @@ func TestNSGoWebBuildCallers(t *testing.T) {
 			"# make nsgo-lodge-app is gone, and nothing builds for GOOS=js.\n", 0},
 		{"a workflow's comment calls nothing", ".github/workflows/ci.yml",
 			"      # make ui-check went with the loader\n        run: make wails-ui-check IN_NSL='sh -c' # not make ui-check\n", 0},
+		{"a job's name calls nothing", ".github/workflows/ci.yml",
+			"  ui:\n    name: App UI (make ui-check)\n      - name: Biome, typecheck and Vitest\n        run: make wails-ui-check IN_NSL='sh -c'\n", 0},
+		{"a step named after the loader's target still runs it", ".github/workflows/ci.yml",
+			"      - name: App UI (make ui-check)\n        run: make ui-check IN_NSL='sh -c'\n", 1},
 		{"the React build's lines", "Makefile",
 			"web-build:\n\t$(IN_NSL) 'cd cmd/frostmail-wails/frontend && pnpm install --frozen-lockfile --silent && " +
 				"pnpm exec vite build --mode lodge --base /app/mail/ --outDir ../../../build/web --emptyOutDir'\n" +

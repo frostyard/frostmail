@@ -361,8 +361,8 @@ wails-live: wails-ui ## Run the Wails client's tests with its live ones, in a re
 	$(IN_NSL) 'scripts/wails-live.sh'
 
 # make web-build's output staged as Lodge's app directory, for
-# dev/lodge/ui-smoke.py (plan 0021; ADR-0068). CI's Wails job builds it:
-# that is the web build's CI entry point beside the snapshot .deb's.
+# dev/lodge/ui-smoke.py (plan 0021; ADR-0068). CI's job "App UI (make
+# ui-check)", a required check, builds it, beside the snapshot .deb's.
 LODGE_UI_STAGE := build/lodge-ui
 lodge-ui-app: web-build ## Stage make web-build's output as Lodge's mail app in build/lodge-ui (nsl)
 	rm -rf $(LODGE_UI_STAGE)

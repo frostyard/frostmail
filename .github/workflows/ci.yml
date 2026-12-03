@@ -167,7 +167,7 @@ jobs:
 
   # The NSGo client: its workflows on fixture mail, headless and in a real
   # GTK 4 window, and its Windows build. It has no web build since plan
-  # 0021's Phase 3: Lodge's mail app is the React UI, which the Wails job
+  # 0021's Phase 3: Lodge's mail app is the React UI, which the App UI job
   # and the snapshot .deb's build. The name is the required check that the
   # MyGo client's job had.
   nsgo:
@@ -209,10 +209,7 @@ jobs:
   # The Wails client (cmd/frostmail-wails; ADR-0066): its UI's lint, types
   # and tests, its Go shell's tests, and its live tests in a real GTK 4
   # window under Xvfb: the app's policy, the hostile corpus in the reader's
-  # frame, and the navigation policy. The same UI is Lodge's mail app
-  # (ADR-0068): the job builds it in its Lodge mode and stages it as Lodge's
-  # app directory. No job runs it in a browser: dev/lodge/ui-smoke.py needs
-  # Lodge's test tools, and runs by hand.
+  # frame, and the navigation policy.
   wails:
     name: Wails client (UI checks, live window)
     runs-on: ubuntu-24.04
@@ -243,8 +240,6 @@ jobs:
         run: make wails-ui-check IN_NSL='sh -c'
       - name: Build the UI and the client
         run: make wails-build IN_NSL='sh -c'
-      - name: Build the UI for Lodge and stage it as Lodge's mail app
-        run: make lodge-ui-app IN_NSL='sh -c'
       # WebKitGTK starts its web process in a bubblewrap sandbox, which needs
       # an unprivileged user namespace. Ubuntu 24.04's AppArmor refuses one
       # ("bwrap: setting up uid map: Permission denied"), and WebKitGTK then
@@ -254,6 +249,32 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: The shell's tests, and the live tests in a window
         run: make wails-test wails-live IN_NSL='sh -c'
+
+  # The app's UI, the React UI of cmd/frostmail-wails/frontend, which is
+  # Lodge's mail app (ADR-0068): its lint, types and tests, and its build in
+  # the Lodge mode, staged as Lodge's app directory. The name is the
+  # required check that the loader's job had; make ui-check went with the
+  # loader (plan 0021, Phase 3). No job runs the build in a browser:
+  # dev/lodge/ui-smoke.py needs Lodge's test tools, and runs by hand.
+  ui:
+    name: App UI (make ui-check)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # pnpm comes from corepack, pinned with its hash by the UI's package.json.
+      - run: corepack enable
+      - name: Biome, typecheck and Vitest
+        run: make wails-ui-check IN_NSL='sh -c'
+      - name: Build the UI for Lodge and stage it as Lodge's mail app
+        run: make lodge-ui-app IN_NSL='sh -c'
 
   deb:
     name: Snapshot .deb (make deb)

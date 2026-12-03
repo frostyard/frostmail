@@ -558,9 +558,10 @@ into `build/web`, and `make deb` packages it. Gone: the loader (`app/`'s
 - `make nsgo-test` builds nothing for `js/wasm`.
 - CI's job "Desktop app (Linux e2e, cross-builds)" stages no web build
   and installs no Node.
-- `make lodge-ui-app` stages `build/web`, and CI's job "Wails client (UI
-  checks, live window)" calls it.
-- CI's job "App UI (make ui-check)" is gone.
+- `make lodge-ui-app` stages `build/web`.
+- CI's job "App UI (make ui-check)" keeps its name and runs `make
+  wails-ui-check`, then `make lodge-ui-app`, where it ran the loader's
+  checks.
 - The task runner's UI gate is `make wails-ui-check`, for a card that
   touches `cmd/frostmail-wails/frontend/` (`tools/taskrun`,
   `opencode.json`, `docs/tasks/EXECUTOR.md`).
@@ -568,12 +569,16 @@ into `build/web`, and `make deb` packages it. Gone: the loader (`app/`'s
   named the loader's, and Dependabot's npm entry has the UI's directory
   alone.
 
-**The owner's step.** "App UI (make ui-check)" is a required check in 2
-of the repository's rulesets ("frostyard: required checks" and "required
-checks", read on 2026-12-03). No job reports it after this change, so a
-pull request waits on it until the owner takes it out of both. "Wails
-client (UI checks, live window)", which now holds the UI's checks and
-the Lodge build, is in neither.
+**The required checks.** "App UI (make ui-check)" is a required check in
+2 of the repository's rulesets ("frostyard: required checks" and
+"required checks", read on 2026-12-03), and "Wails client (UI checks,
+live window)" is in neither. So the job keeps the name, and 2 required
+checks run the Lodge-mode build: it, and "Snapshot .deb (make deb)". The
+name says `make ui-check`, a target that is gone:
+`internal/workflowcheck`'s guard passes a workflow's `name:` lines for
+it, and still fails on a `run:` line that calls the target. The owner
+changes no rule. Renaming the check, and adding "Wails client" to the
+rules, are his, later.
 
 **Done when, item by item:**
 
@@ -608,7 +613,7 @@ recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
 
 - **No person used the build in a browser.** Phase 4 is that.
 - **CI has not built it.** The pull request's jobs are the first: the
-  snapshot `.deb`'s (item 3), the Wails job's `make lodge-ui-app`, and
+  snapshot `.deb`'s (item 3), the App UI job's `make lodge-ui-app`, and
   `release.yml`'s build at the next tag, which no run exercises before a
   tag.
 - **No release holds it.** The `.deb` of the next release is the first.
