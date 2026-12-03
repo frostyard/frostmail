@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { imageInfo, inlineImage, MAX_DRAFT_BYTES, MAX_IMAGE_BYTES } from "./inlineImage";
+import { imageInfo, inlineImage, MAX_IMAGE_BYTES } from "./inlineImage";
 
 /** png makes the first bytes of a PNG of a size, padded to length. */
 function png(width: number, height: number, length = 64): Uint8Array {
@@ -46,18 +46,17 @@ describe("an inline image", () => {
   });
 
   it("becomes the data: URL the draft holds", async () => {
-    const url = await inlineImage(blob(png(2, 2)), 100);
+    const url = await inlineImage(blob(png(2, 2)));
     expect(url.startsWith("data:image/png;base64,iVBORw0KGgo")).toBe(true);
   });
 
-  it("is refused when it is no image, too large, has too many pixels, or would overfill the draft", async () => {
-    await expect(inlineImage(blob(new TextEncoder().encode("<svg></svg>")), 0)).rejects.toThrow("up to 32 megapixels");
-    await expect(inlineImage(blob(new Uint8Array(0)), 0)).rejects.toThrow("smaller than 6 MiB");
-    await expect(inlineImage(blob(png(10, 10, MAX_IMAGE_BYTES + 1)), 0)).rejects.toThrow("smaller than 6 MiB");
-    await expect(inlineImage(blob(png(8000, 4001)), 0)).rejects.toThrow("up to 32 megapixels");
-    await expect(inlineImage(blob(png(0, 10)), 0)).rejects.toThrow("up to 32 megapixels");
-    await expect(inlineImage(blob(png(10, 10)), MAX_DRAFT_BYTES)).rejects.toThrow("make this draft too large");
+  it("is refused when it is no image, too large, or has too many pixels", async () => {
+    await expect(inlineImage(blob(new TextEncoder().encode("<svg></svg>")))).rejects.toThrow("up to 32 megapixels");
+    await expect(inlineImage(blob(new Uint8Array(0)))).rejects.toThrow("smaller than 6 MiB");
+    await expect(inlineImage(blob(png(10, 10, MAX_IMAGE_BYTES + 1)))).rejects.toThrow("smaller than 6 MiB");
+    await expect(inlineImage(blob(png(8000, 4001)))).rejects.toThrow("up to 32 megapixels");
+    await expect(inlineImage(blob(png(0, 10)))).rejects.toThrow("up to 32 megapixels");
     // 8000 by 4000 is 32 megapixels exactly, which passes.
-    await expect(inlineImage(blob(png(8000, 4000)), 0)).resolves.toMatch(/^data:image\/png;base64,/);
+    await expect(inlineImage(blob(png(8000, 4000)))).resolves.toMatch(/^data:image\/png;base64,/);
   });
 });

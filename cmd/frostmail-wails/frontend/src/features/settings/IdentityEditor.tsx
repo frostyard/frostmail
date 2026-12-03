@@ -67,6 +67,7 @@ export function IdentityEditor({ accounts, identities, busy, error, onSave, onAd
       <div className="flex shrink-0 flex-col narrow:max-h-[35%]">
         <ul
           aria-label="Identities"
+          data-setting="identities"
           className="w-[220px] flex-1 shrink-0 overflow-y-auto border-r border-separator bg-sidebar py-2 narrow:w-full narrow:border-r-0"
         >
           {groups.map((group) => (
@@ -99,6 +100,7 @@ export function IdentityEditor({ accounts, identities, busy, error, onSave, onAd
           <button
             type="button"
             aria-label="Add Address"
+            data-setting="identity-add"
             className={ICON_BUTTON}
             disabled={busy || adding !== null}
             onClick={() => setAdding(selected.accountId)}
@@ -278,7 +280,7 @@ function IdentityForm({
         />
         <span className={LABEL}>Email:</span>
         <span className="text-[13px] leading-[18px]">{identity.email}</span>
-        <label htmlFor="identity-reply-to" className={LABEL}>
+        <label htmlFor="identity-reply-to" className={LABEL} data-setting="identity-reply-to">
           Reply-To:
         </label>
         <input
@@ -289,7 +291,7 @@ function IdentityForm({
           value={replyTo}
           onChange={(e) => setReplyTo(e.target.value)}
         />
-        <label htmlFor="identity-signature" className={`${LABEL} self-start pt-1`}>
+        <label htmlFor="identity-signature" className={`${LABEL} self-start pt-1`} data-setting="signature">
           Signature:
         </label>
         <textarea

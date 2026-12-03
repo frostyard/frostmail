@@ -27,7 +27,8 @@ export interface TaskPaneProps {
   titleRef?: Ref<HTMLInputElement>;
   onChange: (id: number, edit: TaskEdit) => void;
   /** Adds a subtask of the task; offered for a task that can have one. */
-  onNewSubtask?: (parentId: number, title: string) => void;
+  /** Its promise ends when the subtask is made, and rejects with why it was not. */
+  onNewSubtask?: (parentId: number, title: string) => Promise<void> | void;
   onDelete: (id: number) => void;
   onOpenMessage: (messageId: number) => void;
   onClearFlag: (messageId: number) => void;
@@ -42,28 +43,60 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** NewSubtask is the field that adds a subtask of the task shown: Enter adds, Escape clears. */
-function NewSubtask({ onAdd }: { onAdd: (title: string) => void }) {
+/**
+ * NewSubtask is the field that adds a subtask of the task shown: Enter adds,
+ * Escape clears. The title stays until the subtask is made: a creation that
+ * fails keeps it, and says why under the field.
+ */
+function NewSubtask({ onAdd }: { onAdd: (title: string) => Promise<void> | void }) {
   const [title, setTitle] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState("");
+  const add = async (trimmed: string) => {
+    setAdding(true);
+    setError("");
+    try {
+      await onAdd(trimmed);
+      // The field is ready for the next, unless the user typed on meanwhile.
+      setTitle((current) => (current.trim() === trimmed ? "" : current));
+    } catch (err) {
+      setError(`The subtask was not added: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setAdding(false);
+    }
+  };
   return (
-    <input
-      aria-label="New Subtask"
-      placeholder="New Subtask"
-      value={title}
-      className="mb-4 h-7 w-full rounded-md border border-separator bg-transparent px-2 text-[13px]"
-      onChange={(event) => setTitle(event.currentTarget.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          const trimmed = title.trim();
-          if (trimmed !== "") onAdd(trimmed);
-          setTitle("");
-          event.preventDefault();
-        } else if (event.key === "Escape" && title !== "") {
-          setTitle("");
-          event.stopPropagation();
-        }
-      }}
-    />
+    <div className="mb-4">
+      <input
+        aria-label="New Subtask"
+        aria-invalid={error !== ""}
+        placeholder="New Subtask"
+        value={title}
+        className="h-7 w-full rounded-md border border-separator bg-transparent px-2 text-[13px]"
+        onChange={(event) => {
+          setTitle(event.currentTarget.value);
+          setError("");
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            const trimmed = title.trim();
+            // One creation at a time: a second Enter while one runs adds no second subtask.
+            if (trimmed !== "" && !adding) void add(trimmed);
+            else if (trimmed === "") setTitle("");
+            event.preventDefault();
+          } else if (event.key === "Escape" && title !== "") {
+            setTitle("");
+            setError("");
+            event.stopPropagation();
+          }
+        }}
+      />
+      {error !== "" && (
+        <p role="alert" className="mt-1 text-[12px] leading-4 text-flag-1">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 

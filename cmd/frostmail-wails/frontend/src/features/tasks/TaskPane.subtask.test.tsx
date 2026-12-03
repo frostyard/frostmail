@@ -1,5 +1,5 @@
 // A new subtask from the task pane: for a task that can have one.
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -35,10 +35,46 @@ describe("TaskPane's New Subtask", () => {
     if (!input) throw new Error("no New Subtask field");
     await user.type(input, "  Draft the summary {Enter}");
     expect(props.onNewSubtask).toHaveBeenCalledExactlyOnceWith(7, "Draft the summary");
-    expect(input.value).toBe("");
+    await waitFor(() => expect(input.value).toBe(""));
     // A blank title adds nothing.
     await user.type(input, "   {Enter}");
     expect(props.onNewSubtask).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the title and says why when the subtask is not made", async () => {
+    const user = userEvent.setup();
+    const onNewSubtask = vi
+      .fn<(parentId: number, title: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("the server refused the task"))
+      .mockResolvedValue(undefined);
+    pane({ onNewSubtask });
+    const input = field();
+    if (!input) throw new Error("no New Subtask field");
+    await user.type(input, "Draft the summary{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The subtask was not added: the server refused the task",
+    );
+    // The title is still there to send again.
+    expect(input.value).toBe("Draft the summary");
+    await user.type(input, "{Enter}");
+    await waitFor(() => expect(input.value).toBe(""));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(onNewSubtask).toHaveBeenCalledTimes(2);
+    expect(onNewSubtask).toHaveBeenLastCalledWith(7, "Draft the summary");
+  });
+
+  it("holds the title until the subtask is made, and adds one for 2 presses of Enter", async () => {
+    const user = userEvent.setup();
+    let made: () => void = () => {};
+    const onNewSubtask = vi.fn(() => new Promise<void>((resolve) => (made = resolve)));
+    pane({ onNewSubtask });
+    const input = field();
+    if (!input) throw new Error("no New Subtask field");
+    await user.type(input, "Draft the summary{Enter}{Enter}");
+    expect(input.value).toBe("Draft the summary");
+    expect(onNewSubtask).toHaveBeenCalledTimes(1);
+    made();
+    await waitFor(() => expect(input.value).toBe(""));
   });
 
   it("clears with Escape and adds nothing", async () => {

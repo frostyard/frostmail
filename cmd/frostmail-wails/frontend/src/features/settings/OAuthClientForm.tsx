@@ -60,7 +60,12 @@ export function OAuthClientForm({ provider = "google", client, busy, error, onSa
   }
 
   return (
-    <form aria-label={`${name} client`} className="flex max-w-[560px] flex-col px-6 py-5" onSubmit={submit}>
+    <form
+      aria-label={`${name} client`}
+      data-setting={`oauth-${provider}`}
+      className="flex max-w-[560px] flex-col px-6 py-5"
+      onSubmit={submit}
+    >
       <h2 className="mb-4 text-[15px] leading-5 font-semibold">{name} Client</h2>
       <p className="mb-4 text-[12px] leading-4 text-secondary">{about}</p>
       <div className={GRID}>

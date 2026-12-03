@@ -3,7 +3,7 @@
 // underline, strike, links) and images limited to what the app can show
 // without the network.
 import Image from "@tiptap/extension-image";
-import type { Editor, Extensions } from "@tiptap/react";
+import { type Editor, type Extensions, getHTMLFromFragment } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 
 import type { FormatCommand, FormatKey } from "../features/compose/ComposeToolbar";
@@ -136,4 +136,23 @@ export function toEditorHTML(html: string): string {
  */
 export function toMailHTML(html: string): string {
   return toMaildParts(html).replace(/<p><\/p>/g, "<p><br></p>");
+}
+
+/**
+ * insertImage puts an image at the selection as the draft holds it, a data:
+ * URL, when the draft has room for it. It asks at the insertion, of the draft
+ * as it is now with the image in it: the UTF-8 bytes of the HTML the draft
+ * would save, the image's tag and attributes among them, against limit. It
+ * answers false and changes nothing when the draft would be over it.
+ */
+export function insertImage(editor: Editor, src: string, alt: string, limit: number): boolean {
+  const { state, view } = editor;
+  const image = state.schema.nodes.image;
+  if (!image) return false;
+  const tr = state.tr.replaceSelectionWith(image.create({ src, alt }));
+  const html = toMailHTML(getHTMLFromFragment(tr.doc.content, state.schema));
+  if (new TextEncoder().encode(html).length > limit) return false;
+  view.dispatch(tr.scrollIntoView());
+  editor.commands.focus();
+  return true;
 }

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "cmd/frostmail-wails/frontend (settings search)",
+  "correction": "A search result that goes to a control names the control by an explicit mark on its row (data-setting), with each form the row takes, and is left out while the window does not show it. Do not find a row by its label's text, and test the choice of every result against the pane as it renders.",
+  "evidence": "frostmail#481 review of 23eec898 (openbotgit[bot]), settingsIndex.ts: results matched rows by the start of a label's text, several account results had no target at all, and choosing them changed panes without showing the setting",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/SettingsWindow.search.test.tsx, features/settings/settingsIndex.test.ts"
+}

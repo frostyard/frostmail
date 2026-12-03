@@ -40,6 +40,7 @@ export function AccountList({ accounts, selected, onSelect, onAdd, onRemove }: A
   return (
     <nav
       aria-label="Accounts"
+      data-setting="accounts"
       className="flex h-full w-[220px] shrink-0 flex-col border-r border-separator bg-sidebar narrow:h-auto narrow:max-h-[35%] narrow:w-full narrow:border-r-0 narrow:border-b"
     >
       <ul className="flex-1 overflow-y-auto py-2">

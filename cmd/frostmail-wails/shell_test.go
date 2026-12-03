@@ -732,10 +732,21 @@ func TestSavePart(t *testing.T) {
 	if got, err := os.ReadFile(dest); err != nil || string(got) != "%PDF" {
 		t.Errorf("saved %q, %v; want the part's bytes alone", got, err)
 	}
-	// The save makes no other file beside the one chosen: the Flatpak's
-	// document portal lets the app write that file alone.
+	// The save leaves no file of its own beside the one chosen.
 	if entries, _ := os.ReadDir(filepath.Dir(dest)); len(entries) != 1 {
 		t.Errorf("%d files beside the saved one", len(entries)-1)
+	}
+	// A save that fails leaves the file that was there: a part that is no
+	// file is refused before the chosen file is touched.
+	kept := filepath.Join(t.TempDir(), "kept.pdf")
+	if err := os.WriteFile(kept, []byte("the user's own file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.savePart(t.Context(), "m/1", nil, kept); err == nil {
+		t.Error("a directory was saved as a part")
+	}
+	if got, _ := os.ReadFile(kept); string(got) != "the user's own file" {
+		t.Errorf("a failed save left %q in the chosen file", got)
 	}
 	secret, _ := os.ReadFile(outside)
 	for _, path := range []string{"../secret.txt", "m/1/link.txt", "/etc/passwd", "m/1/none.pdf", ""} {

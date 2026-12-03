@@ -70,21 +70,46 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
   // The search's choice: once its pane has drawn, the window shows the
   // setting's row and puts the keyboard in its control.
   const content = useRef<HTMLDivElement>(null);
-  const goTo = useRef<string | null>(null);
+  const goTo = useRef<readonly string[] | null>(null);
   const [went, setWent] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: went is the trigger; pane says the choice's pane has drawn.
   useEffect(() => {
-    const find = goTo.current;
-    if (find === null || content.current === null) return;
-    const frame = requestAnimationFrame(() => {
-      const found = content.current ? locateSetting(content.current, find) : null;
-      if (!found) return;
+    const targets = goTo.current;
+    if (targets === null) return;
+    // A pane may draw its rows a little after it shows: one that loads what
+    // it lists first. The row is looked for until it is there, for a second.
+    let frame = 0;
+    let tries = 60;
+    const look = () => {
+      const found = content.current ? locateSetting(content.current, targets) : null;
+      if (!found) {
+        tries--;
+        if (tries > 0) frame = requestAnimationFrame(look);
+        else goTo.current = null;
+        return;
+      }
       goTo.current = null;
       found.show.scrollIntoView?.({ block: "center" });
       found.focus?.focus();
-    });
+    };
+    frame = requestAnimationFrame(look);
     return () => cancelAnimationFrame(frame);
   }, [went, pane]);
+  // What decides which settings the search finds: the ones the window shows.
+  const accountCount = useMail((s) => s.accounts.length);
+  const [tray, setTray] = useState(false);
+  useEffect(() => {
+    if (!isDesktop()) return;
+    let live = true;
+    invoke<{ on: boolean; hosted: boolean }>("tray_choice")
+      .then((choice) => {
+        if (live) setTray(choice.hosted || choice.on);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   useEffect(() => {
     document.title = "Settings";
   }, []);
@@ -130,10 +155,12 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
         ))}
         <div data-drag-region className="flex-1" />
         <SettingsSearch
-          panes={TABS.map((t) => t.pane)}
+          // Without a maild only the Server pane has its settings.
+          panes={TABS.map((t) => t.pane).filter((p) => !offline || p === "server")}
+          facts={{ desktop: isDesktop(), tray, accounts: accountCount }}
           onChoose={(entry) => {
             setPane(entry.pane);
-            goTo.current = entry.find ?? null;
+            goTo.current = entry.targets;
             setWent((n) => n + 1);
           }}
         />

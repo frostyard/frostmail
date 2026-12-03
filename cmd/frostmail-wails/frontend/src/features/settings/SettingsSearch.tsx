@@ -4,21 +4,23 @@ import { Search } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { SettingsPane } from "../../app/settingsPane";
-import { PANE_LABEL, type SettingEntry, searchSettings } from "./settingsIndex";
+import { PANE_LABEL, type SettingEntry, type SettingsFacts, searchSettings } from "./settingsIndex";
 
 export interface SettingsSearchProps {
   /** The panes this window has. */
   panes: readonly SettingsPane[];
+  /** What decides which settings the window shows now: one it does not show is not found. */
+  facts: SettingsFacts;
   /** A result was chosen: show its pane and go to its row. */
   onChoose: (entry: SettingEntry) => void;
 }
 
 /** SettingsSearch finds a setting by its words. */
-export function SettingsSearch({ panes, onChoose }: SettingsSearchProps) {
+export function SettingsSearch({ panes, facts, onChoose }: SettingsSearchProps) {
   const id = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const results = searchSettings(query, panes);
+  const results = searchSettings(query, panes, facts);
   const open = query.trim() !== "";
   const choose = (entry: SettingEntry | undefined) => {
     if (!entry) return;

@@ -82,10 +82,10 @@ func (h *host) localPart(path string) (string, error) {
 	return full, nil
 }
 
-// copyFile writes src's bytes to dest, replacing it. It writes dest itself
-// and makes no file beside it: in the Flatpak dest is the document
-// portal's, the one file the app may write there.
-func copyFile(src, dest string) (err error) {
+// copyFile puts src's bytes at dest, replacing it only once they are all
+// written (conn.WriteFrom): a copy that fails leaves the file the user
+// chose to replace as it was.
+func copyFile(src, dest string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -94,13 +94,7 @@ func copyFile(src, dest string) (err error) {
 	if info, err := in.Stat(); err != nil || !info.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a file", filepath.Base(src))
 	}
-	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, out.Close()) }()
-	_, err = io.Copy(out, in)
-	return err
+	return conn.WriteFrom(dest, in)
 }
 
 // PartThumbnail answers a small picture of an image part, as a data: URL

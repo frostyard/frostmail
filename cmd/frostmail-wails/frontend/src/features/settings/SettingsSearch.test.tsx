@@ -7,7 +7,9 @@ import { SettingsSearch } from "./SettingsSearch";
 
 function setup() {
   const onChoose = vi.fn();
-  render(<SettingsSearch panes={SETTINGS_PANES} onChoose={onChoose} />);
+  render(
+    <SettingsSearch panes={SETTINGS_PANES} facts={{ desktop: true, tray: true, accounts: 1 }} onChoose={onChoose} />,
+  );
   const field = screen.getByRole("combobox", { name: "Search Settings" }) as HTMLInputElement;
   return { onChoose, field };
 }
@@ -33,7 +35,7 @@ describe("SettingsSearch", () => {
     const { onChoose, field } = setup();
     await user.type(field, "microsoft");
     await user.click(screen.getByRole("option", { name: /Microsoft sign-in client/ }));
-    expect(onChoose.mock.calls[0]?.[0]).toMatchObject({ pane: "signin", find: "Microsoft Client" });
+    expect(onChoose.mock.calls[0]?.[0]).toMatchObject({ pane: "signin", targets: ["oauth-microsoft"] });
   });
 
   it("says when no setting matches, chooses nothing then, and clears with Escape", async () => {

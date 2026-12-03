@@ -812,7 +812,9 @@ page names the part and a file name to suggest, the shell shows GTK's
 save dialog on the calling window, and writes the part to the place the
 user chose, from maild's parts cache or, behind lodge, from lodge's
 content route. The page never names a destination, so no page can write
-a file the user did not choose. An image attachment shows a thumbnail in
+a file the user did not choose. The bytes go to a temporary file beside
+the choice, which takes the choice's place once it is whole
+(`conn.WriteFrom`): a copy that fails leaves the file that was there. An image attachment shows a thumbnail in
 the strip: `Shell.PartThumbnail` answers a PNG of at most 320 by 185 as a
 `data:` URL (`mail.Thumbnail`, which reads at most `mail.MaxPreviewBytes`
 and decodes PNG, JPEG and GIF), and the strip shows nothing else it is
@@ -874,7 +876,11 @@ domain shows a line that says so.
   (`frontend/src/features/settings/SettingsSearch.tsx`): it lists the
   settings whose words match, each with its pane, and a choice shows the
   pane and goes to the row. The list is written by hand
-  (`settingsIndex.ts`): a new setting adds its entry there.
+  (`settingsIndex.ts`): a new setting adds its entry there, and its row
+  carries the entry's mark (`data-setting`), one mark for each form the
+  row takes. A setting the window does not show now (the text size in a
+  browser, the tray row without a tray, an account's own rows without an
+  account) is not found.
 - **Reminders on the user's ask.** The reminder window opens when an
   alert is due, and also from Calendar's toolbar, the palette's Show
   Reminders and Ctrl+Alt+B; with none due it says "No Reminders".

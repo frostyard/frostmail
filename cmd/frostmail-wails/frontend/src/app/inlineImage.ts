@@ -67,19 +67,21 @@ export function imageInfo(b: Uint8Array): ImageInfo | null {
   return null;
 }
 
+/** TOO_LARGE_DRAFT is said when an image would take the draft over MAX_DRAFT_BYTES. */
+export const TOO_LARGE_DRAFT = "The image would make this draft too large";
+
 /**
  * inlineImage reads file as the data: URL a draft holds it as. It refuses,
  * with what to choose instead, a file that is too large, is no PNG, JPEG or
- * GIF, has too many pixels, or would make the draft too large; draftBytes is
- * the draft's HTML as it is.
+ * GIF, or has too many pixels. Whether the draft has room for it is asked
+ * where it goes in (composeEditor.ts, insertImage): the read takes time, and
+ * the draft can change under it.
  */
-export async function inlineImage(file: Blob, draftBytes: number): Promise<string> {
+export async function inlineImage(file: Blob): Promise<string> {
   if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) throw new Error("Choose a PNG, JPEG or GIF smaller than 6 MiB");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const info = imageInfo(bytes);
   if (!info || info.width <= 0 || info.height <= 0 || info.width * info.height > MAX_IMAGE_PIXELS)
     throw new Error("Choose a PNG, JPEG or GIF up to 32 megapixels");
-  const url = `data:${info.type};base64,${base64(bytes)}`;
-  if (url.length + draftBytes > MAX_DRAFT_BYTES) throw new Error("The image would make this draft too large");
-  return url;
+  return `data:${info.type};base64,${base64(bytes)}`;
 }

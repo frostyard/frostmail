@@ -55,7 +55,7 @@ export function SnippetsPane({ snippets, busy, error, onCreate, onSave, onRemove
   };
 
   return (
-    <div className="flex h-full narrow:flex-col">
+    <div className="flex h-full narrow:flex-col" data-setting="snippets">
       <div className="flex shrink-0 flex-col narrow:max-h-[35%]">
         <ul
           aria-label="Snippets"

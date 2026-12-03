@@ -25,13 +25,14 @@ import { getCurrentWindow } from "../shell/window";
 import {
   activeFormats,
   composeExtensions,
+  insertImage,
   isBlank,
   runFormat,
   setLink,
   toEditorHTML,
   toMailHTML,
 } from "./composeEditor";
-import { inlineImage } from "./inlineImage";
+import { inlineImage, MAX_DRAFT_BYTES, TOO_LARGE_DRAFT } from "./inlineImage";
 import { openSettings } from "./settings";
 import { useSnippets } from "./useSnippets";
 
@@ -557,10 +558,11 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
           e.currentTarget.value = "";
           if (!file || !editor) return;
           // The image goes into the text as the draft holds it: a data: URL.
-          inlineImage(file, toMailHTML(editor.getHTML()).length)
+          inlineImage(file)
             .then((src) => {
-              editor.chain().focus().setImage({ src, alt: file.name }).run();
-              setError("");
+              // The draft is measured now, with the image in it: it may have
+              // changed, or taken another image, while this file was read.
+              setError(insertImage(editor, src, file.name, MAX_DRAFT_BYTES) ? "" : TOO_LARGE_DRAFT);
             })
             .catch((err: unknown) => setError(message(err)));
         }}

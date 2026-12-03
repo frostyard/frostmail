@@ -78,6 +78,26 @@ describe("the compose window's Insert menu", () => {
     await waitFor(() => expect(lastSaved()).toContain('src="data:image/png;base64,'));
   });
 
+  it("takes the first of 2 images picked together and refuses the second, when both would overfill the draft", async () => {
+    await setup();
+    const input = screen.getByLabelText("Image to insert") as HTMLInputElement;
+    // 3 MiB each: either fits the draft as it is when both are picked, and
+    // the 2 together are over its 8 MiB.
+    const big = (name: string) => {
+      const bytes = new Uint8Array(3 << 20);
+      bytes.set(png());
+      return new File([bytes as BlobPart], name, { type: "image/png" });
+    };
+    fireEvent.change(input, { target: { files: [big("one.png")] } });
+    fireEvent.change(input, { target: { files: [big("two.png")] } });
+    expect((await screen.findByRole("alert", {}, { timeout: 10_000 })).textContent).toContain(
+      "The image would make this draft too large",
+    );
+    const body = screen.getByRole("textbox", { name: "Message body" });
+    expect(body.querySelector('img[alt="one.png"]')).not.toBeNull();
+    expect(body.querySelector('img[alt="two.png"]')).toBeNull();
+  }, 20_000);
+
   it("refuses a file that is no image, whatever its name and type say, and says what to choose", async () => {
     const { mock } = await setup();
     const before = mock.calls.filter((call) => call.method === "draft.update").length;

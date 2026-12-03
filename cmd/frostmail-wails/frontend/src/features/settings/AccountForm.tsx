@@ -137,7 +137,7 @@ function PasswordRow(props: { value: AccountFormValue; editing: boolean; onChang
   const hint = passwordHint(props.value.kind);
   return (
     <>
-      <label className={LABEL} htmlFor="account-password">
+      <label className={LABEL} htmlFor="account-password" data-setting="account-password">
         Password:
       </label>
       <input
@@ -215,12 +215,12 @@ function SignInRow(props: {
     <>
       <span className={LABEL}>{provider}:</span>
       {props.mode === "add" ? (
-        <p className="text-[12px] leading-4 text-secondary">
+        <p className="text-[12px] leading-4 text-secondary" data-setting="account-sign-in">
           After adding the account, sign in with {provider} in your browser{covers}.
         </p>
       ) : (
         <>
-          <div className="flex items-center">
+          <div className="flex items-center" data-setting="account-sign-in">
             <span className={`text-[13px] leading-[18px] ${props.signedIn ? "text-secondary" : "text-flag-1"}`}>
               {props.signedIn ? "Signed in" : "Not signed in"}
             </span>
@@ -241,7 +241,7 @@ function IdentityRows(props: AccountFormProps) {
   const { mode, value, onChange } = props;
   return (
     <>
-      <label className={LABEL} htmlFor="account-email">
+      <label className={LABEL} htmlFor="account-email" data-setting="account-email">
         Email Address:
       </label>
       <input
@@ -262,7 +262,7 @@ function IdentityRows(props: AccountFormProps) {
           onDiscover={props.onDiscover}
         />
       )}
-      <label className={LABEL} htmlFor="account-name">
+      <label className={LABEL} htmlFor="account-name" data-setting="account-name">
         Full Name:
       </label>
       <input
@@ -283,7 +283,7 @@ function KindRows(props: AccountFormProps) {
   const editing = props.mode === "edit";
   return (
     <>
-      <label className={LABEL} htmlFor="account-kind">
+      <label className={LABEL} htmlFor="account-kind" data-setting="account-kind">
         Account Type:
       </label>
       <select
@@ -332,7 +332,7 @@ function KindRows(props: AccountFormProps) {
 function ServerRows(props: { value: AccountFormValue; onChange: (v: AccountFormValue) => void; busy: boolean }) {
   return (
     <>
-      <div className="mt-5">
+      <div className="mt-5" data-setting="account-servers">
         <ServerFields
           id="imap"
           legend="Incoming Mail (IMAP)"
@@ -395,7 +395,7 @@ function SyncWindowRows(props: { value: AccountFormValue; busy: boolean; onChang
     : [...SYNC_WINDOWS, { days, label: `Last ${days} days` }];
   return (
     <div className={`mt-5 ${GRID}`}>
-      <label className={LABEL} htmlFor="account-sync-days">
+      <label className={LABEL} htmlFor="account-sync-days" data-setting="account-sync-days">
         Keep mail from:
       </label>
       <select
@@ -488,7 +488,7 @@ function MailboxBehaviorRows(props: {
     </>
   );
   return (
-    <section className="mt-5" aria-labelledby={heading}>
+    <section className="mt-5" aria-labelledby={heading} data-setting="account-erase">
       <h3 id={heading} className="mb-2 text-[13px] leading-[18px] font-semibold">
         Mailbox Behaviors
       </h3>
@@ -610,7 +610,7 @@ export function AccountForm(props: AccountFormProps) {
         )}
       </div>
       <ServerRows value={value} onChange={onChange} busy={busy} />
-      <div className="mt-5 flex flex-col gap-2">
+      <div className="mt-5 flex flex-col gap-2" data-setting="account-options">
         <OptionRow
           text="Read only: never change anything on the server"
           checked={value.readOnly}
@@ -626,7 +626,9 @@ export function AccountForm(props: AccountFormProps) {
       {mode === "edit" && (
         <MailboxBehaviorRows value={value} busy={busy} eraseMailboxes={props.eraseMailboxes} onChange={onChange} />
       )}
-      {mode === "add" ? <AddServices value={value} busy={busy} onChange={onChange} /> : props.services}
+      <div data-setting="account-services">
+        {mode === "add" ? <AddServices value={value} busy={busy} onChange={onChange} /> : props.services}
+      </div>
       {error && <FormAlert text={error} />}
       <ButtonRow mode={mode} busy={busy} onSubmit={props.onSubmit} onCancel={props.onCancel} />
     </form>

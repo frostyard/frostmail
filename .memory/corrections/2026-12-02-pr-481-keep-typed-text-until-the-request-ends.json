@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "scope": "cmd/frostmail-wails/frontend (tasks)",
+  "correction": "A field that sends what the user typed keeps the text until the request succeeds, and on a failure shows the error beside it. An action a field calls returns its promise; it does not catch the failure into the console.",
+  "evidence": "frostmail#481 review of 23eec898 (openbotgit[bot]), TaskPane.tsx: New Subtask cleared on Enter while useTasks.createSubtask logged a failed tasks.create to the console only, so the title and the reason were both lost",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/features/tasks/TaskPane.subtask.test.tsx, app/TasksModule.subtask.test.tsx"
+}
