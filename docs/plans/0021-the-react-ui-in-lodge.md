@@ -12,7 +12,10 @@
   row A (Phase 3, Row A's record) and the switch (Phase 3, The switch's
   record), merged on 2026-12-03 (frostmail#493). Phase 4 is in progress:
   main's snapshot `.deb` is installed on the owner's Lodge (2026-12-03,
-  Phase 4, The install's record), and his words on it are not given yet.
+  Phase 4, The install's record). He tried it on a desktop and a phone
+  the same day and named nothing wrong (Phase 4, The owner's words); the
+  phase stays open, since his words do not say that he read and sent
+  mail.
   Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
@@ -750,8 +753,31 @@ syncs again.
 - **The migration's own line was not looked for** beyond a search of
   the journal for "migrat", which found none; maild started and listed
   the accounts.
-- **The phase's "Done when" is open:** the owner's words on the build,
-  and what he saw of each listed thing.
+- **The phase's "Done when" was open** at the install: the owner's
+  words on the build, and what he saw of each listed thing (below).
+
+### The owner's words (2026-12-03)
+
+After the install, of the build on his Lodge (`0.0.0-39ef19dc-snapshot`,
+the only one installed there since), Brian wrote: "tried on desktop and
+phone, notification (and reminder) work, attachment saved. link opens.
+did not wait for mail arriving or reminder checks."
+
+| The "Done when" asks | His words |
+| --- | --- |
+| That he read and sent mail with it in Lodge in a browser | "tried on desktop and phone". He did not say that he read or sent a message |
+| A narrow window or a phone | Tried on a phone |
+| A notification and its click | "notification (and reminder) work". He did not say what a click did |
+| An attachment opened and saved | "attachment saved". He did not say that he opened one |
+| A link in a message | "link opens" |
+| A second Lodge app in front while mail arrives | Not tried: "did not wait for mail arriving" |
+| A due reminder while a second Lodge app is in front (row A) | Not tried: "did not wait for … reminder checks". A reminder's notification worked; he did not say where mail was then |
+| A reminder that falls due while the tab has been hidden for more than 2 minutes (row M) | Not tried, by the same words |
+
+He named nothing wrong. **The phase stays open:** his words do not say
+that he read and sent mail, which the "Done when" asks first, and no one
+has accepted closing without it. The 3 things not tried are recorded as
+not tried, which the "Done when" allows.
 
 ## The owner's answers
 
