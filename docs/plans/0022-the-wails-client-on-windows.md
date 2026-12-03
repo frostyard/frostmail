@@ -16,7 +16,10 @@
   [ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
   (Accepted, Brian, 2026-12-03) gives every web view a proxy that sends nothing on, and is
   built with it (Phase 2, The first step). The reader's proof, the link
-  test's additions and the 4 checks are not built.
+  test's additions and the 4 checks are built and run on Linux and on
+  the Windows VM, with their failure cases (Phase 2, The reader's
+  proof), and differ from "Done when" in 2 places that the owner has
+  not accepted; CI has not run them.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -523,6 +526,15 @@ example.test:443` 2 times. The job "Wails client (UI checks, live
 window)" passed on its Linux runner; its log has the 2 `ok` lines and no lines of the tests
 (it does not run them with `-v`).
 
+The pull request merged on 2026-12-03 (`8edc2529`). Its last commit
+(`3ba73675`) differs from `4682d302` in docs alone. On it every job
+passed, after 1 re-run of the job "Verify (make verify)": its first run
+failed in `TestPollContinuesWhileDraftCopyIsDeferred`
+(`internal/mailsync`), a package the pull request does not change. The
+test's line showed the queued delete op at 0 attempts; its cause was not
+looked for. The test passed 200 times in a row on the development
+machine.
+
 **What these runs do not show.** 1 machine for each platform beside
 CI's runners, and 2 versions of WebView2. No failure case ran on a
 runner. With the sink left off, the Linux
@@ -531,6 +543,107 @@ of the canary's that WebKitGTK did not connect to in that run, so on
 Linux `TestAWebViewHasNoRouteOut` alone holds the press. No picture of
 the screen is kept. What ADR-0071 lists as not shown is not shown here
 either.
+
+### The reader's proof, the link test and the 4 checks (2026-12-03)
+
+Built on the first step, for both platforms
+(`cmd/frostmail-wails/live_test.go`;
+[design/testing.md](../design/testing.md#the-observer-at-the-sink)):
+
+- **The reader test** (`TestHostileMailInTheFrame`) shows each file of
+  the hostile folder 2 times, raw and as maild's renderer writes it
+  (`internal/render`, which the test imports; the client's module gains
+  4 indirect modules that maild's has). It fails on any request of
+  theirs, on a request for an address no test names, on a connection to
+  the canary, and when a count is not the folder's. It prints the 3
+  numbers, and the requests made before the rendered files were shown.
+  The renderer's HTML goes into the frame as it is: `MessageFrame`'s
+  rewriting of part addresses is not applied.
+- **The link test** (`TestALinkOpensOutsideOnThePress`) presses 5
+  links. The shell logs, for debugging, each link a page asked a window
+  for and each navigation it refused (`linkAsked`), and the test reads
+  those lines: for a refused link it asserts first that the handler
+  received the address as written, then that the opener's log has
+  nothing new.
+- **The 4 checks** are lines of the output that begin "check 1" to
+  "check 4".
+- **`FROSTMAIL_LIVE_SKIP=csp`** takes the content security policy's
+  header off every answer of the asset server, in the test program.
+
+**2 things the tests found that change this phase's lines:**
+
+- **A `file:` link reaches no handler,** on WebView2 and on WebKitGTK:
+  the engine refuses it by itself. Until now the link test took the
+  opener's empty log as the opener's refusal of it. So check 3 shows the
+  opener's refusal of 2 other schemes, `ftp:` and one nobody has
+  (`x-frostmail-live:`), which reach the handler as written; the
+  opener's refusal of a `file:` address is its own tests'
+  (`internal/desktop/opener`, `file:///etc/passwd`). "Done when" asks
+  for `file:` and 1 more scheme: this differs, and is the owner's to
+  accept.
+- **The first failure case needs the request handler off too on
+  WebView2.** With the content security policy off alone, the reader
+  test passes there: the request handler answers each request in the
+  app. It fails with both off. On WebKitGTK, which has no request
+  handler, it fails with the policy off alone. This differs from "Done
+  when" as written, and is the owner's to accept.
+
+**The runs,** on the code of this record's commit. Linux: the nsl
+machine (Debian 13, WebKitGTK 2.54.0), under Xvfb. Windows: the Windows
+11 Pro VM (build 26300), the owner signed in, WebView2 158.0.4370.45, in
+the desktop's session, a test program cross-built with `CGO_ENABLED=0`
+(its SHA-256 begins `4b4646fa`), all runs in 1 sitting on 2026-12-03.
+
+| Run | Linux | Windows |
+|---|---|---|
+| all tests | exit 0: 37 passed, none skipped | exit 0: 35 passed, 4 skipped (they need a symbolic link) |
+| the reader test's line | the folder holds 53 files, 53 shown raw, 53 rendered; 0 requests of theirs; 0 connections at the canary; the sink was asked for 1 connection with no request, and the control's image | the same numbers; the sink was asked for 2 connections with no request, and the control's image |
+| the frame's own link | no handler heard of it; nothing loaded | the frame's navigation handler received it as written and refused it; nothing loaded |
+| the `file:` link | no handler was asked; nothing opened | the same |
+| check 3 | the handler received `ftp://example.test/pub/file` and `x-frostmail-live:thing` as written; the opener refused each ("the scheme … is not allowed"); its log had nothing new | the same |
+| check 2 | 1 window before the 5 presses and 1 after | the same |
+| the allowed link | the handler received `https://example.test/opened?x=1` as written; the opener was given it alone | the same |
+| check 1 | the handlers received the refusal of the canary's `/top` as written; the window stayed at `wails://localhost/`; 0 requests | the same, at `http://wails.localhost/` |
+| check 4 | the header is the app's policy; the inline script ran: false | the same |
+| **the policy off** (`csp`) | exit 1, 2 tests failed. The reader test: 28 requests of the raw files, all asked of the sink, none after the rendered files were shown (`a hostile message made a request: GET /remote-img.png`, and 27 more). Check 4: the header is `null`, the inline script ran | exit 1, 1 test failed (check 4, as on Linux). The reader test passed: 0 requests |
+| **the policy and the request handler off** (`csp,request`) | not run: Linux has no request handler | exit 1, 5 tests failed. The reader test: 33 requests of the raw files, none after the rendered files were shown |
+| **the sink off** (`proxy`) | exit 1, 2 tests failed: `the control's request was not seen at the sink, which was asked []`, and connections at the canary (1 with no request from the raw files) | exit 1, 4 tests failed: the same line, and connections at the canary (2 with no request from the raw files) |
+| Phase 1's 5 cases again | not Linux's | each exit 1: `navigation` (3 tests failed), `newwindow` (2), `request` (2), `later` (1), `field` (5) |
+
+`make verify` (host), `make flatpak-sources` (no change to the file) and
+`make wails-test wails-live wails-build-windows` (nsl) exited 0.
+
+A picture of the VM's screen, taken about 9 s after the run of all
+tests was started,
+shows the app's window on the desktop with the taskbar, at 4:13 PM, and
+no lock screen. It is not in the repository: it shows the owner's
+desktop, and what of it is kept is his to say.
+
+**Seen in 1 run and not looked into:** in the run with the policy off
+on Windows, after the test ended the browser process, the sink was
+asked `GET http://wails.localhost/wails/stream/poll` and `POST
+http://wails.localhost/wails/stream/send`: 2 requests of the page's for
+the app's own origin, at the proxy and not answered in the program. No
+other run's last line has them. With the sink they ended there.
+
+**Against this phase's "Done when":**
+
+- *CI's Windows job's log on main:* not yet. This code is on main when
+  its pull request merges; the record of main's run follows it.
+- *The VM's run in this record, with the versions, the date and a
+  picture:* the output and the versions are above; the picture is taken
+  and not kept (above).
+- *The failure cases:* run, above, with the 2 differences named.
+- *The design section merged:* the sink's part is on main (#502); the
+  rest is in this branch.
+
+**What these runs do not show.** 1 machine for each platform. No CI run
+of this code. No person used the app in a window. The rendered form is
+the renderer's HTML in the test's frame, not `MessageFrame`'s own
+document. Each link was pressed 1 time in a run (2 on Windows, where
+the test runs again on the next web view). A scheme that the system has
+a program for was not pressed: whether WebView2 hands such a link to
+the handler or to the system is not shown.
 
 ## Phase 3 — What is Windows' own (M)
 
@@ -669,12 +782,20 @@ After Phase 5 closes.
   navigation is cancelled, and what the opener's rule needs of a request
   for a new window. A Wails that merges such an option could replace
   the read (ADR-0070). Nobody has read an answer there yet.
-- **Phase 2's first failure case predates Phase 1's request handler.**
-  It leaves the content security policy off the frame's page and
-  expects the observer to see a hostile file's image request. On
-  WebView2 the request handler answers such a request in the app, so
-  the case may need the handler left off too. Not run; the reader
-  test's design settles it.
+- **Phase 2's 2 differences from its "Done when"** (The reader's
+  proof, above): the first failure case needs the request handler off
+  too on WebView2, and check 3 shows the opener's refusal of `ftp:` and
+  of a scheme nobody has, since no handler is asked about a `file:`
+  link. The owner's to accept.
+- **A link of a scheme the system has a program for** (`ms-settings:`,
+  `tel:`): the tests press none, so nothing shows whether WebView2
+  hands it to the new-window handler or to the system. Pressing one
+  opens a program on the desktop that runs the test.
+- **The page's stream requests at the proxy,** seen in 1 run after the
+  browser process was ended (above): whether Wails answers them in the
+  program on the web view it makes next, and what they carry.
+- **The picture of the VM's screen:** whether it goes in the
+  repository whole, cut to the app's window, or not at all.
 - **A name's lookup.** No test observes DNS, so nothing shows whether a
   web view with the sink looks a name up (a `dns-prefetch` hint).
   Chromium takes `--host-resolver-rules` to fail every lookup; with no
