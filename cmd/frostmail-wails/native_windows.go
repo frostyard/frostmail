@@ -307,6 +307,16 @@ var native struct {
 	skip struct{ navigation, newWindow, request, later, field bool }
 }
 
+// webViewOptions gives every web view the sink as its proxy (sink.go):
+// WebView2 takes a proxy from its browser arguments alone, which Wails'
+// options pass to the environment every window's web view is made in.
+func (h *host) webViewOptions(o *application.Options) {
+	if h.sink == nil {
+		return
+	}
+	o.Windows.AdditionalBrowserArgs = append(o.Windows.AdditionalBrowserArgs, sinkArguments(h.sink.proxy())...)
+}
+
 // watchWindow keeps the page's policy on a window's web view. Wails makes
 // the web view when the window runs, which for a window opened before the
 // app runs is at the app's start, and makes a new one after the old one's

@@ -19,6 +19,8 @@ func (h *host) prepareWindow(application.Window, string) {}
 
 func (h *host) watchWindow(application.Window, string) {}
 
+func (h *host) webViewOptions(*application.Options) {}
+
 func (h *host) setTitle(w application.Window, title string) { w.SetTitle(title) }
 
 func (h *host) windowMenu(application.Window) {}

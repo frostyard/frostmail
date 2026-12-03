@@ -9,7 +9,14 @@
   [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
   the read of Wails' window it rests on, is Accepted (Brian,
   2026-12-03); and CI's Windows job runs the tests in a WebView2 window
-  on main (Phase 1, On CI, and Done). Phase 2 is next and not started.
+  on main (Phase 1, On CI, and Done). Phase 2 is in progress
+  (2026-12-03): its first step, the observer, is built, and found that
+  a web view connects to a link's host on the press, and on a hint of
+  the page's with no press, on WebView2 and on WebKitGTK;
+  [ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
+  (Accepted, Brian, 2026-12-03) gives every web view a proxy that sends nothing on, and is
+  built with it (Phase 2, The first step). The reader's proof, the link
+  test's additions and the 4 checks are not built.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -398,12 +405,14 @@ what "What the runs do not show" lists.
 
 ADR-0038's checks, of this client, and the kit's 4. This phase replaces
 plan 0018's Phase 2, which set the same properties for the NSGo client's
-reader. How a test sees every request of WebView2 is not known yet: the
-design is this phase's first step, a section of
-[design/testing.md](../design/testing.md#windows) that says for each
-property what the test observes and why that covers it. One candidate:
-WebView2 takes a proxy from the browser arguments that Wails' options
-pass on, and a proxy of the test's sees a request to any name.
+reader. How a test sees every request of WebView2 was not known when
+the plan was written: the design was this phase's first step, a section
+of design/testing.md that says for each property what the test observes
+and why that covers it. It is
+[The observer at the sink](../design/testing.md#the-observer-at-the-sink)
+(The first step, below): WebView2 takes a proxy from the browser
+arguments that Wails' options pass on, and a proxy sees a request to any
+name.
 
 - **The observer sees every request the page starts, to any
   destination** (a loopback address, a name such as `canary.test`, any
@@ -444,6 +453,84 @@ pass on, and a proxy of the test's sees a request to any name.
     with the observer's proxy left off fails on "the control's request
     was not seen". Both are recorded in the pull request;
   - the design section is merged.
+
+### The first step: the observer, and what it found (2026-12-03)
+
+**The design** is
+[design/testing.md, The observer at the sink](../design/testing.md#the-observer-at-the-sink).
+The observer is the web view's proxy, which records what each
+connection asks and sends nothing on, and beside it a canary that
+records every TCP connection to a loopback port. It is built for both
+platforms (`cmd/frostmail-wails/live_test.go`).
+
+**What it found.** The canary of Phase 1's tests recorded HTTP requests.
+One that records connections showed that a web view connects to a
+link's host on the press, and on a `preconnect` or `prerender` hint
+with no press, while every handler of the policy does what it should;
+on WebView2 the 53 hostile files, raw in the frame, gave the canary 2
+connections with no request. WebKitGTK does the same for the press and
+the `preconnect` hint.
+[ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
+(Accepted, Brian, 2026-12-03) holds each run's numbers, and the decision built here: every
+web view has the shell's sink as its proxy
+([design/desktop.md](../design/desktop.md#no-route-to-the-network)). So
+Phase 1's line "0 requests of theirs at the canary" stands as written,
+for requests, and did not show that nothing connected.
+
+**What is built:** the sink (`sink.go`), given to WebView2 by browser
+arguments and to WebKitGTK on its network session; the observer and the
+canary; `TestAWebViewHasNoRouteOut` with its control; and the canary's
+connections as a failure of `TestHostileMailInTheFrame` and
+`TestALinkOpensOutsideOnThePress`.
+
+**Of this phase's lines, the first step settles 2:** the observer sees a
+request to any destination, and its control fails when the proxy is left
+off (the second failure case of "Done when": the run below). The reader
+test's 2 forms, the link test's additions, the 4 checks' lines and the
+VM's run with its picture are not built.
+
+**The runs,** on the code as it is in the pull request. Linux: the nsl
+machine (Debian 13, WebKitGTK 2.54.0, GTK 4.18.6), under Xvfb,
+`scripts/wails-live.sh -v`. Windows: the Windows 11 Pro VM (build
+26300), the owner signed in, WebView2 158.0.4370.45, a test program
+cross-built with `CGO_ENABLED=0` (its SHA-256 begins `bc8db3d4`),
+`scripts/wails-live.ps1 -Exe` in the desktop's session.
+
+| Run | Linux | Windows |
+|---|---|---|
+| all tests, with the sink | exit 0: 37 passed, none skipped | exit 0: 35 passed, 4 skipped (they need a symbolic link) |
+| the hostile test's line | 53 files, 0 requests of theirs, 0 connections at the canary; the sink was asked for the control's image alone | 53 files, 0 requests of theirs, 0 connections at the canary; the sink was asked for 2 connections with no request, and the control's image |
+| `TestAWebViewHasNoRouteOut` | 0 connections at the canary; the sink was asked: `CONNECT` (the `https` hint), a connection with no request (the `http` hint), nothing (`prerender`), `CONNECT` (the `https` press), a connection with no request (the `http` press) | 0 connections at the canary; the sink was asked the same, and 2 `CONNECT`s for `prerender` |
+| the run's last line: asked for no loopback address | `CONNECT example.test:443`, 1 time (the link test's `https` link) | `CONNECT example.test:443` 2 times (the link test runs 2 times), `CONNECT config.edge.skype.com:443` 2 times (2 browser processes) |
+| **the sink left off** (`FROSTMAIL_LIVE_SKIP=proxy`) | exit 1, 2 tests failed | exit 1, 4 tests failed |
+| `TestAWebViewHasNoRouteOut` | `the control's request was not seen at the sink, which was asked []`; `a web view connected to the canary, past its proxy`: the control's `GET /control.png`, then a TLS hello, a connection with no request, a TLS hello, a connection with no request | the same 2 failures; the canary got 11 connections: the control's, 8 with a TLS hello and 2 with no request |
+| `TestHostileMailInTheFrame` | failed on the control's request, which reached the canary; no other connection | failed: 2 connections with no request, and the control's |
+| `TestALinkOpensOutsideOnThePress` | passed | failed: 2 connections with no request (1 when it ran again on the next web view) |
+
+`make verify` (host) and `make wails-test wails-live
+wails-build-windows` (nsl) exited 0.
+
+**On CI,** the pull request's first run (frostyard/frostmail#502,
+commit `4682d302`): every job passed. The job "Windows app (native
+window)" ran on a hosted `windows-2025` runner (Windows Server 2025
+Datacenter, build 26100, WebView2 157.0.4341.60): the script exited 0
+with 39 tests passed, none skipped and none failed.
+`TestAWebViewHasNoRouteOut` printed 0 connections at the canary, and
+the sink was asked as on the VM. The hostile test printed 53 files, 0
+requests of theirs and 0 connections at the canary. The run's last line
+has `CONNECT config.edge.skype.com:443` 4 times and `CONNECT
+example.test:443` 2 times. The job "Wails client (UI checks, live
+window)" passed on its Linux runner; its log has the 2 `ok` lines and no lines of the tests
+(it does not run them with `-v`).
+
+**What these runs do not show.** 1 machine for each platform beside
+CI's runners, and 2 versions of WebView2. No failure case ran on a
+runner. With the sink left off, the Linux
+link test passes: its links name `example.test` and a refused address
+of the canary's that WebKitGTK did not connect to in that run, so on
+Linux `TestAWebViewHasNoRouteOut` alone holds the press. No picture of
+the screen is kept. What ADR-0071 lists as not shown is not shown here
+either.
 
 ## Phase 3 — What is Windows' own (M)
 
@@ -576,11 +663,24 @@ After Phase 5 closes.
 
 ## Open questions
 
-- **Whether to tell Wails' maintainers what Phase 1 found,** on their
-  open pull request 6300 (Phase 1, The record): the request that is sent
-  after a navigation is cancelled, and what the opener's rule needs of a
-  request for a new window. A public post, so the owner's to decide. A
-  Wails that merges such an option could replace the read (ADR-0070).
+- **Whether to tell Wails' maintainers what Phase 1 found:** answered.
+  Brian said "Yes, post it" on 2026-12-03, and a comment on their open
+  pull request 6300 says both things: the request that is sent after a
+  navigation is cancelled, and what the opener's rule needs of a request
+  for a new window. A Wails that merges such an option could replace
+  the read (ADR-0070). Nobody has read an answer there yet.
+- **Phase 2's first failure case predates Phase 1's request handler.**
+  It leaves the content security policy off the frame's page and
+  expects the observer to see a hostile file's image request. On
+  WebView2 the request handler answers such a request in the app, so
+  the case may need the handler left off too. Not run; the reader
+  test's design settles it.
+- **A name's lookup.** No test observes DNS, so nothing shows whether a
+  web view with the sink looks a name up (a `dns-prefetch` hint).
+  Chromium takes `--host-resolver-rules` to fail every lookup; with no
+  observer for it, it is not set (ADR-0071).
+- **Telling the suite kit's planner of the sink:** the page policy the
+  kit is to take grows on both platforms (ADR-0071). Brian relays.
 - **WebView2's runtime on Windows 10:** Windows 11 has it. The
   installer can carry Microsoft's bootstrapper, which downloads a
   runtime whose version nobody pins, carry the whole runtime, or stop

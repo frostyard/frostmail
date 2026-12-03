@@ -813,7 +813,9 @@ it drags the window, as a native title bar's does.
 
 ### The reader and the app's policy
 
-The 3 layers of [ADR-0005](../adr/0005-html-mail-rendering.md):
+The 3 layers of [ADR-0005](../adr/0005-html-mail-rendering.md), and
+under them the web view's proxy, which sends nothing on
+([No route to the network](#no-route-to-the-network)):
 
 1. maild's sanitizer, unchanged.
 2. The frame: `MessageFrame` shows the message in a `srcdoc` frame whose
@@ -874,6 +876,68 @@ request waits for the main window, which takes it once
 through the single instance and arrives as the `open-message` event
 (`host.go`, `openLaunch`; `frontend/src/app/openMessage.ts`).
 
+### No route to the network
+
+A web view of the app has no route to the network
+([ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)).
+Nothing a web view shows needs one: the app's pages come from the app,
+mail parts from the shell's parts cache, and maild is reached by the
+shell.
+
+**Why the 3 layers are not enough.** A web view opens a connection in
+places where no policy of the page's and no handler of the shell's is
+asked first. A press on a link connects to the link's host while the
+navigation policy refuses the navigation and hands the link to the
+opener; on WebView2 the button's going down is enough. A hint of the
+page's (`<link rel="preconnect">`, and `prerender` on WebView2) connects
+with no press, under the app's content security policy. The connection
+carries no request, and tells its host the machine's address, the time,
+and for `https` the host's name. ADR-0071 holds the runs.
+
+**The sink** (`sink.go`). When the app is made (`newApp`), the shell
+listens at a loopback port the system picks. The listener closes each
+connection and sends nothing on. The app does not start when the port
+does not open. A developer's run (`FROSTMAIL_DEV_URL`) has no sink,
+since its pages come from a server on that machine.
+
+**How a web view is given it.** Every address goes to the sink, loopback
+addresses too:
+
+- On Linux `fm_prepare` sets it on the web view's network session
+  (`webkit_network_session_set_proxy_settings`: a custom proxy, with no
+  host left out), when the shell prepares the window, before its first
+  page commits. Wails gives every window WebKit's default network
+  session, so the first window's preparing sets it for all.
+- On Windows `webViewOptions` adds 2 browser arguments to Wails' options
+  (`sinkArguments`): `--proxy-server` with the sink's address, and
+  `--proxy-bypass-list=<-loopback>`, which takes away Chromium's rule
+  that loopback addresses go past a proxy. Wails passes them to the
+  environment every window's web view is made in, the one it makes after
+  a failure too.
+
+WebView2's runtime asks for a name of its own through the same proxy
+(`config.edge.skype.com`, once for each browser process in the runs), and
+that ends at the sink as well.
+
+**What the tests observe** (`live_test.go`,
+`TestAWebViewHasNoRouteOut`; [design/testing.md](testing.md#the-observer-at-the-sink)).
+The canary is a loopback port that records every connection made to it,
+with or without a request. The test shows a `preconnect` hint to an
+`https` and to an `http` address and a `prerender` hint in the reader's
+frame, and presses an `https` and an `http` link there, each naming the
+canary. It observes the canary's connections (none), and prints what the
+sink was asked for each. Its control is a window with no policy of the
+app's that asks for an image of the canary's: the request must be seen at
+the sink. With the sink left off (`FROSTMAIL_LIVE_SKIP=proxy`), the test
+fails on the canary's connections, and on the control's request, which
+the sink did not see. `TestHostileMailInTheFrame` and
+`TestALinkOpensOutsideOnThePress` fail on a connection to their canary
+too.
+
+No run shows a name's lookup with no connection, anything that is not
+TCP, the app in its Flatpak, or a machine whose administrator sets the
+engine's proxy (ADR-0071).
+
 ### The page policy on WebView2
 
 On Windows the shell is the same program on WebView2, built without cgo,
@@ -882,7 +946,8 @@ and serves the UI at `http://wails.localhost/`
 [plan 0022](../plans/0022-the-wails-client-on-windows.md), whose Phase 1
 record holds the runs this section rests on). Layers 1 and 2 above are
 the page's and hold as they are. Layer 3 is set by
-`native_windows.go`, which exports nothing.
+`native_windows.go`, which exports nothing, and so are the browser
+arguments that give a web view the sink (above).
 
 **How the shell reaches the web view**
 ([ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md)).
@@ -955,7 +1020,11 @@ window, `scripts/wails-live.ps1`):
    the missing web view, and the app logs the error at each window.
 
 The hostile corpus runs in the frame as on Linux
-(`TestHostileMailInTheFrame`). The count of windows is Wails' own: a
+(`TestHostileMailInTheFrame`), and so does the sink's test
+(`TestAWebViewHasNoRouteOut`, above). In these tests a request "the
+canary got" is one that reached the canary or was asked of the sink for
+it: with the sink in place, a request the policy let out arrives at the
+sink. The count of windows is Wails' own: a
 window WebView2 made by itself would not be in it, and the opener's log
 and the canary are what would show one.
 

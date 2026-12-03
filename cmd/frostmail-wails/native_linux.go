@@ -84,12 +84,21 @@ static void fm_on_pressed(GtkGestureClick *gesture, int n, double x, double y, g
 }
 
 // fm_prepare sets a window's native side once: the navigation policy, the
-// spelling languages, the title, and a client-side frame with no title bar
-// (csd), so the desktop still draws the window's shadow and resize border
-// around a window whose title bar is the page's own toolbar.
-static gboolean fm_prepare(GtkWindow *win, uintptr_t handle, const char *title, char **languages, gboolean csd) {
+// web view's proxy, the spelling languages, the title, and a client-side
+// frame with no title bar (csd), so the desktop still draws the window's
+// shadow and resize border around a window whose title bar is the page's
+// own toolbar.
+static gboolean fm_prepare(GtkWindow *win, uintptr_t handle, const char *title, char **languages, gboolean csd, const char *proxy) {
 	WebKitWebView *view = fm_find_webview(GTK_WIDGET(win));
 	if (view == NULL) return FALSE;
+	// The sink is the proxy for every address (sink.go): no host is left
+	// out, so loopback addresses go to it too. A web view always has a
+	// network session.
+	if (proxy != NULL) {
+		WebKitNetworkProxySettings *settings = webkit_network_proxy_settings_new(proxy, NULL);
+		webkit_network_session_set_proxy_settings(webkit_web_view_get_network_session(view), WEBKIT_NETWORK_PROXY_MODE_CUSTOM, settings);
+		webkit_network_proxy_settings_free(settings);
+	}
 	g_signal_connect(view, "decide-policy", G_CALLBACK(fm_on_decide_policy), (gpointer)handle);
 	g_signal_connect(view, "create", G_CALLBACK(fm_on_create), (gpointer)handle);
 	WebKitWebContext *context = webkit_web_view_get_context(view);
@@ -250,6 +259,10 @@ var native struct {
 // starts to load (windows.go).
 func (h *host) watchWindow(application.Window, string) {}
 
+// webViewOptions has nothing to add on Linux: a web view's proxy is set
+// on its network session (fm_prepare).
+func (h *host) webViewOptions(*application.Options) {}
+
 // prepareWindow sets a window's native side (fm_prepare). FROSTMAIL_CSD=0
 // leaves the window with no frame at all, for a desktop whose client-side
 // frame misbehaves.
@@ -281,7 +294,12 @@ func (h *host) prepareWindow(w application.Window, title string) {
 				C.free(unsafe.Pointer(l))
 			}
 		}()
-		if C.fm_prepare(win, C.uintptr_t(w.ID()), ctitle, &clangs[0], gbool(csd)) == 0 {
+		var proxy *C.char
+		if h.sink != nil {
+			proxy = C.CString(h.sink.proxy())
+			defer C.free(unsafe.Pointer(proxy))
+		}
+		if C.fm_prepare(win, C.uintptr_t(w.ID()), ctitle, &clangs[0], gbool(csd), proxy) == 0 {
 			h.app.Logger.Warn("the window has no web view to prepare", "window", w.Name())
 		}
 	})
