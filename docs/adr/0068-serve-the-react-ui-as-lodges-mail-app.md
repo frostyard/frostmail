@@ -1,6 +1,6 @@
 # 0068 — Serve the React UI as Lodge's mail app
 
-- **Status:** Proposed
+- **Status:** Accepted (Brian, 2026-12-03)
 - **Date:** 2026-12-03
 
 ## Context

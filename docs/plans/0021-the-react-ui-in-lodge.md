@@ -1,10 +1,12 @@
 # Plan 0021: The React UI in Lodge
 
-- **Status:** Proposed (2026-12-03), with
+- **Status:** Accepted (Brian, 2026-12-03), with
   [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
-  (Proposed). No phase has started. Brian asked for the plan on
-  2026-12-03, after the NSGo client's removal from the Flatpak and before
-  Windows.
+  (Accepted, Brian, 2026-12-03). No phase is done. Brian asked for the
+  plan on 2026-12-03, after the NSGo client's removal from the Flatpak
+  and before Windows, and the same day accepted the ADR and said to
+  continue with the planned work ("Accept ADR-0068, continue with the
+  planned work").
 
 This plan makes the React UI of the Wails client
 (`cmd/frostmail-wails/frontend`) Lodge's mail app again, in place of the
@@ -199,6 +201,12 @@ plan keeps to:
   attachment opened and saved, a link in a message, and a second Lodge
   app in front while mail arrives.
 
+## The owner's answers
+
+- **No held way back in Lodge (2026-12-03).** Brian accepted ADR-0068 as
+  written ("Accept ADR-0068"): Lodge holds no second web build, and the
+  `.deb` before a release with this build is the way back.
+
 ## Later / ideas
 
 - The NSGo client's removal from the repository, once Windows no longer
@@ -208,9 +216,6 @@ plan keeps to:
 
 ## Open questions
 
-- **Does the switch need a held way back in Lodge itself?** ADR-0068
-  says no: the `.deb` before it is the way back. The owner decides with
-  the ADR, before Phase 3.
 - **Does CI run the browser test?** It needs Lodge's tools and a browser
   on the runner, pinned and checksummed (core ADR-0023). Phase 1 answers
   it, when the test exists; until then the test is a hand run.
