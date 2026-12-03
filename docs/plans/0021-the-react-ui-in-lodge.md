@@ -3,7 +3,7 @@
 - **Status:** Accepted (Brian, 2026-12-03), with
   [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
   (Accepted, Brian, 2026-12-03). Phase 1 is done (2026-12-03): its test
-  passed 2 times and both failure cases failed where they should (Phase
+  passed 2 times and its 4 failure cases failed where they should (Phase
   1, The record). Phases 2 to 4 are not started. Brian asked for the
   plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
@@ -102,8 +102,10 @@ plan keeps to:
      (`lodge/shell.ts`; [specs/ui.md](../specs/ui.md), Narrow windows). In
      a narrow window, under 600 CSS pixels, the message is shown in the
      list's place, its route is pushed, and the shell's Back shows the
-     list again. The test observes both. This item first asked Back for
-     the list in every window; the first run showed the wide window's
+     list again. The test observes both, by the count of the shell's
+     history entries before and after the message opens: the same count
+     in a wide window, 1 more in a narrow one. This item first asked Back
+     for the list in every window; the first run showed the wide window's
      rule, which is the spec's.
   4. **Windows are routes.** New Message shows Compose in the frame at
      `/mail/compose/<id>?fresh`, and no second window or tab opens.
@@ -135,16 +137,20 @@ plan keeps to:
      committed) reaches step 2 and fails on it, because the socket never
      closes.
   6. **No desktop call leaves the page.** A call of the desktop shell is
-     a request of `/wails/runtime` on the page's origin (`@wailsio/runtime`).
-     The frame's resource entries hold no request under `/wails/`, and the
-     page wrote no error, no warning and no rejected promise during the
-     steps above. The frame stayed 1 document through them, so the
-     reading covers each. The test starts to hear errors and warnings
-     once the frame is found: one written before that is not heard. The
-     resource entries are the document's from its start.
+     a fetch of `/wails/runtime` on the page's origin (`@wailsio/runtime`).
+     In Lodge the app's content policy blocks that fetch (`connect-src`)
+     before a request exists, so the browser's list of the page's
+     requests never holds one. The test hears the fetch itself and the
+     policy's block, with the page's errors, warnings and rejected
+     promises, and finds none: during the steps above, again after the
+     tab's return, and again with the second app in front. The frame
+     stays 1 document through all of it. **The test hears from the
+     moment the frame is found: a call or a warning during the page's
+     start is not heard.** By the code, each call at the start is behind
+     `isDesktop()`.
   7. **The frame has no window of its own.** The title bar shows no
      window buttons. A double click and a right click on the title bar,
-     which on the desktop are the window's maximize and its menu, ask
+     which on the desktop are the window's maximize and its menu, call
      the shell for nothing, show no menu, and leave the browser's window
      and the shell's address as they were. By the code, no other control
      of the page makes a window command in Lodge (`ToolbarContainer.tsx`,
@@ -176,9 +182,12 @@ plan keeps to:
   at each change, `msg="attended apps" count=N`
   (`TestAttended` holds the line). The test starts maild with `-debug`
   and reads its log.
-- **The 2 failure cases** run the same test on another staged directory
+- **The failure cases** run the same test on another staged directory
   (`--staged DIR`, built with `make lodge-ui-app LODGE_UI_STAGE=DIR` from
   a tree with the change, which is then restored).
+- **`--keep DIR`** keeps a run's Lodge root, for its logs, in a directory
+  that does not exist yet or is empty. The test removes nothing there
+  (`internal/lodge`, `TestUISmokeKeepRemovesNothing`).
 
 ### The record (2026-12-03)
 
@@ -187,25 +196,27 @@ as cached there (`lodgectl` names itself `ui/v0.7.0-dirty (6217d07)`;
 `geckodriver` 0.37.1, Firefox 153.8.0esr, headless). The build was `make
 lodge-ui-app`'s, 1.5 MiB.
 
-**The test passed 2 times,** and both runs observed the same:
+**The test passed 2 times** in its final form, and both runs observed the
+same. Earlier forms of the test passed 4 more times with the same
+observations of items 1, 2, 4, 5 and 7; this table is the last 2 runs'.
 
 | Item | What the run observed |
 | --- | --- |
-| 1 | 14 rows; the first 4 subjects were "Re: Aurora launch checklist", "Invitation: Release planning", "Standup moved to 10:30", "Your trip to Lisbon: itinerary". maild's log has a `client connected` line with `client=frostmail-app caller=session` |
+| 1 | 14 rows; the first 4 subjects were "Invitation: Release planning", "Re: Aurora launch checklist", "Standup moved to 10:30", "Your trip to Lisbon: itinerary". maild's log has a `client connected` line with `client=frostmail-app caller=session` |
 | 2 | `sandbox="allow-popups allow-popups-to-escape-sandbox"`, `referrerpolicy="no-referrer"`, the page at `<content origin>/mail/r/<hash>.html`, its origin `null`, 0 scripts |
-| 3 | the list at `/mail`; the message at `/mail/message/6` in the wide window, with the list's rows still shown; in the 480 px window the page's Back button went to `/mail`, the row to `/mail/message/6`, and the shell's Back to `/mail` with the rows shown and no reader frame |
+| 3 | the list at `/mail`; the message at `/mail/message/6` in the wide window, with the list's rows still shown and the shell's history at 1 entry before and after; in the 480 px window the page's Back button went to `/mail`, the row to `/mail/message/6` with the history from 1 entry to 2, and the shell's Back to `/mail` with the rows shown and no reader frame |
 | 4 | `/mail/compose/1?fresh`, a Subject field in the frame, 1 browser window before and after |
 | 5 | see below |
-| 6 | 0 requests under `/wails/`, 0 errors, warnings and rejections, 1 document (`/app/mail/`) |
-| 7 | 0 window buttons; after the double click and the right click: no request, no warning, no menu, the same window and address |
+| 6 | 0 calls of the desktop shell (no fetch under `/wails/`, no block by the content policy), 0 errors, warnings and rejections, 1 document (`/app/mail/`): during the steps, after the tab's return, and with the second app in front |
+| 7 | 0 window buttons; after the double click and the right click: no call of the shell, no warning, no menu, the same window and address |
 
 Item 5, by maild's log and the test's clock:
 
 | Step | Run 1 | Run 2 |
 | --- | --- | --- |
 | 1. visible | count 1 | count 1 |
-| 2. the tab hidden | count 0 after 90 s (the test's clock, from the second tab's opening) | count 0 after 90 s |
-| 3. visible again | count 1 after 1.1 s; the counts in order were 1, 0, 1, and the page saw `visible`, `hidden`, `visible`; maild logged 2 connections of `frostmail-app` in the run, 1 before the hide and 1 after | count 1 after 0.9 s; the same counts and visibility |
+| 2. the tab hidden | count 0 after 91 s (the test's clock, from the second tab's opening) | count 0 after 90 s |
+| 3. visible again | count 1 after 1.1 s; the counts in order were 1, 0, 1, and the page saw `visible`, `hidden`, `visible`; maild logged 2 connections of `frostmail-app` in the run, 1 before the hide and 1 after | count 1 after 0.9 s; the same counts, visibility and connections |
 | 4. a second app in front for 100 s | mail's frame kept, not drawn, hidden by the shell's `section`; the count stayed 1 | the same |
 | 5. the page closed | count 0 at the test's first reading after the page left | the same |
 
@@ -216,9 +227,10 @@ of Phase 2's second part. The test records the count there and does not
 fail on it.
 
 What the runs do not show: how long a hidden page stays attended on
-another browser, or with lodge's own limit changed (both runs saw 90 s
-on the test's clock); a hidden page in a browser that freezes background
-tabs; a phone.
+another browser, or with lodge's own limit changed (the 6 full runs saw
+90 or 91 s on the test's clock); a hidden page in a browser that freezes
+background tabs; a phone; a call of the shell or a warning during the
+page's start (item 6).
 
 **The failure cases,** each on a build from a tree with the change, which
 was not committed:
@@ -233,17 +245,46 @@ was not committed:
    5, and failed on step 2 after its 240 s, `Timed out waiting for the
    hidden page no longer attended`. maild's count stayed 1 from the
    page's subscribe until the failed test ended, 242 s later.
+3. **A message's route pushed in a wide window** (1 changed line of
+   `lodge/shell.ts`, `replace: false`): the run passed items 1, 7 and 2
+   and failed on item 3, `opening a message in a wide window took the
+   shell's history from 1 entries to 2: its route must replace the
+   list's`.
+4. **A call of the desktop shell when the page returns** (5 added lines
+   of `rpc/transport/lodge.ts`: on `visibilitychange` to visible, the
+   shell's `badge`, with its failure caught): the run passed every step
+   before the tab's return and failed on item 6's reading after it, `the
+   page called the desktop shell after the tab's return: ['fetch
+   http://127.0.0.1:45355/wails/runtime', 'blocked by connect-src:
+   http://127.0.0.1:45355/wails/runtime']`.
 
-**What the first runs found, and what changed:**
+Cases 1 and 2 ran on the test's first form, and case 3 on its form before
+item 6's change; the assertions they failed on did not change after.
+
+**What the runs found, and what changed:**
 
 - No fix of the UI was needed: no page in Lodge called the desktop
   shell, and no window opened in place of a route, in the steps the test
   takes. The steps are the 7 items; the rest of the UI in Lodge is Phase
   2's and Phase 4's.
-- The test's own first form was wrong 2 times, and this plan with it:
-  item 3 (above), and item 7, whose first check took the page's block of
-  the browser's own menu, which it does everywhere outside a text field
-  (`MainWindow.tsx`), for a window menu.
+- **In Lodge a call of the desktop shell cannot leave the page:** the
+  app's content policy blocks the fetch, and the caller gets a network
+  error (case 4, and a probe that sent the fetch by hand).
+- **Item 6 was first read wrong.** The test's first form looked for a
+  request under `/wails/` in the browser's list of the page's requests,
+  and this record said that list covered the document from its start.
+  Case 4 passed on that form: the policy blocks the fetch, so the list
+  never holds it. The test now hears the fetch and the block, and case
+  4 fails on it. The 2 passing runs above are of that form.
+- The test's own first form was wrong 2 more times, and this plan with
+  it: item 3 (above), and item 7, whose first check took the page's
+  block of the browser's own menu, which it does everywhere outside a
+  text field (`MainWindow.tsx`), for a window menu.
+- **The review of `0da3a1cc`** (openbotgit[bot], 3 points) changed the
+  test: `--keep` cleared the directory it was given, and now removes
+  nothing; item 3 checked the wide window's layout and not its history
+  rule (case 3); item 6 was not read through the attendance steps (case
+  4).
 - maild got its debug line, in `internal/rpcserver`. Nothing under
   `cmd/frostmail-wails` changed.
 

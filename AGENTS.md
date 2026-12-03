@@ -201,7 +201,7 @@ build. Lodge serves the NSGo web build until Phase 3, the switch. Phase
 1 is done (2026-12-03): `make lodge-ui-app` stages the UI built in its
 Lodge mode, and `dev/lodge/ui-smoke.py` (`make lodge-ui-smoke
 LODGE_TOOLS=DIR`, by hand, on the host) passed 2 times on it in a
-disposable Lodge in headless Firefox, with its 2 failure cases (plan
+disposable Lodge in headless Firefox, with its 4 failure cases (plan
 0021, Phase 1, The record, which names what the runs do not show). It
 found that maild still counts mail attended while another Lodge app is
 in front. Phase 2, the comparison, is next: the owner says which of its

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "dev/ scripts (an option that names a directory to keep a run's files in)",
+  "correction": "A script that is given a directory to keep its files in removes nothing there: it takes a directory that does not exist yet or is empty, and refuses any other before it makes or removes a thing. Every refusal (a missing input, a missing tool) comes before the first write.",
+  "evidence": "frostmail#490 review of 0da3a1cc (openbotgit[bot]), dev/lodge/ui-smoke.py: --keep ran shutil.rmtree on the caller's directory before it checked the staged build, so a directory with a file in it lost the file and the run then stopped on the missing build. Guard: internal/lodge, TestUISmokeKeepRemovesNothing and TestUISmokeKeepTakesAnEmptyDirectory, which fail on the script before the fix",
+  "promoted_to": ""
+}

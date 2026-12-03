@@ -20,8 +20,8 @@ What it observes, by the plan's items:
      its debug log, through a hidden tab, a return, a second Lodge app in
      front, and the page's close. --attendance runs it; it waits for lodge
      to end a hidden page's session, so it takes minutes.
-  6. No desktop call leaves the page: no request of Wails' runtime, and no
-     error or warning in the page during the steps.
+  6. No desktop call leaves the page: no call of Wails' runtime, and no
+     error or warning in the page, during the steps and the attendance's.
   7. The frame has no window of its own: no window buttons, and nothing
      from a double click or a right click on the title bar.
 
@@ -46,11 +46,17 @@ ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 STAGED = Path("build/lodge-ui/apps/mail")
 SUBJECT = "Your trip to Lisbon: itinerary"
 
-# The page's own errors while the test runs: a call of the desktop shell
-# that left the page ends as a rejected promise or an error here.
+# What the page does wrong while the test runs, heard from the moment the
+# frame is found: its errors, warnings and rejected promises, and its calls
+# of the desktop shell. A call of the shell is a fetch of /wails/runtime on
+# the page's origin (@wailsio/runtime), which only the desktop's window
+# serves. In Lodge the app's content policy blocks it before a request
+# exists, so the browser's list of requests never shows one: the test hears
+# the fetch itself and the policy's block.
 WATCH_ERRORS = """
 if (!window.__smokeErrors) {
   window.__smokeErrors = [];
+  window.__smokeShell = [];
   window.addEventListener("error", (e) => window.__smokeErrors.push("error: " + e.message));
   window.addEventListener("unhandledrejection", (e) =>
     window.__smokeErrors.push("rejection: " + String(e.reason && e.reason.message || e.reason)));
@@ -58,15 +64,26 @@ if (!window.__smokeErrors) {
     const was = console[level].bind(console);
     console[level] = (...args) => { window.__smokeErrors.push(level + ": " + args.map(String).join(" ")); was(...args); };
   }
+  const wails = (url) => /\\/wails\\//.test(String(url));
+  const fetched = window.fetch.bind(window);
+  window.fetch = (...args) => {
+    const url = args[0] && args[0].url || args[0];
+    if (wails(url)) window.__smokeShell.push("fetch " + String(url));
+    return fetched(...args);
+  };
+  document.addEventListener("securitypolicyviolation", (e) => {
+    if (wails(e.blockedURI)) window.__smokeShell.push("blocked by " + e.violatedDirective + ": " + e.blockedURI);
+  });
   return true;
 }
 return false;
 """
 
-# The frame's requests of Wails' runtime, which only the desktop's window
-# serves: a call of the desktop shell from a page in Lodge would be one.
+# The page's calls of the desktop shell that the test heard, and any
+# request under /wails/ that the browser lists for the document.
 WAILS_REQUESTS = """
-return performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /\\/wails\\//.test(n));
+return (window.__smokeShell || []).concat(
+  performance.getEntriesByType("resource").map((e) => e.name).filter((n) => /\\/wails\\//.test(n)));
 """
 
 ROWS = """[...document.querySelectorAll('[role="option"][data-message-id]')]"""
@@ -142,8 +159,6 @@ def smoke(tools, staged, root, cleanup, attendance):
     def run(args):
         subprocess.run(args, env=env, check=True)
 
-    if not (staged/"web/index.html").is_file():
-        raise RuntimeError(f"{staged} has no web build: run make lodge-ui-app first")
     if (staged/"web/nsgo.json").exists():
         raise RuntimeError(f"{staged} holds nsgo.json: it is the NSGo client's web build, not the React UI's")
     (root/"run/lodge/apps").mkdir(parents=True)
@@ -278,9 +293,11 @@ def smoke(tools, staged, root, cleanup, attendance):
         raise RuntimeError(f"a window command on the title bar did something: {asked}, {menus} menus, "
                            f"{request(browser+'/window/rect')}, {url()}")
     seen["7 window buttons"] = 0
-    seen["7 title bar's double click and right click"] = "no request, no warning, no menu, the same window and address"
+    seen["7 title bar's double click and right click"] = "no call of the shell, no warning, no menu, the same window and address"
 
     # 2. The reader frame is the narrow one.
+    top()
+    entries = script("return history.length")
     frame_attrs = open_message()
     if frame_attrs["sandbox"] != "allow-popups allow-popups-to-escape-sandbox":
         raise RuntimeError(f"the reader frame's sandbox is {frame_attrs['sandbox']!r}")
@@ -299,6 +316,10 @@ def smoke(tools, staged, root, cleanup, attendance):
     # 3. Routes keep step. In a wide window the list stays beside the
     # message, and the message's route takes the list's place in history.
     message_url = message_route()
+    wide_before, wide_entries = entries, script("return history.length")
+    if wide_entries != entries:
+        raise RuntimeError(f"opening a message in a wide window took the shell's history from {entries} "
+                           f"entries to {wide_entries}: its route must replace the list's")
     enter_mail()
     if not script(f"return {ROWS}.length > 0"):
         raise RuntimeError("a wide window shows no list beside the open message")
@@ -312,8 +333,13 @@ def smoke(tools, staged, root, cleanup, attendance):
     press(back)
     top()
     wait("the list's route after the page's Back", lambda: url() == list_url, 10)
+    entries = script("return history.length")
     open_message()
     narrow_url = message_route()
+    narrow_entries = script("return history.length")
+    if narrow_entries != entries + 1:
+        raise RuntimeError(f"opening a message in a narrow window took the shell's history from {entries} "
+                           f"entries to {narrow_entries}: its route must be pushed")
     post("/back", {})
     try:
         wait("the list's route after Back", lambda: url() == list_url, 10)
@@ -324,6 +350,8 @@ def smoke(tools, staged, root, cleanup, attendance):
         f"""return !document.querySelector('iframe[title="Message"]') && {ROWS}.length > 0"""))
     seen["3 routes"] = {"list": list_url.removeprefix(origin), "wide": message_url.removeprefix(origin),
                         "narrow": narrow_url.removeprefix(origin), "after Back": url().removeprefix(origin)}
+    seen["3 the shell's history entries"] = {"wide, before and after the message": [wide_before, wide_entries],
+                                             "narrow, before and after": [entries, narrow_entries]}
     top()
     post("/window/rect", WIDE)
 
@@ -349,23 +377,29 @@ def smoke(tools, staged, root, cleanup, attendance):
     wait("the list's route after Compose", lambda: url() == list_url)
 
     # 6. No desktop call leaves the page.
-    enter_mail()
-    errors = script("return window.__smokeErrors || []")
-    if errors:
-        raise RuntimeError(f"the page's errors and warnings during the steps: {errors}")
-    wails = script(WAILS_REQUESTS)
-    if wails:
-        raise RuntimeError(f"the page asked for Wails' runtime: {wails}")
-    if len(documents) != 1:
-        raise RuntimeError(f"the frame loaded {len(documents)} documents during the steps: {documents}")
+    def quiet(after):
+        """Item 6's reading of the mail frame, which must still be its first document."""
+        enter_mail()
+        errors = script("return window.__smokeErrors || []")
+        if errors:
+            raise RuntimeError(f"the page's errors and warnings {after}: {errors}")
+        wails = script(WAILS_REQUESTS)
+        if wails:
+            raise RuntimeError(f"the page called the desktop shell {after}: {wails}")
+        if len(documents) != 1:
+            raise RuntimeError(f"the frame loaded {len(documents)} documents {after}: {documents}")
+
+    quiet("during the steps")
     seen["6 documents the frame loaded"] = documents
     seen["6 errors and warnings"] = 0
-    seen["6 requests of Wails' runtime"] = 0
+    seen["6 calls of the desktop shell"] = 0
 
     # 5. Attendance follows the page.
     if attendance:
-        for key, value in follow_attendance(attended, browser, post, script, top, enter_mail, url, origin).items():
+        for key, value in follow_attendance(attended, browser, post, script, top, enter_mail, url, origin,
+                                            quiet).items():
             seen["5."+key] = value
+        seen["6 read again"] = "after the tab's return, and with the second app in front: the same"
 
     for key in sorted(seen):
         print(f"  {key}: {seen[key]}")
@@ -373,7 +407,7 @@ def smoke(tools, staged, root, cleanup, attendance):
           + (", attendance through a hide and a return" if attendance else ""))
 
 
-def follow_attendance(attended, browser, post, script, top, enter_mail, url, origin):
+def follow_attendance(attended, browser, post, script, top, enter_mail, url, origin, quiet):
     """Follow maild's attended count on 1 page that stays open (item 5)."""
     record = {}
     attended.until("the visible page counted attended", 1, 30)
@@ -405,6 +439,7 @@ def follow_attendance(attended, browser, post, script, top, enter_mail, url, ori
         raise RuntimeError(f"the mail page saw its visibility as {seen}: the tab was not hidden 1 time")
     record["3 the page's visibility"] = seen
     record["3 maild's counts"] = attended.counts()
+    quiet("after the tab's return")
 
     # 4. Another Lodge app in front, with the tab still visible.
     top()
@@ -430,6 +465,9 @@ def follow_attendance(attended, browser, post, script, top, enter_mail, url, ori
     time.sleep(behind)
     record[f"4 a second app in front for {behind} s: maild's counts"] = attended.counts()
     record["4 mail's frame"] = frame
+    # Mail's frame is kept, so its document can still be read.
+    quiet("with a second app in front")
+    top()
 
     # 5. The page closed.
     post("/url", {"url": "about:blank"})
@@ -445,12 +483,21 @@ if __name__ == "__main__":
                         help="also follow maild's attended count through a hide and a return (minutes)")
     parser.add_argument("--staged", type=Path, default=STAGED,
                         help="the staged app directory to run on, in place of make lodge-ui-app's")
-    parser.add_argument("--keep", type=Path, help="keep the Lodge root here, for its logs")
+    parser.add_argument("--keep", type=Path,
+                        help="keep the Lodge root in this new (or empty) directory, for its logs")
     args = parser.parse_args()
+    # Nothing is made or removed before these hold: --keep takes a
+    # directory that does not exist yet, or an empty one, and never clears one.
+    if not (args.staged/"web/index.html").is_file():
+        parser.exit(2, f"ui-smoke: {args.staged} has no web build: run make lodge-ui-app first\n")
+    if args.keep and args.keep.exists() and (not args.keep.is_dir() or any(args.keep.iterdir())):
+        parser.exit(2, f"ui-smoke: --keep {args.keep} exists and is not an empty directory: "
+                       "name a new one; this test removes nothing there\n")
+    if not (args.tools/"lodge/lodge-e2e").is_file():
+        parser.exit(2, f"ui-smoke: {args.tools} has no lodge/lodge-e2e: it is not a directory of Lodge's test tools\n")
     with ExitStack() as cleanup:
         if args.keep:
-            shutil.rmtree(args.keep, ignore_errors=True)
-            args.keep.mkdir(parents=True)
+            args.keep.mkdir(parents=True, exist_ok=True)
             args.keep.chmod(0o700)  # maild wants its socket's directory private
             root = args.keep.resolve()
         else:
