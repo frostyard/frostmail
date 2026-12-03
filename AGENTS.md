@@ -122,7 +122,8 @@ are left, which waits on NSGo.
 
 Plan 0017 ([NSGo as the only client](docs/plans/0017-nsgo-as-the-only-client.md))
 and [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)
-(Accepted, 2026-11-24) make the NSGo client the only client, in 3 steps:
+(Accepted, 2026-11-24; superseded for the Linux desktop by ADR-0066 on
+2026-12-02) make the NSGo client the only client, in 3 steps:
 the default on the desktop, MyGo removed on Linux and Windows, then the
 React app's place in Lodge. The owner answered the plan's questions the
 same day. Of Phase 2, the NSGo client keeps its window, its panes' widths
@@ -161,17 +162,19 @@ the reader frame's own sandbox is next.
 
 Plan 0020 ([the Wails client](docs/plans/0020-the-wails-client.md)) and
 [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)
-(Proposed, 2026-12-02: Brian asked for the port that day, and accepting the
-ADR is his) bring the desktop app to Wails v3: the React UI of the first
-desktop app, restored from the history, with a Go shell in place of
-Tauri's Rust (`cmd/frostmail-wails`). Phase 1, the client on Linux, is
-built: it shows fixture mail in a GTK 4 window under Xvfb, and its live
-tests pass (plan 0020, Phase 1, which names what was not observed).
-Phase 2, on the owner's desktop, is open: Brian ran the build on a maild
-behind lodge on 2026-12-02 and said what he tested worked (plan 0020,
-The owner's first run, which names what his words do not cover). The
-NSGo client stays the released client; no Flatpak, installer or Lodge
-build holds the Wails client.
+(Accepted, Brian, 2026-12-02; it supersedes ADR-0063 for the Linux desktop,
+and ADR-0063 stands for Windows and Lodge) bring the desktop app to Wails
+v3: the React UI of the first desktop app, restored from the history,
+with a Go shell in place of Tauri's Rust (`cmd/frostmail-wails`). Phase
+1, the client on Linux, is built and merged (#473, 2026-12-02): it shows
+fixture mail in a GTK 4 window under Xvfb, and its live tests pass (plan
+0020, Phase 1, which names what was not observed). Phase 2, on the
+owner's desktop, is closed (2026-12-02): Brian accepted closing it on his
+word, without its "Done when" evidence, after he ran the client on a
+maild behind lodge and said his desktop testing succeeded and that Quit
+saved an open draft (plan 0020, Phase 2, Closed on the owner's word,
+which names each missing piece). Phase 3 is next. The NSGo client stays the released client; no Flatpak,
+installer or Lodge build holds the Wails client.
 
 ## Two kinds of agent work
 
@@ -238,7 +241,7 @@ build holds the Wails client.
   `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
   icon) and `launcher`, which shows the All Inboxes count on the launcher
   icon on Linux (Unity's LauncherEntry signal; no Flatpak permission).
-- `cmd/frostmail-wails`: the Wails client (ADR-0066, proposed), a module of
+- `cmd/frostmail-wails`: the Wails client (ADR-0066), a module of
   its own (`cmd/frostmail-wails/go.mod`) on Wails v3, with cgo, GTK 4 and
   WebKitGTK 6.0. The Go shell: `bridge.go` (the `maild` stream, a line
   bridge per window that parses nothing), `shell.go` (`Shell`, the only

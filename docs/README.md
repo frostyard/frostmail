@@ -78,10 +78,10 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0060 — Close to the tray is an opt-in setting; the tray icon shows while the app runs](adr/0060-close-to-the-tray-is-an-opt-in-setting.md) (Accepted)
 - [0061 — Share the mail client with NSGo](adr/0061-share-the-mail-client-with-nsgo.md) (Accepted)
 - [0062 — Give the NSGo client the Frostyard look from the shared kit](adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md) (Accepted)
-- [0063 — Make the NSGo client the only client](adr/0063-make-the-nsgo-client-the-only-client.md) (Accepted)
+- [0063 — Make the NSGo client the only client](adr/0063-make-the-nsgo-client-the-only-client.md) (Accepted; superseded for the Linux desktop by 0066)
 - [0064 — Attach the candidate's Windows installer to each release](adr/0064-attach-the-candidates-windows-installer-to-each-release.md) (Proposed)
 - [0065 — Delete a draft's server copy only when its content proves it](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md) (Proposed)
-- [0066 — Draw the desktop app in a Wails window](adr/0066-draw-the-desktop-app-in-a-wails-window.md) (Proposed)
+- [0066 — Draw the desktop app in a Wails window](adr/0066-draw-the-desktop-app-in-a-wails-window.md) (Accepted)
 
 ### Design
 
@@ -132,7 +132,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0017 — NSGo as the only client](plans/0017-nsgo-as-the-only-client.md): from 2 desktop clients to 1 in FrostMail, Frostnotes and PocketGo, and a release of each; accepted in its order and answers (2026-11-24); FrostMail's Phase 2 done on Brian's report of its gate (the plan's Phase 2, The gate, names what it lacks), Phases 3 and 3.5 built and not released; Frostnotes (2026-11-25) and PocketGo, retired (2026-11-26), left it
 - [0018 — The Windows installer on each release](plans/0018-the-windows-installer-on-each-release.md): the installer built and attested at the candidate, its reader checked on WebView2, gated before `make bump`, and attached to the release; proposed (2026-11-29)
 - [0019 — Prove a draft copy before deleting it](plans/0019-prove-a-draft-copy-before-deleting-it.md): tag every Drafts copy, then delete a copy only when its Message-ID and tag match on the server ([ADR-0065](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md), #449); proposed (2026-12-02)
-- [0020 — The Wails client](plans/0020-the-wails-client.md): the React UI restored, with a Go shell on Wails v3 beside the NSGo client ([ADR-0066](adr/0066-draw-the-desktop-app-in-a-wails-window.md)); proposed (2026-12-02), Phase 1 built
+- [0020 — The Wails client](plans/0020-the-wails-client.md): the React UI restored, with a Go shell on Wails v3 beside the NSGo client ([ADR-0066](adr/0066-draw-the-desktop-app-in-a-wails-window.md)); in progress: Phase 1 built and merged, and Phase 2 closed on Brian's word without its evidence (2026-12-02; the plan's Phase 2 names what is missing)
 
 ## Conventions
 

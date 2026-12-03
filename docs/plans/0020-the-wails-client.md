@@ -1,9 +1,11 @@
 # Plan 0020: The Wails client
 
-- **Status:** Proposed (2026-12-02), with
+- **Status:** In progress, with
   [ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)
-  (Proposed). Phase 1 is built. Phase 2 has the owner's first run
-  (2026-12-02) and is open. No later phase has started.
+  (Accepted, Brian, 2026-12-02). Phase 1 is built and merged (#473,
+  2026-12-02). Phase 2 is closed (2026-12-02): Brian accepted closing it
+  on his word, without its "Done when" evidence (Phase 2, Closed on the
+  owner's word, names what is missing). No later phase has started.
 
 This plan brings the desktop app to Wails v3: the React UI of the first
 desktop app, restored, with a Go shell in place of Tauri's Rust
@@ -86,7 +88,7 @@ mail, or a maild behind lodge.
 The shell passes `go vet` for Windows and was built for no Windows
 artifact. No person has used the app.
 
-## Phase 2 — On the owner's desktop
+## Phase 2 — On the owner's desktop (closed 2026-12-02, on the owner's word)
 
 - The owner runs the client on his desktop against a maild of fixture
   mail, then against his own.
@@ -108,6 +110,44 @@ Phase 1 did not observe (the window's frame on his compositor, the tray
 icon, the accent color, notifications, spelling, a dropped file, the
 launcher's count, Quit's saving of a draft). The phase stays open until
 the record has them.
+
+### The owner's second report (2026-12-02)
+
+After #473 merged, Brian accepted ADR-0066 with these words: "desktop
+testing all succeed, draft saved on quit".
+
+What this shows: on his desktop, Quit with a draft open saved the draft,
+which neither Phase 1 nor his first run observed; and his own testing of
+the client on his desktop found nothing wrong. What it does not say: the
+build he ran (Quit's wait for a compose window's save came with commit
+5c33ac64), what his testing held, whether he sent mail, and what he saw
+of each other item Phase 1 did not observe (the window's frame on his
+compositor, the tray icon, the accent color, notifications, spelling, a
+dropped file, the launcher's count). The 2 open questions below are not
+answered by it.
+
+### Closed on the owner's word (2026-12-02)
+
+Asked whether Phase 2 closes on his word or on a record of what he
+tested, Brian answered: "close it on my word". Brian accepted closing the
+phase without this evidence, which its "Done when" asks for and no record
+holds:
+
+- the build he ran;
+- what his testing held, and whether he read and sent mail with it;
+- what he saw of each item Phase 1 did not observe, other than a maild
+  behind lodge and Quit's saving of an open draft: the window's frame on
+  his compositor, the tray icon, the accent color, notifications, the
+  title bar's window menu, a drag or resize by the frame, spelling, a
+  dropped file, and the launcher's count.
+
+What the phase does have: his 2 reports above, that everything he tested
+worked on a maild behind lodge, that his desktop testing succeeded, and
+that Quit saved an open draft.
+
+The 2 open questions below were this phase's to answer and are not
+answered: the client keeps the desktop's accent color and GTK's
+client-side frame until he says otherwise.
 
 ## Phase 3 — What the NSGo client has that this one lacks
 
@@ -145,11 +185,11 @@ the record has them.
 ## Open questions
 
 - **Does the desktop's accent color replace Frostyard's?** The client
-  takes the desktop's when the settings portal names one. The owner
-  decides in Phase 2, on his desktop.
+  takes the desktop's when the settings portal names one. Phase 2 closed
+  without his answer; it does, until he says otherwise.
 - **Does the window keep GTK's client-side frame?** It gives the shadow
-  and the resize border. `FROSTMAIL_CSD=0` turns it off. The owner decides
-  in Phase 2.
+  and the resize border. `FROSTMAIL_CSD=0` turns it off. Phase 2 closed
+  without his answer; it does, until he says otherwise.
 
 ## References
 

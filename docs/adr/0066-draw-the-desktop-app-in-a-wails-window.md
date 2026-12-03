@@ -1,6 +1,6 @@
 # 0066 — Draw the desktop app in a Wails window
 
-- **Status:** Proposed (Brian asked for the port on 2026-12-02; accepting it is his)
+- **Status:** Accepted (Brian, 2026-12-02)
 - **Date:** 2026-12-02
 
 ## Context
@@ -95,8 +95,9 @@ needs cgo, GTK 4 and WebKitGTK 6.0, which maild and mailctl must not.
   Flatpak and the Windows installer to this one.
   [Plan 0020](../plans/0020-the-wails-client.md) holds the order.
 
-This ADR proposes to supersede ADR-0063's choice of the NSGo client for
-the desktop. ADR-0063 stands until the owner accepts this one.
+This ADR supersedes ADR-0063's choice of the NSGo client for the Linux
+desktop. ADR-0063 stands for Windows and for Lodge, which this ADR does
+not decide.
 
 ## Consequences
 
@@ -149,4 +150,4 @@ the desktop. ADR-0063 stands until the owner accepts this one.
   [ADR-0005](0005-html-mail-rendering.md),
   [ADR-0009](0009-ui-architecture.md),
   [ADR-0036](0036-reader-links-open-as-new-window-requests.md)
-- Proposes to supersede: [ADR-0063](0063-make-the-nsgo-client-the-only-client.md)
+- Supersedes, for the Linux desktop: [ADR-0063](0063-make-the-nsgo-client-the-only-client.md)
