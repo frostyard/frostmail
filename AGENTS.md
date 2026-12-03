@@ -242,7 +242,11 @@ on a hint of the page's, on both engines, and
 [ADR-0071](docs/adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
 (Accepted, Brian, 2026-12-03) gives every web view of the Wails client a proxy
 that sends nothing on, the shell's sink (`cmd/frostmail-wails/sink.go`;
-plan 0022, Phase 2, The first step). Wails v3.0.0 has no public place
+plan 0022, Phase 2, The first step). The reader's proof in 2 forms, the
+link test's additions and the 4 checks are built and run on Linux and on
+the Windows VM (plan 0022, Phase 2, The reader's proof, which names 2
+differences from "Done when" that the owner has not accepted, and what
+no run shows); CI ran them on the pull request, and not yet on main. Wails v3.0.0 has no public place
 for the page's policy on WebView2, so the shell reads a window's web
 view out of Wails' window by reflection and sets the policy with
 WebView2's own COM calls, from Go with no cgo
@@ -256,7 +260,7 @@ VM, and each property's failure case fails (2026-12-03; plan 0022,
 Phase 1, The record, which names what the runs do not show). CI's job
 "Windows app (native window)" runs them in a WebView2 window on its
 runner, on main too (plan 0022, Phase 1, On CI). The reader's proof on
-a Windows desktop (Phase 2) is not done, and the frame, the menus, the
+a Windows desktop (Phase 2) is built and not merged, and the frame, the menus, the
 accent and the installer are not built. Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan

@@ -17,8 +17,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
-
-	"github.com/frostyard/frostmail/internal/desktop/opener"
 )
 
 // The native side of a window on Windows is WebView2's. Wails v3.0.0 gives
@@ -549,6 +547,8 @@ func onNavigation(_, args unsafe.Pointer) {
 	// An address that cannot be read is refused with the rest.
 	if err := comCall(args, navigationPutCancel, 1); err != nil && h != nil {
 		h.app.Logger.Error("a navigation was not refused", "err", err)
+	} else if h != nil {
+		h.app.Logger.Debug("a navigation was refused", "target", uri)
 	}
 }
 
@@ -617,16 +617,10 @@ func onNewWindow(_, args unsafe.Pointer) {
 		h.app.Logger.Error("a new window was not refused", "err", err)
 	}
 	uri, err := comString(args, argsGetURI)
-	if err != nil || h == nil || !comBool(args, newWindowGetIsUserInitiated) {
+	if err != nil || h == nil {
 		return
 	}
-	if link, err := (opener.Opener{}).CheckURL(uri); err == nil {
-		go func() {
-			if err := h.openTarget(link, false); err != nil {
-				h.app.Logger.Warn("open a link", "err", err)
-			}
-		}()
-	}
+	h.linkAsked(uri, comBool(args, newWindowGetIsUserInitiated))
 }
 
 func (h *host) setTitle(w application.Window, title string) { w.SetTitle(title) }

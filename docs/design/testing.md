@@ -16,8 +16,8 @@
 | NSGo client, real window | The same suite in a GTK 4 window with the platform's own input (`TestMain` is `nsgotest.Main`). The tours' `app.Screenshot` calls are PNGs there. No workflow skips on a target | `make nsgo-live`, under Xvfb |
 | Wails client, UI | `cmd/frostmail-wails/frontend/src/**/*.test.{ts,tsx}`: Vitest on happy-dom, against `rpc/mock`, with the shell's modules (`src/shell`) mocked where a test needs an answer of the shell | `make wails-ui-check` |
 | Wails client, shell | `cmd/frostmail-wails/shell_test.go`: the navigation policy, the parts cache and its policies, the windows' roles, the line bridge on a socket, the desktop's settings as the page reads them, and the page's and the shell's lists of calls | `make wails-test` |
-| Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files raw in the reader's frame, against a canary; a page that asks its window to go elsewhere; links pressed with the X server's pointer (`xdotool`); hints and presses that would connect, against the web view's proxy ([the observer at the sink](#the-observer-at-the-sink)) | `make wails-live`, under Xvfb |
-| Wails client, real WebView2 window | The same tests on a Windows desktop, with `cmd/frostmail-wails/live_windows_test.go`: links pressed through WebView2's own input; the web view is found by the read of [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and has the policy; the web view Wails makes after the browser process is ended refuses as the first did. `FROSTMAIL_LIVE_SKIP` leaves a part of the policy off for a failure case ([design/desktop.md](desktop.md#the-page-policy-on-webview2)), on both platforms the sink (`proxy`) | `scripts\wails-live.ps1`: CI's job "Windows app (native window)", on its runner, and by hand on a Windows desktop |
+| Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files in the reader's frame, raw and as maild's renderer writes them (`internal/render`, which the test imports), against a canary; a page that asks its window to go elsewhere; 5 links pressed with the X server's pointer (`xdotool`), with what the web view's handlers received for each; hints and presses that would connect, against the web view's proxy ([the observer at the sink](#the-observer-at-the-sink)). 4 lines of the output begin "check 1" to "check 4", each with what it observed (plan 0022, Phase 2) | `make wails-live`, under Xvfb |
+| Wails client, real WebView2 window | The same tests on a Windows desktop, with `cmd/frostmail-wails/live_windows_test.go`: links pressed through WebView2's own input; the web view is found by the read of [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and has the policy; the web view Wails makes after the browser process is ended refuses as the first did. `FROSTMAIL_LIVE_SKIP` leaves a part of the policy off for a failure case ([design/desktop.md](desktop.md#the-page-policy-on-webview2)), on both platforms the sink (`proxy`) and the content security policy (`csp`) | `scripts\wails-live.ps1`: CI's job "Windows app (native window)", on its runner, and by hand on a Windows desktop |
 
 ## The NSGo client's live suite
 
@@ -144,6 +144,23 @@ address. The request must be in the observer's list. That shows that the
 observer sees what a web view starts; with the sink left off
 (`FROSTMAIL_LIVE_SKIP=proxy`) the test fails on it, and on the
 connections that reach the canary.
+
+**What the handlers received** (`listen`, `heard`). The shell logs, for
+debugging, each link a page asked a window for with what became of it
+(`linkAsked`: it opens, or it was not opened and why), and each
+navigation it refused, with the address as the handler got it. The tests
+wrap the app's log and keep those lines. So the link test can tell 2
+things apart that both leave the opener's log empty: a link the opener
+refused, and a link no handler was asked about. For a refused link it
+asserts first that the handler received the address as the message wrote
+it. A link the engine refuses by itself (`liveEngineRefuses`: a `file:`
+address, on both engines) is printed as that, and the opener's refusal
+of it is the opener's own tests' (`internal/desktop/opener`).
+
+**The content security policy left off** (`FROSTMAIL_LIVE_SKIP=csp`).
+The test program wraps the asset server's middleware and takes the
+policy's header off every answer, so the frame inherits none. No code of
+the app's has a switch for it.
 
 **What the observer does not see:**
 
