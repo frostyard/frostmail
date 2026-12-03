@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "proven Gmail draft copy deletion with an unknown Trash role",
+  "correction": "A missing local Trash role must defer a proven Gmail draft-copy removal in the existing bounded draft-copy retry, not settle it. A role lookup that returns store.ErrNotFound otherwise reaches undo/FailOp and discards the persisted op before a listing names Trash, which leaves the proven copy in Trash. Other role lookup errors still propagate, and the 7-day kept limit still settles the op as kept notProven.",
+  "evidence": "Review round 2 on head c81eac1b10f21a89a99b32e89aef228f0bf23ed3; TestGmailMissingTrashRoleDefersBeforeSettling fails against the old role-miss path (queued ops = [], want the deferred op with an attempt) and passes after the deferral, including the later op replaying and the copy being finished once the role is known.",
+  "promoted_to": ""
+}
