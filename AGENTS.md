@@ -182,8 +182,11 @@ is closed (2026-12-03): the Flatpak's build holds the Wails client as the app,
 with the NSGo client behind `FROSTMAIL_UI=nsgo` for 1 release
 ([ADR-0067](docs/adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
 Accepted, Brian, 2026-12-03; #482). `v0.13.0` (2026-12-03) is the first
-release whose Flatpak holds it, promoted from `v0.13.0-rc.1`; the release
-after it removes the NSGo client from the Flatpak (ADR-0067). Brian
+release whose Flatpak holds it, promoted from `v0.13.0-rc.1`. The NSGo
+client's removal from the Flatpak, which ADR-0067 sets for the release
+after it, is built and not released: the manifest builds the Wails client
+alone, and the launcher ignores `FROSTMAIL_UI=nsgo` with a line on its
+error output. Brian
 reported that the clean-install gate passed in a fresh VM, and accepted
 closing the phase on his word, without its "Done when" evidence: no
 record holds what the gate observed (plan 0020, Phase 4, Closed on the
@@ -288,8 +291,9 @@ Windows' installer and Lodge's build still hold the NSGo client.
   `go-sources.json`), the launcher `frostmail.sh`, the Background helper and
   a smoke test ([ADR-0046](docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md)).
   The app is the Wails client (`/app/libexec/frostmail-wails`,
-  `scripts/build-wails-native.sh`); the NSGo client stays for 1 release
-  behind `FROSTMAIL_UI=nsgo`. The Flatpak's build has no network, so the
+  `scripts/build-wails-native.sh`), the only client it builds: `v0.13.0`
+  held the NSGo client too, behind `FROSTMAIL_UI=nsgo`, which the launcher
+  now ignores as it ignores `mygo`. The Flatpak's build has no network, so the
   workflow's `ui` job builds the client's UI first (`make wails-ui`) and
   the `flatpak` job puts it at `cmd/frostmail-wails/frontend/dist`
   ([ADR-0067](docs/adr/0067-the-flatpak-takes-the-ui-as-built-files.md));
@@ -332,8 +336,9 @@ Windows' installer and Lodge's build still hold the NSGo client.
   required check "Race detector" passes only when every shard passed
   (`internal/workflowcheck` holds this).
 - `make flatpak-sources` regenerates the Flatpak's `go-sources.json`. Run it
-  after any change to a `go.mod` or `go.sum`, the 2 clients' among them
-  (`cmd/frostmail-wails`, `cmd/frostmail-nsgo`); CI's job
+  after any change to the root's `go.mod` or `go.sum` or the Wails
+  client's (`cmd/frostmail-wails`); the NSGo client's module is not in the
+  file since the Flatpak dropped that client. CI's job
   "Flatpak sources (make flatpak-sources)" fails on a stale file.
 - The Wails client's gates run where GTK 4 and WebKitGTK 6.0 are (the nsl
   machine, CI's job "Wails client (UI checks, live window)"), not on the

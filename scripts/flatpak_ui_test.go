@@ -113,6 +113,13 @@ func TestFlatpakManifestBuildsAndChecksTheWailsClient(t *testing.T) {
 			t.Errorf("the manifest does not hold %s", want)
 		}
 	}
+	// The Flatpak held the NSGo client for 1 release, v0.13.0, and holds it
+	// no longer (ADR-0067): the manifest neither builds nor installs it.
+	for _, gone := range []string{"frostmail-nsgo", "build-nsgo-native.sh"} {
+		if strings.Contains(manifest, gone) {
+			t.Errorf("the manifest names %s: the Flatpak holds no NSGo client", gone)
+		}
+	}
 	// The directory source must not skip the client's directory or the UI.
 	for _, skipped := range []string{`"cmd"`, `"cmd/frostmail-wails"`, `"cmd/frostmail-wails/frontend"`, `"` + uiDist + `"`} {
 		if strings.Contains(manifest, skipped) {

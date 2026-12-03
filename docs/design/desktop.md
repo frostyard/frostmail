@@ -59,11 +59,12 @@ Rationale: [ADR-0045](../adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md),
 and core's
 [Plan 0010, Phase 5](https://github.com/frostyard/core/blob/main/docs/plans/0010-suite-packaging.md).
 `packaging/flatpak/org.frostyard.Frostmail.json` builds the app inside the
-GNOME 51 SDK, offline: maild and mailctl, the Wails client
+GNOME 51 SDK, offline: maild and mailctl, and the Wails client
 (`scripts/build-wails-native.sh`, with cgo on the SDK's GTK 4 and
-WebKitGTK 6.0), and the NSGo client, which the Flatpak holds for 1 release,
+WebKitGTK 6.0). The Flatpak held the NSGo client too for 1 release,
 `v0.13.0`
-([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)).
+([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)),
+and its build holds it no longer.
 
 - **The UI.** The Wails client embeds its built UI, which the Flatpak's
   build cannot make: it has no network and no Node. The workflow's `ui`
@@ -144,13 +145,13 @@ click and the move from a host maild.
   `/app/libexec/frostmail-open` (a POSIX sh helper, `packaging/flatpak/open.sh`,
   which a notification's click runs).
   `flatpak run --command=mailctl org.frostyard.Frostmail` works.
-  `/app/libexec/frostmail-nsgo`, the NSGo client
+  The NSGo client
   ([ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md)), the
-  app before this one, stays for 1 release after the switch (ADR-0067),
-  which is `v0.13.0`: `FROSTMAIL_UI=nsgo` starts it, and the release
-  after removes it. The
-  MyGo client, which `FROSTMAIL_UI=mygo` started up to `v0.10.0`, is gone:
-  the launcher ignores that value, says so on its error output, and
+  app before this one, stayed for 1 release after the switch (ADR-0067),
+  `v0.13.0`, where `FROSTMAIL_UI=nsgo` started it. The build holds it no
+  longer, and no `/app/libexec/frostmail-nsgo`. The MyGo client, which
+  `FROSTMAIL_UI=mygo` started up to `v0.10.0`, is gone too. The launcher
+  ignores each of the 2 values, says so on its error output, and
   starts the Wails client.
 - **Modes.** `maild -mode` prints `local` or `lodge`, from `app.json` in the
   config directory: a non-empty `lodge` key is lodge mode, anything else
@@ -296,9 +297,10 @@ click and the move from a host maild.
   it is not there.
   `FROSTMAIL_BIN_DIR` points it at host-built binaries. It also holds that
   the launcher runs the Wails client with a notification's arguments,
-  that `FROSTMAIL_UI=nsgo` runs the NSGo client with them and no other
-  value does, and that `FROSTMAIL_UI=mygo` is ignored with a line on the
-  error output and never runs a `frostmail-app`. The change of mode has unit tests on its
+  and that `FROSTMAIL_UI=nsgo` and `FROSTMAIL_UI=mygo` are each ignored
+  with a line on the error output: the start runs the Wails client with
+  those arguments, and never a `frostmail-nsgo` or a `frostmail-app`,
+  though the test puts both there. The change of mode has unit tests on its
   order (`internal/desktop/settings`). The file chooser portal itself needs
   the real-desktop checks of plan 0013.
 
