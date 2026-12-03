@@ -1,11 +1,13 @@
 """Exercise the Wails client's React UI as Lodge's mail app, in a disposable Lodge.
 
-Plan 0021, Phase 1 (ADR-0068). Supply a tools directory containing
-lodge/{lodge-e2e,lodgectl,shell}, geckodriver and firefox/firefox, as
-dev/lodge/nsgo-smoke.py takes. Run from the FrostMail repository root, after
-make lodge-ui-app: it runs on that target's staged app directory
-(build/lodge-ui/apps/mail) and a maild built from this tree, on the fixture
-mail of tools/uifixture. Firefox runs headless.
+Plan 0021 (ADR-0068). Supply a tools directory containing
+lodge/{lodge-e2e,lodgectl,shell}, geckodriver and firefox/firefox. Run from
+the FrostMail repository root, after make lodge-ui-app: it runs on that
+target's staged app directory (build/lodge-ui/apps/mail) and a maild built
+from this tree, on the fixture mail of tools/uifixture. Firefox runs headless.
+
+With --deb FILE it runs on what that .deb installs (make deb): dpkg-deb
+extracts the package into the Lodge root, and its maild serves its web build.
 
 What it observes, by the plan's items:
 
@@ -24,6 +26,10 @@ What it observes, by the plan's items:
      error or warning in the page, during the steps and the attendance's.
   7. The frame has no window of its own: no window buttons, and nothing
      from a double click or a right click on the title bar.
+  8. The other modules have routes: /mail/calendar, /mail/people and
+     /mail/tasks each show their module when entered directly and after a
+     reload, as the NSGo web build's URLs did; the module bar's choice is
+     the shell's address, and Back returns to the module.
 
 --staged DIR runs on another staged app directory: the plan's failure cases
 are builds with 1 change, staged beside the real one.
@@ -136,7 +142,7 @@ class Attended:
         return time.monotonic() - started
 
 
-def smoke(tools, staged, root, cleanup, attendance):
+def smoke(tools, staged, root, cleanup, attendance, deb=None):
     env = dict(os.environ, LODGE_ROOT=str(root), FROSTMAIL_DATA_DIR=str(root/"data"),
                FROSTMAIL_CACHE_DIR=str(root/"cache"), XDG_CONFIG_HOME=str(root/"config"),
                XDG_STATE_HOME=str(root/"state"), FROSTMAIL_SECRETS="file",
@@ -159,19 +165,30 @@ def smoke(tools, staged, root, cleanup, attendance):
     def run(args):
         subprocess.run(args, env=env, check=True)
 
-    if (staged/"web/nsgo.json").exists():
-        raise RuntimeError(f"{staged} holds nsgo.json: it is the NSGo client's web build, not the React UI's")
     (root/"run/lodge/apps").mkdir(parents=True)
-    shutil.copytree(staged, root/"usr/share/lodge/apps/mail")
+    app = root/"usr/share/lodge/apps/mail"
+    if deb is not None:
+        subprocess.run(["dpkg-deb", "-x", str(deb), str(root)], check=True)
+        maild = root/"usr/bin/maild"
+        source = deb
+        print(f"maild and the web build from {deb}")
+    else:
+        shutil.copytree(staged, app)
+        subprocess.run(["go", "build", "-o", str(root)+"/", "./cmd/maild"], check=True)
+        maild = root/"maild"
+        source = staged
+    if not (app/"web/index.html").is_file():
+        raise RuntimeError(f"{source} holds no web build: {app.relative_to(root)}/web/index.html is missing")
+    if (app/"web/nsgo.json").exists():
+        raise RuntimeError(f"{source} holds nsgo.json: it is the NSGo client's web build, not the React UI's")
     if attendance:
         # A second app to put in front of mail: a page and a manifest, no daemon.
         aside = root/"usr/share/lodge/apps/aside"
         (aside/"web").mkdir(parents=True)
-        shutil.copy(staged/"web/icon.svg", aside/"web/icon.svg")
+        shutil.copy(app/"web/icon.svg", aside/"web/icon.svg")
         (aside/"web/index.html").write_text("<!doctype html><title>Aside</title><p>Aside</p>\n")
         (aside/"app.json").write_text(json.dumps({"contract": 1, "id": "aside", "name": "Aside", "icon": "icon.svg",
                                                   "version": "0.0.0-dev", "user": "aside", "key": "a"}))
-    subprocess.run(["go", "build", "-o", str(root)+"/", "./cmd/maild"], check=True)
     shutil.copytree(tools/"lodge/shell", root/"usr/share/lodge/shell")
     subprocess.run(["go", "build", "-o", str(root)+"/", "./tools/uifixture"], check=True)
     run([root/"uifixture", "-out", root/"data", "-showcase", "tools/uifixture/showcase"])
@@ -183,7 +200,7 @@ def smoke(tools, staged, root, cleanup, attendance):
     for kind, subject in [("login", "e2e@example.com"), ("node", "e2e-node")]:
         run([tools/"lodge/lodgectl", "allow", kind, subject])
     maild_log = root/"maild.log"
-    start([root/"maild", "--lodge", "-debug"], log=maild_log)
+    start([maild, "--lodge", "-debug"], log=maild_log)
     wait("maild app socket", (root/"run/lodge/apps/mail.sock").exists)
     run([tools/"lodge/lodgectl", "reload"])
     attended = Attended(maild_log)
@@ -390,7 +407,7 @@ def smoke(tools, staged, root, cleanup, attendance):
             raise RuntimeError(f"the frame loaded {len(documents)} documents {after}: {documents}")
 
     quiet("during the steps")
-    seen["6 documents the frame loaded"] = documents
+    seen["6 documents the frame loaded"] = list(documents)  # item 8 loads more
     seen["6 errors and warnings"] = 0
     seen["6 calls of the desktop shell"] = 0
 
@@ -401,9 +418,58 @@ def smoke(tools, staged, root, cleanup, attendance):
             seen["5."+key] = value
         seen["6 read again"] = "after the tab's return, and with the second app in front: the same"
 
+    # 8. The other modules have routes. Each entry loads the shell anew, so
+    # this comes after item 6's readings of the first document.
+    pressed = """const b = document.querySelector('[role="toolbar"][aria-label="Modules"] button[aria-pressed="true"]');
+        return b ? b.getAttribute("aria-label") : null"""
+
+    def module_shown(want):
+        enter_mail()
+        try:
+            wait(f"the {want} module", lambda: script(pressed) == want, 10)
+        except RuntimeError:
+            pass  # what is shown instead is the observation
+        return script(pressed)
+
+    modules = {}
+    for label in ("Calendar", "People", "Tasks"):
+        route = "/mail/"+label.lower()
+        top()
+        post("/url", {"url": origin+route})
+        entered = module_shown(label)
+        top()
+        post("/refresh", {})
+        reloaded = module_shown(label)
+        top()
+        address = url().removeprefix(origin)
+        if (entered, reloaded, address) != (label, label, route):
+            raise RuntimeError(f"at {route} the module shown is {entered!r}, after a reload {reloaded!r}, "
+                               f"and the shell's address is {address}")
+        modules[route] = [entered, reloaded]
+    seen["8 module routes, entered and reloaded"] = modules
+    # The module bar's choice is the shell's address, and Back's too.
+    enter_mail()
+    press(wait("the module bar's Mail button", lambda: script(
+        """return document.querySelector('[role="toolbar"][aria-label="Modules"] button[aria-label="Mail"]')""")))
+    top()
+    wait("the mail's route after the module bar's Mail", lambda: url() == list_url, 10)
+    post("/back", {})
+    try:
+        wait("the Tasks route after Back", lambda: url() == origin+"/mail/tasks", 10)
+    except RuntimeError:
+        raise RuntimeError(f"after Back from {list_url} the shell's address is {url()}, not /mail/tasks")
+    back_shows = module_shown("Tasks")
+    if back_shows != "Tasks":
+        raise RuntimeError(f"after Back to /mail/tasks the module shown is {back_shows!r}")
+    seen["8 the module bar's Mail, then Back"] = [list_url.removeprefix(origin), "/mail/tasks", back_shows]
+    late = script("return window.__smokeErrors || []") + script(WAILS_REQUESTS)
+    if late:
+        raise RuntimeError(f"the page's errors, warnings and shell calls at the modules' routes: {late}")
+
     for key in sorted(seen):
         print(f"  {key}: {seen[key]}")
-    print("PASS: mail, the narrow reader frame, routes, Compose as a route, no page error, no window buttons"
+    print("PASS: mail, the narrow reader frame, routes, Compose as a route, no page error, no window buttons, "
+          "the modules' routes"
           + (", attendance through a hide and a return" if attendance else ""))
 
 
@@ -483,12 +549,17 @@ if __name__ == "__main__":
                         help="also follow maild's attended count through a hide and a return (minutes)")
     parser.add_argument("--staged", type=Path, default=STAGED,
                         help="the staged app directory to run on, in place of make lodge-ui-app's")
+    parser.add_argument("--deb", type=Path,
+                        help="run on what this .deb installs (make deb's dist/frostyard-maild_*.deb), not on a staged build")
     parser.add_argument("--keep", type=Path,
                         help="keep the Lodge root in this new (or empty) directory, for its logs")
     args = parser.parse_args()
     # Nothing is made or removed before these hold: --keep takes a
     # directory that does not exist yet, or an empty one, and never clears one.
-    if not (args.staged/"web/index.html").is_file():
+    if args.deb is not None:
+        if not args.deb.is_file():
+            parser.exit(2, f"ui-smoke: --deb {args.deb} is not a file: run make deb first\n")
+    elif not (args.staged/"web/index.html").is_file():
         parser.exit(2, f"ui-smoke: {args.staged} has no web build: run make lodge-ui-app first\n")
     if args.keep and args.keep.exists() and (not args.keep.is_dir() or any(args.keep.iterdir())):
         parser.exit(2, f"ui-smoke: --keep {args.keep} exists and is not an empty directory: "
@@ -502,4 +573,5 @@ if __name__ == "__main__":
             root = args.keep.resolve()
         else:
             root = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="fm-lodge-")))
-        smoke(args.tools.resolve(), args.staged, root, cleanup, args.attendance)
+        smoke(args.tools.resolve(), args.staged, root, cleanup, args.attendance,
+              args.deb.resolve() if args.deb else None)

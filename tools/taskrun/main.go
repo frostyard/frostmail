@@ -172,13 +172,13 @@ func (r *runner) runTask(ctx context.Context, c *Card) error {
 		resume = true
 		if e.name == "codex" && TouchesApp(c) {
 			// Codex's sandbox cannot reach the nsl machine; format for it.
-			if err := r.cmd(ctx, "make", "ui-fmt"); err != nil {
-				fmt.Fprintf(r.out, "make ui-fmt: %v\n", err)
+			if err := r.cmd(ctx, "make", "wails-ui-fmt"); err != nil {
+				fmt.Fprintf(r.out, "make wails-ui-fmt: %v\n", err)
 			}
 			// A given file the formatter changes was never formatted: the
 			// executor may not touch it, so no attempt can fix it.
 			if bad, err := r.changedGiven(c); err != nil || len(bad) > 0 {
-				return fmt.Errorf("task %s: given files differ after make ui-fmt (unformatted by the planner, or edited): %v %v", c.ID, bad, err)
+				return fmt.Errorf("task %s: given files differ after make wails-ui-fmt (unformatted by the planner, or edited): %v %v", c.ID, bad, err)
 			}
 		}
 		var buf bytes.Buffer
@@ -190,7 +190,7 @@ func (r *runner) runTask(ctx context.Context, c *Card) error {
 				return nil
 			}
 			prompt = fmt.Sprintf("`make accept T=%s` passes, but the task does not verify: %v\n"+
-				"Fix the cause (formatting, then `make check` and, for app cards, `make ui-check`); "+
+				"Fix the cause (formatting, then `make check` and, for app cards, `make wails-ui-check`); "+
 				"do not edit the given tests.\n\n%s", c.ID, verr, digest(buf.String()))
 			continue
 		}
@@ -293,8 +293,8 @@ func (r *runner) verify(ctx context.Context, c *Card) error {
 		problems = append(problems, "make check: "+err.Error())
 	}
 	if TouchesApp(c) {
-		if err := r.cmd(ctx, "make", "ui-check"); err != nil {
-			problems = append(problems, "make ui-check: "+err.Error())
+		if err := r.cmd(ctx, "make", "wails-ui-check"); err != nil {
+			problems = append(problems, "make wails-ui-check: "+err.Error())
 		}
 	}
 	if len(problems) > 0 {

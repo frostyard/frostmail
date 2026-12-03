@@ -1,5 +1,3 @@
-//go:build !js
-
 package main
 
 import (
@@ -20,8 +18,8 @@ import (
 
 const desktopServer = true
 
-// dragRows: a row of the list can be dragged to a mailbox in a window
-// (platform_web.go says why not in a browser).
+// dragRows: a row of the list can be dragged to a mailbox. The web build
+// had no drag; it is gone (plan 0021, Phase 3).
 const dragRows = true
 
 func (w *workspace) serverPanel(cx *core.Scope) core.Node {

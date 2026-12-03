@@ -14,13 +14,13 @@ You are implementing one task card. The card is the whole job.
    already in the module.
 5. Run commands through make: `make accept T=NNNN` runs the card's tests,
    `make check` runs formatting, vet, lint and every unit test. Both must pass.
-   For a card that touches `app/` (Lodge's loader), `make ui-check` (Biome
+   For a card that touches `cmd/frostmail-wails/frontend/` (the app's UI), `make wails-ui-check` (Biome
    lint and format check, the TypeScript check, every Vitest test) must pass too;
-   `make ui-fmt` formats your files. Never run `pnpm`, `npx` or `node`
+   `make wails-ui-fmt` formats your files. Never run `pnpm`, `npx` or `node`
    directly. If your shell lacks the pinned tools (Codex's does), run make
    through mise: `mise exec -- make check`. If the app's targets cannot
    reach the nsl machine (Codex's sandbox cannot), do not run them; run the
-   same tools on the host from `app/` instead:
+   same tools on the host from `cmd/frostmail-wails/frontend/` instead:
    `mise exec -- pnpm exec vitest run <test files>`,
    `mise exec -- pnpm exec biome check --write <your files>` and
    `mise exec -- pnpm exec tsc --noEmit`, never `pnpm install`. taskrun

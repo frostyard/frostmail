@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Source } from "../data/stores";
-import { parseRoute, permalink, routeOf } from "./routes";
+import { moduleOfRoute, moduleRoute, parseRoute, permalink, routeOf } from "./routes";
 
 describe("lodge routes", () => {
   it("round-trips every source, with and without a message", () => {
@@ -45,6 +45,16 @@ describe("lodge routes", () => {
     }
     expect(parseRoute("/mailbox/5?q=1#top")).toEqual({ source: { kind: "mailbox", mailboxId: 5 } });
     expect(parseRoute("/x/message/3")).toEqual({ source: { kind: "allInboxes" }, message: 3 });
+  });
+
+  it("names the other modules, each by its own route and no other", () => {
+    for (const module of ["calendar", "people", "tasks"] as const) {
+      expect(moduleRoute(module)).toBe(`/${module}`);
+      for (const route of [`/${module}`, `/${module}/`, `/${module}?from=notes`, `/${module}#top`])
+        expect(moduleOfRoute(route)).toBe(module);
+    }
+    for (const mail of ["", "/", "/mail", "/Calendar", "/calendar/3", "/mailbox/7", "/message/calendar", "/tasks/x"])
+      expect(moduleOfRoute(mail)).toBeNull();
   });
 
   it("names a message by its Message-ID, which maild resolves", () => {

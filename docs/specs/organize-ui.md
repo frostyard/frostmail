@@ -5,12 +5,12 @@ The look and behavior of the editors built on maild's conditions
 which the smart mailbox sheet and the rule sheet share, the smart mailbox
 sheet, the action editor and the rule sheet. Tokens, type and button styles are those of the
 reader UI ([ui.md](ui.md)); fields use the settings window's classes
-(`app/src/features/settings/labels.ts`).
+(`cmd/frostmail-wails/frontend/src/features/settings/labels.ts`).
 
 ## The condition editor
 
-`app/src/lib/conditions.ts` holds what the editor knows about fields and
-operators; `app/src/features/organize/ConditionEditor.tsx` draws it. The
+`cmd/frostmail-wails/frontend/src/lib/conditions.ts` holds what the editor knows about fields and
+operators; `cmd/frostmail-wails/frontend/src/features/organize/ConditionEditor.tsx` draws it. The
 editor is controlled: it shows a `Conditions` and reports every change as
 a whole new `Conditions`.
 
@@ -109,7 +109,7 @@ a whole new `Conditions`.
 
 ## The smart mailbox sheet
 
-`app/src/features/organize/SmartSheet.tsx`: a modal sheet over the main
+`cmd/frostmail-wails/frontend/src/features/organize/SmartSheet.tsx`: a modal sheet over the main
 window, to make or edit a smart mailbox.
 
 ```
@@ -142,8 +142,8 @@ window, to make or edit a smart mailbox.
 
 ## The action editor
 
-`app/src/lib/rules.ts` holds what the editor knows about actions;
-`app/src/features/organize/ActionEditor.tsx` draws it. Like the condition
+`cmd/frostmail-wails/frontend/src/lib/rules.ts` holds what the editor knows about actions;
+`cmd/frostmail-wails/frontend/src/features/organize/ActionEditor.tsx` draws it. Like the condition
 editor it is controlled: it shows a `RuleAction[]` and reports every change
 as a whole new array.
 
@@ -193,7 +193,7 @@ as a whole new array.
 
 ## The rule sheet
 
-`app/src/features/organize/RuleSheet.tsx`: a modal sheet over the settings
+`cmd/frostmail-wails/frontend/src/features/organize/RuleSheet.tsx`: a modal sheet over the settings
 window, to make or edit a rule.
 
 ```

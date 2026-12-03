@@ -106,7 +106,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # pnpm comes from corepack, pinned with its hash by app/package.json.
+      # pnpm comes from corepack, pinned with its hash by the UI's package.json
+      # (cmd/frostmail-wails/frontend), whose frozen lockfile the build installs.
       - run: corepack enable
       - name: Web build
         run: make web-build IN_NSL='sh -c'

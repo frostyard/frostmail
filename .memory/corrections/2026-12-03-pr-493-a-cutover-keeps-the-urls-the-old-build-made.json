@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "cmd/frostmail-wails/frontend/src/lodge (the routes of the build for lodge), and a plan's comparison of 2 builds",
+  "correction": "A build that takes another's place under the same URLs opens every URL the old build put in the browser's history, or the plan records each one it retires for the owner's decision. The comparison of the 2 builds reads the old build's route code (what it reports and what it restores), not only the new build's route table. The browser test enters each kept URL directly and reloads it, and observes what is shown and the address.",
+  "evidence": "frostmail#493 review of d616800a (openbotgit[bot]), docs/specs/lodge-app.md: the NSGo web build published /mail/calendar, /mail/people and /mail/tasks into Lodge's history and restored the module from them (cmd/frostmail-nsgo/routes.go, location and applyRoute); the React build's go passed them to parseRoute, which falls back to All Inboxes, and Phase 2's comparison did not have the difference. Guards: lodge/routes.test.ts and lodge/shell.test.ts (5 cases fail on the old go, 3 of them on expected 'mail' to be 'calendar', 'people', 'tasks'), and dev/lodge/ui-smoke.py's item 8, which failed on the build before the fix with: at /mail/calendar the module shown is 'Mail', after a reload 'Mail', and the shell's address is /mail.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/lodge/shell.test.ts"
+}

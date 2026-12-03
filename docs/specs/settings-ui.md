@@ -3,7 +3,7 @@
 The look and behavior of Frostmail's settings window: accounts (adding one
 with discovery and Google sign-in, editing, removing), signatures and
 identities, and the Google OAuth client. It binds the presentational
-components in `app/src/features/settings/`, the containers that wire them
+components in `cmd/frostmail-wails/frontend/src/features/settings/`, the containers that wire them
 to maild, and the app tests. Tokens, type, button styles and the
 conventions for measurements are those of the reader UI ([ui.md](ui.md));
 this spec adds no tokens.
@@ -62,7 +62,7 @@ this spec adds no tokens.
 
 ## Shared pieces
 
-`app/src/features/settings/labels.ts` holds what the panes share:
+`cmd/frostmail-wails/frontend/src/features/settings/labels.ts` holds what the panes share:
 `KIND_LABEL` (imap "IMAP", gmail "Gmail", microsoft "Microsoft", icloud
 "iCloud"), `TLS_MODES` and `TLS_LABEL`, and the classes named below:
 `GRID` (labeled rows), `LABEL`, `FIELD` (text inputs and selects),
@@ -73,7 +73,7 @@ constants rather than repeating the classes.
 
 Maild's preferences ([organize.md](../design/organize.md#settings)), read
 with `settings.get` when the pane opens and again on `settings.changed`.
-`app/src/features/settings/GeneralPane.tsx` is presentational; the window's
+`cmd/frostmail-wails/frontend/src/features/settings/GeneralPane.tsx` is presentational; the window's
 container calls maild.
 
 ```
@@ -145,7 +145,7 @@ container calls maild.
 
 Maild's rules ([organize.md](../design/organize.md#rules)), from the mail
 store's `rules` (`rule.list`, reloaded on `rule.changed`), in the order
-they run. `app/src/features/settings/RulesPane.tsx` is presentational and
+they run. `cmd/frostmail-wails/frontend/src/features/settings/RulesPane.tsx` is presentational and
 keeps which rule is selected; the window's container calls maild and opens
 the rule sheet ([organize-ui.md](organize-ui.md#the-rule-sheet)).
 
@@ -646,7 +646,7 @@ interface IdentityEditorProps {
 
 ### Signature text
 
-`app/src/lib/signature.ts` converts between the stored HTML and the plain
+`cmd/frostmail-wails/frontend/src/lib/signature.ts` converts between the stored HTML and the plain
 text the editor shows:
 
 - `signatureHtml(text)`: "" when the text is blank; otherwise one
@@ -660,7 +660,7 @@ text the editor shows:
 
 Plan 0014 Phase 3: the snippets of [send.md](../design/send.md#snippets),
 which compose inserts ([compose-ui.md](compose-ui.md#snippets-plan-0014-phase-3)).
-`app/src/features/settings/SnippetsPane.tsx` is presentational; the
+`cmd/frostmail-wails/frontend/src/features/settings/SnippetsPane.tsx` is presentational; the
 window's container calls maild.
 
 ```ts

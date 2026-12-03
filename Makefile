@@ -1,5 +1,5 @@
 .PHONY: help build build-windows install install-app flatpak-sources windows-installer uninstall fmt lint lint-version-check gen gen-check test test-fork engine-it e2e mailtest-seed \
-	verify check race ci vulncheck web-build lodge-package deb deb-check bump svu-version-check ui-check ui-test ui-vitest ui-fmt app-test app-check-windows app-build app-dev app-run mailtest-up mailtest-reset \
+	verify check race ci vulncheck web-build lodge-package deb deb-check bump svu-version-check app-test app-check-windows app-build app-dev app-run mailtest-up mailtest-reset \
 	tasks accept task task-verify task-finish clean
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -150,42 +150,25 @@ else
 	go test -race $(RACE_FLAGS) $$pkgs
 endif
 
-ci: verify ui-check nsgo-test nsgo-build nsgo-build-windows wails-ui-check wails-build wails-test wails-live ## verify plus race tests and the app checks
+ci: verify nsgo-test nsgo-build nsgo-build-windows wails-ui-check wails-build wails-test wails-live ## verify plus race tests and the app checks
 	$(MAKE) --no-print-directory race
 
 vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
-ui-check: ## Lint (Biome), typecheck and test the Lodge loader in app/ (nsl)
-	$(IN_NSL) 'cd app && pnpm install --frozen-lockfile --silent && pnpm run check'
-
-ui-test: ui-check ## Alias for ui-check
-
-ui-vitest: ## Run the loader's tests matching F (a path or pattern) in the nsl machine
-	$(IN_NSL) 'cd app && pnpm install --frozen-lockfile --silent && pnpm exec vitest run $(F)'
-
 zones: ## Regenerate internal/calendar/zones_gen.go from CLDR's pinned windowsZones.xml (network)
 	go run ./tools/zonesgen
-
-ui-fmt: ## Format the loader's sources and organize imports with Biome (nsl)
-	$(IN_NSL) 'cd app && pnpm install --frozen-lockfile --silent && pnpm run fmt'
 
 app-build: nsgo-build ## Build the app binary into build/frostmail-nsgo
 
 # web-build makes Lodge's mail app in build/web (docs/specs/lodge-app.md, The
-# web build): the NSGo client's Wasm build, from NSGo's own tool, and the
-# loader in app/ (index.html and src/nsgo-lodge.ts, built by Vite in the nsl
-# machine for the base /app/mail/), which connects to Lodge's shell and mounts
-# the client from assets/. make deb packages it.
-NSGO_WEB := build/nsgo-web
-NSGO_WEB_RELEASE = $(NSGO_WEB)/FrostMail-$(shell sed -n 's/^version: //p' cmd/frostmail-nsgo/nsgo.yaml)-web
-web-build: ## Build Lodge's mail app, the NSGo client's web build and its loader, into build/web (docs/specs/lodge-app.md)
-	rm -rf $(NSGO_WEB)
-	cd cmd/frostmail-nsgo && go tool nsgo build -target web -channel none -installers=false -output ../../$(NSGO_WEB)
-	$(IN_NSL) 'cd app && pnpm install --frozen-lockfile --silent && pnpm exec vite build --base /app/mail/ --outDir ../build/web --emptyOutDir'
-	cp $(NSGO_WEB_RELEASE)/nsgo.json build/web/
-	cd $(NSGO_WEB_RELEASE) && cp nsgo.*.js wasm_exec.*.js *.wasm *.txt $(CURDIR)/build/web/assets/
-	chmod a-x build/web/assets/*.wasm
+# web build; ADR-0068): the Wails client's React UI, built by Vite in its
+# mode "lodge" for the base /app/mail/, from the frozen lockfile, in the nsl
+# machine. make deb packages it. It is the only web build: the NSGo client's
+# and its loader are gone (plan 0021, Phase 3).
+web-build: ## Build Lodge's mail app, the Wails client's UI in its Lodge mode, into build/web (nsl; docs/specs/lodge-app.md)
+	rm -rf build/web
+	$(IN_NSL) 'cd cmd/frostmail-wails/frontend && pnpm install --frozen-lockfile --silent && pnpm exec vite build --mode lodge --base /app/mail/ --outDir ../../../build/web --emptyOutDir'
 	cp packaging/icons/icon.svg build/web/icon.svg
 
 # lodge-package stages maild as lodge's mail app under LODGE_DESTDIR, in
@@ -208,7 +191,7 @@ DEB_VERSION ?= 0.0.0-$(COMMIT)-snapshot
 DEB_FILE = dist/frostyard-maild_$(DEB_VERSION)_amd64.deb
 DEB_LDFLAGS = -s -w -X main.version=$(DEB_VERSION) -X main.commit=$(COMMIT)
 deb: ## Build dist/frostyard-maild_<DEB_VERSION>_amd64.deb with nFPM, after make web-build
-	@test -f build/web/index.html && test -f build/web/nsgo.json || { echo "no web build of the NSGo client: run make web-build first"; exit 1; }
+	@test -f build/web/index.html || { echo "no web build in build/web: run make web-build first"; exit 1; }
 	rm -rf build/deb
 	mkdir -p build/deb/bin dist
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '$(DEB_LDFLAGS)' -o build/deb/bin/ ./cmd/maild ./cmd/mailctl
@@ -218,22 +201,25 @@ deb: ## Build dist/frostyard-maild_<DEB_VERSION>_amd64.deb with nFPM, after make
 	DEB_VERSION='$(DEB_VERSION)' nfpm package -p deb -f packaging/nfpm.yaml -t dist/
 	$(MAKE) --no-print-directory deb-check DEB_VERSION='$(DEB_VERSION)'
 
-# The web build is the NSGo client's (make web-build): its loader page and
-# script, nsgo.json, the client's Wasm and NSGo's scripts under assets/. The
-# React app it replaced left fonts and a stylesheet in assets/ and React's
-# own names in its script; none may come back.
+# The web build is the React UI's (make web-build): its page, 1 stylesheet,
+# its scripts and its fonts under assets/. The page must load them under
+# /app/mail/, where Lodge serves the app: the desktop's build has the same
+# file names, and its page names them at the root (--page). The NSGo client's web build that
+# it replaced left nsgo.json beside the page and a Wasm program and NSGo's
+# scripts in assets/; none may come back (ADR-0068).
 DEB_WEB = /usr/share/lodge/apps/mail/web
-deb-check: ## Check the .deb that make deb built (metadata, /usr only, root-owned, payload, key unit, the NSGo web build)
+deb-check: ## Check the .deb that make deb built (metadata, /usr only, root-owned, payload, key unit, the React web build)
 	packaging/deb-check.py "$(DEB_FILE)" frostyard-maild "$(DEB_VERSION)" \
 		--exec /usr/bin/maild --exec /usr/bin/mailctl --exec /usr/libexec/frostmail/make-secrets-key \
 		--file /usr/lib/systemd/system/frostmail.socket --file /usr/lib/systemd/system/frostmail.service \
 		--file /usr/lib/systemd/system/frostmail-secrets-key.service \
 		--file /usr/lib/sysusers.d/frostmail.conf \
-		--file $(DEB_WEB)/index.html --file $(DEB_WEB)/nsgo.json --file $(DEB_WEB)/icon.svg \
-		--glob '$(DEB_WEB)/assets/index-*.js' --glob '$(DEB_WEB)/assets/app.*.wasm' \
-		--glob '$(DEB_WEB)/assets/nsgo.*.js' --glob '$(DEB_WEB)/assets/wasm_exec.*.js' \
-		--absent '$(DEB_WEB)/*.css' --absent '$(DEB_WEB)/*.woff2' \
-		--no-text '$(DEB_WEB)/*' __reactFiber --no-text '$(DEB_WEB)/*' react.transitional.element \
+		--file $(DEB_WEB)/index.html --file $(DEB_WEB)/icon.svg \
+		--page $(DEB_WEB)/index.html /app/mail/ \
+		--glob '$(DEB_WEB)/assets/index-*.js' --glob '$(DEB_WEB)/assets/index-*.css' \
+		--glob '$(DEB_WEB)/assets/*.woff2' \
+		--absent '$(DEB_WEB)/nsgo.json' --absent '$(DEB_WEB)/*.wasm' \
+		--absent '$(DEB_WEB)/assets/nsgo.*.js' --absent '$(DEB_WEB)/assets/wasm_exec.*.js' \
 		--line /usr/lib/systemd/system/frostmail-secrets-key.service ConditionPathExists=!/etc/credstore.encrypted/frostmail-secrets-key \
 		--line /usr/lib/systemd/system/frostmail-secrets-key.service Type=oneshot \
 		--line /usr/lib/systemd/system/frostmail.service Requires=frostmail-secrets-key.service \
@@ -377,26 +363,25 @@ wails-test: ## Vet and test the Wails client's Go shell (nsl)
 wails-live: wails-ui ## Run the Wails client's tests with its live ones, in a real GTK 4 window under Xvfb (nsl)
 	$(IN_NSL) 'scripts/wails-live.sh'
 
-# The UI as Lodge's mail app (plan 0021, Phase 1; ADR-0068): Vite's mode
-# "lodge" builds the same sources for lodge's /app/mail/, into a directory
-# of its own, staged as Lodge's app directory for dev/lodge/ui-smoke.py.
-# make web-build and the .deb still hold the NSGo client's web build.
+# make web-build's output staged as Lodge's app directory, for
+# dev/lodge/ui-smoke.py (plan 0021; ADR-0068). CI's job "App UI (make
+# ui-check)", a required check, builds it, beside the snapshot .deb's.
 LODGE_UI_STAGE := build/lodge-ui
-lodge-ui-app: ## Build the Wails client's UI in its Lodge mode and stage it as Lodge's mail app in build/lodge-ui (nsl)
+lodge-ui-app: web-build ## Stage make web-build's output as Lodge's mail app in build/lodge-ui (nsl)
 	rm -rf $(LODGE_UI_STAGE)
 	mkdir -p $(LODGE_UI_STAGE)/apps/mail
-	$(IN_NSL) '$(WAILS_UI) && pnpm exec vite build --mode lodge --base /app/mail/ --outDir ../../../$(LODGE_UI_STAGE)/apps/mail/web --emptyOutDir'
-	cp packaging/icons/icon.svg $(LODGE_UI_STAGE)/apps/mail/web/icon.svg
+	cp -R build/web $(LODGE_UI_STAGE)/apps/mail/web
 	cp packaging/lodge/app.json $(LODGE_UI_STAGE)/apps/mail/
 
 # The browser test of that build: a disposable Lodge, headless Firefox, the
 # fixture mail. LODGE_TOOLS is a directory with lodge/{lodge-e2e,lodgectl,shell},
 # geckodriver and firefox/firefox; no script of this repository makes it,
 # so the test runs by hand, on the host. It follows attendance through a
-# hidden tab, which takes minutes.
-lodge-ui-smoke: ## Drive make lodge-ui-app's build in a disposable Lodge in headless Firefox (host; LODGE_TOOLS=DIR)
+# hidden tab, which takes minutes. With DEB=FILE it runs on what that .deb
+# installs (make deb), maild included, in place of the staged build.
+lodge-ui-smoke: ## Drive the web build in a disposable Lodge in headless Firefox (host; LODGE_TOOLS=DIR, DEB=FILE for a .deb)
 	@test -n "$(LODGE_TOOLS)" || { echo "lodge-ui-smoke: set LODGE_TOOLS to the directory of Lodge's test tools" >&2; exit 2; }
-	python3 dev/lodge/ui-smoke.py $(LODGE_TOOLS) --staged $(LODGE_UI_STAGE)/apps/mail --attendance
+	python3 dev/lodge/ui-smoke.py $(LODGE_TOOLS) $(if $(DEB),--deb $(DEB),--staged $(LODGE_UI_STAGE)/apps/mail) --attendance
 
 # Pictures of the client on made-up mail (tools/uifixture's showcase), into
 # build/wails-shots. STEPS names a shell fragment of presses and pictures
@@ -405,15 +390,15 @@ wails-shot: build wails-build ## Take pictures of the Wails client on made-up ma
 	go build -o build/uifixture ./tools/uifixture
 	$(IN_NSL) 'APP_BINARY=build/frostmail-wails COMPOSITOR=$(COMPOSITOR) scripts/wails-shot.sh build/wails-shots $(STEPS)'
 
-.PHONY: nsgo-build nsgo-build-windows nsgo-test nsgo-live nsgo-pictures webkit-check nsgo-lodge-app
+.PHONY: nsgo-build nsgo-build-windows nsgo-test nsgo-live nsgo-pictures webkit-check
 nsgo-build: ## Build the desktop app, the NSGo client, into build/frostmail-nsgo
 	scripts/build-nsgo-native.sh build/frostmail-nsgo
 
 nsgo-build-windows: ## Cross-compile the NSGo client into build/windows/frostmail.exe (a GUI program)
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 scripts/build-nsgo-native.sh build/windows/frostmail.exe
 
-nsgo-test: ## Exercise the shared mail workspace and compile it for Lodge
-	cd cmd/frostmail-nsgo && go test -tags integration ./... && GOOS=js GOARCH=wasm go build -o ../../build/frostmail.wasm .
+nsgo-test: ## Exercise the NSGo client's workflows headless on fixture mail
+	cd cmd/frostmail-nsgo && go test -tags integration ./...
 
 # The same suite in a real Linux window (plan 0016, rule 10). Xvfb gives it a
 # screen of one size on every host and keeps its windows off the desktop.
@@ -447,12 +432,3 @@ webkit-check:
 	echo "make nsgo-pictures needs WebKitGTK 6.0 (libwebkitgtk-6.0-4): without it a message's page is a placeholder, not the app's rendering, and pictures taken then are not evidence"; \
 	exit 1
 
-# nsgo-lodge-app stages the web build as Lodge's mail app directory in
-# build/nsgo-lodge/apps/mail, which dev/lodge/nsgo-smoke.py --staged copies
-# into a disposable Lodge root. CI's NSGo job builds it.
-NSGO_STAGE := build/nsgo-lodge
-nsgo-lodge-app: web-build ## Stage make web-build's output as the Lodge mail app in build/nsgo-lodge
-	rm -rf $(NSGO_STAGE)
-	mkdir -p $(NSGO_STAGE)/apps/mail
-	cp -R build/web $(NSGO_STAGE)/apps/mail/web
-	cp packaging/lodge/app.json $(NSGO_STAGE)/apps/mail/

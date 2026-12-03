@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "scope": "packaging/deb-check.py and make deb-check (the web build in the .deb)",
+  "correction": "A package check that tells 1 build of a UI from another reads what differs between them. 2 builds of the same sources have the same file names, so a check of names passes both: the check reads the entry page, and requires each script and style sheet it loads to be under the URL the files are served at and to be a file of the package. Its negative cases include the sibling build (the same names, another base), not only a build of another kind.",
+  "evidence": "frostmail#493 review of d616800a (openbotgit[bot]), Makefile, deb-check: the desktop's Vite build and the Lodge build both have index-*.js, index-*.css and fonts, and the reviewer's fixture .deb whose page named /assets/index-fixture.js passed the check, though Lodge serves the files under /app/mail/assets/. Guard: deb-check.py --page PATH BASE, in make deb-check's recipe (internal/workflowcheck, TestWebBuildIsTheReactUI); internal/lodge/debcheck_test.go, TestDebCheckFailsAnotherWebBuild, 13 cases. With the desktop's build (make wails-ui) in build/web, make deb exited 2 and named /assets/index-NN8YIhZ_.js and /assets/index-trzBEwKa.css as not under /app/mail/.",
+  "promoted_to": "internal/lodge/debcheck_test.go"
+}

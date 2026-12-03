@@ -7,10 +7,11 @@
   1, The record). Phase 2 is done (2026-12-03): its table is in the plan,
   and Brian chose the rows built before the switch, "Row A only" (Phase
   2, The owner's choice), from a table that did not yet have row M, a
-  hidden tab's reminders after its socket closes, which is an open
-  question. Of Phase 3, row A is built (2026-12-03; Phase
-  3, Row A's record); the switch is not started, and Phase 4 is not
-  started. Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
+  hidden tab's reminders after its socket closes, which he then left as
+  it is ("1 is fine", The owner's answers), or row N, the modules' URLs, which the switch builds. Phase 3 is built (2026-12-03) and not released:
+  row A (Phase 3, Row A's record) and the switch (Phase 3, The switch's
+  record, which names what CI has not yet shown). Phase 4 is not started.
+  Brian asked for the plan on 2026-12-03, after the NSGo client's removal from the Flatpak
   and before Windows, and the same day accepted the ADR and said to
   continue with the planned work ("Accept ADR-0068, continue with the
   planned work").
@@ -21,7 +22,9 @@ NSGo client's web build, so that the Linux desktop and Lodge show 1 UI.
 It follows [plan 0020](0020-the-wails-client.md), which brought that UI
 to the desktop, and ends what
 [plan 0017](0017-nsgo-as-the-only-client.md)'s Phase 3.5 built. Nothing
-that a release holds changes before Phase 3.
+that a release holds changes before Phase 3. "What is true today" below
+is the state of 2026-12-03 before Phase 3; Phase 3's records say what
+changed.
 
 ## What is true today (2026-12-03)
 
@@ -356,6 +359,7 @@ and what the desktop's shell does that a browser cannot.**
 | K | The message text size, and the appearance choice | Neither on the web: both settings are the desktop's (`settings_view.go`, `desktopServer`) | Neither: the text size is the desktop's (`SettingsWindow.tsx`), and the look follows Lodge's theme (`lodge/shell.ts`) | Read. No difference |
 | L | Get Mail in the Mail toolbar (NSGo's since 2026-12-01) | Yes | Yes (`Toolbar.tsx`) | Read. No difference |
 | M | A reminder that falls due after the tab has been hidden a while | A notification: its socket stays open, with a ping every 30 s whether the page is visible or not (plan 0017, Phase 3.5, item 8), so the event reaches a hidden tab | None once the socket is gone. lodge-client pings only a visible page, lodge ends the session, and the page reconnects only when it is visible again. maild's count was 0 after 90 or 91 s hidden (item 8). No event reaches the tab after that, so no notification is made at the due time | The React side is seen for the socket (item 5, steps 2 and 3) and read for the reminder. The NSGo side is read; how long a browser lets a hidden tab's timer run was not observed |
+| N | A URL for Calendar, People and Tasks | Yes: `/mail/calendar`, `/mail/people` and `/mail/tasks` go into Lodge's history and open their module (`cmd/frostmail-nsgo/routes.go`, `location` and `applyRoute`), and so does `/mail/activity` (row B) | The same 3 routes, built with the switch (`lodge/routes.ts`, `lodge/shell.ts`). Before that the module was not in the route, and each of those URLs showed All Inboxes. `/mail/activity` shows All Inboxes: the build has no Activity (row B) | The React side is seen in a browser (the switch's record, item 8). The NSGo side is read |
 
 What only a desktop has, and neither web build shows: the window's kept
 size, the tray, the launcher's count, the Server pane, `--reply-message`,
@@ -384,8 +388,16 @@ the 2 were not read together. Row M follows from ADR-0068's decision,
 point 2: the React build's socket opens only while the page is visible,
 and a hidden page sends no ping. Giving a hidden tab its reminders
 means keeping its socket, which changes that point and what maild
-counts as attended. It is the owner's to decide (Open questions), and
-no change builds it.
+counts as attended. It was the owner's to decide, and he left it as it
+is (The owner's answers, 2026-12-03): no change builds it.
+
+**Row N was not in the table either.** A review of the switch found it
+(frostmail#493, 2026-12-03): the NSGo build gave each module a URL, and
+the React build read those URLs as All Inboxes, so a bookmark or a
+history entry of Calendar, People or Tasks would have opened the mail.
+It is built with the switch, since it keeps what Lodge's users have and
+changes no decision. `/mail/activity` is the 1 module URL that still
+shows All Inboxes, with row B.
 
 ### The owner's choice (2026-12-03)
 
@@ -400,8 +412,12 @@ another set as the answers, Brian said: **"Row A only"**.
 - **The old keys** were not asked about apart from the rows. They stay
   as they are, which needs no change.
 - **Row M was not put to him:** it was written after his answer. His
-  choice covers rows A to L. Row M is an open question, and a difference
-  of the switch until he answers.
+  choice covers rows A to L. Asked later the same day, he left row M as
+  it is (The owner's answers): it is a difference of the switch.
+- **Row N was not put to him** either: it was written after his answer,
+  in the review of the switch, and built with the switch without a word
+  of his for it. It keeps URLs the NSGo build made. It is his to take
+  back.
 
 ## Phase 3 — The switch (M)
 
@@ -450,11 +466,18 @@ another set as the answers, Brian said: **"Row A only"**.
      assertion. No browser shows it: the fixture has no due reminder, and
      headless Firefox grants no notification. Phase 4 asks the owner what
      he saw of it.
-  1. `make deb-check` passes on the new `.deb`. **The failure case:** it
+  1. `make deb-check` passes on the new `.deb`. **The failure cases:** it
      fails on a `.deb` made with the NSGo web build in `build/web`, and
-     names the file it refuses.
+     names the file it refuses; and it fails on a `.deb` made with the
+     desktop's build of the same UI in `build/web`, and names the script
+     and the style sheet that are not under `/app/mail/`.
   2. Phase 1's test with `--deb` passes 2 times on what that `.deb`
-     installs, with the same 7 observations in its record.
+     installs, with the same 7 observations in its record, and an 8th
+     since the review of the switch: `/mail/calendar`, `/mail/people`
+     and `/mail/tasks`, entered directly and reloaded, each show their
+     module with that address. **The failure case:** on a build without
+     the modules' routes the test fails on that item, and names the
+     module shown and the address.
   3. CI's snapshot `.deb` job builds the package with the new web build.
   4. No workflow and no make target names the NSGo web build. A test of
      `internal/workflowcheck` holds it. **The failure case:** the test
@@ -543,6 +566,120 @@ desktop shell, 0 errors and warnings, and maild's count stayed 1 through
   another Lodge app is in front (Phase 1, What the runs found). Row A
   changes the page's notification of a due reminder only.
 
+### The switch's record (2026-12-03)
+
+**What changed.** `make web-build` builds the React UI in its Lodge mode
+into `build/web`, and `make deb` packages it. Gone: the loader (`app/`'s
+`index.html`, `src/`, its `package.json` and lockfile), the NSGo client's
+3 `js/wasm` files and its `web` target (`nsgo.yaml`),
+`dev/lodge/nsgo-smoke.py`, `make nsgo-lodge-app`, and `make ui-check`,
+`ui-test`, `ui-vitest` and `ui-fmt`. `app/notify` stays. The callers:
+
+- `make nsgo-test` builds nothing for `js/wasm`.
+- CI's job "Desktop app (Linux e2e, cross-builds)" stages no web build
+  and installs no Node.
+- `make lodge-ui-app` stages `build/web`.
+- CI's job "App UI (make ui-check)" keeps its name and runs `make
+  wails-ui-check`, then `make lodge-ui-app`, where it ran the loader's
+  checks.
+- The task runner's UI gate is `make wails-ui-check`, for a card that
+  touches `cmd/frostmail-wails/frontend/` (`tools/taskrun`,
+  `opencode.json`, `docs/tasks/EXECUTOR.md`).
+- `.github/risk-paths.json` names the React UI's Lodge bridge where it
+  named the loader's, and Dependabot's npm entry has the UI's directory
+  alone.
+
+**The required checks.** "App UI (make ui-check)" is a required check in
+2 of the repository's rulesets ("frostyard: required checks" and
+"required checks", read on 2026-12-03), and "Wails client (UI checks,
+live window)" is in neither. So the job keeps the name, and 2 required
+checks run the Lodge-mode build: it, and "Snapshot .deb (make deb)". The
+name says `make ui-check`, a target that is gone:
+`internal/workflowcheck`'s guard passes a workflow's `name:` lines for
+it, and still fails on a `run:` line that calls the target. The owner
+changes no rule. Renaming the check, and adding "Wails client" to the
+rules, are his, later.
+
+**Done when, item by item:**
+
+| Item | What was observed |
+| --- | --- |
+| 1. `make deb-check` on the new `.deb` | `make deb` at `34eb7f98`, which holds row A, its click and the review's 2 fixes (below), built `frostyard-maild_0.0.0-34eb7f98-snapshot_amd64.deb` (sha256 `35b60229…158271`), and its `deb-check`, with the page's check, said the package is ok |
+| 1, the failure case | On `665bec4d`'s tree, whose `deb-check` recipe is the same: with the NSGo web build of `30ae4bdf` (the commit before the switch, built by its `make web-build`) in `build/web`, `make deb` exited 2 at `deb-check`, with 6 errors: no `assets/index-*.css`, no `assets/*.woff2`, and `nsgo.json`, `assets/app.6b822b7059.wasm`, `assets/nsgo.455f930283.js` and `assets/wasm_exec.0c949f4996.js` each named as a file the package must not hold |
+| 1, the second failure case | With the desktop's build of the UI (`make wails-ui`) copied into `build/web`, `make deb` exited 2 at `deb-check`, with 2 errors: `index.html loads /assets/index-NN8YIhZ_.js, which is not under /app/mail/`, and the same for `/assets/index-trzBEwKa.css` |
+| 2. Phase 1's test with `--deb` | `dev/lodge/ui-smoke.py --deb` with `--attendance` passed 2 times on that `.deb`, whose maild served its web build, with the 8 observations (below) |
+| 2, the failure case | On the staged build of `ff00e212`, without the modules' routes, the test failed at item 8: `at /mail/calendar the module shown is 'Mail', after a reload 'Mail', and the shell's address is /mail` |
+| 3. CI's snapshot `.deb` job | Not observed yet: it runs on the pull request |
+| 4. No workflow and no make target names the NSGo web build | `TestNothingCallsTheNSGoWebBuild` (`internal/workflowcheck/webbuild_test.go`) read the Makefile and 5 workflows and passed |
+| 4, the failure cases | On `665bec4d`'s tree: with the step `run: make nsgo-lodge-app IN_NSL='sh -c'` back in `ci.yml`, the test failed and named `ci.yml:209`; with `GOOS=js GOARCH=wasm go build` back in `nsgo-test`'s recipe, it failed and named `Makefile:398`. On `ff00e212`'s tree: with `run: make ui-check IN_NSL='sh -c'` in place of `make wails-ui-check`, it failed and named the 2 `run:` lines, `ci.yml:240` and `ci.yml:275`, and not the job's `name:` line, `ci.yml:260`. `TestNSGoWebBuildCallers` holds both lines, the old `web-build` recipe and the loader's targets as cases, with comments and the React build's lines as the cases that must pass |
+
+**The 2 runs on the `.deb`,** in headless Firefox 153.8.0esr:
+
+| Item | Run 1 | Run 2 |
+| --- | --- | --- |
+| 1 | 14 rows; the fixture's subjects | the same |
+| 2 | `sandbox="allow-popups allow-popups-to-escape-sandbox"`, `referrerpolicy="no-referrer"`, the page's origin `null`, 0 scripts | the same |
+| 3 | `/mail`, `/mail/message/6`; history entries wide 1 then 1, narrow 1 then 2; Back to `/mail` | the same |
+| 4 | `/mail/compose/1?fresh`, 1 window | the same |
+| 5 | hidden, not attended after 90 s; attended 1.1 s after the return; counts 1, 0, 1; a second app in front 100 s, the count stayed 1; closed, 0 | 90 s; 1.1 s; the same |
+| 6 | 0 calls of the desktop shell, 0 errors and warnings, 1 document; the same after the return and with the second app in front | the same |
+| 7 | 0 window buttons; nothing from a double click or a right click on the title bar | the same |
+| 8 | `/mail/calendar`, `/mail/people` and `/mail/tasks`: entered directly, the module bar showed Calendar, People and Tasks pressed; after a reload the same, each with its own address. The module bar's Mail took the address to `/mail`, and Back to `/mail/tasks`, with Tasks shown. 0 errors, warnings and shell calls there | the same |
+
+In these 2 runs item 6's line listed 7 documents: the 1 of the steps,
+which item 6 read, and the 6 of item 8's entries and reloads, since the
+line was printed from the list at the end. The test now prints item 6's
+own; no run has shown that line yet.
+
+2 earlier `.deb`s passed the first 7 items 2 times each with the same
+observations: of `665bec4d`, before row A's click was merged in (0.9 s
+and 1.1 s at the return), and of `ff00e212`, before the review's fixes
+(1.1 s and 1.1 s).
+
+**After the review of the switch** (frostmail#493, 2026-12-03), 2 fixes
+in `34eb7f98`:
+
+- **The modules' URLs** (Phase 2, row N). `lodge/routes.ts` and
+  `lodge/shell.ts` put the module in the route. On the route code as it
+  was, 5 of `lodge/shell.test.ts`'s 12 cases failed: the 3 direct
+  entries on `expected 'mail' to be 'calendar'` (and `'people'`,
+  `'tasks'`), and the 2 of a module pushed and of a module under a
+  window on the routes reported. Item 8 above is the same in a browser.
+- **The page's base.** `deb-check.py --page` reads the entry page (item
+  1's second failure case). `TestDebCheckFailsAnotherWebBuild` feeds the
+  check 13 bad packages, 7 of them pages, and each failed on its own
+  error. The checker's web tests had still been the NSGo build's (a
+  `.wasm` file required, a font refused), which the switch had missed.
+
+**The other gates,** on `34eb7f98`'s tree: `make verify` exited 0.
+`make wails-ui-check` (325 files, 1872 tests passed, 1 skipped), `make
+wails-build`, `make wails-test` and `make wails-live` exited 0. `make
+lodge-ui-app` staged `build/web`. `make nsgo-test`, `make nsgo-build`
+and `make nsgo-build-windows` exited 0 on `ff00e212`'s tree, after the
+client's web files went; no file of the NSGo client changed since. `TestWebBuildIsTheReactUI` holds the
+recipes of `web-build`, `lodge-ui-app` and `deb-check`, and
+`TestUISmokeDebNeedsAFile` the `--deb` argument's check.
+
+**What this does not show:**
+
+- **No person used the build in a browser.** Phase 4 is that.
+- **CI has not built it.** The pull request's jobs are the first: the
+  snapshot `.deb`'s (item 3), the App UI job's `make lodge-ui-app`, and
+  `release.yml`'s build at the next tag, which no run exercises before a
+  tag.
+- **No release holds it.** The `.deb` of the next release is the first.
+- **The NSGo client keeps its stubs of the web's hooks:** `pageHidden`
+  and `showInLodge` answer false, and `desktopServer` and `dragRows` are
+  true, in a client that Windows alone has. They were left as they are.
+- **The specs' text for the React build** (`specs/lodge-app.md`, The web
+  build) is the text of 2026-11-26 brought up to date by reading the
+  code. The 8 items above are what a browser showed of it.
+- **Inside a module, nothing is in the route:** a day of the calendar, a
+  contact or a task is not kept by a reload, as before.
+- **The module's route in a narrow window,** and with Compose open over
+  a module in a browser, were not driven: the unit tests hold the
+  second.
+
 ## Phase 4 — On the owner's Lodge (S)
 
 - The snapshot `.deb` of Phase 3's commit is installed on the owner's
@@ -566,6 +703,12 @@ desktop shell, 0 errors and warnings, and maild's count stayed 1 through
   `.deb` before a release with this build is the way back.
 - **Row A only (2026-12-03).** Of Phase 2's comparison, row A is built
   before the switch, and no other row (Phase 2, The owner's choice).
+- **Row M stays as it is (2026-12-03).** Asked whether a tab hidden for
+  a while should still get its due reminders, with 2 answers, (1) leave
+  it as ADR-0068's point 2 has it, so a reminder that falls due after
+  the socket closes notifies when the tab returns, or (2) keep a hidden
+  page's socket, which changes that point, Brian said: "1 is fine".
+  ADR-0068 does not change. Phase 4 still asks what he saw of it.
 
 ## Later / ideas
 
@@ -581,17 +724,16 @@ desktop shell, 0 errors and warnings, and maild's count stayed 1 through
   Firefox on the runner, pinned and checksummed (core ADR-0023), and no
   script of this repository makes that directory: the runs of Phase 1
   used one built by hand. The test is a hand run, `make lodge-ui-smoke`,
-  as `dev/lodge/nsgo-smoke.py` is. A CI step waits for a pinned source of
+  as `dev/lodge/nsgo-smoke.py` was. A CI step waits for a pinned source of
   Lodge's test build, which is lodge's to publish.
 - **Which browsers does Phase 4 name?** The owner's, by Phase 4. Phase 1
   and 3 run headless Firefox alone.
-- **Row M: does a hidden tab get its due reminders?** Not decided. With
-  the switch, a tab hidden for more than about 90 s gets none until it
-  is seen again, where the NSGo build's hidden tab keeps its socket.
-  The answers: leave it, as ADR-0068's point 2 has it; or keep a hidden
-  page's socket, which needs a change of that point and of what maild
-  counts as attended. Nothing notifies with no page open in either
-  build (Web Push, lodge's decision).
+- **Row M: does a hidden tab get its due reminders?** Answered
+  (2026-12-03, The owner's answers): no, it stays as ADR-0068's point 2
+  has it. With the switch, a tab hidden for more than about 90 s gets
+  none until it is seen again, where the NSGo build's hidden tab keeps
+  its socket. Nothing notifies with no page open in either build (Web
+  Push, lodge's decision).
 
 ## References
 

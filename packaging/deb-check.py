@@ -4,7 +4,7 @@
     packaging/deb-check.py DEB PACKAGE VERSION [--exec PATH]... [--file PATH]...
                            [--glob PATTERN]... [--absent PATTERN]...
                            [--no-text PATTERN TEXT]... [--line PATH LINE]...
-                           [--manifest PATH]
+                           [--page PATH BASE]... [--manifest PATH]
 
 It fails unless:
   - the control fields are Package PACKAGE, Version VERSION, Architecture
@@ -25,6 +25,11 @@ It fails unless:
   - no regular file that --no-text PATTERN TEXT's PATTERN matches holds
     the bytes of TEXT;
   - each --line PATH LINE is a regular file with a line exactly equal to LINE;
+  - each --page PATH BASE is an HTML page with at least 1 script and 1
+    style sheet, whose every script src and link href begins with BASE,
+    the URL its directory is served at, and names a nonempty regular file
+    of the package under that directory. A page built for another base
+    (a desktop build's /assets/…) names files the server does not have;
   - the --manifest PATH is a JSON object whose top-level "version" is VERSION.
 
 It prints the archive's listing, so that CI logs show it. Python's standard
@@ -33,6 +38,7 @@ library and dpkg-deb are all it needs.
 
 import argparse
 import fnmatch
+from html.parser import HTMLParser
 import io
 import json
 import stat
@@ -69,8 +75,46 @@ def under_usr(path: str) -> bool:
     return path == "/usr" or path.startswith("/usr/")
 
 
+class PageRefs(HTMLParser):
+    """The files a page loads: each script's src and each link's href."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.scripts: list[str] = []
+        self.links: list[tuple[str, str]] = []  # (rel, href)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = dict(attrs)
+        if tag == "script" and a.get("src") is not None:
+            self.scripts.append(a["src"])
+        if tag == "link" and a.get("href") is not None:
+            self.links.append(((a.get("rel") or "").lower(), a["href"]))
+
+
+def page_errors(path: str, base: str, text: str, nonempty: set[str]) -> list[str]:
+    """What is wrong with the page at install path `path`, whose directory
+    is served at URL `base`: `nonempty` holds the package's nonempty files."""
+    refs = PageRefs()
+    refs.feed(text)
+    errors = []
+    if not refs.scripts:
+        errors.append(f"{path} loads no script")
+    if not any("stylesheet" in rel.split() for rel, _ in refs.links):
+        errors.append(f"{path} loads no style sheet")
+    root = path.rsplit("/", 1)[0]
+    for ref in refs.scripts + [href for _, href in refs.links]:
+        if not ref.startswith(base):
+            errors.append(f"{path} loads {ref}, which is not under {base}")
+            continue
+        rel = ref[len(base):].split("?", 1)[0].split("#", 1)[0]
+        if rel == "" or any(p in ("", ".", "..") for p in rel.split("/")) or f"{root}/{rel}" not in nonempty:
+            errors.append(f"{path} loads {ref}, and the package has no nonempty file {root}/{rel}")
+    return errors
+
+
 def check(deb: str, package: str, version: str, execs: list[str], files: list[str], lines: list[tuple[str, str]], manifest: str | None,
-          globs: list[str] = (), absent: list[str] = (), no_text: list[tuple[str, str]] = ()) -> list[str]:
+          globs: list[str] = (), absent: list[str] = (), no_text: list[tuple[str, str]] = (),
+          pages: list[tuple[str, str]] = ()) -> list[str]:
     errors = []
 
     fields = {}
@@ -144,6 +188,13 @@ def check(deb: str, package: str, version: str, execs: list[str], files: list[st
                 errors.append(f"{path} is missing or not a regular file")
             elif line not in data.extractfile(m).read().decode(errors="replace").splitlines():
                 errors.append(f"{path} has no line {line!r}")
+        for path, base in pages:
+            m = entries.get(path)
+            if m is None or not m.isreg():
+                errors.append(f"{path} is missing or not a regular file")
+                continue
+            nonempty = {p for p, e in entries.items() if e.isreg() and e.size > 0}
+            errors += page_errors(path, base, data.extractfile(m).read().decode(errors="replace"), nonempty)
         if manifest is not None:
             m = entries.get(manifest)
             if m is None or not m.isreg():
@@ -181,11 +232,12 @@ def main() -> int:
     p.add_argument("--absent", dest="absent", action="append", default=[], metavar="PATTERN")
     p.add_argument("--no-text", dest="no_text", action="append", default=[], nargs=2, metavar=("PATTERN", "TEXT"))
     p.add_argument("--line", dest="lines", action="append", default=[], nargs=2, metavar=("PATH", "LINE"))
+    p.add_argument("--page", dest="pages", action="append", default=[], nargs=2, metavar=("PATH", "BASE"))
     p.add_argument("--manifest", metavar="PATH")
     a = p.parse_args()
     try:
         errors = check(a.deb, a.package, a.version, a.execs, a.files, [tuple(x) for x in a.lines], a.manifest,
-                       a.globs, a.absent, [tuple(x) for x in a.no_text])
+                       a.globs, a.absent, [tuple(x) for x in a.no_text], [tuple(x) for x in a.pages])
     except (OSError, subprocess.CalledProcessError, tarfile.TarError) as e:
         detail = getattr(e, "stderr", b"") or b""
         print(f"deb-check: {a.deb}: {e} {detail.decode(errors='replace').strip()}", file=sys.stderr)

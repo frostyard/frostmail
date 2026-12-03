@@ -1,9 +1,11 @@
 // Mail's routes in lodge (docs/specs/lodge-app.md, The web build): the
 // sidebar's source, then the message shown when exactly one is selected;
 // and the permanent route of a message by its Message-ID, which maild
-// resolves. The canonical URL is /mail followed by the route.
+// resolves. The other modules have a route each: /calendar, /people and
+// /tasks. The canonical URL is /mail followed by the route.
 
 import type { Source } from "../data/stores";
+import { MODULES, type Module } from "../lib/modules";
 import type { MailboxRole } from "../rpc/gen/api";
 
 /** Where is what a route shows. */
@@ -46,6 +48,21 @@ export function routeOf(source: Source, selected: readonly number[]): string {
   const base = sourcePath(source);
   const message = selected.length === 1 ? `/message/${selected[0]}` : "";
   return base + message || "/";
+}
+
+/** moduleRoute is the route of a module other than Mail, whose routes are its sources'. */
+export function moduleRoute(module: Exclude<Module, "mail">): string {
+  return `/${module}`;
+}
+
+/**
+ * moduleOfRoute is the module a route names, or null for Mail's routes:
+ * exactly /calendar, /people or /tasks, with or without a query.
+ */
+export function moduleOfRoute(route: string): Exclude<Module, "mail"> | null {
+  const path = (route.split(/[?#]/, 1)[0] ?? "").replace(/\/$/, "");
+  for (const m of MODULES) if (m !== "mail" && path === `/${m}`) return m;
+  return null;
 }
 
 const id = (s: string | undefined): number | undefined => (s && /^[1-9][0-9]{0,15}$/.test(s) ? Number(s) : undefined);

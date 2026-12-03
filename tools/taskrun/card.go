@@ -143,11 +143,15 @@ func ListCards(root string) ([]*Card, error) {
 	return out, nil
 }
 
-// TouchesApp reports whether a card may change the app, whose gate is
-// make ui-check rather than make check alone.
+// appUI is the app's UI, the React UI of the Wails client and of Lodge's
+// mail app (ADR-0068).
+const appUI = "cmd/frostmail-wails/frontend/"
+
+// TouchesApp reports whether a card may change the app's UI, whose gate is
+// make wails-ui-check rather than make check alone.
 func TouchesApp(c *Card) bool {
 	for _, p := range c.Touch {
-		if strings.HasPrefix(p, "app/") {
+		if strings.HasPrefix(p, appUI) {
 			return true
 		}
 	}
