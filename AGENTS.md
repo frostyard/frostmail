@@ -224,7 +224,9 @@ record), and Brian read and sent a message with it on a desktop and a
 phone and accepted closing the phase on his word, without some of its
 "Done when" evidence (plan 0021, Phase 4, Closed on the owner's word,
 which names each missing piece). The bug he found, a new message always
-from the first account, is #495, not fixed in the phase.
+from the first account, is #495, not fixed in the phase: its fix (#496)
+is merged and on his Lodge (`e99c3f53`, 2026-12-03; plan 0021, Phase 4,
+The fix on the owner's Lodge), and he has not said that he tried it.
 The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 
