@@ -2,6 +2,7 @@ package mailsync
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -1350,6 +1351,236 @@ func TestGmailUnprovenTrashCandidateIsKeptNotProven(t *testing.T) {
 		t.Fatal("an unproven copy in Trash was deleted")
 	}
 	assertKept(t, hub, gTrash, api.DraftCopyKeptReasonNotproven)
+}
+
+// TestGmailMixedProvenAndUnprovenCandidateKeepsTheUnprovenOne: Trash holds
+// the copy and a message with its tag but another Message-ID. Only the exact
+// copy goes, and the unproven candidate is recorded as kept.
+func TestGmailMixedProvenAndUnprovenCandidateKeepsTheUnprovenOne(t *testing.T) {
+	env := newGmailEnv(t)
+	hub := activity.New(nil)
+	env.a.m.cfg.Activity = hub
+	gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	other := env.g.add(gTrash, "Not the copy", 0)
+	other.messageID, other.copyTag = "other@x", "tag"
+	env.g.add(gTrash, "Unrelated", 0)
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+
+	if err := restartedActor(env).replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	if env.g.find("draft") != nil {
+		t.Fatal("the exact copy is still in Trash")
+	}
+	if env.g.find("Not the copy") == nil || env.g.find("Unrelated") == nil {
+		t.Fatal("an unproven or unrelated message in Trash went with the copy")
+	}
+	assertKept(t, hub, gTrash, api.DraftCopyKeptReasonNotproven)
+}
+
+// dropTrashRole hides Trash's role locally, as a pass that has not yet seen
+// a listing naming it does.
+func dropTrashRole(t *testing.T, env *gmailEnv) {
+	t.Helper()
+	env.query(func(tx *store.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE mailboxes SET role = 'none' WHERE id = ?`, env.mbs[gTrash])
+		return err
+	})
+}
+
+// restoreTrashRole gives the local Trash its role back, as a later listing
+// does.
+func restoreTrashRole(t *testing.T, env *gmailEnv) {
+	t.Helper()
+	env.query(func(tx *store.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE mailboxes SET role = 'trash' WHERE id = ?`, env.mbs[gTrash])
+		return err
+	})
+}
+
+// makeOpsDue clears a deferred op's next_try_at, so the next replay runs it.
+func makeOpsDue(t *testing.T, env *gmailEnv) {
+	t.Helper()
+	env.query(func(tx *store.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE pending_ops SET next_try_at = ?`, store.FormatTime(time.Now()))
+		return err
+	})
+}
+
+// deferredOp returns the account's one queued draft-copy op and checks that
+// the replay counted a bounded attempt.
+func deferredOp(t *testing.T, env *gmailEnv) store.Op {
+	t.Helper()
+	ops, err := env.db.QueuedOps(t.Context(), env.a.acct.ID, opRemoveCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ops) != 1 || ops[0].Attempts == 0 {
+		t.Fatalf("queued ops = %+v; want the deferred op with an attempt", ops)
+	}
+	return ops[0]
+}
+
+// TestGmailMissingTrashRoleDefersBeforeSettling is the review round 2
+// regression: a pass that does not know Trash's role must defer the op, not
+// settle it after a failed role lookup, so a later op still replays and the
+// copy in Trash is finished once the role is known.
+func TestGmailMissingTrashRoleDefersBeforeSettling(t *testing.T) {
+	env := newGmailEnv(t)
+	// The server already moved the copy to Trash; the op is all maild kept,
+	// and this pass has not yet learned which local folder is Trash.
+	gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	env.g.add(gTrash, "Unrelated", 0)
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+	// A later op has no tag, so it settles without a server command and must
+	// not be blocked by the deferral of the one before it.
+	if err := env.db.Tx(t.Context(), func(tx *store.Tx) error {
+		return QueueRemoveDraftCopy(t.Context(), tx, env.a.acct.ID, store.DraftCopy{Path: gAll, UID: 2, MessageID: "later@x"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dropTrashRole(t, env)
+
+	if err := restartedActor(env).replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	deferredOp(t, env)
+	for _, line := range env.g.log {
+		if strings.HasPrefix(line, "STORE") || strings.HasPrefix(line, "EXPUNGE") || strings.HasPrefix(line, "MOVE") {
+			t.Fatalf("an op without a known Trash role sent %q", line)
+		}
+	}
+	ops, err := env.db.QueuedOps(t.Context(), env.a.acct.ID, opRemoveCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var later struct {
+		Tag string `json:"tag"`
+	}
+	if err := json.Unmarshal(ops[0].Payload, &later); err != nil {
+		t.Fatal(err)
+	}
+	if later.Tag == "" {
+		t.Fatal("the later untagged op did not replay past the deferral")
+	}
+	if env.g.find("draft") == nil {
+		t.Fatal("the copy in Trash went before the Trash role was known")
+	}
+
+	// A listing names Trash, and the deferred op is due again.
+	restoreTrashRole(t, env)
+	makeOpsDue(t, env)
+	if err := restartedActor(env).replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	if env.g.find("draft") != nil {
+		t.Fatal("the copy in Trash is still there after the role was known")
+	}
+	if env.g.find("Unrelated") == nil {
+		t.Fatal("an unrelated message in Trash went with the copy")
+	}
+	if n := env.count(`SELECT COUNT(*) FROM pending_ops`); n != 0 {
+		t.Fatalf("%d operations are still queued", n)
+	}
+}
+
+// TestGmailOldOpWithoutTrashRoleIsKeptNotProven: the 7-day limit still
+// settles an op whose Trash role is unknown, recording it as kept.
+func TestGmailOldOpWithoutTrashRoleIsKeptNotProven(t *testing.T) {
+	env := newGmailEnv(t)
+	hub := activity.New(nil)
+	env.a.m.cfg.Activity = hub
+	gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+	queueOn(t, env, gAll, 1, "draft@x", "tag")
+	env.query(func(tx *store.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE pending_ops SET created_at = ?`, store.FormatTime(time.Now().Add(-8*24*time.Hour)))
+		return err
+	})
+	dropTrashRole(t, env)
+
+	if err := restartedActor(env).replay(t.Context(), env.g); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.count(`SELECT COUNT(*) FROM pending_ops`); n != 0 {
+		t.Fatalf("%d operations are still queued", n)
+	}
+	if env.g.find("draft") == nil {
+		t.Fatal("an 8-day-old op deleted the copy in Trash")
+	}
+	assertKept(t, hub, gAll, api.DraftCopyKeptReasonNotproven)
+}
+
+// trashRefusal makes one command in Trash fail as Gmail answers a NO.
+type trashRefusal struct {
+	*gmailModel
+	selectErr  error
+	storeErr   error
+	expungeErr error
+}
+
+func (c trashRefusal) Select(ctx context.Context, path string) (imapx.Selected, error) {
+	if path == gTrash && c.selectErr != nil {
+		return imapx.Selected{}, c.selectErr
+	}
+	return c.gmailModel.Select(ctx, path)
+}
+
+func (c trashRefusal) StoreFlags(ctx context.Context, uids []uint32, add, remove []string) error {
+	if c.storeErr != nil {
+		return c.storeErr
+	}
+	return c.gmailModel.StoreFlags(ctx, uids, add, remove)
+}
+
+func (c trashRefusal) Expunge(ctx context.Context, uids []uint32) error {
+	if c.expungeErr != nil {
+		return c.expungeErr
+	}
+	return c.gmailModel.Expunge(ctx, uids)
+}
+
+// TestGmailTrashRefusalsDefer: a NO from Trash's SELECT, STORE or UID
+// EXPUNGE keeps the op queued with a bounded attempt and deletes nothing.
+func TestGmailTrashRefusalsDefer(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		refusal  trashRefusal
+		wantKind string
+	}{
+		{"select", trashRefusal{selectErr: &imap.Error{Type: imap.StatusResponseTypeNo, Text: "no trash"}}, "SELECT"},
+		{"store", trashRefusal{storeErr: &imap.Error{Type: imap.StatusResponseTypeNo, Text: "no store"}}, "STORE"},
+		{"expunge", trashRefusal{expungeErr: &imap.Error{Type: imap.StatusResponseTypeNo, Text: "no expunge"}}, "EXPUNGE"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newGmailEnv(t)
+			gmailCopyIn(t, env, gTrash, "draft", "draft@x", "tag")
+			queueOn(t, env, gAll, 1, "draft@x", "tag")
+			cmd := tc.refusal
+			cmd.gmailModel = env.g
+
+			if err := restartedActor(env).replay(t.Context(), cmd); err != nil {
+				t.Fatal(err)
+			}
+			deferredOp(t, env)
+			if env.g.find("draft") == nil {
+				t.Fatalf("the %s NO deleted the copy in Trash", tc.wantKind)
+			}
+			if tc.wantKind == "SELECT" {
+				for _, line := range env.g.log {
+					if strings.HasPrefix(line, "STORE") || strings.HasPrefix(line, "EXPUNGE") {
+						t.Fatalf("a Trash SELECT NO sent %q", line)
+					}
+				}
+			}
+			if tc.wantKind == "STORE" {
+				for _, line := range env.g.log {
+					if strings.HasPrefix(line, "EXPUNGE") {
+						t.Fatalf("a Trash STORE NO sent %q", line)
+					}
+				}
+			}
+		})
+	}
 }
 
 // TestGmailCopyCleanupForgetsTheLocalSourceCopy: the Gmail cleanup proves and

@@ -171,6 +171,12 @@ func (a *actor) proveCopyIn(ctx context.Context, cmd conn, p deleteCopyOp) ([]ui
 // in the op, so the copy is then only in Trash.
 func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCopyOp) error {
 	trash, err := a.m.db.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleTrash)
+	if errors.Is(err, store.ErrNotFound) {
+		// The pass has not learned where Trash is yet (ADR-0065). Settling
+		// here would discard the op before a listing shows the copy in
+		// Trash, so defer it like any other healthy refusal.
+		return errDraftCopyDeferred
+	}
 	if err != nil {
 		return err
 	}
