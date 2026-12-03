@@ -116,12 +116,13 @@ func TestFlatpakStampWritesTheTagIntoTheFlatpak(t *testing.T) {
 	if strings.Contains(manifest, "-X main.version=flatpak") {
 		t.Error("the manifest still names flatpak")
 	}
-	// The NSGo client's build takes the version from its environment.
-	if want := "FROSTMAIL_VERSION=1.2.3 scripts/build-nsgo-native.sh"; !strings.Contains(manifest, want) {
+	// The clients' builds take the version from their environment: 1 command
+	// builds the Wails client and the NSGo client the Flatpak still holds.
+	if want := "FROSTMAIL_VERSION=1.2.3 sh -c 'scripts/build-wails-native.sh build/frostmail-wails && scripts/build-nsgo-native.sh build/frostmail-nsgo'"; !strings.Contains(manifest, want) {
 		t.Errorf("the manifest does not hold %q:\n%s", want, manifest)
 	}
 	if strings.Contains(manifest, "FROSTMAIL_VERSION=flatpak") {
-		t.Error("the manifest still names flatpak for the NSGo client")
+		t.Error("the manifest still names flatpak for the clients")
 	}
 
 	meta := readString(t, filepath.Join(dir, stampMetainfo))

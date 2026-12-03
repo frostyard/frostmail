@@ -7,9 +7,13 @@ package main
 
 import (
 	"embed"
+	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
+	"regexp"
+	"strings"
 
 	"github.com/frostyard/std/problems"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -35,6 +39,18 @@ const codeSocketLost = "bridge.socket_lost"
 var embedded embed.FS
 
 func main() {
+	dist, err := builtUI(embedded)
+	// -version prints the build's version and opens no window. It fails on
+	// a build without its UI, so a package's build can check what it holds
+	// (packaging/flatpak, the manifest's tests).
+	if len(os.Args) == 2 && (os.Args[1] == "-version" || os.Args[1] == "--version") {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "frostmail-wails:", err)
+			os.Exit(1)
+		}
+		fmt.Println("frostmail-wails", version)
+		return
+	}
 	applyWebKitWorkarounds(os.Getenv, os.Setenv)
 	rec := problemrec.New(version, problems.ComponentShell)
 	defer rec.RecoverPanic()
@@ -43,7 +59,6 @@ func main() {
 			slog.Warn("recording crashes", "err", err)
 		}
 	}
-	dist, err := fs.Sub(embedded, "frontend/dist")
 	if err != nil {
 		slog.Error("the embedded UI", "err", err)
 		os.Exit(1)
@@ -55,6 +70,59 @@ func main() {
 		slog.Error("frostmail", "err", err)
 		os.Exit(1)
 	}
+}
+
+// errNoUI is a build of the program without its UI: frontend/dist held no
+// built page when the program was compiled. Such a build would show an
+// empty window, so it shows none.
+var errNoUI = errors.New("this build holds no whole UI: build it first (make wails-ui), then the program")
+
+// pageFiles finds what a built page loads to start: the src of its script
+// tags and the href of its link tags, as Vite writes them.
+var pageFiles = regexp.MustCompile(`(?is)<(script|link)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"']*)["']`)
+
+// builtUI is the UI the program embeds, the build of frontend/ under
+// frontend/dist in embedded: its page, with at least 1 script, and every
+// script and stylesheet the page names from the build itself, each a file
+// with content. A page whose files are of another build (a stale or a
+// partly copied dist) starts nothing in the window, so it is no UI.
+func builtUI(embedded fs.FS) (fs.FS, error) {
+	dist, err := fs.Sub(embedded, "frontend/dist")
+	if err != nil {
+		return nil, err
+	}
+	page, err := fs.ReadFile(dist, "index.html")
+	if err != nil || len(page) == 0 {
+		return nil, errNoUI
+	}
+	scripts := 0
+	for _, m := range pageFiles.FindAllSubmatch(page, -1) {
+		tag, ref := strings.ToLower(string(m[1])), string(m[2])
+		// A data: URL holds its own bytes.
+		if strings.HasPrefix(strings.ToLower(ref), "data:") {
+			continue
+		}
+		// The app's policy lets the page load from the app alone
+		// (assets.go, appCSP), so a file named with a scheme or a host is
+		// none the build could hold, and none the window would load.
+		if strings.Contains(ref, ":") || strings.HasPrefix(ref, "//") || ref == "" {
+			return nil, fmt.Errorf("%w: its page names %q, which is not a file of the build", errNoUI, ref)
+		}
+		name := strings.TrimPrefix(strings.TrimPrefix(ref, "./"), "/")
+		name, _, _ = strings.Cut(name, "?")
+		name, _, _ = strings.Cut(name, "#")
+		info, err := fs.Stat(dist, name)
+		if err != nil || info.IsDir() || info.Size() == 0 {
+			return nil, fmt.Errorf("%w: its page names %q, which the build does not hold", errNoUI, ref)
+		}
+		if tag == "script" {
+			scripts++
+		}
+	}
+	if scripts == 0 {
+		return nil, fmt.Errorf("%w: its page names no script", errNoUI)
+	}
+	return dist, nil
 }
 
 // newApp makes the app on Wails: the shell's service and the notifications',

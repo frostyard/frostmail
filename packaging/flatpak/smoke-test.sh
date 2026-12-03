@@ -16,10 +16,12 @@
 #     names the click's helper in FROSTMAIL_APP;
 #   - the app's TMPDIR, the app's shared runtime directory, in local and
 #     lodge mode;
-#   - the app is the NSGo client, with a notification's arguments, and
-#     FROSTMAIL_UI=mygo, which chose the MyGo client up to 0.10.0, is
-#     ignored with a line on the error output: it still starts the NSGo
-#     client, and never a frostmail-app;
+#   - the app is the Wails client, with a notification's arguments;
+#     FROSTMAIL_UI=nsgo starts the NSGo client, which the Flatpak holds for
+#     1 release, with the same arguments and no word; and FROSTMAIL_UI=mygo,
+#     which chose the MyGo client up to 0.10.0, is ignored with a line on
+#     the error output: it still starts the Wails client, and never a
+#     frostmail-app;
 #   - a notification's click: the helper runs the app through flatpak-spawn
 #     with --latest-version, and runs frostmail here when there is none;
 #   - `frostmail --start-maild` in local mode, which starts maild through the
@@ -221,13 +223,21 @@ cat >"$work/libexec/frostmail-request-background" <<'FAKE'
 #!/bin/sh
 echo run >>"$SMOKE_MARKS/background"
 FAKE
+cat >"$work/libexec/frostmail-wails" <<'FAKE'
+#!/bin/sh
+echo "$@" >>"$SMOKE_MARKS/app"
+echo "${TMPDIR:-}" >"$SMOKE_MARKS/tmpdir"
+printf '%s\n' "$@" >"$SMOKE_MARKS/wails-args"
+FAKE
+# The NSGo client, the app before the Wails one, which the Flatpak holds for
+# 1 release: the launcher runs it only when FROSTMAIL_UI=nsgo asks.
 cat >"$work/libexec/frostmail-nsgo" <<'FAKE'
 #!/bin/sh
 echo "$@" >>"$SMOKE_MARKS/app"
 echo "${TMPDIR:-}" >"$SMOKE_MARKS/tmpdir"
 printf '%s\n' "$@" >"$SMOKE_MARKS/nsgo-args"
 FAKE
-chmod +x "$work/libexec/frostmail-nsgo"
+chmod +x "$work/libexec/frostmail-wails" "$work/libexec/frostmail-nsgo"
 # The click's helper is the real one: the case that runs it puts a fake
 # flatpak-spawn, and then a fake frostmail, first on PATH.
 cp "$here/open.sh" "$work/libexec/frostmail-open"
@@ -515,25 +525,41 @@ if mailctl hello >/dev/null 2>&1; then
     fail "a maild answers after a normal start in lodge mode"
 fi
 
-# The launcher runs the NSGo client, and no other, and forwards the selected
-# notification's message ID (ADR-0063). The Flatpak build also checks the
+# The launcher runs the Wails client, and no other, and forwards the selected
+# notification's message ID (ADR-0066). The Flatpak build also checks the
 # client's installed path. Every start above ran it too.
 [ ! -e "$SMOKE_MARKS/mygo-args" ] || fail "a start ran frostmail-app"
-rm -f "$SMOKE_MARKS/nsgo-args"
+[ ! -e "$SMOKE_MARKS/nsgo-args" ] || fail "a start with no FROSTMAIL_UI ran the NSGo client"
+rm -f "$SMOKE_MARKS/wails-args"
 "$bin/frostmail" --open-message 7 >"$work/launcher.log" 2>&1
-[ "$(cat "$SMOKE_MARKS/nsgo-args")" = "$(printf '%s\n' --open-message 7)" ] ||
-    fail "the launch did not forward the notification arguments to the NSGo client"
+[ "$(cat "$SMOKE_MARKS/wails-args")" = "$(printf '%s\n' --open-message 7)" ] ||
+    fail "the launch did not forward the notification arguments to the Wails client"
 [ ! -e "$SMOKE_MARKS/mygo-args" ] || fail "the launch ran frostmail-app"
+[ ! -e "$SMOKE_MARKS/nsgo-args" ] || fail "the launch ran the NSGo client"
 grep -q FROSTMAIL_UI "$work/launcher.log" && fail "a start with no FROSTMAIL_UI spoke of it: $(cat "$work/launcher.log")"
 
-# FROSTMAIL_UI=mygo is ignored: the launcher says so on its error output
-# and runs the NSGo client, with the same arguments, and never
-# frostmail-app.
+# FROSTMAIL_UI=nsgo runs the NSGo client, which the Flatpak holds for 1
+# release after the switch (ADR-0067), with the same arguments, and not the
+# Wails client. It says nothing: the choice is the user's.
+rm -f "$SMOKE_MARKS/wails-args" "$SMOKE_MARKS/nsgo-args"
+FROSTMAIL_UI=nsgo "$bin/frostmail" --open-message 9 >"$work/launcher.out" 2>"$work/launcher.log"
+[ "$(cat "$SMOKE_MARKS/nsgo-args" 2>/dev/null)" = "$(printf '%s\n' --open-message 9)" ] ||
+    fail "FROSTMAIL_UI=nsgo did not start the NSGo client with the notification arguments"
+[ ! -e "$SMOKE_MARKS/wails-args" ] || fail "FROSTMAIL_UI=nsgo ran the Wails client"
+[ ! -e "$SMOKE_MARKS/mygo-args" ] || fail "FROSTMAIL_UI=nsgo ran frostmail-app"
+grep -q FROSTMAIL_UI "$work/launcher.log" && fail "FROSTMAIL_UI=nsgo spoke of it: $(cat "$work/launcher.log")"
+[ ! -s "$work/launcher.out" ] || fail "FROSTMAIL_UI=nsgo wrote to the standard output: $(cat "$work/launcher.out")"
 rm -f "$SMOKE_MARKS/nsgo-args"
+
+# FROSTMAIL_UI=mygo is ignored: the launcher says so on its error output
+# and runs the Wails client, with the same arguments, and never
+# frostmail-app or the NSGo client.
+rm -f "$SMOKE_MARKS/wails-args"
 FROSTMAIL_UI=mygo "$bin/frostmail" --open-message 8 >"$work/launcher.out" 2>"$work/launcher.log"
-[ "$(cat "$SMOKE_MARKS/nsgo-args")" = "$(printf '%s\n' --open-message 8)" ] ||
-    fail "FROSTMAIL_UI=mygo did not start the NSGo client with the notification arguments"
+[ "$(cat "$SMOKE_MARKS/wails-args")" = "$(printf '%s\n' --open-message 8)" ] ||
+    fail "FROSTMAIL_UI=mygo did not start the Wails client with the notification arguments"
 [ ! -e "$SMOKE_MARKS/mygo-args" ] || fail "FROSTMAIL_UI=mygo ran frostmail-app"
+[ ! -e "$SMOKE_MARKS/nsgo-args" ] || fail "FROSTMAIL_UI=mygo ran the NSGo client"
 grep -q 'FROSTMAIL_UI=mygo is ignored' "$work/launcher.log" ||
     fail "FROSTMAIL_UI=mygo said nothing on the error output: '$(cat "$work/launcher.log")'"
 [ ! -s "$work/launcher.out" ] || fail "FROSTMAIL_UI=mygo wrote to the standard output: $(cat "$work/launcher.out")"

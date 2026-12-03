@@ -1328,6 +1328,8 @@ func TestShippedBuildsLeaveOutAutomation(t *testing.T) {
 		"packaging/flatpak/org.frostyard.Frostmail.json",
 		"packaging/nfpm.yaml",
 		"cmd/frostmail-nsgo/nsgo.yaml",
+		"scripts/build-nsgo-native.sh",
+		"scripts/build-wails-native.sh",
 		"scripts/windows-installer.sh",
 		".github/workflows/flatpak.yml",
 		".github/workflows/release.yml",

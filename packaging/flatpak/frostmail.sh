@@ -1,7 +1,7 @@
 #!/bin/sh
 # Frostmail's launcher in the Flatpak (docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md).
-# The manifest installs it as /app/bin/frostmail, and the app, the NSGo
-# client (ADR-0063), as /app/libexec/frostmail-nsgo.
+# The manifest installs it as /app/bin/frostmail, and the app, the Wails
+# client (ADR-0066), as /app/libexec/frostmail-wails.
 #
 #   frostmail --background   Run maild and nothing else. A second maild on the
 #                            same data directory exits at once (maild locks it),
@@ -32,9 +32,9 @@
 # read "local" and be delayed past a change of mode, and the maild it then
 # starts exits at once.
 #
-# FROSTMAIL_LIBEXEC_DIR, when set, is the directory of frostmail-nsgo,
-# frostmail-request-background and frostmail-open: /app/libexec in the Flatpak,
-# and a test's own directory in its tests.
+# FROSTMAIL_LIBEXEC_DIR, when set, is the directory of frostmail-wails,
+# frostmail-nsgo, frostmail-request-background and frostmail-open:
+# /app/libexec in the Flatpak, and a test's own directory in its tests.
 #
 # A maild that the window's sandbox started would die with the sandbox, and
 # with a duplicate window that the app's single-instance lock closes at once.
@@ -59,13 +59,18 @@
 # under $XDG_RUNTIME_DIR, which Flatpak shares with the host at the same
 # path, so the app's temporary files (a download from lodge it opens, a
 # message it saves) are there. It was for the MyGo client's tray icon, a
-# file the host's panel read; the NSGo client gives the panel its pixels
+# file the host's panel read; the clients since give the panel its pixels
 # over D-Bus, and the app keeps the same TMPDIR. maild keeps the TMPDIR it
 # had.
 #
-# FROSTMAIL_UI=mygo started the MyGo client for 1 release after the switch
-# (v0.10.0). That client is gone: the launcher says so on its error output
-# and starts the NSGo client, so a start that sets it still opens a window.
+# FROSTMAIL_UI=nsgo starts the NSGo client (ADR-0063), the app before this
+# one, which the Flatpak holds for 1 release after the switch (ADR-0067):
+# /app/libexec/frostmail-nsgo. Any other value, and none, starts the Wails
+# client.
+#
+# FROSTMAIL_UI=mygo started the MyGo client for 1 release after an earlier
+# switch (v0.10.0). That client is gone: the launcher says so on its error
+# output and starts the app, so a start that sets it still opens a window.
 #
 # --latest-version makes the portal start the command from the newest
 # installed deployment of this app, never from the one this window runs. An
@@ -76,9 +81,13 @@
 
 set -u
 
-# The app is the NSGo client (ADR-0063).
+# The app is the Wails client (ADR-0066). FROSTMAIL_UI=nsgo runs the NSGo
+# client, which the Flatpak holds for 1 release after the switch.
 libexec="${FROSTMAIL_LIBEXEC_DIR:-/app/libexec}"
-app="$libexec/frostmail-nsgo"
+app="$libexec/frostmail-wails"
+if [ "${FROSTMAIL_UI:-}" = nsgo ]; then
+    app="$libexec/frostmail-nsgo"
+fi
 app_open="$libexec/frostmail-open"
 request_background="$libexec/frostmail-request-background"
 
@@ -221,7 +230,7 @@ ask_background() {
 # (see the header). Without it, the app keeps the TMPDIR it had.
 prepare_app() {
     if [ "${FROSTMAIL_UI:-}" = mygo ]; then
-        echo "frostmail: FROSTMAIL_UI=mygo is ignored: the MyGo client was removed after 0.10.0; starting the NSGo client" >&2
+        echo "frostmail: FROSTMAIL_UI=mygo is ignored: the MyGo client was removed after 0.10.0; starting Frostmail" >&2
     fi
     shared="${XDG_RUNTIME_DIR:-}/app/${FLATPAK_ID:-}"
     if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "${FLATPAK_ID:-}" ] && [ -d "$shared" ]; then

@@ -33,7 +33,8 @@
       },
       "build-commands": [
         "go build -ldflags '-s -w -X main.version=flatpak' -o build/ ./cmd/maild ./cmd/mailctl",
-        "FROSTMAIL_VERSION=flatpak scripts/build-nsgo-native.sh build/frostmail-nsgo",
+        "FROSTMAIL_VERSION=flatpak sh -c 'scripts/build-wails-native.sh build/frostmail-wails && scripts/build-nsgo-native.sh build/frostmail-nsgo'",
+        "install -Dm755 build/frostmail-wails /app/libexec/frostmail-wails",
         "install -Dm755 build/frostmail-nsgo /app/libexec/frostmail-nsgo",
         "install -Dm755 -t /app/bin build/maild build/mailctl",
         "install -Dm755 packaging/flatpak/frostmail.sh /app/bin/frostmail",
@@ -47,6 +48,7 @@
       ],
       "test-commands": [
         "/app/bin/maild -version",
+        "/app/libexec/frostmail-wails -version",
         "test -x /app/libexec/frostmail-nsgo",
         "/app/bin/mailctl --help",
         "desktop-file-validate /app/share/applications/org.frostyard.Frostmail.desktop",
@@ -68,6 +70,7 @@
             ".worktrees",
             "app",
             "build",
+            "cmd/frostmail-wails/frontend/node_modules",
             "dev",
             "docs",
             "flatpak_app",

@@ -59,12 +59,26 @@ Rationale: [ADR-0045](../adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md),
 and core's
 [Plan 0010, Phase 5](https://github.com/frostyard/core/blob/main/docs/plans/0010-suite-packaging.md).
 `packaging/flatpak/org.frostyard.Frostmail.json` builds the app inside the
-GNOME 51 SDK, offline, with one Go module that builds the app, maild and
-mailctl.
+GNOME 51 SDK, offline: maild and mailctl, the Wails client
+(`scripts/build-wails-native.sh`, with cgo on the SDK's GTK 4 and
+WebKitGTK 6.0), and the NSGo client, which the Flatpak holds for 1 release
+([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)).
 
-- **Sources.** `go-sources.json` comes from `go.mod` and `go.sum`
-  (`tools/flatpakgo`). `make flatpak-sources` writes it; CI fails when it is
-  stale. Go itself is Go's own tarball, pinned by checksum, as Flathub's
+- **The UI.** The Wails client embeds its built UI, which the Flatpak's
+  build cannot make: it has no network and no Node. The workflow's `ui`
+  job builds it first, from the frozen lockfile (`make wails-ui`), and the
+  `flatpak` job puts the built files at `cmd/frostmail-wails/frontend/dist`,
+  where the manifest's directory source takes them with the checkout
+  (ADR-0067). A local build runs `make wails-ui` first. A build without the
+  UI fails: the build script refuses a checkout with no built page, and
+  the manifest's tests run `/app/libexec/frostmail-wails -version`, which
+  fails on a program that embeds no page, or a page that names a script
+  or a stylesheet the build does not hold (`main.go`, `builtUI`). The
+  `ui` job keeps its files for 30 days, so a failed `flatpak` job can be
+  run again without it.
+- **Sources.** `go-sources.json` comes from `go.mod` and `go.sum`, and from
+  the 2 clients' modules (`tools/flatpakgo`, `scripts/flatpak-sources.sh`).
+  `make flatpak-sources` writes it; CI fails when it is stale. Go itself is Go's own tarball, pinned by checksum, as Flathub's
   golang extension can lag `go.mod`; `GOTOOLCHAIN=local` makes a mismatch
   fail the build.
 - **Sandbox.** `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`,
@@ -75,7 +89,8 @@ mailctl.
   The secrets permission goes with the Flatpak's own keyring namespace: see
   [The Flatpak's own maild](#the-flatpaks-own-maild) and
   [design/accounts.md](accounts.md#secrets).
-- **Tests.** The module runs `maild -version`, `mailctl --help`,
+- **Tests.** The module runs `maild -version`, the Wails client's
+  `-version`, `mailctl --help`,
   `desktop-file-validate`, `appstreamcli validate --no-net`, a load of the
   libraries the app opens at run time (GTK 4, WebKitGTK 6 and its
   JavaScriptCore, libsoup 3), a compile of
@@ -121,16 +136,20 @@ click and the move from a host maild.
 - **Layout.** `/app/bin/frostmail` is the launcher
   (`packaging/flatpak/frostmail.sh`, the manifest's `command`),
   `/app/bin/maild` and `/app/bin/mailctl` are static Go binaries, and
-  `/app/libexec/frostmail-nsgo` is the app the launcher starts, the NSGo
-  client ([ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md)),
-  a Go binary, with
+  `/app/libexec/frostmail-wails` is the app the launcher starts, the Wails
+  client ([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)),
+  a Go binary linked to the runtime's GTK 4 and WebKitGTK 6.0, with
   `/app/libexec/frostmail-request-background` (a PyGObject helper) and
   `/app/libexec/frostmail-open` (a POSIX sh helper, `packaging/flatpak/open.sh`,
   which a notification's click runs).
-  `flatpak run --command=mailctl org.frostyard.Frostmail` works. The MyGo
-  client, which `FROSTMAIL_UI=mygo` started up to `v0.10.0`, is gone: the
-  launcher ignores the variable, says so on its error output, and starts
-  the NSGo client.
+  `flatpak run --command=mailctl org.frostyard.Frostmail` works.
+  `/app/libexec/frostmail-nsgo`, the NSGo client
+  ([ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md)), the
+  app before this one, stays for 1 release after the switch (ADR-0067):
+  `FROSTMAIL_UI=nsgo` starts it, and the release after removes it. The
+  MyGo client, which `FROSTMAIL_UI=mygo` started up to `v0.10.0`, is gone:
+  the launcher ignores that value, says so on its error output, and
+  starts the Wails client.
 - **Modes.** `maild -mode` prints `local` or `lodge`, from `app.json` in the
   config directory: a non-empty `lodge` key is lodge mode, anything else
   local. maild reads it (never writes it) under its data lock, only when
@@ -274,9 +293,10 @@ click and the move from a host maild.
   asks the portal for the latest `frostmail`, or runs `frostmail` here when
   it is not there.
   `FROSTMAIL_BIN_DIR` points it at host-built binaries. It also holds that
-  the launcher runs the NSGo client with a notification's arguments, and
-  that `FROSTMAIL_UI=mygo` is ignored with a line on the error output and
-  never runs a `frostmail-app`. The change of mode has unit tests on its
+  the launcher runs the Wails client with a notification's arguments,
+  that `FROSTMAIL_UI=nsgo` runs the NSGo client with them and no other
+  value does, and that `FROSTMAIL_UI=mygo` is ignored with a line on the
+  error output and never runs a `frostmail-app`. The change of mode has unit tests on its
   order (`internal/desktop/settings`). The file chooser portal itself needs
   the real-desktop checks of plan 0013.
 
@@ -715,8 +735,11 @@ opens once the window has its new connection.
 
 `cmd/frostmail-wails` is the desktop app on Wails v3
 ([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md),
-accepted 2026-12-02; [plan 0020](../plans/0020-the-wails-client.md)). It is built
-beside the NSGo client, which stays the released one. This section says
+accepted 2026-12-02; [plan 0020](../plans/0020-the-wails-client.md)). The
+Flatpak's build holds it as the app since plan 0020's Phase 4
+([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)); no
+release holds it yet, and the NSGo client is Windows' and Lodge's. This
+section says
 how it works; the sections above describe what a desktop client does, and
 hold for it unless this section says otherwise.
 

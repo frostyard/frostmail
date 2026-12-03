@@ -140,9 +140,9 @@ gate on `v0.10.0-rc.1` passed (plan 0017, Phase 2, The gate, which names
 what the report does not). Phase 3, MyGo's removal, is built and not
 released: `cmd/frostmail` and the MyGo-only packages are gone, the
 packages the NSGo client shares are split so that neither `go.mod` names
-MyGo or frostui's root module, the Flatpak holds the NSGo client alone
+MyGo or frostui's root module, the Flatpak holds no MyGo client
 (`FROSTMAIL_UI=mygo` is ignored, with a line on the launcher's error
-output), and Windows' installer is the NSGo client's (`make
+output; since plan 0020's Phase 4 its app is the Wails client), and Windows' installer is the NSGo client's (`make
 windows-installer`), which CI's Windows job built and installed until
 2026-12-01. Brian decided that day to stop the trial installer builds
 until plan 0018 is built, so CI now builds the client and maild on
@@ -178,8 +178,13 @@ this one lacks, is done (2026-12-02): its comparison is in the plan, 12
 of its 15 rows are built, and Brian left rows 6, 7 and 13 out for good
 (the appearance choice, verify an account, mailboxes in the palette;
 plan 0020, Phase 3, Left out on the owner's word). Phase 4, the Flatpak,
-has not started. The NSGo client stays the released client; no
-Flatpak, installer or Lodge build holds the Wails client.
+is in progress: the Flatpak's build holds the Wails client as the app,
+with the NSGo client behind `FROSTMAIL_UI=nsgo` for 1 release
+([ADR-0067](docs/adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
+Proposed: accepting it is Brian's). No candidate holds it yet, so the
+phase's clean-install gate has not run, and no run has shown the client's
+window in the Flatpak (plan 0020, Phase 4). Every release so far holds
+the NSGo client; Windows' installer and Lodge's build still do.
 
 ## Two kinds of agent work
 
@@ -278,9 +283,16 @@ Flatpak, installer or Lodge build holds the Wails client.
   The Flatpak holds the app, maild and mailctl (`/app/bin`, built from
   `go-sources.json`), the launcher `frostmail.sh`, the Background helper and
   a smoke test ([ADR-0046](docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md)).
+  The app is the Wails client (`/app/libexec/frostmail-wails`,
+  `scripts/build-wails-native.sh`); the NSGo client stays for 1 release
+  behind `FROSTMAIL_UI=nsgo`. The Flatpak's build has no network, so the
+  workflow's `ui` job builds the client's UI first (`make wails-ui`) and
+  the `flatpak` job puts it at `cmd/frostmail-wails/frontend/dist`
+  ([ADR-0067](docs/adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
+  Proposed); a local build of the manifest runs `make wails-ui` first.
   CI builds it in `.github/workflows/flatpak.yml`; on a `v*` tag,
   `stamp-version.sh` first stamps the version (without `-rc.N`) into the
-  manifest, for maild's, mailctl's and the client's builds, and the
+  manifest, for maild's, mailctl's and the clients' builds, and the
   metainfo, which keep `flatpak` and 0.0.0 in git. `install.sh`
   is the wrapper for the development bundle, with a host maild.
 - `packaging/windows/installer.nsh`: Frostmail's steps in the Windows
@@ -316,7 +328,8 @@ Flatpak, installer or Lodge build holds the Wails client.
   required check "Race detector" passes only when every shard passed
   (`internal/workflowcheck` holds this).
 - `make flatpak-sources` regenerates the Flatpak's `go-sources.json`. Run it
-  after any change to `go.mod` or `go.sum`; CI's job
+  after any change to a `go.mod` or `go.sum`, the 2 clients' among them
+  (`cmd/frostmail-wails`, `cmd/frostmail-nsgo`); CI's job
   "Flatpak sources (make flatpak-sources)" fails on a stale file.
 - The Wails client's gates run where GTK 4 and WebKitGTK 6.0 are (the nsl
   machine, CI's job "Wails client (UI checks, live window)"), not on the
