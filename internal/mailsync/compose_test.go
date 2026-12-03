@@ -9,6 +9,7 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 )
 
@@ -332,9 +333,11 @@ func TestDraftOpenDuringResyncCannotDeleteOtherMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := "From: Other <other@x.test>\r\nSubject: Unrelated\r\nMessage-ID: <other@x.test>\r\n\r\nother\r\n"
-	if _, err := mem.User.Append("Drafts", strings.NewReader(other), &imap.AppendOptions{}); err != nil {
+	appended, err := mem.User.Append("Drafts", strings.NewReader(other), &imap.AppendOptions{})
+	if err != nil {
 		t.Fatal(err)
 	}
+	otherUID := uint32(appended.UID)
 	hold.Release()
 
 	var open opened
@@ -346,8 +349,14 @@ func TestDraftOpenDuringResyncCannotDeleteOtherMail(t *testing.T) {
 	if open.err != nil {
 		t.Fatal(open.err)
 	}
-	if uid, path, tag, _, _ := draftCopyFields(t, h, open.d.ID); path != "Drafts" || uid == 0 || tag != "adopted-tag" {
+	uid, path, tag, _, _ := draftCopyFields(t, h, open.d.ID)
+	if path != "Drafts" || uid == 0 || tag != "adopted-tag" {
 		t.Fatalf("adopted copy = uid %d path %q tag %q", uid, path, tag)
+	}
+	// The recreated Drafts holds the unrelated message at the adopted UID:
+	// the proof must keep exactly that message.
+	if uid != otherUID {
+		t.Fatalf("adopted uid %d; the recreated Drafts gave the unrelated mail uid %d", uid, otherUID)
 	}
 
 	if err := h.c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: open.d.ID}); err != nil {
@@ -360,5 +369,17 @@ func TestDraftOpenDuringResyncCannotDeleteOtherMail(t *testing.T) {
 	raws := h.serverMessages("Drafts")
 	if len(raws) != 1 || !bytes.Contains(raws[0], []byte("<other@x.test>")) {
 		t.Fatalf("Drafts after the discard holds %d messages; want only the unrelated one", len(raws))
+	}
+	s, err := imapx.Open(ctx, mem.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Select(ctx, "Drafts"); err != nil {
+		t.Fatal(err)
+	}
+	uids, err := s.UIDs(ctx)
+	if err != nil || len(uids) != 1 || uids[0] != otherUID {
+		t.Fatalf("Drafts after the discard holds uids %v (%v); want the unrelated one at %d", uids, err, otherUID)
 	}
 }
