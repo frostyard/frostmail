@@ -194,6 +194,17 @@ type navigation struct {
 	Gesture bool
 }
 
+// allowRequest reports whether a web view may send a request for u: the
+// app's own pages and files, and what never leaves the program. Where the
+// platform lets the shell answer each request (native_windows.go), any
+// other is refused before it is sent.
+func allowRequest(u, devOrigin string) bool {
+	if strings.HasPrefix(u, "data:") || strings.HasPrefix(u, "blob:") {
+		return true
+	}
+	return allowNavigation(navigation{URL: u}, devOrigin)
+}
+
 // allowNavigation reports whether a web view may load what a page asked.
 // Only the app itself loads in a window: its own origin and the empty
 // pages a frame starts as. Nothing ever makes a window; devOrigin, when set,

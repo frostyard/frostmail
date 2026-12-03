@@ -821,8 +821,9 @@ The 3 layers of [ADR-0005](../adr/0005-html-mail-rendering.md):
    security policy, which the shell sends with every page (`assets.go`,
    `appCSP`): scripts, styles and fonts from the app alone, images from
    the app and `data:` URLs, and no other source for anything.
-3. The web view's navigation policy (`native_linux.go`,
-   `allowNavigation`): only `wails://localhost/` and the empty pages a
+3. The web view's navigation policy (`native_linux.go`, and
+   `native_windows.go` on WebView2, below; `allowNavigation`): only
+   `wails://localhost/` and the empty pages a
    frame starts as load in a window. A request for a new window, which
    every link of a message makes, gets no window; on the user's own
    press, and after `opener`'s check, the link opens in the system's
@@ -872,6 +873,100 @@ request waits for the main window, which takes it once
 (`Shell.StartupMessage`); a later launch's reaches the running app
 through the single instance and arrives as the `open-message` event
 (`host.go`, `openLaunch`; `frontend/src/app/openMessage.ts`).
+
+### The page policy on WebView2
+
+On Windows the shell is the same program on WebView2, built without cgo,
+and serves the UI at `http://wails.localhost/`
+([ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md);
+[plan 0022](../plans/0022-the-wails-client-on-windows.md), whose Phase 1
+record holds the runs this section rests on). Layers 1 and 2 above are
+the page's and hold as they are. Layer 3 is set by
+`native_windows.go`, which exports nothing.
+
+**How the shell reaches the web view**
+([ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md)).
+Wails v3.0.0 gives an app no place to refuse a navigation or a new
+window on WebView2, and a window gives its window handle alone. So
+`webViewOf` reads the window's `ICoreWebView2` out of Wails'
+`WebviewWindow` by reflection, through 3 fields Wails does not export
+(`impl`, `chromium`, `webview`), and writes nothing. WebView2's methods
+are then called by their place in the interface (`comCall`), and its
+events arrive at 1 handler shape made in Go (`comHandler`). The ways not
+taken: an API of Wails' own, which does not exist; a patched copy of
+Wails behind a `replace`, which the suite kit could not carry; and a
+navigation handler alone, which lets a request out (below).
+
+**What is on each web view** (`attachPolicy`), 5 registrations:
+
+| WebView2's event | What the shell does |
+|---|---|
+| navigation starting, and frame navigation starting | cancels a navigation that `allowNavigation` refuses: the window and its frames stay on the app |
+| new window requested | marks it handled, so no window is made; on the user's own press, and after `opener`'s check, the target opens in the system's handler |
+| web resource requested, with a filter for every address | answers a request that `allowRequest` refuses with a 403 made in the app, so it is never sent |
+| process failed | when the browser process has exited, puts the policy on the web view Wails makes next (`onFailed`) |
+
+**Why every request is answered.** Cancelling a navigation keeps its
+page out of the window, and WebView2 sends its request all the same: the
+tests' server was asked for the page 9 ms after the handler had refused
+(WebView2 158.0.4370.45). So the refusal of the request is the shell's
+too. `allowRequest` lets through the app's own origin, the empty pages a
+frame starts as, and `data:` and `blob:` addresses, which never leave
+the program; what the app's content security policy refuses is refused
+here a second time. No run has shown whether a WebSocket reaches this
+handler; the content security policy refuses one.
+
+**When the policy is put on** (`watchWindow`). Wails makes a window's
+web view when the window runs, which for a window opened before the app
+runs is at the app's start. The shell asks every 20 ms from the app's
+start until the window has a web view, for 10 s, and puts the policy on
+it then; in the 1 run that traced it, the handler was asked about the
+first page's own navigation. It asks again after each navigation of the window, and after a web
+view's failure. Wails makes a window a new web view when the browser
+process of the old one has exited; between that web view's making and
+the policy, Wails loads the app's own address in it, and nothing else.
+
+**What each property's test observes** (plan 0022, Phase 1; the tests
+are `live_test.go` and `live_windows_test.go`, in a real WebView2
+window, `scripts/wails-live.ps1`):
+
+1. *Each navigation is seen and refused before a request leaves:*
+   `TestZTheWindowLoadsOnlyTheApp` has the page ask its window for a
+   canary server's page, and observes the canary's requests (none) and
+   the window's address (the app's). With the request handler off, the
+   canary is asked for `/top`; with the navigation handler off, the
+   window's address is the error page's.
+2. *Each request for a new window is seen and refused:*
+   `TestALinkOpensOutsideOnThePress` presses 3 links in the reader's
+   frame through WebView2's own input (the DevTools protocol's
+   `Input.dispatchMouseEvent`), and observes what the opener was given
+   (the `https` link alone), the canary's requests (none), the number of
+   Wails' windows (unchanged) and the window's address. With the handler
+   off, the opener is given nothing.
+3. *It is on the web view Wails makes after a failure:*
+   `TestTheNextWebViewRefusesToo` ends the web view's browser process,
+   which is the test's own, waits for a web view in another browser
+   process, and runs the 2 tests above on it. With later web views left
+   without the policy, the canary is asked for `/top`.
+4. *A Wails that breaks the read fails a test:* `TestTheWebViewIsFound`
+   observes that the main window's web view is found and that the policy
+   is on that one, and that a field Wails does not have gives an error
+   that names it. With the read given a wrong name, the test fails on
+   the missing web view, and the app logs the error at each window.
+
+The hostile corpus runs in the frame as on Linux
+(`TestHostileMailInTheFrame`). The count of windows is Wails' own: a
+window WebView2 made by itself would not be in it, and the opener's log
+and the canary are what would show one.
+
+A window whose web view the read does not find has no navigation
+policy, and the app logs it and runs on, as the Linux client does when
+it finds no web view. The tests above are the guard, so a bump of Wails
+runs them in a WebView2 window before it merges (ADR-0070).
+
+The frame, the menus, the accent color and the installer are not built
+on Windows yet (plan 0022, Phases 3 and 4): a window there has no title
+bar's buttons of the system's, and a menu at a point answers an error.
 
 ### Activity
 
@@ -934,7 +1029,16 @@ The host has no GTK headers, so the targets run in the nsl machine
   the user namespace WebKitGTK's sandbox needs, and the app ends at its
   start; CI's job allows it with a sysctl, so the tests run with the
   sandbox on.
-- `make ci` runs all of these.
+- `make wails-build-windows` vets the shell for Windows and builds
+  `build/windows/frostmail-wails.exe`, a GUI program, with
+  `CGO_ENABLED=0`.
+- `scripts\wails-live.ps1`, on a Windows desktop, runs the shell's tests
+  with the live ones in a real WebView2 window, in folders of its own
+  under `build\wails-live`. With `-Exe` it runs a test program built on
+  another machine (`GOOS=windows CGO_ENABLED=0 go test -c -tags
+  integration`), and with `-Skip` it leaves a part of the policy off, to
+  see that part's test fail. No CI job runs it yet (plan 0022, Phase 1).
+- `make ci` runs all of these but the Windows desktop's.
 - `make wails-shot` takes pictures of the client on made-up mail.
 
 `FROSTMAIL_DEVTOOLS=1` enables WebKit's inspector (Ctrl+Shift+I), and

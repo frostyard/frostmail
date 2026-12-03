@@ -235,16 +235,23 @@ and [ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)
 (Accepted, Brian, 2026-12-03; it supersedes ADR-0063 for Windows) make
 the Wails client the Windows desktop app, in place of the NSGo client,
 which stays Windows' app in the repository until the plan's Phase 6
-removes it. Phase 1 is in progress. The client
-compiles for Windows with `CGO_ENABLED=0` and has run in no Windows
-window. Wails v3.0.0 has no public place for the page's policy on
-WebView2 (the plan's "What is true today"), so the plan's Phase 1
-chooses how the shell reaches the web view before anything is built on
-it, an API of Wails' or a read by reflection before a patched copy,
-which the kit could not carry. Windows' code goes in `*_windows.go`
-files that export nothing: the suite kit's planner agreed (2026-12-03)
-that Frostmail goes first on Windows and that the kit's Phase 6 takes
-this code (plan 0022, The planner's answers).
+removes it. Phase 1 is in progress. Wails v3.0.0 has no public place
+for the page's policy on WebView2, so the shell reads a window's web
+view out of Wails' window by reflection and sets the policy with
+WebView2's own COM calls, from Go with no cgo
+(`cmd/frostmail-wails/native_windows.go`;
+[ADR-0070](docs/adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
+Accepted, Brian, 2026-12-03). The policy has a part Linux does
+not have: every request of a web view that is not the app's own is
+answered in the app, since WebView2 sends a refused navigation's
+request. The live tests pass in a real WebView2 window on the Windows
+VM, and each property's failure case fails (2026-12-03; plan 0022,
+Phase 1, The record, which names what the runs do not show). No CI job
+runs them yet, and the frame, the menus, the accent and the installer
+are not built. Windows' code goes in `*_windows.go` files that export
+nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
+goes first on Windows and that the kit's Phase 6 takes this code (plan
+0022, The planner's answers).
 
 ## Two kinds of agent work
 
@@ -321,7 +328,9 @@ this code (plan 0022, The planner's answers).
   `parts.go` (an attachment's save, by GTK's dialog, and its thumbnail),
   `host.go` (the tray, the launcher's count, notifications, the change of
   maild), `chrome.go` and `native_linux.go` (the navigation policy,
-  spelling, the client-side frame, GTK menus: the package's only cgo).
+  spelling, the client-side frame, GTK menus: the package's only cgo),
+  and `native_windows.go` (the page's policy on WebView2, with no cgo:
+  the web view read out of Wails' window, ADR-0070).
   `frontend/` is its React UI (Vite, Tailwind, `@frostyard/lodge-ui`):
   `src/shell/` is the only place that touches Wails' runtime,
   `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the
@@ -402,7 +411,12 @@ this code (plan 0022, The planner's answers).
   host: `make wails-ui-check` (Biome, types, Vitest), `make wails-test`
   (the shell's vet and tests) and `make wails-live` (the same with the
   live tests, in a real GTK 4 window under Xvfb; it builds the UI first).
-  `make ci` runs them too.
+  `make ci` runs them too, with `make wails-build-windows`, which vets
+  and builds the client for Windows. Its live tests on Windows run by
+  hand on a Windows desktop, in a real WebView2 window
+  (`scripts\wails-live.ps1`; no CI job yet): a change of
+  `native_windows.go`, and a bump of Wails, runs them there before it
+  merges (ADR-0070).
   A change under `cmd/frostmail-wails` runs all 3; a change of the page's
   calls of the shell changes `frontend/src/shell/core.ts` and `Shell`
   together (`TestShellMethods`).

@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -22,11 +21,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// The live tests run the real app in a real GTK 4 window (make wails-live,
-// under Xvfb): the page under the app's policy, the reader's frame as
-// MessageFrame makes it, and the web view's navigation policy
-// (native_linux.go). No maild runs: the window shows that it is
-// connecting, which is the app's own page all the same.
+// The live tests run the real app in a real window: a GTK 4 window under
+// Xvfb (make wails-live), or a WebView2 window on a Windows desktop
+// (scripts/wails-live.ps1). They show the page under the app's policy, the
+// reader's frame as MessageFrame makes it, and the web view's navigation
+// policy (native_linux.go, native_windows.go). No maild runs: the window
+// shows that it is connecting, which is the app's own page all the same.
+// What differs by platform is in live_linux_test.go and
+// live_windows_test.go: the app's origin, the socket no maild is at, and
+// the press.
 
 var live struct {
 	app  *application.App
@@ -45,13 +48,16 @@ func TestMain(m *testing.M) {
 	}
 	live.open = filepath.Join(dir, "opened.log")
 	env := map[string]string{
-		"FROSTMAIL_SOCKET":    filepath.Join(dir, "no-maild.sock"),
+		"FROSTMAIL_SOCKET":    liveSocket(dir),
 		"FROSTMAIL_DATA_DIR":  filepath.Join(dir, "data"),
 		"FROSTMAIL_CACHE_DIR": filepath.Join(dir, "cache"),
 		"XDG_CONFIG_HOME":     filepath.Join(dir, "config"),
 		"HOME":                dir,
-		"FROSTMAIL_OPEN_LOG":  live.open,
-		"FROSTMAIL_INSTANCE":  "live" + strconv.Itoa(os.Getpid()),
+		// Windows' places for the app's files, which a real install has.
+		"APPDATA":            filepath.Join(dir, "appdata"),
+		"LOCALAPPDATA":       filepath.Join(dir, "localappdata"),
+		"FROSTMAIL_OPEN_LOG": live.open,
+		"FROSTMAIL_INSTANCE": "live" + strconv.Itoa(os.Getpid()),
 	}
 	getenv := func(k string) string {
 		if v, ok := env[k]; ok {
@@ -68,6 +74,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	live.answers = map[string]chan string{}
+	liveSetup()
 	live.host = newHost(getenv, nil)
 	live.app = newApp(live.host, dist, func(o *application.Options) {
 		// What a page posts that is not Wails' own: the tests' answers.
@@ -332,33 +339,6 @@ func TestHostileMailInTheFrame(t *testing.T) {
 	}
 }
 
-// press clicks the middle of the main window with the X server's own
-// pointer: a press the web view takes as the user's.
-func press(t *testing.T) {
-	t.Helper()
-	if _, err := exec.LookPath("xdotool"); err != nil {
-		t.Fatal("the live tests press with xdotool, which is not installed")
-	}
-	out, err := exec.Command("xdotool", "search", "--onlyvisible", "--class", appID).Output()
-	if err != nil {
-		t.Fatalf("no window to press: %v", err)
-	}
-	ids := strings.Fields(string(out))
-	if len(ids) == 0 {
-		t.Fatal("no window to press")
-	}
-	id := ids[len(ids)-1]
-	for _, args := range [][]string{
-		{"windowactivate", "--sync", id},
-		{"mousemove", "--window", id, "300", "300"},
-		{"click", "1"},
-	} {
-		if out, err := exec.Command("xdotool", args...).CombinedOutput(); err != nil {
-			t.Fatalf("xdotool %v: %v: %s", args, err, out)
-		}
-	}
-}
-
 // A link of a message opens in the system's handler on the user's press,
 // after the opener's check, and never in the window or a new one
 // (ADR-0036). A link that is no http, https or mailto link opens nothing,
@@ -395,7 +375,7 @@ func TestALinkOpensOutsideOnThePress(t *testing.T) {
 	if n := len(live.app.Window.GetAll()); n != windows {
 		t.Errorf("%d windows after the presses, want %d: a link made a window", n, windows)
 	}
-	if at := ask(t, `return location.href`); !strings.Contains(at, "wails://localhost/") {
+	if at := ask(t, `return location.href`); !strings.Contains(at, liveOrigin) {
 		t.Errorf("the window left the app for %s", at)
 	}
 	ask(t, `document.querySelectorAll("iframe[data-live]").forEach(x=>x.remove()); return 1`)
@@ -417,7 +397,7 @@ func TestZTheWindowLoadsOnlyTheApp(t *testing.T) {
 	if hits := trap.seen(); len(hits) != 0 {
 		t.Errorf("the window loaded %v", hits)
 	}
-	if at := ask(t, `return location.href`); !strings.Contains(at, "wails://localhost/") {
+	if at := ask(t, `return location.href`); !strings.Contains(at, liveOrigin) {
 		t.Errorf("the window left the app for %s", at)
 	}
 }

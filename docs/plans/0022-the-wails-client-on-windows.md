@@ -2,7 +2,13 @@
 
 - **Status:** Accepted (Brian, 2026-12-03), with
   [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)
-  (Accepted, Brian, 2026-12-03). Phase 1 is in progress. Brian set the
+  (Accepted, Brian, 2026-12-03). Phase 1 is in progress: the policy is
+  built on WebView2 and proved in a real window on the Windows VM, with
+  each property's failure case (Phase 1, The record, which names what
+  the runs do not show);
+  [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
+  the read of Wails' window it rests on, is Accepted (Brian,
+  2026-12-03), and CI does not run the tests yet. Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
   planner answered the plan the same day (Beside the suite kit, The
@@ -183,6 +189,135 @@ Wails does not export, is recorded as an ADR first (ADR-0069).
   - **4:** a test fails when the way finds no web view on a window
     that has one. Its failure case gives the way a wrong name or index
     for what it reads, and fails on that assertion.
+
+### The record (2026-12-03)
+
+Written to be read without this repository's history. The design is
+[design/desktop.md, The page policy on WebView2](../design/desktop.md#the-page-policy-on-webview2),
+and the choice is
+[ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
+which Brian accepted on 2026-12-03, after the runs below: "Accept
+ADR-0070".
+
+**The way chosen** is the second candidate. The shell reads a window's
+`ICoreWebView2` out of Wails' `WebviewWindow` by reflection, through the
+fields `impl`, `chromium` and `webview`, and calls WebView2's COM methods
+by their place in the interface, from Go, with no cgo
+(`cmd/frostmail-wails/native_windows.go`).
+
+**The ways refused:**
+
+- *An API of Wails' own:* none exists. Wails v3.0.0's "navigation
+  starting" callback gets the sender alone, it registers no "new window
+  requested" handler, its bindings are in an `internal` package, and a
+  window gives its window handle alone. v3.1.0 was read and has none.
+  Others have asked for one, read on 2026-12-03 after the runs below:
+  Wails' issue [6528](https://github.com/wailsapp/wails/issues/6528)
+  (open) asks for cancellable navigation and new-window policies, and
+  its pull request [6300](https://github.com/wailsapp/wails/pull/6300)
+  (open since 2026-10-18, not merged) adds an `OnBeforeNavigate` option
+  on the 3 platforms. By its description a request for a new window
+  arrives there as a main-frame navigation, with no mark that it is one
+  and none of the user's press, both of which the opener's rule needs.
+  Nothing here has run that pull request.
+- *A patched copy of Wails behind a `replace`:* the kit could not carry
+  it (The planner's answers), and the read does the job.
+- *A navigation handler alone:* a refused navigation's request is still
+  sent (run 1 below).
+
+**What ran, and where.** A Windows 11 Pro desktop in a virtual machine
+(build 26300), with the owner signed in at its desktop, WebView2 runtime
+158.0.4370.45, Wails v3.0.0. The test program was built on the Linux
+host with go1.27.4 and copied to the machine:
+
+```
+cd cmd/frostmail-wails
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -tags integration -o frostmail-live.test.exe .
+```
+
+It ran in the desktop session, with folders of its own for the app's
+files, WebView2's data and temporary files, on a pipe of its own name,
+and with no maild: the window shows the app's page, which says it is
+connecting. A failure case sets `FROSTMAIL_LIVE_SKIP`, which leaves 1
+part of the policy off. Runs 3 and 4 are of the program whose SHA-256
+begins `062d25e2`; run 3 was started by `scripts/wails-live.ps1 -Exe`.
+The code on the branch differs from that program by 1 later change,
+which takes the registrations of a refused attempt off the web view
+again (run 5).
+
+1. **The first spike, with the navigation and new-window handlers
+   alone.** `TestZTheWindowLoadsOnlyTheApp` failed: the window stayed on
+   the app, and the canary was asked `GET /top`. In the 1 run that timed
+   it, the handler was entered at 13:59:01.047, refused at 13:59:01.785
+   (the trace held it for 700 ms first), and the canary's request came
+   at 13:59:01.794, with `Sec-Fetch-Dest: document`. The same trace
+   showed the handler asked about the window's first page,
+   `http://wails.localhost/`. With the navigation handler off, the
+   canary was asked `GET /top` and `GET /favicon.ico`, and the window
+   left the app.
+2. **With the request handler added:** the 4 live tests and
+   `TestTheWebViewIsFound` passed.
+3. **The final program, all tests:** exit 0. 32 tests passed and 4 were
+   skipped. The 6 live tests passed:
+   `TestThePageHasTheAppsPolicy`, `TestHostileMailInTheFrame` (the
+   folder's 53 files), `TestALinkOpensOutsideOnThePress`,
+   `TestZTheWindowLoadsOnlyTheApp`, `TestTheWebViewIsFound` and
+   `TestTheNextWebViewRefusesToo`. The last ended the browser process;
+   348 ms later the window had a web view at another address, in
+   another browser process, and the link test and the navigation test
+   passed on it. In the 5 runs that ended the process and passed (run 5
+   among them), that time was 334 to 364 ms. In the 1 such run whose log was read for it,
+   Wails logged the failure and its rebuild, and the shell logged that
+   the policy was on the new web view at its first asking. The 4
+   skipped tests need a symbolic link, which the desktop's user may not
+   make. As an administrator over SSH, with no window, the shell's unit
+   tests passed with none skipped (29, before the test of `allowRequest`
+   was added).
+4. **The failure cases, each exit 1:**
+
+   | Property | Left off | Test | What it failed on |
+   |---|---|---|---|
+   | 1 | the request handler | `TestZTheWindowLoadsOnlyTheApp` | `the window loaded [GET /top]` |
+   | 1 | the navigation handlers | the same | `the window left the app for "chrome-error://chromewebdata/"` |
+   | 2 | the new-window handler | `TestALinkOpensOutsideOnThePress` | `timed out waiting for the link's opening`: the opener was given nothing |
+   | 3 | the policy on a window's later web views | `TestTheNextWebViewRefusesToo` | the policy was on the first web view and not the window's; `the window loaded [GET /top GET /favicon.ico]`, and it left the app for the canary's address |
+   | 4 | the field's right name | `TestTheWebViewIsFound` | `wails: no field "webview of another Wails" on the way to a window's web view`; in the run of this case before the final program, the app logged the same error for the window |
+
+5. **The branch's code, all tests** (the program whose SHA-256 begins
+   `4ace3486`, by `scripts/wails-live.ps1 -Exe`): exit 0, 32 passed, 4
+   skipped as in run 3, and the new web view was there 352 ms after the
+   process was ended. The failure cases were not run again on it.
+
+**What the runs do not show:**
+
+- No run was on CI or on a hosted runner, and no CI job runs these tests
+  yet. Until one does, a bump of Wails is checked by hand.
+- 1 machine, 1 WebView2 runtime version, 1 Windows build. No run on
+  Windows 10.
+- The failure case of property 2 failed on the opener, not on a count
+  of windows: the count is of Wails' windows, and a window WebView2
+  made by itself would not be in it. Nobody looked at the screen for
+  one during that run.
+- The link that would load in the frame itself never reached the
+  navigation handler in the traced run: the trace showed `about:srcdoc`
+  alone. Something before the handler stopped it; no run shows what.
+- The request that followed a refused navigation was timed 1 time.
+  Nothing here says why WebView2 sends it.
+- No run shows whether a WebSocket, or a connection made before a
+  request, reaches the request handler. The canary records requests it
+  is sent, not connections.
+- A failure of a process other than the browser's (a renderer's) was
+  not tried: Wails loads the page again in the same web view then, by a
+  reading of its source.
+- The time between a new web view's making and the policy on it was not
+  measured; the shell's log gives the number of askings alone.
+- The program was started by a test, not by a person: no one used the
+  app in a window on Windows, and no picture of it was reviewed. Its
+  window has no frame of Windows' yet (Phase 3).
+
+**Still open in this phase:** CI's Windows job running the shell's
+tests and the live tests, with what its log must show (Done when); and
+the design section and this record on main.
 
 ## Phase 2 — The reader and the policy, on a Windows desktop (M)
 
@@ -366,9 +501,11 @@ After Phase 5 closes.
 
 ## Open questions
 
-- **How the shell reaches the web view:** Phase 1's first step decides
-  it, with a run as evidence, and an ADR if it forks Wails or reads
-  what Wails does not export.
+- **Whether to tell Wails' maintainers what Phase 1 found,** on their
+  open pull request 6300 (Phase 1, The record): the request that is sent
+  after a navigation is cancelled, and what the opener's rule needs of a
+  request for a new window. A public post, so the owner's to decide. A
+  Wails that merges such an option could replace the read (ADR-0070).
 - **WebView2's runtime on Windows 10:** Windows 11 has it. The
   installer can carry Microsoft's bootstrapper, which downloads a
   runtime whose version nobody pins, carry the whole runtime, or stop

@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package main
 
@@ -9,12 +9,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// The native side of a window is GTK's and WebKitGTK's (native_linux.go).
+// The native side of a window is GTK's and WebKitGTK's on Linux
+// (native_linux.go) and WebView2's on Windows (native_windows.go).
 // Elsewhere the window keeps what Wails gives it.
 
 type menus struct{}
 
 func (h *host) prepareWindow(application.Window, string) {}
+
+func (h *host) watchWindow(application.Window, string) {}
 
 func (h *host) setTitle(w application.Window, title string) { w.SetTitle(title) }
 

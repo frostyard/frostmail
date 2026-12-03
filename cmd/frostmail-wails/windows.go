@@ -151,6 +151,10 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 		prepared = true
 		h.prepareWindow(w, s.title)
 	})
+	// On Windows the native side follows the window's web view, which
+	// Wails makes when the window runs and again after its process fails
+	// (native_windows.go).
+	h.watchWindow(w, s.title)
 	w.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		if files := e.Context().DroppedFiles(); len(files) > 0 {
 			w.EmitEvent(eventFilesDropped, files)
