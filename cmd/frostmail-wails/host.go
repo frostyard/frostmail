@@ -59,6 +59,9 @@ type host struct {
 	// quitting is the Quit that waits for the compose windows' saves, if
 	// one does (quit.go).
 	quitting *quitWait
+	// sink is the proxy every web view is given, which sends nothing on
+	// (sink.go). newApp opens it; a developer's run has none.
+	sink *sink
 }
 
 func newHost(getenv func(string) string, socketLost func(error)) *host {

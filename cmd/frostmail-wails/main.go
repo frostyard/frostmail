@@ -65,7 +65,11 @@ func main() {
 	}
 	h := newHost(os.Getenv, func(err error) { rec.Error(codeSocketLost, err) })
 	h.launch = openRequest(os.Args[1:])
-	app := newApp(h, dist, nil)
+	app, err := newApp(h, dist, nil)
+	if err != nil {
+		slog.Error("frostmail", "err", err)
+		os.Exit(1)
+	}
 	if err := app.Run(); err != nil {
 		slog.Error("frostmail", "err", err)
 		os.Exit(1)
@@ -127,9 +131,10 @@ func builtUI(embedded fs.FS) (fs.FS, error) {
 
 // newApp makes the app on Wails: the shell's service and the notifications',
 // the embedded UI behind the shell's middleware, one instance, and the
-// host's stream, tray and main window. more, when set, changes the options
+// host's stream, tray and main window, with the sink the web views are
+// given as their proxy (sink.go). more, when set, changes the options
 // first: the live test's hook (live_test.go).
-func newApp(h *host, dist fs.FS, more func(*application.Options)) *application.App {
+func newApp(h *host, dist fs.FS, more func(*application.Options)) (*application.App, error) {
 	notes := notifications.New()
 	h.notes = notes
 	options := application.Options{
@@ -159,12 +164,24 @@ func newApp(h *host, dist fs.FS, more func(*application.Options)) *application.A
 		KeyBindings: h.keyBindings(),
 		Logger:      slog.Default(),
 	}
+	// A developer's run loads its pages from a server on this machine
+	// (FROSTMAIL_DEV_URL), which the sink would keep out.
+	if h.sink == nil && h.getenv("FROSTMAIL_DEV_URL") == "" {
+		// With no sink the web views would reach the network, so the app
+		// does not start without it (ADR-0071).
+		s, err := openSink(nil)
+		if err != nil {
+			return nil, fmt.Errorf("open the web views' sink: %w", err)
+		}
+		h.sink = s
+	}
+	h.webViewOptions(&options)
 	if more != nil {
 		more(&options)
 	}
 	app := application.New(options)
 	h.start(app)
-	return app
+	return app, nil
 }
 
 // instanceSuffix tells a test's instance from the user's: FROSTMAIL_INSTANCE
