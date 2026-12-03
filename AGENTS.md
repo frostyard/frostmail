@@ -190,6 +190,13 @@ record holds what the gate observed (plan 0020, Phase 4, Closed on the
 owner's word, which names each missing piece).
 Windows' installer and Lodge's build still hold the NSGo client.
 
+Plan 0021 ([the React UI in Lodge](docs/plans/0021-the-react-ui-in-lodge.md))
+and [ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
+(Proposed, 2026-12-03) would make the Wails client's React UI Lodge's mail
+app again, in place of the NSGo web build. Neither is accepted and no
+phase has started: Lodge serves the NSGo web build. A build of the UI in
+its Lodge mode compiles; no run has shown it in Lodge.
+
 ## Two kinds of agent work
 
 - **Planning and core work** (architecture, contracts, the sync engine,

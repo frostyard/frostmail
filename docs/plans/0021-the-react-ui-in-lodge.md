@@ -1,0 +1,142 @@
+# Plan 0021: The React UI in Lodge
+
+- **Status:** Proposed (2026-12-03), with
+  [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
+  (Proposed). No phase has started. Brian asked for the plan on
+  2026-12-03, after the NSGo client's removal from the Flatpak and before
+  Windows.
+
+This plan makes the React UI of the Wails client
+(`cmd/frostmail-wails/frontend`) Lodge's mail app again, in place of the
+NSGo client's web build, so that the Linux desktop and Lodge show 1 UI.
+It follows [plan 0020](0020-the-wails-client.md), which brought that UI
+to the desktop, and ends what
+[plan 0017](0017-nsgo-as-the-only-client.md)'s Phase 3.5 built. Nothing
+that a release holds changes before Phase 3.
+
+## What is true today (2026-12-03)
+
+- Lodge serves the NSGo client's web build: `make web-build` builds it
+  and its loader (`app/`) into `build/web`, `make deb` puts it in the
+  `.deb`, and `make deb-check` refuses a React app's files.
+- The React UI has its Lodge code (`src/lodge`, `src/rpc/transport/lodge.ts`),
+  used when Vite's mode is `lodge`. A build in that mode compiles: `vite
+  build --mode lodge --base /app/mail/` exited 0 and wrote `index.html`, 1
+  stylesheet, 3 scripts and 7 font files, 1.5 MiB. No run has shown that
+  build in Lodge, in any browser.
+- `dev/lodge/nsgo-smoke.py` drives the NSGo build in a disposable Lodge in
+  headless Firefox. The React app had no browser test of its own in this
+  repository when it left (2026-11-26).
+- The UI's calls of the desktop shell go through `src/shell/core.ts`; 17
+  modules make them, and 9 modules outside `src/lodge` name `IN_LODGE`.
+
+## Phase 1 — The build runs in a disposable Lodge (M)
+
+- A make target builds the UI in its Lodge mode into a directory of its
+  own and stages it as Lodge's mail app, beside `make nsgo-lodge-app`.
+  `make web-build` and the `.deb` do not change.
+- A browser test drives the staged build in a disposable Lodge, in
+  headless Firefox, on fixture mail, as `dev/lodge/nsgo-smoke.py` drives
+  the NSGo build. Its first step is this test's design: what it asserts,
+  and by which element or message it sees each thing.
+- What the run finds wrong is fixed here: a shell call a page in Lodge
+  still makes, a window that should be a route.
+- **Done when:** the test passes 2 times on the staged build, and its
+  record holds what it observed:
+  1. **Mail shows.** The frame shows All Inboxes with the fixture's
+     messages, read through `/app/mail/api`. The test reads the rows'
+     subjects.
+  2. **The reader frame is the narrow one.** With a message open, the
+     reader's `iframe` has `sandbox="allow-popups
+     allow-popups-to-escape-sandbox"` and `referrerpolicy="no-referrer"`,
+     its page is on Lodge's content origin, and it holds 0 scripts.
+     **The failure case:** the same test on a build whose frame is
+     given `allow-same-origin` (1 changed line of
+     `features/reader/ContentFrame.tsx`, not committed) passes item 1,
+     reaches this assertion and fails on it.
+  3. **Routes keep step.** Opening a message moves the shell's address to
+     `/mail/…/message/<id>`; the shell's Back shows the list again.
+  4. **Windows are routes.** New Message shows Compose in the frame at
+     `/mail/compose/<id>?fresh`, and no second window or tab opens.
+  5. **The page is the attended app.** maild counts a client whose
+     hello names `frostmail-app` as attended (`rpcserver`, `OnAttended`)
+     while the page is open, and none after it closes. How the test reads
+     that from maild is part of its design.
+  6. **No desktop call leaves the page.** The browser's console holds no
+     error from a call of the desktop shell during the steps above.
+
+## Phase 2 — The comparison (S)
+
+- A table in this plan, read from the code and seen in Phase 1's test
+  where it can be, in 2 parts:
+  1. **Plan 0017's 11 items** (Phase 3.5, "What the React app did that
+     the NSGo web build does not"): for each, what the React build does
+     today, and how that was seen.
+  2. **What the NSGo web build does that the React build does not:** what
+     NSGo's build gained since 2026-11-26, and what the desktop has from
+     its Go shell that a browser has not (GTK's menus, the save dialog,
+     thumbnails, spelling in the system's languages), with what the React
+     build shows in each one's place in Lodge.
+- What happens to a browser's old `mail:` local-storage keys, and to the
+  NSGo build's.
+- **Done when:** the table is in the plan with a row for each item, each
+  row says how it was observed or that it was read in the code alone, and
+  the owner has said which rows are built before the switch.
+
+## Phase 3 — The switch (M)
+
+- The rows Phase 2 chose.
+- `make web-build` builds the React UI in its Lodge mode into `build/web`;
+  the `.deb` holds it. `make deb-check` requires its files and refuses
+  the NSGo build's (`nsgo.json`, a `.wasm` file).
+- The loader (`app/index.html`, `app/src/`), the NSGo client's `js/wasm`
+  build and its web files, and `dev/lodge/nsgo-smoke.py` go; Phase 1's
+  test takes `--deb`. `app/notify` stays.
+- [specs/lodge-app.md](../specs/lodge-app.md#the-web-build) and
+  [design/app.md](../design/app.md) describe the React build.
+  `.github/risk-paths.json` and `.github/dependabot.yml` follow the files
+  that moved.
+- **Done when:**
+  1. `make deb-check` passes on the new `.deb`. **The failure case:** it
+     fails on a `.deb` made with the NSGo web build in `build/web`, and
+     names the file it refuses.
+  2. Phase 1's test with `--deb` passes 2 times on what that `.deb`
+     installs, with the same 6 observations in its record.
+  3. CI's snapshot `.deb` job builds the package with the new web build.
+
+## Phase 4 — On the owner's Lodge (S)
+
+- The snapshot `.deb` of Phase 3's commit is installed on the owner's
+  Lodge, with the `.deb` before it kept as the way back (ADR-0068).
+- What he finds wrong is fixed here, before a release holds the build.
+- The release steps do not change: a candidate, `make bump`, the release
+  ([plan 0013](0013-m6-the-standalone-desktop-flatpak.md)).
+- **Done when:** the owner says, of a named build, that he read and sent
+  mail with it in Lodge in a browser, and the record holds his words. The
+  record also says what he saw of each of these, or that he did not try
+  it: a narrow window or a phone, a notification and its click, an
+  attachment opened and saved, a link in a message, and a second Lodge
+  app in front while mail arrives.
+
+## Later / ideas
+
+- The NSGo client's removal from the repository, once Windows no longer
+  holds it (plan 0020, Later).
+- Splitting the desktop's code out of the browser's bundle.
+
+## Open questions
+
+- **Does the switch need a held way back in Lodge itself?** ADR-0068
+  says no: the `.deb` before it is the way back. The owner decides with
+  the ADR, before Phase 3.
+- **Which browsers does Phase 4 name?** The owner's, by Phase 4. Phase 1
+  and 3 run headless Firefox alone.
+
+## References
+
+- Implements: [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md),
+  [specs/lodge-app.md](../specs/lodge-app.md#the-web-build),
+  [design/app.md](../design/app.md)
+- Follows: [plan 0020](0020-the-wails-client.md),
+  [plan 0017](0017-nsgo-as-the-only-client.md) (Phase 3.5),
+  [plan 0011](0011-m8-mail-in-lodge.md)
