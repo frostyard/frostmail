@@ -1002,12 +1002,19 @@ window, `scripts/wails-live.ps1`):
    canary is asked for `/top`; with the navigation handler off, the
    window's address is the error page's.
 2. *Each request for a new window is seen and refused:*
-   `TestALinkOpensOutsideOnThePress` presses 3 links in the reader's
+   `TestALinkOpensOutsideOnThePress` presses 5 links in the reader's
    frame through WebView2's own input (the DevTools protocol's
-   `Input.dispatchMouseEvent`), and observes what the opener was given
-   (the `https` link alone), the canary's requests (none), the number of
-   Wails' windows (unchanged) and the window's address. With the handler
-   off, the opener is given nothing.
+   `Input.dispatchMouseEvent`), and observes what the handlers received
+   for each (the shell's debug lines, [design/testing.md](testing.md#the-observer-at-the-sink)),
+   what the opener was given (the `https` link alone), the canary's
+   requests (none), the number of Wails' windows (unchanged) and the
+   window's address. An `ftp:` link and one of a scheme nobody has
+   reach the handler as written, and the opener refuses them. A `file:`
+   link reaches no handler: WebView2 refuses it by itself, as WebKitGTK
+   does. The frame's own link reaches the frame's navigation handler,
+   which refuses it; on WebKitGTK the content security policy refuses
+   it first and no handler hears of it. With the handler off, the opener
+   is given nothing.
 3. *It is on the web view Wails makes after a failure:*
    `TestTheNextWebViewRefusesToo` ends the web view's browser process,
    which is the test's own, waits for a web view in another browser
