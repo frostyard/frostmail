@@ -50,6 +50,45 @@ func TestActivityCommand(t *testing.T) {
 	}
 }
 
+// TestActivityCommandShowsAKeptDraftCopy drives the real default `mailctl
+// activity` command against one synthetic kept draft copy: plan 0019 Phase 2
+// (#449) asks Activity's default display to say what was kept and why, with
+// the reason's wire name. The fixture is one warning entry recorded on the
+// test server's hub; the command is the one a person runs, with no flags.
+func TestActivityCommandShowsAKeptDraftCopy(t *testing.T) {
+	srv := rpctest.Start(t)
+	ctx := t.Context()
+	var acct int64
+	err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		a, err := tx.InsertAccount(ctx, store.Account{Kind: api.AccountKindIMAP, Email: "me@k.test",
+			Auth: api.AuthKindPassword, IMAP: store.ServerConfig{Host: "127.0.0.1", Port: 1, TLS: api.TLSModeInsecure, Username: "me"},
+			SMTP: store.ServerConfig{Host: "127.0.0.1", Port: 1, TLS: api.TLSModeInsecure, Username: "me"}})
+		if err != nil {
+			return err
+		}
+		acct = a.ID
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.Activity.Record(activity.DraftCopyKept(acct, "Drafts", api.DraftCopyKeptReasonNotproven))
+
+	out := mustRun(t, "--socket", srv.Socket, "activity")
+	line := ""
+	for l := range strings.SplitSeq(out, "\n") {
+		if strings.Contains(l, "notProven") {
+			line = l
+			break
+		}
+	}
+	t.Logf("mailctl activity printed: %q", line)
+	want := "  warn   me@k.test  Drafts: kept a draft's server copy (notProven: not proven to be that copy)"
+	if !strings.HasSuffix(line, want) {
+		t.Fatalf("activity line = %q; want one ending in %q\nfull output:\n%s", line, want, out)
+	}
+}
+
 // blockedWriter holds every write until open is closed.
 type blockedWriter struct {
 	open    chan struct{}
