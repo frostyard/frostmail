@@ -124,6 +124,41 @@ func TestWindowsInstallerRefusesAnIncompleteBuild(t *testing.T) {
 	}
 }
 
+// The installed maild and mailctl say what they were built from. The build
+// runs in a machine whose git may not read the checkout, so make reads the
+// version and the commit where it runs and passes both to the script.
+// Without this a build's programs print "dev (none)".
+func TestWindowsInstallerProgramsAreStamped(t *testing.T) {
+	read := func(parts ...string) string {
+		data, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, parts...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	recipe := ""
+	for _, line := range strings.Split(read("Makefile"), "\n") {
+		if strings.Contains(line, "scripts/windows-installer.sh $(NOTIFIER)") {
+			recipe = line
+		}
+	}
+	for _, want := range []string{`FROSTMAIL_BUILD_VERSION="$(VERSION)"`, `FROSTMAIL_BUILD_COMMIT="$(COMMIT)"`} {
+		if !strings.Contains(recipe, want) {
+			t.Errorf("make windows-installer no longer passes %s to the script", want)
+		}
+	}
+	script := read("scripts", "windows-installer.sh")
+	for _, want := range []string{
+		"build_version=${FROSTMAIL_BUILD_VERSION:-",
+		"build_commit=${FROSTMAIL_BUILD_COMMIT:-",
+		`stamp="-X main.version=$build_version -X main.commit=$build_commit"`,
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("windows-installer.sh no longer has %q", want)
+		}
+	}
+}
+
 // A silent uninstall keeps the mail. Only a check's may answer yes to
 // deleting it, and a check's mail folder is its own: frostmail.nsi refuses
 // the switch without the check's names, before it reads the steps, and the
