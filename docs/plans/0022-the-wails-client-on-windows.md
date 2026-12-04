@@ -36,14 +36,17 @@
   accepted closing the phase on his word, without installs over real
   earlier installs: "let the installs stand" (Phase 4, On main, and
   closed on the owner's word, which names each missing piece). Phase
-  5, on the owner's Windows desktop, is in progress (2026-12-04): he
+  5, on the owner's Windows desktop: he
   chose the VM's install (Phase 5, The first step), ran the named build
   of the installer there himself, and said that it worked and that the
   8 things of "Done when" were confirmed. His words do not say that he
   read and sent mail, and a reading of the VM does not show the
   sign-out (Phase 5, The owner's install, and his words, which names
-  what the words and the reading leave open). The phase stays open: he
-  was asked.
+  what the words and the reading leave open). Phase 5 is closed
+  (2026-12-04): Brian accepted closing it on his word, "Close on my
+  word", without those pieces of "Done when" (Phase 5, On main, and
+  closed on the owner's word, which names each missing piece). Phase 6,
+  the NSGo client's removal, is next.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -1538,6 +1541,42 @@ things, they leave out the notification's click and the attachment's
 save. He was asked whether the phase closes on these words or he says
 more.
 
+### On main, and closed on the owner's word (2026-12-04)
+
+The pull request with the stamp's fix and the 2 records above
+(frostyard/frostmail#517) merged on 2026-12-04 (`cdeda276`), on the
+owner's word ("record, merge when green"), with 16 checks passed and 2
+skipped on its last commit and no review on it. CI's run on main for
+the merge commit passed. No CI job built or ran an installer.
+
+**Closed on the owner's word.** Told that his words do not say that he
+read and sent mail, that they leave out the notification's click and
+the attachment's save, and that the VM shows no sign-out after the
+install, and asked whether the phase closes on his words as they
+stand, Brian said on 2026-12-04: "Close on my word". He accepted
+closing the phase without these pieces of "Done when":
+
+- his words that he read and sent mail with the build. No record
+  holds a message that he read or one that he sent;
+- what he saw of the notification's click;
+- what he saw of the attachment's save;
+- a sign-out of Windows and a sign-in after the install. His words say
+  "app after signing out"; the reading of the VM shows a session that
+  began the day before the uninstaller's write, and no record settles
+  the two.
+
+What the record holds: his words (The owner's install, and his words),
+which confirm in a word each the install with his accounts kept, a
+notification, an attachment opened, a link pressed, compose, print, the
+tray and the app after signing out; and the reading of what the
+installer left on the VM. Nobody but him saw the app on his mail: no
+agent started it, and none read his accounts.
+
+He named nothing wrong, so the phase fixed nothing. His words close
+this phase and nothing else: what "What no run shows" names under
+Phase 4 and under The first step is still not shown, less the 1 run of
+the installer under the real names.
+
 ## Phase 6 — The NSGo client goes (M)
 
 After Phase 5 closes.
@@ -1660,11 +1699,13 @@ After Phase 5 closes.
   it is the VM's NSGo trial install with his accounts or another
   machine of his, Brian chose "The VM's install" (2026-12-03; Phase 5,
   The first step).
-- **Whether Phase 5 closes on the owner's words of 2026-12-04.** They
+- **Whether Phase 5 closes on the owner's words of 2026-12-04:** they
   confirm the 8 things in a word each and do not say that he read and
   sent mail; they leave out the notification's click and the
   attachment's save; and the VM's session began before the install he
-  ran (Phase 5, The owner's install, and his words). He was asked.
+  ran (Phase 5, The owner's install, and his words). Answered: Brian
+  said "Close on my word" on 2026-12-04 (Phase 5, On main, and closed
+  on the owner's word).
 
 ## References
 

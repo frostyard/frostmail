@@ -281,13 +281,16 @@ the Windows VM, where the first 4 lines of "Done when" are shown and the
 record, which names what no run shows). Brian accepted closing the phase
 on his word, without installs over real earlier installs (plan 0022,
 Phase 4, On main, and closed on the owner's word, which names each
-missing piece). Phase 5, on the owner's Windows desktop, is in progress
+missing piece). Phase 5, on the owner's Windows desktop, is closed
 (2026-12-04): Brian chose the VM's install, ran a named build of the
 installer under the real names there himself, and said that it worked
-and that the 8 things of "Done when" were confirmed. The phase stays
-open: his words do not say that he read and sent mail, and a reading of
-the VM does not show the sign-out (plan 0022, Phase 5, The owner's
-install, and his words, which names what they leave open). He was asked.
+and that the 8 things of "Done when" were confirmed (plan 0022, Phase 5,
+The owner's install, and his words). He accepted closing the phase on
+his word, without some of its "Done when" evidence: his words do not say
+that he read and sent mail, and a reading of the VM does not show the
+sign-out (plan 0022, Phase 5, On main, and closed on the owner's word,
+which names each missing piece). Phase 6, the NSGo client's removal, is
+next.
 Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
