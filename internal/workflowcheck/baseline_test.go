@@ -395,6 +395,7 @@ var governedPaths = []string{
 	"packaging/windows/installer.nsh",
 	"packaging/windows/installer-check.nsh",
 	"packaging/windows/frostmail.nsi",
+	"cmd/frostmail-wails/frostmail_windows_amd64.syso",
 	"scripts/windows-installer.sh",
 	"scripts/windows-installer-check.ps1",
 	"packaging/lodge/make-secrets-key.sh",

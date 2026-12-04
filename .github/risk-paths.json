@@ -73,6 +73,11 @@
       "why": "destructive operations: the Windows installer's NSIS script and macros, which stop processes, remove a previous install, register handlers and can delete the user's mail, and the script of its check"
     },
     {
+      "glob": "cmd/frostmail-wails/*.syso",
+      "level": "L1",
+      "why": "publication: a compiled object that the Go linker puts in the Windows program the installer installs, which no person reads"
+    },
+    {
       "glob": "packaging/lodge/**",
       "level": "L1",
       "why": "secrets and credentials: lodge's units that load the sealed secrets key, the key helper and the system user"
