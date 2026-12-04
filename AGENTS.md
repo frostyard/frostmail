@@ -261,7 +261,10 @@ request. The live tests pass in a real WebView2 window on the Windows
 VM, and each property's failure case fails (2026-12-03; plan 0022,
 Phase 1, The record, which names what the runs do not show). CI's job
 "Windows app (native window)" runs them in a WebView2 window on its
-runner, on main too (plan 0022, Phase 1, On CI). The frame, the menus, the
+runner, on main too (plan 0022, Phase 1, On CI). Phase 3's first step, its table, is written from readings and a run on
+the Windows VM (plan 0022, Phase 3, The first step), and Brian chose
+the rows to build ("Yes, as proposed", 2026-12-03; plan 0022, Phase 3,
+The owner's choice); none is built yet. The frame's system menu, the
 accent and the installer are not built. Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
