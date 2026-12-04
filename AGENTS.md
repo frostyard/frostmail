@@ -263,7 +263,7 @@ his word, without some of its "Done when" evidence: his words do not say
 that he read and sent mail, and a reading of the VM does not show the
 sign-out (plan 0022, Phase 5, On main, and closed on the owner's word,
 which names each missing piece). Phase 6, the NSGo client's removal, is
-built (2026-12-04): `cmd/frostmail-nsgo` is gone with its module, its
+built: `cmd/frostmail-nsgo` is gone with its module, its
 pictures, its build script, its make targets, CI's job for it and the 3
 packages of `internal/desktop/` that only it imported (`compose`, `live`,
 `organize`); `build/windows/frostmail.exe` is the Wails client's build,
@@ -272,8 +272,10 @@ which CI's job "Windows app (native window)" builds and opens; and
 that no module names NSGo or frostui (plan 0022, Phase 6, The removal's
 record, which names what no run shows). CI's job "Desktop app (Linux e2e,
 cross-builds)", a required check, keeps its name and is the Wails
-client's job. The last line of its "Done when", CI's Windows jobs on
-main, is still to see.
+client's job. Phase 6 is done (2026-12-04): it is merged (#520), and
+CI's run on main passed, with the client's window title in the Windows
+job's log (plan 0022, Phase 6, On main, and done). The plan's 6 phases
+are done or closed.
 Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan

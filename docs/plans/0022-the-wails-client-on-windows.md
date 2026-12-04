@@ -47,8 +47,10 @@
   word", without those pieces of "Done when" (Phase 5, On main, and
   closed on the owner's word, which names each missing piece). Phase 6,
   the NSGo client's removal, is built (2026-12-04; Phase 6, The
-  removal's record, which names what no run shows). The last line of
-  its "Done when", CI's Windows jobs on main, is still to see.
+  removal's record, which names what no run shows), and done
+  (2026-12-04): it is merged (#520), and CI's run on main passed, with
+  this client's window title in the Windows job's log (Phase 6, On
+  main, and done). The plan's 6 phases are done or closed.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -1719,6 +1721,33 @@ with its 2 vets. `make flatpak-sources` changed nothing.
 
 ADR-0063's status line is as it was: it already says the ADR is
 superseded for the Linux desktop, for Lodge and for Windows.
+
+### On main, and done (2026-12-04)
+
+The pull request (frostyard/frostmail#520) merged on 2026-12-04
+(`7ac1261c`), on the owner's word ("Yes, merge 520"), with 15 checks
+passed and 2 skipped on its last commit and no review on it.
+
+CI's run on main for the merge commit: all 12 jobs passed, "Windows (go
+test)" and "Windows app (native window)" among them. The log of
+"Windows app (native window)", on a hosted runner (Windows Server 2025,
+WebView2 157.0.4341.60), holds the line `frostmail.exe opened a window
+titled 'Frostmail'`, which is this client's main window's title, and
+its live tests' 55 tests passed, none skipped and none failed.
+
+So the 3 lines of "Done when" are shown: the modules and the test, the
+failure case (The removal's record), and main's Windows jobs with the
+window's title. Phase 6 is done.
+
+What "What no run shows" names in The removal's record is still not
+shown: the development bundle with this client, and `make app-dev` on a
+desktop. The README's pictures still show the NSGo client (Later).
+
+With Phase 6 the plan's 6 phases are done or closed: Phases 1, 2, 3 and
+6 done, and Phases 4 and 5 closed on the owner's word, each without
+some of its "Done when" evidence (Phase 4, On main, and closed on the
+owner's word; Phase 5, On main, and closed on the owner's word). An
+installer on a release is plan 0018's.
 
 ## Later / ideas
 
