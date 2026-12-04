@@ -28,12 +28,15 @@
   (Phase 3, The built rows, which names what no run shows), and CI's
   Windows job ran their live tests on main (Phase 3, On main, and
   done). Rows 3a, 11 and 19 are still his to choose. Phase 4, the
-  installer, is built and not closed (2026-12-03): Frostmail's own NSIS
-  script installs this client, and a check build of it ran on the VM,
-  where the first 4 lines of "Done when" are shown and the 3
-  installs-over ran on stand-ins, not on what an earlier installer
-  wrote (Phase 4, The installer's record, which names what no run
-  shows). Whether that closes the phase is his.
+  installer, is closed (2026-12-03): Frostmail's own NSIS script
+  installs this client, and a check build of it ran on the VM, where
+  the first 4 lines of "Done when" are shown and the 3 installs-over
+  ran on stand-ins, not on what an earlier installer wrote (Phase 4,
+  The installer's record, which names what no run shows). Brian
+  accepted closing the phase on his word, without installs over real
+  earlier installs: "let the installs stand" (Phase 4, On main, and
+  closed on the owner's word, which names each missing piece). Phase
+  5, on the owner's Windows desktop, is next.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -1325,12 +1328,46 @@ installers, the script, the fixture and the runs' lines and pictures.
 The script's `clean` ran last: no check's folder, entry or key is
 left, and the name `Frostmail-test` has no key.
 
-**The phase is built and not closed.** The first 4 lines of "Done
-when" are shown above. The fifth asks for the 3 installs-over, or for
-one that cannot be staged to be recorded as not run: an install over a
-real earlier install was not run, and the stand-ins are what is
-recorded. Whether that closes the phase is the owner's (Open
-questions).
+**Against "Done when".** The first 4 lines are shown above. The fifth
+asks for the 3 installs-over, or for one that cannot be staged to be
+recorded as not run: an install over a real earlier install was not
+run, and the stand-ins are what is recorded. The owner closed the
+phase on that (below).
+
+### On main, and closed on the owner's word (2026-12-03)
+
+The pull request (frostyard/frostmail#513) merged on 2026-12-03
+(`b879f28d`), on the owner's word ("Yes, when green"), with every job
+passed on its last commit and no review on it. Its job "Windows app
+(native window)" ran on a hosted runner (Windows Server 2025
+Datacenter, build 26100, WebView2 157.0.4341.60): 55 tests passed, none
+skipped and none failed, `TestTheProgramCarriesItsIcon` among them, so
+the test program the runner built carries the committed resources.
+CI's run on main for the merge commit: all 13 jobs passed. Its Windows
+job ran on a hosted runner of the same Windows with WebView2
+158.0.4370.45, the VM's version: 55 tests passed, none skipped and
+none failed, the icon's test among them.
+
+No CI job built or ran an installer, on the pull request or on main:
+the installer's evidence is the VM's alone.
+
+**Closed on the owner's word.** Told that the first 4 lines of "Done
+when" are shown, that the 3 installs-over ran on stand-ins, and that
+this was the 1 decision left before the phase's closing record, Brian
+said on 2026-12-03: "let the installs stand". He accepted closing the
+phase without the evidence its fifth line asks for:
+
+- an install over what the Tauri installer wrote;
+- an install over what the MyGo installer wrote (`v0.10.0` or before);
+- an install over what an NSGo trial build's installer wrote;
+- for each, whether maild then listed the accounts that install had.
+  The runs on stand-ins listed the fixture's 2 accounts, which no
+  earlier install held.
+
+What the record holds in their place is the 3 runs on stand-ins (The
+installer's record). His words close that line and nothing else: what
+"What no run shows" names there is still not shown. Phase 5's install
+on his desktop is over a real earlier install.
 
 ## Phase 5 — On the owner's Windows desktop (S)
 
@@ -1437,8 +1474,10 @@ After Phase 5 closes.
   a message": the installer checks for the runtime and refuses with a
   message that says what is missing, and downloads nothing. So Windows
   10 is installed on only where the runtime is there already.
-- **Whether Phase 4 closes on stand-ins** (Phase 4, The installer's
-  record). Its fifth line asks for installs over the Tauri app, the
+- **Whether Phase 4 closes on stand-ins:** answered. Brian said "let
+  the installs stand" on 2026-12-03 (Phase 4, On main, and closed on
+  the owner's word). What was asked: the phase's fifth line (The
+  installer's record) asks for installs over the Tauri app, the
   MyGo client and an NSGo trial build. The VM's real install, an NSGo
   trial build with the owner's accounts, is where an earlier installer
   would install, so none ran, and each "before" is files and keys the
