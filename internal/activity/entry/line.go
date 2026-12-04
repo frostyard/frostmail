@@ -16,7 +16,8 @@ type Names interface {
 
 // Line writes an entry as a client's console shows it: its source (the
 // account's name, "maild" for an entry of no account) and its text. Every
-// word comes from this function or from names; the entry holds no text.
+// word comes from this function or from names, except a draftcopykept
+// entry's mailbox path, which the entry holds (ADR-0065).
 func Line(e api.ActivityEntry, names Names) (source, text string) {
 	source = "maild"
 	if e.AccountID != nil {
@@ -61,6 +62,8 @@ func Line(e api.ActivityEntry, names Names) (source, text string) {
 		text = "sent " + plural(val(e.N), "offline change", "offline changes") + " to the server"
 	case api.ActivityKindDraftsaved:
 		text = "saved " + plural(val(e.N), "draft", "drafts") + " on the server"
+	case api.ActivityKindDraftcopykept:
+		text = keptCopyPath(e.Path) + ": kept a draft's server copy (" + keptReason(e.Reason) + ")"
 	case api.ActivityKindSent:
 		text = "sent a message" + took(e)
 	case api.ActivityKindSendfailed:
@@ -100,6 +103,37 @@ func Line(e api.ActivityEntry, names Names) (source, text string) {
 		text = string(e.Kind)
 	}
 	return source, text
+}
+
+// keptCopyPath names the mailbox a draftcopykept entry kept a copy in. The
+// entry holds the server's own path, so it needs no name; an empty path is a
+// mailbox that is gone.
+func keptCopyPath(path *string) string {
+	if path == nil || *path == "" {
+		return "a mailbox that no longer exists"
+	}
+	return *path
+}
+
+// keptReason writes why a draft copy was kept, with the reason's name so a
+// reader can match it to the wire value. An entry with no reason, or one this
+// build does not know, says only that: it never invents a reason.
+func keptReason(reason *api.DraftCopyKeptReason) string {
+	if reason == nil {
+		return "no reason recorded"
+	}
+	switch *reason {
+	case api.DraftCopyKeptReasonNotproven:
+		return "notProven: not proven to be that copy"
+	case api.DraftCopyKeptReasonUntagged:
+		return "untagged: the copy has no tag to match"
+	case api.DraftCopyKeptReasonLegacyop:
+		return "legacyOp: an older deletion request that proves nothing"
+	}
+	if s := string(*reason); s != "" {
+		return s + ": reason not recognized"
+	}
+	return "no reason recorded"
 }
 
 func name(s, format string, id int64) string {

@@ -228,6 +228,70 @@ func TestLineWritesEachKind(t *testing.T) {
 	}
 }
 
+// TestLineDraftCopyKept is a kept draft copy's wording (plan 0019 Phase 2,
+// ADR-0065): the mailbox path, a plain reason, and the reason's own wire name
+// beside it, so a reader can match the line to schema/rpc/activity.yaml.
+func TestLineDraftCopyKept(t *testing.T) {
+	tests := []struct {
+		name   string
+		path   string
+		reason api.DraftCopyKeptReason
+		want   string
+	}{
+		{"not proven", "Drafts", api.DraftCopyKeptReasonNotproven,
+			"Drafts: kept a draft's server copy (notProven: not proven to be that copy)"},
+		{"untagged", "Drafts", api.DraftCopyKeptReasonUntagged,
+			"Drafts: kept a draft's server copy (untagged: the copy has no tag to match)"},
+		{"legacy op", "Drafts", api.DraftCopyKeptReasonLegacyop,
+			"Drafts: kept a draft's server copy (legacyOp: an older deletion request that proves nothing)"},
+		{"no path", "", api.DraftCopyKeptReasonNotproven,
+			"a mailbox that no longer exists: kept a draft's server copy (notProven: not proven to be that copy)"},
+		{"nested path", "INBOX/Drafts", api.DraftCopyKeptReasonNotproven,
+			"INBOX/Drafts: kept a draft's server copy (notProven: not proven to be that copy)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, c := newHub()
+			c.t = c.t.Add(time.Second)
+			h.Record(activity.DraftCopyKept(1, tt.path, tt.reason))
+			recent := h.Recent(1)
+			if len(recent) != 1 {
+				t.Fatalf("Recent(1) = %d entries, want 1", len(recent))
+			}
+			if src, text := activity.Line(recent[0], names{1: "Work"}); src != "Work" || text != tt.want {
+				t.Errorf("Line = %q, %q; want Work, %q", src, text, tt.want)
+			}
+		})
+	}
+}
+
+// TestLineDraftCopyKeptWithoutAKnownReason: an entry this build cannot explain
+// still writes a line, and never invents a reason for it.
+func TestLineDraftCopyKeptWithoutAKnownReason(t *testing.T) {
+	path := "Drafts"
+	unknown := api.DraftCopyKeptReason("future")
+	empty := api.DraftCopyKeptReason("")
+	tests := []struct {
+		name   string
+		reason *api.DraftCopyKeptReason
+		want   string
+	}{
+		{"no reason", nil, "Drafts: kept a draft's server copy (no reason recorded)"},
+		{"unknown reason", &unknown, "Drafts: kept a draft's server copy (future: reason not recognized)"},
+		{"empty reason", &empty, "Drafts: kept a draft's server copy (no reason recorded)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// No account, mailbox or name: this kind reads only its path and reason.
+			e := api.ActivityEntry{Kind: api.ActivityKindDraftcopykept, Path: &path, Reason: tt.reason}
+			src, text := activity.Line(e, nil)
+			if src != "maild" || text != tt.want {
+				t.Errorf("Line = %q, %q; want maild, %q", src, text, tt.want)
+			}
+		})
+	}
+}
+
 // TestErrorTextNeverReachesAnEntry is ADR-0055's canary at the
 // constructors: every error type a server's words can reach, carrying a
 // canary, through every constructor that takes an error.
