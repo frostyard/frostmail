@@ -1,27 +1,26 @@
 #!/bin/sh
-# Build the Windows installer, whose program is the NSGo client, into
-# build/windows-installer (make windows-installer; plan 0017, Phase 3;
+# Build the Windows installer, whose program is the Wails client, into
+# build/windows-installer (make windows-installer; plan 0022, Phase 4;
 # docs/design/desktop.md, Windows).
 #
-# NSGo's tool builds the client and writes the installer's NSIS script
-# (go tool nsgo build -target windows_x64). maild, mailctl, the notifier and
-# the toast's icon ship beside the app, as the client's resources for this
-# build alone. NSGo's script has no place for an app's own steps, so
-# tools/nsgoinstaller writes packaging/windows/installer.nsh into it,
-# and makensis compiles the result here.
+# The script builds the client, maild and mailctl for Windows from this
+# checkout, puts them with the notifier and the toast's icon in
+# build/windows-installer/pkg, and compiles packaging/windows/frostmail.nsi
+# on them with makensis. The client embeds its UI, which is built first
+# (make wails-ui): without that build the script stops.
 #
 # makensis is the one on PATH, or NSIS's own install on Windows. Without
 # either, on Windows the script downloads NSIS, pinned and checked against
-# its SHA-256, into build/nsis; elsewhere it stops after writing the script.
+# its SHA-256, into build/nsis; elsewhere it stops.
 #
 # Usage: windows-installer.sh NOTIFIER
 #   NOTIFIER  frostmail-notify.exe, which cargo builds in app/notify
 #
 # Environment:
-#   FROSTMAIL_VERSION          the release's version, as build-nsgo-native.sh
-#                              takes it: the client's problem records carry
-#                              it, and MAJOR.MINOR.PATCH is the installer's
-#                              version too
+#   FROSTMAIL_VERSION          the release's version: the client's problem
+#                              records carry it, and MAJOR.MINOR.PATCH is
+#                              the installer's version too; without one
+#                              the installer is 0.0.0
 #   FROSTMAIL_INSTALLER_CHECK  1 builds a check of the installer into
 #                              build/windows-installer-check, under names of
 #                              its own (packaging/windows/installer-check.nsh),
@@ -43,14 +42,10 @@ case "$notifier" in
 	*) notifier=$PWD/$notifier ;;
 esac
 cd "$(dirname "$0")/.."
+root=$PWD
 
-app=cmd/frostmail-nsgo
-name=$(sed -n 's/^name: //p' "$app/nsgo.yaml")
-id=$(sed -n 's/^id: //p' "$app/nsgo.yaml")
-version=$(sed -n 's/^version: //p' "$app/nsgo.yaml")
-: "${name:?missing NSGo app name}" "${id:?missing NSGo app ID}" "${version:?missing NSGo app version}"
-# A release's version, MAJOR.MINOR.PATCH, is the app's own too, in place of
-# the manifest's (scripts/build-nsgo-native.sh has the same rule).
+# A release's version, MAJOR.MINOR.PATCH, is the installer's.
+version=0.0.0
 case "${FROSTMAIL_VERSION:-}" in
 	*[!0-9.]* | "" | .* | *. | *..*) ;;
 	*.*.*.*) ;;
@@ -58,60 +53,35 @@ case "${FROSTMAIL_VERSION:-}" in
 esac
 
 out=build/windows-installer
+setup=frostmail-$version-windows-x64-setup.exe
 check=${FROSTMAIL_INSTALLER_CHECK:-}
-delete_mail=
 case "$check" in
 	"") ;;
 	1 | delete)
-		[ "$check" = delete ] && delete_mail=1
-		name="$name Check"
-		id=$id.Check
 		out=$out-check
+		setup=frostmail-check-$version-windows-x64-setup.exe
 		;;
 	*) die "FROSTMAIL_INSTALLER_CHECK is '$check'; use 1 or delete" ;;
 esac
 
-# The resources are every NSGo build's (the web build's too), so they are
-# here only while this build runs.
-res=$app/resources
-[ ! -e "$res" ] || die "$res exists: this script makes it and removes it; remove what an interrupted run left"
-trap 'rm -rf "$res"' EXIT
-trap 'exit 1' HUP INT TERM
-mkdir "$res"
+client=cmd/frostmail-wails
+[ -f "$client/frontend/dist/index.html" ] || die "no UI build in $client/frontend/dist: run make wails-ui first, since the client embeds it"
 
-stamp="-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev) -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo none)"
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $stamp -H=windowsgui" -o "$res/maild.exe" ./cmd/maild
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $stamp" -o "$res/mailctl.exe" ./cmd/mailctl
-cp "$notifier" "$res/frostmail-notify.exe"
-cp packaging/icons/128x128.png "$res/frostmail.png"
-
+# The 5 files of an install, under the names frostmail.nsi takes them by.
+pkg=$out/pkg
 rm -rf "$out"
-(cd "$app" && go tool nsgo build -target windows_x64 -output "../../$out" \
-	-name "$name" -id "$id" -version "$version" \
-	-ldflags "-X main.version=${FROSTMAIL_VERSION:-dev}")
-rm -rf "$res"
-# What NSGo releases is its own: install scripts for a GitHub release and,
-# where it found makensis, an installer without Frostmail's additions.
-rm -rf "$out/releases"
-
-pkg=$out/$name-$version-windows_x64
-nsi=$pkg/$name.nsi
-[ -f "$nsi" ] || die "nsgo build wrote no $nsi"
-setup=$(sed -n 's/^OutFile "\(.*\)"$/\1/p' "$nsi")
-[ -n "$setup" ] || die "$nsi names no OutFile"
-rm -f "$pkg/$setup"
-for f in "$name.exe" maild.exe mailctl.exe frostmail-notify.exe frostmail.png; do
-	[ -f "$pkg/$f" ] || die "the package has no $f"
+mkdir -p "$pkg"
+stamp="-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev) -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo none)"
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $stamp -H=windowsgui" -o "$pkg/maild.exe" ./cmd/maild
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $stamp" -o "$pkg/mailctl.exe" ./cmd/mailctl
+# The client is a GUI program with no cgo, built with Wails' production tag
+# as every build a person runs (internal/workflowcheck holds it).
+(cd "$client" && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags production -trimpath -ldflags "-s -w -H windowsgui -X main.version=${FROSTMAIL_VERSION:-dev}" -o "$root/$pkg/frostmail.exe" .)
+cp "$notifier" "$pkg/frostmail-notify.exe"
+cp packaging/icons/128x128.png "$pkg/frostmail.png"
+for f in frostmail.exe maild.exe mailctl.exe frostmail-notify.exe frostmail.png; do
+	[ -s "$pkg/$f" ] || die "the package has no $f"
 done
-
-set -- -define "FM_NAME=$name" -define "FM_EXE=$name.exe" -define "FM_APP_ID=$id"
-if [ -n "$delete_mail" ]; then
-	set -- "$@" -define FM_DELETE_SILENT=IDYES
-fi
-if [ -n "$check" ]; then
-	set -- "$@" packaging/windows/installer-check.nsh
-fi
-go run ./tools/nsgoinstaller -script "$nsi" "$@" packaging/windows/installer.nsh
 
 # NSIS 3.13, the official zip, pinned by its SHA-256 (the release MyGo
 # v0.10.0 pinned, from its mirror or from SourceForge).
@@ -166,9 +136,24 @@ else
 			;;
 	esac
 fi
-[ -n "$makensis" ] || die "no makensis: install NSIS 3.06 or later and compile $nsi, which is ready"
+[ -n "$makensis" ] || die "no makensis: install NSIS 3.06 or later (the files to install are in $pkg)"
+
+# makensis reads the script from its own folder, so the paths it is given
+# are absolute; on Windows, in the form its tools read.
+native() {
+	if command -v cygpath >/dev/null 2>&1; then
+		cygpath -m "$1"
+	else
+		printf '%s' "$1"
+	fi
+}
+set -- "-DFM_VERSION=$version" "-DFM_SRC=$(native "$root/$pkg")" "-DFM_OUTFILE=$(native "$root/$out/$setup")" "-DFM_ICON=$(native "$root/packaging/icons/icon.ico")"
+case "$check" in
+	1) set -- "$@" -DFM_CHECK_NAMES ;;
+	delete) set -- "$@" -DFM_CHECK_NAMES -DFM_DELETE_SILENT=IDYES ;;
+esac
 
 echo "windows-installer: compiling with $makensis $("$makensis" -VERSION)"
-(cd "$pkg" && "$makensis" -V2 -INPUTCHARSET UTF8 "$name.nsi")
-mv "$pkg/$setup" "$out/$setup"
+"$makensis" -V2 -INPUTCHARSET UTF8 "$@" "$(native "$root/packaging/windows/frostmail.nsi")"
+[ -s "$out/$setup" ] || die "makensis wrote no $out/$setup"
 ls -l "$out/$setup"

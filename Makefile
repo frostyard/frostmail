@@ -1,4 +1,4 @@
-.PHONY: help build build-windows install install-app flatpak-sources windows-installer uninstall fmt lint lint-version-check gen gen-check test test-fork engine-it e2e mailtest-seed \
+.PHONY: help build build-windows install install-app flatpak-sources windows-installer windows-notifier uninstall fmt lint lint-version-check gen gen-check test test-fork engine-it e2e mailtest-seed \
 	verify check race ci vulncheck web-build lodge-package deb deb-check bump svu-version-check app-test app-check-windows app-build app-dev app-run mailtest-up mailtest-reset \
 	tasks accept task task-verify task-finish clean
 
@@ -43,24 +43,28 @@ build-windows: ## Cross-compile maild.exe (a GUI program: no console at sign-in)
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS) -H=windowsgui' -o build/windows/maild.exe ./cmd/maild
 	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o build/windows/mailctl.exe ./cmd/mailctl
 
-# The Windows installer (plan 0017, Phase 3): NSGo's tool builds the client
-# and writes the installer's script, tools/nsgoinstaller adds
-# packaging/windows/installer.nsh to it, and makensis compiles it. maild,
-# mailctl and the notifier ship beside the app. NOTIFIER is
-# frostmail-notify.exe, which cargo builds in app/notify.
+# The Windows installer (plan 0022, Phase 4): scripts/windows-installer.sh
+# builds the Wails client, maild and mailctl for Windows, and makensis
+# compiles packaging/windows/frostmail.nsi on them, the notifier and the
+# toast's icon. The client embeds its UI, so make wails-ui runs first.
+# NOTIFIER is frostmail-notify.exe, which cargo builds in app/notify:
+# make windows-notifier builds it in the nsl machine with MinGW's linker,
+# where Windows CI built it with MSVC's.
+# FROSTMAIL_VERSION=X.Y.Z is the installer's version, and
 # FROSTMAIL_INSTALLER_CHECK=1 builds it under a check's names, into
-# build/windows-installer-check.
+# build/windows-installer-check. It runs where makensis is (the nsl
+# machine has Debian's nsis), or on Windows, where the script downloads a
+# pinned NSIS.
 #
-# SUSPENDED 2026-12-01: Brian decided to stop the trial installer builds
-# until plan 0018 is built, so no CI job runs this target or uploads an
-# installer. The target and the files it builds stay as plan 0018's
-# reference (its mail-directory protection and its upgrade and uninstall
-# steps); it is unsupported meanwhile, and running it changes nothing in
-# CI. `.github/workflows/ci.yml` builds the client and maild natively
-# instead and opens the client's window.
+# No CI job runs these targets or uploads an installer (Brian's decision
+# of 2026-12-01): plan 0018's candidate workflow is where one returns.
 NOTIFIER ?= build/frostmail-notify.exe
-windows-installer: ## Build the Windows installer (SUSPENDED until plan 0018; NOTIFIER=path to frostmail-notify.exe)
-	scripts/windows-installer.sh $(NOTIFIER)
+windows-installer: wails-ui ## Build the Windows installer by hand (nsl; NOTIFIER=path to frostmail-notify.exe)
+	$(IN_NSL) 'FROSTMAIL_VERSION="$(FROSTMAIL_VERSION)" FROSTMAIL_INSTALLER_CHECK="$(FROSTMAIL_INSTALLER_CHECK)" scripts/windows-installer.sh $(NOTIFIER)'
+
+NOTIFY_WINDOWS := x86_64-pc-windows-gnu
+windows-notifier: ## Build frostmail-notify.exe into build/ for the by-hand installer (nsl, MinGW's linker)
+	$(IN_NSL) 'mkdir -p build && cd app/notify && CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --locked --target $(NOTIFY_WINDOWS) && cp "$$(cargo metadata --format-version 1 --no-deps --locked | python3 -c "import json,sys; print(json.load(sys.stdin)[\"target_directory\"])")/$(NOTIFY_WINDOWS)/release/frostmail-notify.exe" ../../build/frostmail-notify.exe'
 
 PREFIX ?= $(HOME)/.local
 UNIT_DIR ?= $(HOME)/.config/systemd/user
@@ -338,7 +342,7 @@ clean: ## Remove build output
 # machine (dev/nsl/provision.sh), as the loader's do, and CI runs them with
 # IN_NSL='sh -c'. The UI builds into frontend/dist, which the Go program
 # embeds.
-.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-build-windows wails-test wails-live wails-shot lodge-ui-app lodge-ui-smoke
+.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-build-windows wails-syso wails-test wails-live wails-shot lodge-ui-app lodge-ui-smoke
 WAILS := cmd/frostmail-wails
 WAILS_UI = cd $(WAILS)/frontend && pnpm install --frozen-lockfile --silent
 wails-ui: ## Build the Wails client's UI into cmd/frostmail-wails/frontend/dist (nsl)
@@ -363,6 +367,13 @@ wails-build: wails-ui ## Build the Wails client into build/frostmail-wails (nsl:
 # Windows' build needs no cgo: WebView2 is called from Go (ADR-0070). The
 # live tests there run on a Windows desktop (scripts/wails-live.ps1).
 WAILS_WINDOWS := GOOS=windows GOARCH=amd64 CGO_ENABLED=0
+# The Windows program's icon is a compiled resource beside the client's
+# sources, which go build links by its name (packaging/windows/frostmail.rc).
+# Run this after a change of packaging/icons/icon.ico and commit the file:
+# internal/workflowcheck fails while the 2 differ. windres is MinGW's.
+wails-syso: ## Compile the Windows program's icon into cmd/frostmail-wails/frostmail_windows_amd64.syso (nsl, windres)
+	$(IN_NSL) 'cd packaging/windows && x86_64-w64-mingw32-windres -O coff -o ../../$(WAILS)/frostmail_windows_amd64.syso frostmail.rc'
+
 wails-build-windows: wails-ui ## Cross-compile the Wails client into build/windows/frostmail-wails.exe (a GUI program, no cgo)
 	$(IN_NSL) 'cd $(WAILS) && $(WAILS_WINDOWS) go vet . && $(WAILS_WINDOWS) go vet -tags integration,production . && $(WAILS_WINDOWS) go build -tags production -trimpath -ldflags "-s -w -H windowsgui -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/windows/frostmail-wails.exe .'
 

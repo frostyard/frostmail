@@ -313,16 +313,39 @@ too:
   interactive session; `internal/workflowcheck` holds that the job keeps
   the window check. It then builds the Wails client's UI and runs
   `scripts/wails-live.ps1`: the shell's tests, and the live tests in a
-  WebView2 window on the runner (plan 0022, Phase 1). It builds no installer and uploads no artifact: the
-  trial installer build is suspended until plan 0018 is built (Brian's
-  decision of 2026-12-01), and `scripts/windows-installer.sh`,
-  `packaging/windows/` and `tools/nsgoinstaller` stay as that plan's
-  reference. What the suspended job checked, and `windows-install-check.ps1`
-  and `windows-candidate.yml` when plan 0018's phases build them, is
-  [desktop.md](desktop.md#windows): a silent install's files, uninstall
-  entry and registrations, the installed client's window, and a silent
-  uninstall that keeps the mail. `tools/nsgoinstaller`'s tests, on the
-  script NSGo's build wrote, hold where Frostmail's steps go in it.
+  WebView2 window on the runner (plan 0022, Phase 1). It builds no installer and uploads no artifact
+  (Brian's decision of 2026-12-01, until plan 0018 is built;
+  `internal/workflowcheck` holds it).
+- The installer ([desktop.md](desktop.md#windows)) is built by hand
+  (`make windows-installer`), and its check runs by hand on a Windows
+  desktop. `FROSTMAIL_INSTALLER_CHECK=1` builds a check of it, which
+  installs beside a real install under names of its own, and
+  `scripts\windows-installer-check.ps1` runs 1 step of the check at a
+  time and prints the state after it: the uninstall entry, the installed
+  files, the registrations, the first line of `maild.exe -version` and
+  `mailctl.exe --version`, the count of files in the check's `Data`
+  folder, and what runs from the install. Its steps:
+  - `install` and `uninstall`, both silent, which print the exit code;
+  - `start`, which runs the installed client on the check's pipe and
+    data, prints `mailctl account list` on that pipe, and takes a
+    picture of the screen; `stop` ends it;
+  - `refuse`, the failure case: a silent install into the check's mail
+    folder, with the folder's names before and after;
+  - `no-webview2`, a silent install told that the computer has no
+    runtime;
+  - `stage-tauri`, `stage-mygo` and `stage-nsgo`, which put made-up
+    files and keys where an earlier installer of that kind left its
+    own, under the check's names, for an install over them;
+  - `clean`, which removes what the check left.
+
+  The script refuses an installer whose name is not a check's, gives
+  every program it starts folders of its own (`APPDATA`,
+  `LOCALAPPDATA`, `TEMP`), and reads the real install's entry without
+  changing it. The staged files are text files, not the old installers'
+  programs: an install over a real earlier install is a person's check.
+  `internal/workflowcheck` holds the build script's refusals, the 5
+  installed files and the program's icon. `windows-install-check.ps1`
+  and `windows-candidate.yml` are plan 0018's, not built.
 - Tests that need a socket take one from `rpctest.SocketPath`: a short
   private path on Linux, a fresh named pipe on Windows. Contract tests
   that check Unix file modes (the blob store, the plain secrets file) or

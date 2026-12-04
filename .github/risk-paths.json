@@ -68,9 +68,9 @@
       "why": "secrets and credentials: the change of mode that stops and starts maild"
     },
     {
-      "glob": "{packaging/windows/**,scripts/windows-installer.sh,tools/nsgoinstaller/**}",
+      "glob": "{packaging/windows/**,scripts/windows-installer.sh,scripts/windows-installer-check.ps1}",
       "level": "L1",
-      "why": "destructive operations: the Windows installer and its NSIS macros, which stop processes, remove a previous install, register protocol handlers and can delete the user's mail"
+      "why": "destructive operations: the Windows installer's NSIS script and macros, which stop processes, remove a previous install, register handlers and can delete the user's mail, and the script of its check"
     },
     {
       "glob": "packaging/lodge/**",

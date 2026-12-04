@@ -503,9 +503,11 @@ the notifier and the installer.
   is per user, like its secrets and its pipe.
 - **One maild:** a second maild finds the user's pipe taken and exits.
 - **Where things are:** the installer puts the app and its sidecars in
-  `%LOCALAPPDATA%\Frostmail`; maild keeps its database, blobs, sealed
-  secrets and logs in its `Data` folder and decoded parts in `Cache`, so
-  an install never touches them.
+  `%LOCALAPPDATA%\Programs\Frostmail`; maild keeps its database, blobs,
+  sealed secrets and logs in `%LOCALAPPDATA%\Frostmail\Data` and decoded
+  parts in `Cache` beside it, so an install never touches them. The
+  Wails client's web views keep their data in `WebView2`, in that folder
+  too.
 - **Logs:** `%LOCALAPPDATA%\Frostmail\Data\logs\maild.log`, rotated at
   start past 10 MB (one old file kept), and stderr too when maild has a
   console.
@@ -543,57 +545,63 @@ the notifier and the installer.
   Any program the user runs can send such a URI; each does only what the
   user could with a click, and a reminder's id is opaque. Without a
   console the notifier's errors reach only maild's log (when maild ran it).
-- **The app on WebView2:** a release build is a GUI program
-  (`make nsgo-build-windows`, `-H windowsgui`), the NSGo client, whose
-  reader pages are WebView2 pages with no script
-  ([ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md)).
+- **The app on WebView2:** the installer's app is the Wails client
+  ([The Wails client](#the-wails-client),
+  [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)),
+  a GUI program built with no cgo, whose windows are WebView2's. It
+  needs the WebView2 runtime, which Windows 11 has. The NSGo client
+  (`make nsgo-build-windows`) stays in the repository until
+  [plan 0022](../plans/0022-the-wails-client-on-windows.md)'s Phase 6.
   The app dials the pipe at the identification level and starts `maild.exe`
   from beside it when no pipe is there (`internal/desktop/conn`). The
   attachment types that never open include Windows' own (`.lnk`, `.url`,
   `.hta`, `.reg` and the like; `internal/desktop/opener`).
-- **The installer** ([plan 0017](../plans/0017-nsgo-as-the-only-client.md),
-  Phase 3) is NSGo's NSIS installer, whose program is the NSGo client,
-  per user (no administrator rights). Its trial build is suspended: Brian
-  decided on 2026-12-01 to stop the trial installer builds until plan
-  0018 is built, so no CI job builds, uploads or checks an installer, and
-  `make windows-installer` is unsupported meanwhile. What follows is the
-  reference plan 0018 builds on: its steps carry the mail-directory
-  protection and the upgrade and uninstall requirements. The reference is
-  `scripts/windows-installer.sh` and `packaging/windows/`. Until
-  `v0.10.0` the installer was MyGo's, and its program the MyGo client.
-  - **The reference cannot run with NSGo v0.4.0 (2026-12-01).** NSGo's
-    own build now writes its installer without an NSIS script: on this
-    branch `scripts/windows-installer.sh`, whose program is the NSGo
-    client, stops at `nsgo build wrote no
-    build/windows-installer/FrostMail-windows_x64/FrostMail.nsi`.
-    `tools/nsgoinstaller` patches that script, so both wait on a new
-    generator. Replacing that generator dependency is the first
-    prerequisite for resuming the installer work: a build step that
-    writes the installer's script (or NSGo's own installer made to take
-    Frostmail's steps) before plan 0018's phases can build anything.
-  - **How it is built.** NSGo's tool builds the client and writes the
-    installer's NSIS script (`go tool nsgo build -target windows_x64` in
-    `cmd/frostmail-nsgo`), into `build/windows-installer`. The script builds
-    `maild.exe` and `mailctl.exe` from the root module, and puts them, the
-    notifier and `frostmail.png` in the client's `resources` folder while
-    NSGo builds, so NSGo ships them beside `FrostMail.exe` and its
-    uninstaller removes them. NSGo's script has no place for an app's own
-    steps: `tools/nsgoinstaller` writes `packaging/windows/installer.nsh`
-    into it, and refuses a script that lacks one of the lines it finds its
-    places by. makensis then compiles
-    `frostmail-<version>-windows-x64-setup.exe`. NSGo's tool downloads no
-    NSIS: on Windows without one the script downloads NSIS 3.13, checked
-    against its SHA-256.
-  - **What NSGo's script does:** a per-user install in
-    `%LOCALAPPDATA%\Programs\FrostMail`, or where the uninstall entry
-    `org.frostyard.Frostmail` says the app is; it stops whatever runs from
-    that folder, makes the Start Menu shortcut, and writes an uninstaller
-    that deletes the files the build listed, and their folder once empty.
-  - **Over an install of `v0.10.0` or before.** The uninstall entry is the
-    MyGo installer's, and Windows' file names ignore case, so this
+- **The installer** ([plan 0022](../plans/0022-the-wails-client-on-windows.md),
+  Phase 4) is Frostmail's own NSIS installer, per user, with no
+  administrator rights. It installs 5 files: the Wails client as
+  `Frostmail.exe`, `maild.exe`, `mailctl.exe`, `frostmail-notify.exe` and
+  the toast's icon, `frostmail.png`. It is built by hand (`make
+  windows-installer`): Brian decided on 2026-12-01 that no CI job builds,
+  uploads or checks an installer until plan 0018 is built. Until
+  `v0.10.0` the installer was MyGo's, with the MyGo client; then NSGo's,
+  with the NSGo client, which `tools/nsgoinstaller` wrote Frostmail's
+  steps into until NSGo v0.4.0 wrote no NSIS script.
+  - **How it is built.** `scripts/windows-installer.sh NOTIFIER` builds
+    `maild.exe`, `mailctl.exe` and the client for Windows from the
+    checkout, puts them with the notifier (which cargo builds in
+    `app/notify`) and the icon in `build/windows-installer/pkg`, and
+    compiles `packaging/windows/frostmail.nsi` on them with makensis,
+    into `frostmail-<version>-windows-x64-setup.exe`. The version is
+    `FROSTMAIL_VERSION`, or 0.0.0 without one. The client embeds its UI,
+    so `make windows-installer` builds the UI first, and the script
+    stops with no UI build, and when the package lacks one of the 5
+    files or makensis wrote no installer (`internal/workflowcheck` holds
+    these, and that the client is built with the production tag).
+    makensis is the one on `PATH`, as in the nsl machine; on Windows
+    without one the script downloads NSIS 3.13, checked against its
+    SHA-256.
+  - **The frame** (`packaging/windows/frostmail.nsi`): a per-user install
+    in `%LOCALAPPDATA%\Programs\Frostmail`, or where the uninstall entry
+    `org.frostyard.Frostmail` says the app is. It stops whatever runs
+    from that folder (it asks first unless the install is silent),
+    copies the 5 files, writes the uninstaller, the entry in Settings >
+    Apps and the Start Menu shortcut, and offers a desktop shortcut on
+    its last page. Its uninstaller deletes the files it installed, by
+    name, and their folder once empty, never the folder's other files.
+  - **No WebView2 runtime.** The client's windows are WebView2's, so
+    the installer first looks for the runtime where Microsoft's updater
+    records it (`HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-…}`,
+    `pv`, in the 32-bit view the installer reads as a 32-bit program,
+    then the user's key). With none it says so and stops, with exit
+    code 3. It downloads nothing (the owner's choice, plan 0022).
+  - **Over an install of `v0.10.0` or before.** The uninstall entry is
+    the MyGo installer's, and Windows' file names ignore case, so this
     installer installs into that folder, over `Frostmail.exe`, the
-    sidecars, the shortcut and the entry. `frostmail-nsgo.exe`, which the
-    MyGo installer carried, is deleted.
+    sidecars, the shortcut and the entry. What the MyGo and NSGo
+    installers left that this one does not install is deleted:
+    `frostmail-nsgo.exe`, `.mygo-files`, `THIRD_PARTY_NOTICES.txt`, and
+    the NSGo client's toast activator, a `CLSID` key whose program ends
+    in `--nsgo-toast-activation`.
   - **Frostmail's steps** (`packaging/windows/installer.nsh`, the steps the
     MyGo installer took): the refused folder (the mail's, or a Tauri
     install's); at the start, stop what runs from a Tauri install's folder;
@@ -601,20 +609,36 @@ the notifier and the installer.
     remove the Tauri install's own files and entries (its folder keeps
     `Data` and `Cache`, where maild looks for the mail), run `maild
     -autostart on`, and start maild; on uninstall, remove both
-    registrations and the Run value, and ask whether to delete `Data` and
-    `Cache`, which a silent uninstall keeps.
+    registrations and the Run value, and ask whether to delete `Data`,
+    `Cache` and `WebView2`, which a silent uninstall keeps.
+  - **Wails' keys.** The client's notifications when maild is behind
+    lodge are Wails' service's, which writes its own registration at
+    every start: `HKCU\Software\Classes\AppUserModelId\Frostmail`, an
+    activator under `CLSID` that names the program, and
+    `HKCU\Software\Frostmail`. The uninstaller removes them when the
+    activator's program is the one it installed (the owner's choice for
+    row 8b: each id stays, and the uninstaller cleans both). A 32-bit
+    program is shown another `CLSID` key than the 64-bit client wrote
+    to, so the installer reads and removes these in the 64-bit view.
   - **A check of it** is built with `FROSTMAIL_INSTALLER_CHECK=1 make
     windows-installer`, into `build/windows-installer-check`, and installs
-    beside a real install: it is `FrostMail Check`
-    (`%LOCALAPPDATA%\Programs\FrostMail Check`, `FrostMail Check.exe`, the
+    beside a real install: it is `Frostmail Check`
+    (`%LOCALAPPDATA%\Programs\Frostmail Check`, `Frostmail Check.exe`, the
     uninstall entry and AppUserModelID `org.frostyard.Frostmail.Check`),
     with the names of `packaging/windows/installer-check.nsh`: the scheme
-    `frostmail-toast-check`, a Tauri key and a data folder
-    (`%LOCALAPPDATA%\Frostmail Check`) of its own. It leaves out `maild
+    `frostmail-toast-check`, a Tauri key, a data folder
+    (`%LOCALAPPDATA%\Frostmail Check`), Wails' id (`Frostmail-test`, a
+    test instance's) and NSGo's activator of its own. It leaves out `maild
     -autostart on` and the Run value's removal, and starts its maild only
     when the installer's environment sets `FROSTMAIL_SOCKET` and
-    `FROSTMAIL_DATA_DIR`. `FROSTMAIL_INSTALLER_CHECK=delete` builds the
-    check whose silent uninstall deletes the check's mail.
+    `FROSTMAIL_DATA_DIR`. With `FROSTMAIL_CHECK_NO_WEBVIEW2` in its
+    environment a check acts as on a computer with no runtime.
+    `FROSTMAIL_INSTALLER_CHECK=delete` builds the check whose silent
+    uninstall deletes the check's mail.
+    - `scripts/windows-installer-check.ps1` runs a check's steps on a
+      Windows desktop and prints what each left
+      ([testing.md](testing.md#windows)). It refuses an installer that
+      is not a check's.
     - What a check does not change: maild, mailctl and the client take
       their pipe and folders from `FROSTMAIL_SOCKET`, `FROSTMAIL_DATA_DIR`
       and `FROSTMAIL_CACHE_DIR`, and without them use the user's. The
@@ -623,7 +647,18 @@ the notifier and the installer.
       and a click on it goes to the real install's notifier. A check's
       `frostmail-notify.exe --activate`, run by hand, looks for
       `frostmail.exe` beside it, which a check does not have:
-      `FROSTMAIL_APP` names `FrostMail Check.exe` for it.
+      `FROSTMAIL_APP` names `Frostmail Check.exe` for it.
+  - **The program's icon.** A Go program for Windows has no icon of its
+    own. `cmd/frostmail-wails/frostmail_windows_amd64.syso` holds
+    `packaging/icons/icon.ico` as compiled resources, which the Go
+    linker puts in every Windows build of the client, so the taskbar,
+    the Start Menu and Settings > Apps show Frostmail's icon. `make
+    wails-syso` (nsl, MinGW's windres) compiles it from
+    `packaging/windows/frostmail.rc`, and the file is committed, so a
+    build needs no resource compiler. `internal/workflowcheck` holds
+    that it has every image of `icon.ico` and is resources alone, with
+    no code. It has no manifest: Wails sets the program's DPI awareness
+    when it starts.
 
   Releases are unsigned (ADR-0038): SmartScreen asks once per release
   ("More info", "Run anyway").
@@ -743,9 +778,11 @@ opens once the window has its new connection.
 ([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md),
 accepted 2026-12-02; [plan 0020](../plans/0020-the-wails-client.md)). The
 Flatpak's build holds it as the app since plan 0020's Phase 4
-([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)); no
-release holds it yet, and the NSGo client is Windows' and Lodge's. This
-section says
+([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)),
+and `v0.13.0` is the first release whose Flatpak holds it. Lodge's mail
+app is its UI ([ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)),
+and the Windows installer's app is this client
+([Windows](#windows)), which no release carries yet. This section says
 how it works; the sections above describe what a desktop client does, and
 hold for it unless this section says otherwise.
 
@@ -1042,9 +1079,11 @@ policy, and the app logs it and runs on, as the Linux client does when
 it finds no web view. The tests above are the guard, so a bump of Wails
 runs them in a WebView2 window before it merges (ADR-0070).
 
-The frame, the menus, the accent color and the installer are not built
-on Windows yet (plan 0022, Phases 3 and 4): a window there has no title
-bar's buttons of the system's, and a menu at a point answers an error.
+The shell's menu at a point is not built on Windows: it answers an
+error, and the page draws its own (plan 0022, row 3a, the owner's to
+choose). What Windows' desktop gives the client is
+[below](#on-windows-desktop), and the installer is in
+[Windows](#windows).
 
 ### Activity
 
@@ -1192,6 +1231,9 @@ The host has no GTK headers, so the targets run in the nsl machine
 - `make wails-build-windows` vets the shell for Windows and builds
   `build/windows/frostmail-wails.exe`, a GUI program, with
   `CGO_ENABLED=0`.
+- `make windows-installer NOTIFIER=FILE` builds the Windows installer,
+  and `make wails-syso` compiles the program's icon again after a change
+  of `packaging/icons/icon.ico` ([Windows](#windows)).
 - `scripts\wails-live.ps1`, on a Windows desktop, runs the shell's tests
   with the live ones in a real WebView2 window, in folders of its own
   under `build\wails-live`. With `-Exe` it runs a test program built on

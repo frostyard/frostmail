@@ -143,8 +143,8 @@ released: `cmd/frostmail` and the MyGo-only packages are gone, the
 packages the NSGo client shares are split so that neither `go.mod` names
 MyGo or frostui's root module, the Flatpak holds no MyGo client
 (`FROSTMAIL_UI=mygo` is ignored, with a line on the launcher's error
-output; since plan 0020's Phase 4 its app is the Wails client), and Windows' installer is the NSGo client's (`make
-windows-installer`), which CI's Windows job built and installed until
+output; since plan 0020's Phase 4 its app is the Wails client), and Windows' installer was the NSGo client's
+until plan 0022's Phase 4 (below), which CI's Windows job built and installed until
 2026-12-01. Brian decided that day to stop the trial installer builds
 until plan 0018 is built, so CI now builds the client and maild on
 Windows and opens the client's window instead, and no CI job builds or
@@ -186,8 +186,8 @@ reported that the clean-install gate passed in a fresh VM, and accepted
 closing the phase on his word, without its "Done when" evidence: no
 record holds what the gate observed (plan 0020, Phase 4, Closed on the
 owner's word, which names each missing piece).
-Windows' installer still holds the NSGo client; Lodge's build held it
-until plan 0021's Phase 3.
+Windows' installer held the NSGo client until plan 0022's Phase 4, and
+Lodge's build until plan 0021's Phase 3.
 
 Plan 0021 ([the React UI in Lodge](docs/plans/0021-the-react-ui-in-lodge.md))
 and [ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
@@ -400,14 +400,21 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   manifest, for maild's, mailctl's and the clients' builds, and the
   metainfo, which keep `flatpak` and 0.0.0 in git. `install.sh`
   is the wrapper for the development bundle, with a host maild.
-- `packaging/windows/installer.nsh`: Frostmail's steps in the Windows
-  installer of the NSGo client (`make windows-installer`,
-  `scripts/windows-installer.sh`), which NSGo's tool builds and
-  `tools/nsgoinstaller` writes them into; `installer-check.nsh` holds a
-  check's names ([design/desktop.md](docs/design/desktop.md#windows)).
-  These are the reference for plan 0018: since Brian's decision of
-  2026-12-01 no CI job builds or uploads an installer, and the make target
-  is suspended (its help line says so).
+- `packaging/windows`: the Windows installer, Frostmail's own NSIS
+  script, whose app is the Wails client (plan 0022, Phase 4;
+  [design/desktop.md](docs/design/desktop.md#windows)). `frostmail.nsi`
+  is its frame (the 5 files, the entry, the shortcuts, the refusal with
+  no WebView2 runtime), `installer.nsh` Frostmail's steps (the refused
+  folder, the registrations, what earlier installers left, the question
+  about the mail on uninstall), and `installer-check.nsh` a check's
+  names. `scripts/windows-installer.sh` builds it (`make
+  windows-installer`, by hand, in the nsl machine, with `make
+  windows-notifier`'s notifier), and `scripts/windows-installer-check.ps1`
+  runs a check's steps on a Windows desktop. `frostmail.rc` is the
+  source of the program's icon, compiled into
+  `cmd/frostmail-wails/frostmail_windows_amd64.syso` (`make wails-syso`,
+  committed). Since Brian's decision of 2026-12-01 no CI job builds or
+  uploads an installer.
   `packaging/icons`: the app's icons.
 - `dev/`: the nsl machine (`dev/nsl/provision.sh`) and the incus test mail
   server (`dev/incus/mailtest.sh`).
