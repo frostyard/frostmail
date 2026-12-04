@@ -1060,6 +1060,16 @@ window, `scripts/wails-live.ps1`):
    which refuses it; on WebKitGTK the content security policy refuses
    it first and no handler hears of it. With the handler off, the opener
    is given nothing.
+   `TestALinkOfARegisteredSchemeStartsNothing` presses links of a scheme
+   that Windows has a program for: one the test registers for the user,
+   whose program writes the address it is started with to a file, and
+   `ms-settings:` and `tel:`. It observes what the handlers received (a
+   link that asks for a window as written, refused by the opener; a link
+   of the frame's own as written, refused by the navigation handler),
+   and the program's file, which holds the test's 2 controls alone:
+   Windows starting the program when it is asked to, before the presses
+   and after them. With either handler off, no handler receives its
+   link.
 3. *It is on the web view Wails makes after a failure:*
    `TestTheNextWebViewRefusesToo` ends the web view's browser process,
    which is the test's own, waits for a web view in another browser

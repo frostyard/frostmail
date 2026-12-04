@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -388,4 +390,125 @@ func TestTheWebViewPrintsByTheSystemsDialog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the web view has no ICoreWebView2_16, so the page would print the browser's way: %v", err)
 	}
+}
+
+// liveScheme is a scheme the test registers for the user, with a program
+// that writes each address it is started with to a file: the observer of
+// what Windows starts for a link.
+const liveScheme = "x-frostmail-live-registered"
+
+// registerScheme registers liveScheme under the user's classes, with a
+// handler that appends the address to hits, and removes it at the test's
+// end. It returns what reads hits.
+func registerScheme(t *testing.T) (hits func() []string) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "hits.txt")
+	if strings.ContainsAny(file, ` "&^%`) {
+		t.Fatalf("the hits file %q has a character the handler's command line cannot carry", file)
+	}
+	shell := os.Getenv("ComSpec")
+	if shell == "" {
+		t.Fatal("no ComSpec")
+	}
+	key := `HKCU\Software\Classes\` + liveScheme
+	reg := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("reg.exe", args...).CombinedOutput(); err != nil {
+			t.Fatalf("reg %v: %v: %s", args, err, out)
+		}
+	}
+	t.Cleanup(func() { _ = exec.Command("reg.exe", "delete", key, "/f").Run() })
+	reg("add", key, "/ve", "/d", "URL:Frostmail live test", "/f")
+	reg("add", key, "/v", "URL Protocol", "/d", "", "/f")
+	reg("add", key+`\shell\open\command`, "/ve", "/d", shell+` /d /c echo %1>>`+file, "/f")
+	return func() []string {
+		data, err := os.ReadFile(file)
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		return strings.Fields(string(data))
+	}
+}
+
+// A link of a scheme that Windows has a program for starts nothing: the
+// shell's handlers receive it and refuse it, as they do a scheme nobody
+// has registered. A link that asks for a window reaches the new-window
+// handler, which gives it to the opener, and the opener refuses a scheme
+// that is not listed; a link that loads in the frame itself reaches the
+// navigation handler, which refuses it. With a handler off, WebView2 asks
+// the user in a dialog of its own whether to open the program
+// (FROSTMAIL_LIVE_SKIP=newwindow and =navigation: no handler receives the
+// link, and the test fails on that).
+//
+// What Windows starts is observed for the test's own scheme, whose
+// program writes to a file; the control is Windows starting that program
+// when it is asked to, before the presses and after them. For
+// ms-settings: and tel:, the schemes of Windows' own, the test observes
+// the handlers alone.
+func TestALinkOfARegisteredSchemeStartsNothing(t *testing.T) {
+	ready(t)
+	hits := registerScheme(t)
+	start := func(address string) {
+		t.Helper()
+		if out, err := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", address).CombinedOutput(); err != nil {
+			t.Fatalf("the control's launch of %q: %v: %s", address, err, out)
+		}
+		waitFor(t, "the control's launch of "+address, func() bool { return slices.Contains(hits(), address) })
+	}
+	first, last := liveScheme+":control", liveScheme+":control-after"
+	start(first)
+	t.Logf("the control: Windows was asked to open %q and started the scheme's program, which wrote %q", first, hits())
+
+	link := func(href, target string) string {
+		return `<a href="` + href + `" target="` + target + `" style="position:fixed;inset:0;display:block">link</a>`
+	}
+	before := opened(t)
+	windows := len(live.app.Window.GetAll())
+	presses := 0
+	for _, c := range []struct{ href, target, want string }{
+		{liveScheme + ":blank", "_blank", "a link was not opened"},
+		{liveScheme + ":self", "_self", "a navigation was refused"},
+		// The frame's sandbox allows no navigation of the window, so the
+		// engine need ask no handler.
+		{liveScheme + ":top", "_top", ""},
+		{"ms-settings:display", "_blank", "a link was not opened"},
+		{"ms-settings:display", "_self", "a navigation was refused"},
+		{"tel:+15550100", "_blank", "a link was not opened"},
+		{"tel:+15550100", "_self", "a navigation was refused"},
+	} {
+		from := len(heard(0))
+		frame(t, link(c.href, c.target), `d.links.length`, true)
+		press(t)
+		presses++
+		got, ok := hears(from)
+		switch {
+		case c.want == "":
+			t.Logf("the link %q, target %s: the handlers received %+v", c.href, c.target, heard(from))
+		case !ok:
+			t.Errorf("no handler received the link %q, target %s: nothing of the shell's refused it", c.href, c.target)
+		case got.what != c.want || got.target != c.href:
+			t.Errorf("the link %q, target %s, reached the handlers as %+v, want %q with the address as written", c.href, c.target, got, c.want)
+		default:
+			t.Logf("the link %q, target %s: %s (%s)", c.href, c.target, got.what, got.why)
+		}
+	}
+	// The presses came first: what one would have started has had the time
+	// of this launch by its arrival, and a little more.
+	start(last)
+	time.Sleep(500 * time.Millisecond)
+	if got := hits(); !slices.Equal(got, []string{first, last}) {
+		t.Errorf("Windows started the scheme's program with %q, want the 2 controls alone: a link's press started it", got)
+	}
+	if now := opened(t); len(now) != len(before) {
+		t.Errorf("the opener was given %q", now[len(before):])
+	}
+	if after := len(live.app.Window.GetAll()); after != windows {
+		t.Errorf("%d windows after the presses, want %d: a link made a window", after, windows)
+	}
+	if at := ask(t, `return location.href`); !strings.Contains(at, liveOrigin) {
+		t.Errorf("the window left the app for %s", at)
+	}
+	t.Logf("%d links pressed; the scheme's program wrote %q; the opener's log has %d new lines; %d windows (were %d)",
+		presses, hits(), len(opened(t))-len(before), len(live.app.Window.GetAll()), windows)
+	ask(t, `document.querySelectorAll("iframe[data-live]").forEach(x=>x.remove()); return 1`)
 }

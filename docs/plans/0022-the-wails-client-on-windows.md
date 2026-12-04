@@ -696,7 +696,8 @@ the renderer's HTML in the test's frame, not `MessageFrame`'s own
 document. Each link was pressed 1 time in a run (2 on Windows, where
 the test runs again on the next web view). A scheme that the system has
 a program for was not pressed: whether WebView2 hands such a link to
-the handler or to the system is not shown.
+the handler or to the system is not shown. (Pressed on 2026-12-04:
+What remained, A link of a scheme the system has a program for.)
 
 ### On main (2026-12-03)
 
@@ -1770,14 +1771,14 @@ phase.
 | The registry keys test runs left on the VM | "Leave them" | nothing |
 | ADR-0061 and ADR-0062 | "Mark both superseded" | their status lines changed with this record |
 | The required check's name | "Keep the name" | nothing |
-| A link of a scheme the system has a program for | "I test it on the VM" (the agent) | a live test and a run under the check's names: not built yet |
+| A link of a scheme the system has a program for | "I test it on the VM" (the agent) | a live test, and its runs on the VM under the check's names (below) |
 | A name's lookup from a web view | "File an issue" | #527 |
 | The page's stream requests at the proxy | "File an issue" | #528 |
 | The installer over real Tauri and MyGo installs, its silent install, its uninstaller under the real names | "Defer to plan 0018's gate" | plan 0018's revision takes them as lines of its gate |
 | The development bundle, and `make app-dev` on a desktop | "File an issue" | #529 |
 | Wails' pull request 6300 | "Yes, read and record" | read: open, not merged, nothing after his comment (Open questions) |
-| Telling the suite kit's planner of the sink and `Shell.Print` | "Write me the note" | a note for him to send: not written yet |
-| An installer on each release | "Revise it now, as the next plan" | plan 0018 and ADR-0064, revised for this client: not written yet |
+| Telling the suite kit's planner of the sink and `Shell.Print` | "Write me the note" | a note, written on 2026-12-04 and given to him to send |
+| An installer on each release | "Revise it now, as the next plan" | a revision of plan 0018 and ADR-0064 for this client, in a pull request of its own |
 | Signing, and updates from inside the app | "File an issue, decide with plan 0018" | #530, #531 |
 | Windows on arm64; the kit's WebView2 code | "Issues for both" | #532, #533 |
 
@@ -1785,6 +1786,58 @@ For him to check on the VM, when each is built: a named build of the
 installer shows the new copyright line in its file's properties and
 "Frostyard" in Settings > Apps; and an install has the notices file
 beside the app, which the uninstaller removes (#526).
+
+### A link of a scheme the system has a program for (2026-12-04)
+
+`TestALinkOfARegisteredSchemeStartsNothing`
+(`cmd/frostmail-wails/live_windows_test.go`) registers a scheme of its
+own for the user (`x-frostmail-live-registered`, under
+`HKCU\Software\Classes`, removed at the test's end), whose program
+writes the address it is started with to a file in the test's folder.
+The file is the observer of what Windows starts. The control is Windows
+starting that program when it is asked to open such an address
+(`rundll32 url.dll,FileProtocolHandler`), 1 time before the presses and
+1 time after them. The test then presses 7 links in the reader's frame
+through WebView2's own input: the test's scheme with the targets
+`_blank`, `_self` and `_top`, and `ms-settings:display` and
+`tel:+15550100` with `_blank` and `_self`. For `ms-settings:` and
+`tel:` it observes the handlers alone: it has no observer of the
+programs Windows has for them.
+
+It ran on the VM's desktop (Windows 11 Pro, build 26300, WebView2
+158.0.4370.45) in a test program under the check's own names, with its
+data in the test's folder: not the VM's install, and no mail.
+
+| Run | What it showed |
+| --- | --- |
+| The test alone, the policy on | passed. The control: the file held `x-frostmail-live-registered:control`. Each `_blank` link: "a link was not opened", with the address as written and the opener's reason ("the scheme … is not allowed"). Each `_self` link: "a navigation was refused", with the address as written. The `_top` link: the handlers received nothing. After the second control the file held the 2 controls alone; the opener's log had 0 new lines; 1 window before and after; the page stayed at the app's address |
+| The whole suite, the policy on | 0 failed, with this test after `TestTheNextWebViewRefusesToo`, on the web view Wails made next: the same lines |
+| `FROSTMAIL_LIVE_SKIP=newwindow` | failed, on "no handler received the link" for the 3 `_blank` links. The file held the 2 controls alone |
+| `FROSTMAIL_LIVE_SKIP=navigation` | failed, on "no handler received the link" for the 3 `_self` links. The file held the 2 controls alone |
+
+After the runs the scheme's key was not in the VM's registry.
+
+Pictures of the VM's screen, taken during 2 earlier runs of the test's
+first form with the new-window handler off (not kept: they show the
+desktop): a window of WebView2's own, titled "Untitled", with the
+link's address and a dialog, "This site is trying to open Windows
+Command Processor." for the test's scheme and "This site is trying to
+open Settings." for `ms-settings:display`, each with "Open" and
+"Cancel". 2 pictures during the run with the navigation handler off, 6 s
+and 13 s after its start: the frame with its link, and the frame with
+the engine's blocked-page picture; no dialog in either.
+
+**What these runs do not show.** 1 machine; no run on a runner yet (CI's
+Windows job runs the test with this change). With a handler off,
+Windows started nothing in these runs, where nobody pressed a dialog's
+"Open": the runs do not show what a press of it starts. They do not
+show what refuses the frame's own link when the navigation handler is
+off, or why no handler hears of the `_top` link. No program of
+Windows' own was watched: for `ms-settings:` and `tel:` the handlers'
+refusals are what is shown. In the run with the new-window handler off,
+the sink was asked for the page's stream requests
+(`http://wails.localhost/wails/stream/poll` and `/send`, 2 times
+each), which #528 is about; nothing here shows why.
 
 ## Later / ideas
 
@@ -1817,7 +1870,9 @@ beside the app, which the uninstaller removes (#526).
   hands it to the new-window handler or to the system. Pressing one
   opens a program on the desktop that runs the test. Answered (Brian,
   2026-12-04): a live test presses one on the VM's desktop, under the
-  check's own names. It is not built yet.
+  check's own names. It is built and run (What remained, A link of a
+  scheme the system has a program for): the handlers received each
+  link and refused it, and Windows started nothing.
 - **The page's stream requests at the proxy,** seen in 1 run after the
   browser process was ended (above): whether Wails answers them in the
   program on the web view it makes next, and what they carry. Answered
