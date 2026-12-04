@@ -1,4 +1,4 @@
-import { Sheet } from "@frostyard/lodge-ui/react";
+import { Sheet } from "@frostyard/frostui/react";
 import { useState } from "react";
 import { newCondition } from "../../lib/conditions";
 import { actionsComplete, newAction } from "../../lib/rules";

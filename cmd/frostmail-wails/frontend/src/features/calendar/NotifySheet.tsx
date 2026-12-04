@@ -1,4 +1,4 @@
-import { Sheet } from "@frostyard/lodge-ui/react";
+import { Sheet } from "@frostyard/frostui/react";
 import { useCallback, useRef, useState } from "react";
 import { noticeText, noticeTitle } from "../../lib/notify";
 import type { InviteNotice } from "../../rpc/gen/api";

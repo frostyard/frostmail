@@ -8,7 +8,7 @@ import {
   type WindowControlsProps,
   type WindowPlatform,
   windowPlatform,
-} from "@frostyard/lodge-ui/react";
+} from "@frostyard/frostui/react";
 import { Copy, Minus, Square, X } from "lucide-react";
 
 import { useChrome, windowButtons } from "./chrome";

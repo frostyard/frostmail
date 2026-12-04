@@ -1,10 +1,10 @@
 // Which layout the main window takes (docs/specs/ui.md, Narrow windows):
 // one pane at a time below 600 CSS pixels of width, the phone in lodge's
-// frame. The query and the hook are lodge-ui's (@frostyard/lodge-ui/theme);
+// frame. The query and the hook are lodge-ui's (@frostyard/frostui/theme);
 // app.css's `narrow:` variant uses the same query, and the pane rules are
 // the modules' own.
-import { useNarrow } from "@frostyard/lodge-ui/react";
-import { isNarrow as isNarrowNow, NARROW_QUERY } from "@frostyard/lodge-ui/theme";
+import { useNarrow } from "@frostyard/frostui/react";
+import { isNarrow as isNarrowNow, NARROW_QUERY } from "@frostyard/frostui/theme";
 
 /** NARROW is the media query of a narrow window, from lodge-ui. */
 export const NARROW = NARROW_QUERY;

@@ -10,7 +10,7 @@
 // Windows' caption buttons, full height at the strip's right edge
 // (ADR-0038).
 
-import { IconButton, type WindowPlatform } from "@frostyard/lodge-ui/react";
+import { IconButton, type WindowPlatform } from "@frostyard/frostui/react";
 import {
   Archive,
   Bell,

@@ -1,4 +1,4 @@
-import { Sheet } from "@frostyard/lodge-ui/react";
+import { Sheet } from "@frostyard/frostui/react";
 import { type KeyboardEvent, useState } from "react";
 import { isValidAddress } from "../../lib/addressParse";
 import type { Address } from "../../rpc/gen/api";

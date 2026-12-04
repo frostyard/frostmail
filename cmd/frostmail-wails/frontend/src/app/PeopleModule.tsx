@@ -1,6 +1,6 @@
 // People panes share Mail's column widths and splitters.
 
-import { Splitter } from "@frostyard/lodge-ui/react";
+import { Splitter } from "@frostyard/frostui/react";
 import { defaultRangeExtractor, type Range, useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { forwardRef, type Ref, type RefObject, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";

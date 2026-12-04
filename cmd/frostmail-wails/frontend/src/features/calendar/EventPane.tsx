@@ -1,5 +1,5 @@
 // Details and people for the selected event.
-import { IconButton } from "@frostyard/lodge-ui/react";
+import { IconButton } from "@frostyard/frostui/react";
 import { Check, CircleHelp, Pencil, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { alarmText, answerText, calendarColor, dateText, describeRecurrence, timeRange } from "../../lib/eventText";

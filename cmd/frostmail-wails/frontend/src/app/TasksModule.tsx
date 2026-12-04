@@ -1,6 +1,6 @@
 // Tasks panes and keyboard actions.
 
-import { Splitter } from "@frostyard/lodge-ui/react";
+import { Splitter } from "@frostyard/frostui/react";
 import { forwardRef, useImperativeHandle, useRef } from "react";
 import { type Pane, useUI } from "../data/stores";
 import { ModuleBar } from "../features/sidebar/ModuleBar";

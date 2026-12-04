@@ -1,4 +1,4 @@
-import { Sheet } from "@frostyard/lodge-ui/react";
+import { Sheet } from "@frostyard/frostui/react";
 import type { EventScope } from "../../rpc/gen/api";
 import { BUTTON, PRIMARY_BUTTON } from "../settings/labels";
 

@@ -3,7 +3,7 @@
 // presentational: the container wires them to maild and to the TipTap
 // editor, and every control only reports the command it asks for.
 
-import { WindowControls, type WindowPlatform } from "@frostyard/lodge-ui/react";
+import { WindowControls, type WindowPlatform } from "@frostyard/frostui/react";
 import {
   Bold,
   ChevronDown,

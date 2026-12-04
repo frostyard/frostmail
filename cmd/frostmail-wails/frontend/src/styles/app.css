@@ -6,10 +6,10 @@
    the compose body. */
 @import "tailwindcss";
 
-@import "@frostyard/lodge-ui/fonts.css";
-@import "@frostyard/lodge-ui/tokens.css";
-@import "@frostyard/lodge-ui/accents.css";
-@import "@frostyard/lodge-ui/theme.css";
+@import "@frostyard/frostui/fonts.css";
+@import "@frostyard/frostui/tokens.css";
+@import "@frostyard/frostui/accents.css";
+@import "@frostyard/frostui/theme.css";
 
 @property --wails-draggable {
   syntax: "*";
@@ -19,7 +19,7 @@
 
 /* Tailwind v4 does not scan node_modules, so the utilities the package's
    components use are found here. */
-@source "../../node_modules/@frostyard/lodge-ui/src";
+@source "../../node_modules/@frostyard/frostui/src";
 
 /* A narrow window (docs/specs/ui.md, Narrow windows): the query of
    app/narrow.ts's NARROW. */

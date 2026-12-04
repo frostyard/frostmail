@@ -3,7 +3,7 @@
 // Windows, 46 wide and the strip's full height at its right edge, and the
 // buttons it drew before on Linux (ADR-0038). The platform is the toolbar's
 // prop here, as a test cannot change the navigator's.
-import { windowPlatform } from "@frostyard/lodge-ui/react";
+import { windowPlatform } from "@frostyard/frostui/react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
