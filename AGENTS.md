@@ -264,8 +264,15 @@ Phase 1, The record, which names what the runs do not show). CI's job
 runner, on main too (plan 0022, Phase 1, On CI). Phase 3's first step, its table, is written from readings and a run on
 the Windows VM (plan 0022, Phase 3, The first step), and Brian chose
 the rows to build ("Yes, as proposed", 2026-12-03; plan 0022, Phase 3,
-The owner's choice); none is built yet. The frame's system menu, the
-accent and the installer are not built. Windows' code goes in `*_windows.go` files that export
+The owner's choice). The 13 chosen rows are built, each with a test,
+a run on the VM or both (2026-12-03; plan 0022, Phase 3, The built
+rows, which names what no run shows): the production tag, the web
+view's data folder, the app's own rule for its last window, a test's
+own name to Windows, a first size that fits the screen, Windows'
+accent, the count on the taskbar, Windows' caption buttons in every
+window, AltGr, the system menu on a title bar, a text field's menu, and
+print by Windows' dialog. Rows 3a, 8b, 11 and 19 are still Brian's to
+choose. The installer is not built. Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
 0022, The planner's answers).
