@@ -630,11 +630,19 @@ its log was not read for the tests' lines (it does not run them with
 
 A [picture of the VM's screen](../images/plan-0022-phase-2-vm.png),
 taken about 9 s after the run of all tests was started, shows the app's
-window on the desktop with the taskbar, at 4:13 PM on 12/3/2026, and no
-lock screen. The window's page says it is reconnecting to maild: the
-test's settings name no maild that runs. The picture is the whole
-screen, on the owner's word ("use the whole screen picture",
-2026-12-03).
+window on the desktop with the taskbar, and no lock screen. The
+window's page says it is reconnecting to maild: the test's settings
+name no maild that runs. The picture is the whole screen, on the
+owner's word ("use the whole screen picture", 2026-12-03).
+
+**The taskbar's clock does not date the picture.** It reads 4:13 PM on
+12/3/2026. The picture was copied from the VM at 16:22 that day, after
+the run ended, so it was taken some minutes after 4:13 PM. A picture of
+the idle desktop taken at 19:17 the same day reads 4:13 PM too: the
+taskbar was not being redrawn. Why was not looked for; the VM's display
+has a timeout. At 19:17 no lock screen's process ran in the session
+(`LogonUI`, `LockApp`); at the time of the run that was not checked,
+and the picture is what shows the desktop then.
 
 **Seen in 1 run and not looked into:** in the run with the policy off
 on Windows, after the test ended the browser process, the sink was
