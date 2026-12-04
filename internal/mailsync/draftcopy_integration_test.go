@@ -155,6 +155,94 @@ func itExpungeExact(ctx context.Context, s *imapx.Session, path string, ids ...s
 	return s.Expunge(ctx, del)
 }
 
+// itCreateOwned creates path only when it does not exist, and returns its
+// UIDVALIDITY. imapx.Session.Create treats ALREADYEXISTS as success, so the
+// raw client is used: a path this test did not create is an error.
+func itCreateOwned(ctx context.Context, t *testing.T, path string) uint32 {
+	t.Helper()
+	c, err := imapx.Dial(ctx, itDial4(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.Create(path, nil).Wait(); err != nil {
+		t.Fatalf("exclusive create %q: %v", path, err)
+	}
+	sel, err := c.Select(path, nil).Wait()
+	if err != nil {
+		t.Fatalf("select the created %q: %v", path, err)
+	}
+	if sel.UIDValidity == 0 {
+		t.Fatalf("%q has UIDVALIDITY 0", path)
+	}
+	return sel.UIDValidity
+}
+
+// itDeleteOwnedMailbox deletes path only when it is still the created
+// instance (validity) and holds nothing but ids. It refuses otherwise, and
+// an error says why; nothing is deleted on refusal.
+func itDeleteOwnedMailbox(ctx context.Context, t *testing.T, s *imapx.Session, path string, validity uint32, ids ...string) error {
+	t.Helper()
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	check := func() ([]uint32, error) {
+		sel, err := s.Select(ctx, path)
+		if err != nil {
+			return nil, err
+		}
+		if sel.UIDValidity != validity {
+			return nil, fmt.Errorf("UIDVALIDITY %d is not the created %d", sel.UIDValidity, validity)
+		}
+		return s.UIDs(ctx)
+	}
+	uids, err := check()
+	if err != nil {
+		return err
+	}
+	var owned []uint32
+	for _, uid := range uids {
+		raw, err := s.FetchRaw(ctx, uid)
+		if errors.Is(err, imapx.ErrNoMessage) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		id := itMessageID(raw)
+		if !want[id] {
+			return fmt.Errorf("UID %d holds %q, which this test did not seed", uid, id)
+		}
+		owned = append(owned, uid)
+	}
+	if len(owned) > 0 {
+		if err := s.StoreFlags(ctx, owned, []string{`\Deleted`}, nil); err != nil {
+			return err
+		}
+		if err := s.Expunge(ctx, owned); err != nil {
+			return err
+		}
+	}
+	// Ownership and emptiness again, immediately before the delete.
+	uids, err = check()
+	if err != nil {
+		return err
+	}
+	if len(uids) != 0 {
+		return fmt.Errorf("%d messages remain before delete", len(uids))
+	}
+	if _, err := s.Select(ctx, "INBOX"); err != nil {
+		return err
+	}
+	d, err := imapx.Dial(ctx, itDial4(t))
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	return d.Delete(path).Wait()
+}
+
 // TestDraftCopyKeptAfterRoleChangeOnDovecot is plan 0019 Phase 2's role-change
 // control. The Drafts mailbox is renamed away and a fresh Drafts is made;
 // the fresh one gets an unrelated message at the copy's exact UID. The
@@ -213,10 +301,12 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 		t.Fatal(err)
 	}
 	created := false
+	var newValidity uint32
 	var seeded []string
 	// Restore the name at once, before any later command can fail. Only the
 	// test's own messages are removed; the renamed mailbox keeps all other
-	// mail, and the fresh Drafts is this test's own mailbox.
+	// mail, and the replacement Drafts is deleted only when it is still the
+	// instance this test created and holds nothing but its seeded messages.
 	var restoreOnce sync.Once
 	restore := func() {
 		restoreOnce.Do(func() {
@@ -233,17 +323,9 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 				t.Logf("cleanup: remove the test's copy in %s: %v", movedPath, err)
 			}
 			if created {
-				if err := itExpungeExact(ctx, c, "Drafts", seeded...); err != nil {
-					t.Logf("cleanup: remove the test's seeded messages: %v", err)
-				}
-				// Leave the selected mailbox first: deleting the selected one
-				// ends the session before the rename below.
-				if _, err := c.Select(ctx, "INBOX"); err != nil {
-					t.Logf("cleanup: select INBOX: %v", err)
-				}
-				// The fresh mailbox itself is the test's artifact.
-				if err := c.Delete(ctx, "Drafts"); err != nil {
-					t.Logf("cleanup: delete the fresh Drafts: %v", err)
+				if err := itDeleteOwnedMailbox(ctx, t, c, "Drafts", newValidity, seeded...); err != nil {
+					t.Logf("cleanup: refuse to delete the replacement Drafts: %v", err)
+					return
 				}
 			}
 			if err := c.Rename(ctx, movedPath, "Drafts"); err != nil {
@@ -252,18 +334,15 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 		})
 	}
 	t.Cleanup(restore)
-	s := itRaw4(t)
-	if err := s.Create(ctx, "Drafts"); err != nil {
-		t.Fatal(err)
-	}
+	newValidity = itCreateOwned(ctx, t, "Drafts")
 	created = true
+	s := itRaw4(t)
 	newSel, err := s.Select(ctx, "Drafts")
 	if err != nil {
 		t.Fatal(err)
 	}
-	newValidity := newSel.UIDValidity
-	if oldValidity == 0 || newValidity == 0 || oldValidity == newValidity {
-		t.Fatalf("the role change kept one mailbox instance: %q UIDVALIDITY %d, %q UIDVALIDITY %d", saved.ServerPath, oldValidity, "Drafts", newValidity)
+	if newSel.UIDValidity != newValidity {
+		t.Fatalf("Drafts UIDVALIDITY = %d, want the created %d", newSel.UIDValidity, newValidity)
 	}
 	// The mailbox that left the name still holds the copy under its old
 	// UIDVALIDITY; the fresh Drafts is a distinct mailbox instance.
@@ -505,4 +584,80 @@ func TestDraftSavedTwiceLeavesOneCopyOnDovecot(t *testing.T) {
 	t.Logf("double save: Drafts UIDVALIDITY %d; first UID %d tag %q, second UID %d tag %q, Message-ID %q; both saves recorded at %q; surviving copies %v (count %d); window entries %d, kept 0",
 		validity, first.ServerUID, first.ServerTag, second.ServerUID, second.ServerTag, second.MessageID,
 		second.ServerPath, uids, len(uids), len(entries))
+}
+
+// TestRoleCleanupRefusesForeignDraftsOnDovecot is the negative of the
+// ownership guard: a replacement holding mail this test did not seed, or a
+// mailbox whose UIDVALIDITY is no longer the created instance's, is not
+// deleted, and the synthetic message stays on the server.
+func TestRoleCleanupRefusesForeignDraftsOnDovecot(t *testing.T) {
+	ctx := t.Context()
+	run := itRunID(t)
+	for _, tc := range []struct {
+		name    string
+		replace bool
+	}{
+		{"nonempty", false},
+		{"unowned", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := "DraftsGuard-" + tc.name + "-n1203-12"
+			validity := itCreateOwned(ctx, t, path)
+			s := itRaw4(t)
+			foreignID := itSyntheticID(run, "foreign-"+tc.name)
+			if _, err := s.Append(ctx, path, itSyntheticMessage(foreignID), nil); err != nil {
+				t.Fatal(err)
+			}
+
+			ownedValidity := validity
+			expected := validity
+			if tc.replace {
+				// Delete and recreate the path: the guard still expects the
+				// original instance, so this is an unowned replacement.
+				if _, err := s.Select(ctx, "INBOX"); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Delete(ctx, path); err != nil {
+					t.Fatal(err)
+				}
+				ownedValidity = itCreateOwned(ctx, t, path)
+				if ownedValidity == validity {
+					t.Fatalf("the replacement kept UIDVALIDITY %d", validity)
+				}
+				if _, err := s.Append(ctx, path, itSyntheticMessage(foreignID), nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			err := itDeleteOwnedMailbox(ctx, t, s, path, expected)
+			if err == nil {
+				t.Fatalf("the cleanup deleted %s", path)
+			}
+			t.Logf("cleanup refused %s: %v", path, err)
+
+			if _, err := s.Select(ctx, path); err != nil {
+				t.Fatal(err)
+			}
+			uids, err := s.UIDs(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(uids) != 1 {
+				t.Fatalf("%s holds %d messages after the refusal, want the synthetic one", path, len(uids))
+			}
+			raw, err := s.FetchRaw(ctx, uids[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := itMessageID(raw); got != foreignID {
+				t.Fatalf("%s holds Message-ID %q, want the synthetic %q", path, got, foreignID)
+			}
+
+			// The mailbox is this test's own (its message is the seeded
+			// foreign one), so the positive path removes it.
+			if err := itDeleteOwnedMailbox(ctx, t, s, path, ownedValidity, foreignID); err != nil {
+				t.Fatalf("remove the test's own guard mailbox: %v", err)
+			}
+		})
+	}
 }

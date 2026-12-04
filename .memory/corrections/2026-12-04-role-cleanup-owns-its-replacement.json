@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "scope": "internal/mailsync/draftcopy_integration_test.go (the Dovecot role-change cleanup)",
+  "correction": "A test fixture's cleanup deletes only a resource it can still prove it created and only after proving it holds nothing but that test's own artifacts. A successful create helper that hides ALREADYEXISTS cannot prove ownership: the replacement mailbox is created exclusively, its UIDVALIDITY is recorded, and immediately before DELETE the cleanup checks both that UIDVALIDITY and that every remaining message carries a Message-ID this test seeded. A mailbox that is not the created instance, or that holds any other mail, is left in place, and the test reports the refusal instead of deleting it.",
+  "evidence": "frostmail review of 4ed50f5: imapx.Session.Create returns success for ALREADYEXISTS (internal/imapx/session.go), so the role-change cleanup could delete a replacement Drafts it did not create, and it deleted after exact seed cleanup without checking for remaining mail. Guard: itCreateOwned uses the raw client so an existing path fails, and itDeleteOwnedMailbox checks UIDVALIDITY and every message's Message-ID, then checks ownership and emptiness again before a separate-client DELETE. Negative: TestRoleCleanupRefusesForeignDraftsOnDovecot has a nonempty case and a recreated-mailbox (stale UIDVALIDITY) case; both refuse, keep the synthetic message, and the positive path then removes the test's own mailbox.",
+  "promoted_to": ""
+}
