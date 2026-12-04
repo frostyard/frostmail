@@ -10,13 +10,14 @@
   [#471](https://github.com/frostyard/frostmail/pull/471),
   [#480](https://github.com/frostyard/frostmail/pull/480),
   [#484](https://github.com/frostyard/frostmail/pull/484)) without 1 piece of
-  its "Done when" evidence, which Brian accepted by merging this record
+  its "Done when" evidence; Brian's merge of this record
+  ([#518](https://github.com/frostyard/frostmail/pull/518)) is his acceptance
   ([the Dovecot check](#phase-2-dovecot-check-2026-12-04) names it).
 
-This plan fixes [#449](https://github.com/frostyard/frostmail/issues/449).
-Today maild deletes a draft's old server copy by its UID alone, so a role
-change, a renumbered mailbox, a server without UIDPLUS, a changed server,
-Gmail's Trash or a resync can make it delete unrelated mail. After this plan,
+This plan addresses [#449](https://github.com/frostyard/frostmail/issues/449).
+Before this plan, maild deleted a draft's old server copy by its UID alone, so
+a role change, a renumbered mailbox, a server without UIDPLUS, a changed
+server, Gmail's Trash or a resync could make it delete unrelated mail. After this plan,
 every deletion proves at the moment of deletion that the message is that copy:
 its Message-ID and a per-save tag must match exactly. Untagged copies and
 anything else that is not proven are kept and shown in Activity
@@ -152,19 +153,23 @@ test gaps that P2-S3's review left were closed by
   created (`UIDVALIDITY` 1796354435), with an unrelated message at UID 2. The
   draft was then discarded.
   - The unrelated message was still on the server.
-  - Activity recorded `draftcopykept` with path `Drafts` and reason
-    `notProven`.
-  - Both tests failed when the fix was reverted.
+  - The typed Activity entry was `draftcopykept` with path `Drafts` and
+    reason `notproven` (its wire value).
 - **Control:** a draft saved twice without a role change (UIDs 3, then 4) left
   exactly 1 copy in Drafts (UID 4), and Activity held no `draftcopykept`
   entry. So [#483](https://github.com/frostyard/frostmail/issues/483) (a
   misleading `draftcopykept` when no copy exists) did not show here; it stays
   a follow-up.
+- **Failure cases:** the role-change test failed its survival assertion with
+  UID-only deletion in scratch. The double-save control failed its
+  no-kept-entry assertion when a scratch build emitted a kept entry for a
+  proven replacement. Neither claim says both failed under the same revert.
 - **`mailctl activity`:** [#514](https://github.com/frostyard/frostmail/pull/514)
   (`cc33a40`) makes the default output name the path and the reason. On
   `main` at `cdeda27`, `TestLineDraftCopyKept` and the `mailctl` activity test
   pass. The second runs the real `mailctl activity` command over RPC on a
-  `draftcopykept` entry with path `Drafts` and reason `notProven`, and it
+  separate, synthetic `draftcopykept` entry with path `Drafts` and reason
+  `notproven`, not on the Dovecot run's entry, and it
   prints `Drafts: kept a draft's server copy (notProven: not proven to be that
   copy)`.
 - **Gmail:** P2-S1's and P2-S3's Gmail tests, with #486's, are the evidence for
@@ -172,13 +177,19 @@ test gaps that P2-S3's review left were closed by
 - **Missing piece:** "Done when" asks that `mailctl activity` show
   `draftcopykept` (`notProven`) after the role change on the Dovecot server.
   No single run did that. The Dovecot run recorded the typed Activity entry,
-  and the `mailctl` test printed the same entry from a synthetic record.
-  Brian accepted closing the phase without that single run by merging this
-  record.
+  and the `mailctl` test printed a synthetic entry of the same kind and
+  reason. Brian's merge of this record
+  ([#518](https://github.com/frostyard/frostmail/pull/518)) accepts closing the
+  phase without that single run; until then the phase stays open.
 - **Limit of the role change:** the `Drafts` role stayed at the same path, on
   a new mailbox. So the run does not tell whether the deletion uses the saved
   path or the mailbox that has the role now. The property the plan protects,
   that unrelated mail survives, held in the run.
+- **#449, case 3 (a server without UIDPLUS):** `TestSaveWithoutUIDPlusBindsOnlyItsOwnCopy`
+  shows that the save binds its own UID and not the unrelated one. No run
+  discards that draft and shows the unrelated message survives on such a
+  server, so this record does not close #449; it stays open for that control
+  or Brian's word.
 - **Evidence:** the PR bodies of #511 and #514.
 
 ## Later / ideas
