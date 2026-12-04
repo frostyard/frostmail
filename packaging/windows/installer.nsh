@@ -1,18 +1,17 @@
-; Frostmail's additions to the NSIS installer that nsgo build writes for the
-; NSGo client, Windows' installer (scripts/windows-installer.sh;
-; docs/design/desktop.md, Windows; plan 0017, Phase 3). NSGo's script has no
-; place for an app's own steps, so tools/nsgoinstaller writes this file into
-; it, before .onInit, and its 3 macros at their places:
+; Frostmail's own steps in its Windows installer, which frostmail.nsi
+; includes (scripts/windows-installer.sh; docs/design/desktop.md, Windows;
+; plan 0022, Phase 4). Its 3 macros go at their places there:
 ;   FM_INIT       in .onInit;
 ;   FM_INSTALL    at the end of the install section, once the files are in
 ;                 $INSTDIR;
 ;   FM_UNINSTALL  in the uninstall section, before the files go.
-; The steps are those the MyGo client's installer took, of releases up to
-; v0.10.0.
+; The steps are those the installers of the MyGo client (releases up to
+; v0.10.0) and of the NSGo client took, with what an install over each of
+; them leaves to remove.
 ;
-; The installer is per user. maild, mailctl and frostmail-notify ship beside
-; the app as its resources; NSGo's CloseApp stops whatever runs from the
-; install folder, maild among them, before it replaces the files.
+; The installer is per user. maild, mailctl and frostmail-notify are
+; installed beside the app; frostmail.nsi's FmCloseApp stops whatever runs
+; from the install folder, maild among them, before it replaces the files.
 ;
 ; A check of the installer redefines the names below, so that it leaves a
 ; real install on the same machine alone (installer-check.nsh).
@@ -20,14 +19,29 @@
 !include "LogicLib.nsh"
 
 !ifndef FM_NAME
-  !define FM_NAME "FrostMail"
+  !define FM_NAME "Frostmail"
 !endif
 !ifndef FM_EXE
-  !define FM_EXE "FrostMail.exe"
+  !define FM_EXE "Frostmail.exe"
 !endif
-; The AppUserModelID the notifier posts its toasts under.
+; The AppUserModelID the notifier posts its toasts under, and the name of
+; the entry in Settings > Apps, which every installer of Frostmail's since
+; the MyGo client's has used.
 !ifndef FM_APP_ID
   !define FM_APP_ID "org.frostyard.Frostmail"
+!endif
+; The name the app registers its own notifications under, which it shows
+; when its maild is behind Lodge: Wails' notification service writes it to
+; the user's registry at each start of the app, with an activator for the
+; running program. The app's name is the id.
+!ifndef FM_WAILS_ID
+  !define FM_WAILS_ID "Frostmail"
+!endif
+; The toast activator an NSGo build registered for FM_APP_ID: NSGo derives
+; its id from the app's (SHA-1 of "nsgo-toast-activator:" and the id, with
+; a version 5 UUID's bits).
+!ifndef FM_NSGO_ACTIVATOR
+  !define FM_NSGO_ACTIVATOR "{517667f9-77c4-5f83-bf9c-ae7b0bff97e9}"
 !endif
 !ifndef FM_TOAST_SCHEME
   !define FM_TOAST_SCHEME "frostmail-toast"
@@ -129,10 +143,10 @@ FunctionEnd
     Quit
   ${EndIf}
   ${If} $FmOld != ""
-    ; NSGo's CloseApp stops what runs from $INSTDIR.
+    ; FmCloseApp stops what runs from $INSTDIR.
     Push $INSTDIR
     StrCpy $INSTDIR $FmOld
-    Call CloseApp
+    Call FmCloseApp
     Pop $INSTDIR
   ${EndIf}
 !macroend
@@ -156,7 +170,7 @@ FunctionEnd
     DeleteRegKey /ifempty HKCU "${FM_TAURI_VENDOR_KEY}"
     ; A desktop shortcut of the old installer names a file just deleted.
     IfFileExists "$DESKTOP\${FM_NAME}.lnk" 0 +2
-    Call CreateDesktopShortcut
+    Call FmDesktopShortcut
   ${EndIf}
 !macroend
 
@@ -179,6 +193,21 @@ FunctionEnd
   ; folder with them (seen on the Windows VM, 2026-11-26).
   Delete "$INSTDIR\frostmail-nsgo.exe"
   Delete "$INSTDIR\.mygo-files"
+  ; The NSGo client's installer, of the trial builds after v0.10.0, has
+  ; the same entry and folder. It left its notices file, and a toast
+  ; activator that starts this folder's program with a flag of NSGo's,
+  ; which this client does not take.
+  Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
+  ; The installer is a 32-bit program, and Windows shows such a program
+  ; another CLSID key than the one a 64-bit app wrote: this read and this
+  ; removal are of the 64-bit one.
+  SetRegView 64
+  ReadRegStr $0 HKCU "Software\Classes\CLSID\${FM_NSGO_ACTIVATOR}\LocalServer32" ""
+  StrCpy $1 $0 "" -23
+  ${If} $1 == "--nsgo-toast-activation"
+    DeleteRegKey HKCU "Software\Classes\CLSID\${FM_NSGO_ACTIVATOR}"
+  ${EndIf}
+  SetRegView 32
   ; maild starts at sign-in (the Run key's Frostmail value) and now, so
   ; that mail and reminders notify with the app closed.
   !ifndef FM_CHECK
@@ -201,6 +230,30 @@ FunctionEnd
 !macro FM_UNINSTALL
   DeleteRegKey HKCU "Software\Classes\${FM_TOAST_SCHEME}"
   DeleteRegKey HKCU "Software\Classes\AppUserModelId\${FM_APP_ID}"
+  ; The keys Wails' notification service wrote for the app (the owner's
+  ; choice, plan 0022, row 8b): its name's key, the activator that key
+  ; names, and the notification categories. Only while the activator
+  ; starts this folder's program: another build of the app, started
+  ; later, has made the keys its own. The app is a 64-bit program, so the
+  ; keys are read and removed as such a program sees them.
+  SetRegView 64
+  ReadRegStr $0 HKCU "Software\Classes\AppUserModelId\${FM_WAILS_ID}" "CustomActivator"
+  StrLen $1 $0
+  StrCpy $2 $0 1
+  ${If} $1 == 38
+  ${AndIf} $2 == "{"
+    ReadRegStr $1 HKCU "Software\Classes\CLSID\$0\LocalServer32" ""
+    StrCpy $2 '"$INSTDIR\${FM_EXE}"'
+    StrLen $3 $2
+    StrCpy $1 $1 $3
+    ${If} $1 == $2
+      DeleteRegKey HKCU "Software\Classes\CLSID\$0"
+      DeleteRegKey HKCU "Software\Classes\AppUserModelId\${FM_WAILS_ID}"
+      DeleteRegKey HKCU "Software\${FM_WAILS_ID}\NotificationCategories"
+      DeleteRegKey /ifempty HKCU "Software\${FM_WAILS_ID}"
+    ${EndIf}
+  ${EndIf}
+  SetRegView 32
   !ifndef FM_CHECK
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Frostmail"
   !endif
@@ -209,6 +262,8 @@ FunctionEnd
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete your mail and accounts from this computer?" /SD ${FM_DELETE_SILENT} IDNO fm_keep_data
   RMDir /r "${FM_DATA_ROOT}\Data"
   RMDir /r "${FM_DATA_ROOT}\Cache"
+  ; The app's web view keeps its data beside them.
+  RMDir /r "${FM_DATA_ROOT}\WebView2"
   RMDir "${FM_DATA_ROOT}"
   fm_keep_data:
 !macroend

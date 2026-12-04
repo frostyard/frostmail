@@ -70,3 +70,15 @@ func TestSystemMenuState(t *testing.T) {
 		}
 	}
 }
+
+// The program carries its icon (packaging/windows/frostmail.rc, which make
+// wails-syso compiles into the .syso beside this file): Windows shows a
+// program's own icon on its taskbar button, its Start menu shortcut and in
+// Settings > Apps, and a generic one for a program with none. The test
+// program links the same .syso, and loads the icon from itself.
+func TestTheProgramCarriesItsIcon(t *testing.T) {
+	icon := w32.LoadIconWithResourceID(w32.GetModuleHandle(""), 1)
+	if icon == 0 {
+		t.Fatal("the program has no icon resource 1: Windows would show its generic icon for the app")
+	}
+}

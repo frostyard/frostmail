@@ -126,7 +126,7 @@ Linux and Windows can run the same Go workspace against maild. Mail, drafts, rul
 | Build | How to open it |
 | --- | --- |
 | Linux checkout | Run `make nsgo-build`, start maild, then run `build/frostmail-nsgo`. |
-| Windows | The NSGo client builds for Windows (`make nsgo-build-windows`). The trial installer (`make windows-installer`) is suspended until plan 0018: no CI job builds or uploads it. |
+| Windows | The NSGo client builds for Windows (`make nsgo-build-windows`). The Windows installer holds the Wails client instead ([plan 0022](docs/plans/0022-the-wails-client-on-windows.md)): `make windows-installer` builds it by hand, and no CI job builds or uploads it until plan 0018. |
 
 ### Try the Wails client
 

@@ -1,6 +1,11 @@
 package workflowcheck
 
 import (
+	"bytes"
+	"debug/pe"
+	"encoding/binary"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,10 +14,10 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// The trial Windows installer is suspended until plan 0018 is built
-// (Brian's decision of 2026-12-01): no CI job builds the installer, uploads
-// it, or sets the check's environment. scripts/windows-installer.sh,
-// packaging/windows/ and tools/nsgoinstaller stay as that plan's reference.
+// No CI job builds the Windows installer until plan 0018 is built (Brian's
+// decision of 2026-12-01): none builds it, uploads it, or sets the check's
+// environment. scripts/windows-installer.sh and packaging/windows/ build it
+// by hand since plan 0022's Phase 4.
 // The guard keeps the retired job from coming back by accident, and any
 // return is a change to plan 0018's promise, which a person makes.
 func TestWindowsInstallerStaysOutOfCI(t *testing.T) {
@@ -79,28 +84,248 @@ func TestWindowsJobOpensTheClientWindow(t *testing.T) {
 	}
 }
 
-// TestWindowsInstallerReferenceNeedsAnNSIGenerator holds the reference's
-// refusal and the prerequisite the docs state: NSGo v0.4.0 writes its own
-// installer and no .nsi script, so scripts/windows-installer.sh stops before
-// it can hand anything to tools/nsgoinstaller, and plan 0018's work waits on
-// a new generator. Without this, a run that builds nothing could pass for an
-// installer build, and the docs could promise a script that cannot work.
-func TestWindowsInstallerReferenceNeedsAnNSIGenerator(t *testing.T) {
+// The installer's script refuses rather than passes for a build: without
+// the client's UI it stops before it builds anything, and it stops when one
+// of the 5 files is missing or empty, when no makensis is found and when
+// makensis wrote no installer. Before plan 0022's Phase 4 the script was
+// NSGo's reference, which could not run, and this test held that refusal;
+// these are the refusals of the script that builds.
+func TestWindowsInstallerRefusesAnIncompleteBuild(t *testing.T) {
 	script, err := os.ReadFile(filepath.Join("..", "..", "scripts", "windows-installer.sh"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(script), `[ -f "$nsi" ] || die "nsgo build wrote no $nsi"`) {
-		t.Error("windows-installer.sh no longer refuses a build without the .nsi script it patches")
+	text := string(script)
+	for _, want := range []string{
+		`[ -f "$client/frontend/dist/index.html" ] || die`,
+		`for f in frostmail.exe maild.exe mailctl.exe frostmail-notify.exe frostmail.png; do`,
+		`[ -s "$pkg/$f" ] || die "the package has no $f"`,
+		`[ -n "$makensis" ] || die`,
+		`[ -s "$out/$setup" ] || die "makensis wrote no $out/$setup"`,
+		`set -eu`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("windows-installer.sh no longer has %q: a run that builds nothing could pass for an installer build", want)
+		}
 	}
-	for _, f := range []string{"docs/design/desktop.md", "docs/plans/0018-the-windows-installer-on-each-release.md"} {
-		data, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(f)))
+	// The client in the installer is the one a person runs.
+	var client []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.Contains(line, "frostmail.exe") && strings.Contains(line, "go build") {
+			client = append(client, line)
+		}
+	}
+	builds, problems := buildsWithoutProduction("scripts/windows-installer.sh", strings.Join(client, "\n"))
+	if builds != 1 {
+		t.Errorf("windows-installer.sh builds the client %d times, want 1: the check has no input", builds)
+	}
+	for _, p := range problems {
+		t.Error(p)
+	}
+}
+
+// A silent uninstall keeps the mail. Only a check's may answer yes to
+// deleting it, and a check's mail folder is its own: frostmail.nsi refuses
+// the switch without the check's names, before it reads the steps, and the
+// script sets the 2 together.
+func TestWindowsInstallerKeepsTheMailOnASilentUninstall(t *testing.T) {
+	read := func(parts ...string) string {
+		data, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, parts...)...))
 		if err != nil {
 			t.Fatal(err)
 		}
-		text := strings.Join(strings.Fields(string(data)), " ")
-		if !strings.Contains(text, "Replacing that generator dependency is the first prerequisite") {
-			t.Errorf("%s does not name the first prerequisite: a generator of the installer's script", f)
+		return string(data)
+	}
+	nsi := read("packaging", "windows", "frostmail.nsi")
+	guard := strings.Index(nsi, "!ifdef FM_DELETE_SILENT\n  !ifndef FM_CHECK_NAMES\n    !error ")
+	steps := strings.Index(nsi, `!include "installer.nsh"`)
+	if guard < 0 || steps < 0 || guard > steps {
+		t.Error("frostmail.nsi no longer refuses FM_DELETE_SILENT without FM_CHECK_NAMES before it includes installer.nsh")
+	}
+	nsh := read("packaging", "windows", "installer.nsh")
+	for _, want := range []string{
+		"!ifndef FM_DELETE_SILENT\n  !define FM_DELETE_SILENT \"IDNO\"\n!endif",
+		"/SD ${FM_DELETE_SILENT} IDNO fm_keep_data\n  RMDir /r \"${FM_DATA_ROOT}\\Data\"",
+	} {
+		if !strings.Contains(nsh, want) {
+			t.Errorf("installer.nsh no longer has %q: a silent uninstall could delete the mail", want)
+		}
+	}
+	if strings.Count(nsh, "RMDir /r") != 3 {
+		t.Errorf("installer.nsh deletes %d folders with what they hold, want the mail's 3 behind the question", strings.Count(nsh, "RMDir /r"))
+	}
+	if !strings.Contains(read("packaging", "windows", "installer-check.nsh"), `!define FM_DATA_ROOT "$LOCALAPPDATA\Frostmail Check"`) {
+		t.Error("installer-check.nsh no longer gives a check a mail folder of its own")
+	}
+	found := 0
+	for _, line := range strings.Split(read("scripts", "windows-installer.sh"), "\n") {
+		if strings.Contains(line, "-DFM_DELETE_SILENT") {
+			found++
+			if !strings.Contains(line, "-DFM_CHECK_NAMES") {
+				t.Errorf("windows-installer.sh sets FM_DELETE_SILENT without the check's names: %s", strings.TrimSpace(line))
+			}
+		}
+	}
+	if found != 1 {
+		t.Errorf("windows-installer.sh sets FM_DELETE_SILENT in %d lines, want 1: the check has no input", found)
+	}
+}
+
+// The installer's files install what the script builds, under the names the
+// notifier and maild look for, and nothing reads the NSGo generator again.
+func TestWindowsInstallerScriptInstallsTheFiveFiles(t *testing.T) {
+	nsi, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "frostmail.nsi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(nsi)
+	for _, f := range []string{"frostmail.exe", "maild.exe", "mailctl.exe", "frostmail-notify.exe", "frostmail.png"} {
+		if !strings.Contains(text, `"${FM_SRC}/`+f+`"`) {
+			t.Errorf("frostmail.nsi installs no %s", f)
+		}
+	}
+	for _, f := range []string{"${FM_EXE}", "maild.exe", "mailctl.exe", "frostmail-notify.exe", "frostmail.png", "Uninstall.exe"} {
+		if !strings.Contains(text, `Delete "$INSTDIR\`+f+`"`) {
+			t.Errorf("frostmail.nsi's uninstaller leaves %s", f)
+		}
+	}
+	if !strings.Contains(text, "SetErrorLevel 3") || !strings.Contains(text, "Call FmWebView2") {
+		t.Error("frostmail.nsi no longer stops on a computer with no WebView2 runtime")
+	}
+}
+
+// The Windows program carries the app's icon: the compiled resources
+// beside the client's sources hold every image of packaging/icons/icon.ico.
+// windres stores each image's bytes as they are, so a change of the icon
+// without make wails-syso fails here.
+func TestWindowsProgramCarriesTheIcon(t *testing.T) {
+	root := filepath.Join("..", "..")
+	ico, err := os.ReadFile(filepath.Join(root, "packaging", "icons", "icon.ico"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	syso, err := os.ReadFile(filepath.Join(root, "cmd", "frostmail-wails", "frostmail_windows_amd64.syso"))
+	if err != nil {
+		t.Fatalf("the Windows program has no compiled resources (make wails-syso): %v", err)
+	}
+	images, err := icoImages(ico)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(images) == 0 {
+		t.Fatal("icon.ico holds no image: the check has no input")
+	}
+	for i, image := range images {
+		if !bytes.Contains(syso, image) {
+			t.Errorf("the compiled resources do not hold image %d of icon.ico (%d bytes): run make wails-syso", i, len(image))
+		}
+	}
+}
+
+// The compiled resources are a file no person reads, which the Go linker
+// puts in the Windows program. It is the client's only such file, and it is
+// a COFF object for amd64 with 1 section, the resources', which holds data
+// and no code.
+func TestWindowsResourcesHoldNoCode(t *testing.T) {
+	client := filepath.Join("..", "..", "cmd", "frostmail-wails")
+	found, err := filepath.Glob(filepath.Join(client, "*.syso"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "frostmail_windows_amd64.syso"
+	if len(found) != 1 || filepath.Base(found[0]) != name {
+		t.Fatalf("the client's compiled objects are %v; want %s alone", found, name)
+	}
+	object, err := pe.Open(found[0])
+	if err != nil {
+		t.Fatalf("%s is not a COFF object: %v", name, err)
+	}
+	defer object.Close()
+	if why := resourcesOnly(object); why != "" {
+		t.Errorf("%s: %s", name, why)
+	}
+}
+
+// resourcesOnly says why a COFF object is more than compiled resources, or
+// "" when it is not.
+func resourcesOnly(object *pe.File) string {
+	if object.Machine != pe.IMAGE_FILE_MACHINE_AMD64 {
+		return fmt.Sprintf("its machine is %#x, not amd64's", object.Machine)
+	}
+	if len(object.Sections) != 1 {
+		return fmt.Sprintf("it has %d sections; want the resources' alone", len(object.Sections))
+	}
+	section := object.Sections[0]
+	if section.Name != ".rsrc" {
+		return fmt.Sprintf("its section is %q, not .rsrc", section.Name)
+	}
+	if section.Characteristics&(pe.IMAGE_SCN_CNT_CODE|pe.IMAGE_SCN_MEM_EXECUTE) != 0 {
+		return fmt.Sprintf("its section holds code (characteristics %#x)", section.Characteristics)
+	}
+	return ""
+}
+
+// icoImages gives the bytes of each image of an .ico file.
+func icoImages(ico []byte) ([][]byte, error) {
+	if len(ico) < 6 || binary.LittleEndian.Uint16(ico[2:]) != 1 {
+		return nil, errors.New("not an .ico file")
+	}
+	n := int(binary.LittleEndian.Uint16(ico[4:]))
+	var images [][]byte
+	for i := range n {
+		entry := 6 + 16*i
+		if entry+16 > len(ico) {
+			return nil, errors.New("the .ico file's directory is cut short")
+		}
+		size := int(binary.LittleEndian.Uint32(ico[entry+8:]))
+		offset := int(binary.LittleEndian.Uint32(ico[entry+12:]))
+		if size <= 0 || offset < 0 || offset+size > len(ico) {
+			return nil, errors.New("the .ico file names an image outside itself")
+		}
+		images = append(images, ico[offset:offset+size])
+	}
+	return images, nil
+}
+
+// The check itself: an .ico of 2 images, and files that are not one.
+func TestIcoImages(t *testing.T) {
+	ico := []byte{0, 0, 1, 0, 2, 0}
+	ico = append(ico, 16, 16, 0, 0, 1, 0, 32, 0, 3, 0, 0, 0, 38, 0, 0, 0)
+	ico = append(ico, 32, 32, 0, 0, 1, 0, 32, 0, 2, 0, 0, 0, 41, 0, 0, 0)
+	ico = append(ico, 'a', 'b', 'c', 'd', 'e')
+	images, err := icoImages(ico)
+	if err != nil || len(images) != 2 || string(images[0]) != "abc" || string(images[1]) != "de" {
+		t.Errorf("icoImages gives %q, %v", images, err)
+	}
+	for _, bad := range [][]byte{nil, {0, 0, 2, 0, 1, 0}, ico[:30], append(append([]byte{}, ico[:14]...), 0xff, 0xff, 0xff, 0x7f)} {
+		if _, err := icoImages(bad); err == nil {
+			t.Errorf("icoImages takes % x", bad)
+		}
+	}
+}
+
+func TestResourcesOnly(t *testing.T) {
+	section := func(name string, characteristics uint32) *pe.Section {
+		return &pe.Section{SectionHeader: pe.SectionHeader{Name: name, Characteristics: characteristics}}
+	}
+	object := func(machine uint16, sections ...*pe.Section) *pe.File {
+		return &pe.File{FileHeader: pe.FileHeader{Machine: machine}, Sections: sections}
+	}
+	const data = pe.IMAGE_SCN_CNT_INITIALIZED_DATA | pe.IMAGE_SCN_MEM_READ
+	for _, c := range []struct {
+		name   string
+		object *pe.File
+		ok     bool
+	}{
+		{"resources", object(pe.IMAGE_FILE_MACHINE_AMD64, section(".rsrc", data)), true},
+		{"another machine", object(pe.IMAGE_FILE_MACHINE_I386, section(".rsrc", data)), false},
+		{"no section", object(pe.IMAGE_FILE_MACHINE_AMD64), false},
+		{"code beside the resources", object(pe.IMAGE_FILE_MACHINE_AMD64, section(".rsrc", data), section(".text", pe.IMAGE_SCN_CNT_CODE)), false},
+		{"code alone", object(pe.IMAGE_FILE_MACHINE_AMD64, section(".text", pe.IMAGE_SCN_CNT_CODE|pe.IMAGE_SCN_MEM_EXECUTE)), false},
+		{"resources that run", object(pe.IMAGE_FILE_MACHINE_AMD64, section(".rsrc", data|pe.IMAGE_SCN_MEM_EXECUTE)), false},
+	} {
+		if why := resourcesOnly(c.object); (why == "") != c.ok {
+			t.Errorf("%s: resourcesOnly says %q", c.name, why)
 		}
 	}
 }

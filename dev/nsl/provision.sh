@@ -41,7 +41,11 @@ apt-get install -y -q --no-install-recommends \
 	librsvg2-dev webkit2gtk-driver xvfb xauth \
 	libgtk-4-dev libwebkitgtk-6.0-dev openbox xdotool dbus-x11 imagemagick \
 	python3-venv \
+	nsis gcc-mingw-w64-x86-64 \
 	llvm # llvm-rc: the Windows resource step of `make app-check-windows`
+# nsis and MinGW are for the Windows installer built by hand: makensis
+# (`make windows-installer`), windres (`make wails-syso`) and the notifier's
+# linker (`make windows-notifier`).
 
 if [[ "$(/opt/node/bin/node --version 2>/dev/null)" != "v$NODE_VERSION" ]]; then
 	fetch "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-x64.tar.xz" \
@@ -76,6 +80,9 @@ runuser -u "$TARGET_USER" -- env RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
 # The app is type-checked for Windows here; Windows CI builds it (ADR-0038).
 runuser -u "$TARGET_USER" -- env RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
 	/opt/cargo/bin/rustup target add --toolchain "$RUST_TOOLCHAIN" x86_64-pc-windows-msvc
+# The notifier of an installer built by hand links here, with MinGW.
+runuser -u "$TARGET_USER" -- env RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo \
+	/opt/cargo/bin/rustup target add --toolchain "$RUST_TOOLCHAIN" x86_64-pc-windows-gnu
 
 # Build output and package stores stay machine-local: virtiofs is slow for them
 # and SQLite WAL must not live on /mnt/host (docs/adr/0006-development-environment.md).

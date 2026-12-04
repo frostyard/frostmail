@@ -33,6 +33,19 @@
   say so before they are accepted; the text below still names the NSGo
   client.
 
+  **2026-12-03, the generator:** plan 0022's Phase 4 built that script,
+  `packaging/windows/frostmail.nsi`, which `scripts/windows-installer.sh`
+  compiles on the Wails client, maild, mailctl, the notifier and the
+  icon. `tools/nsgoinstaller` is gone, and `make windows-installer`
+  builds an installer by hand again; no CI job builds one. The refusal
+  named above is gone with NSGo's build: the script now stops on a
+  build with no UI, a package without one of its 5 files, or no
+  installer written (`internal/workflowcheck` holds these).
+  `scripts/windows-installer-check.ps1` runs a check build's steps on a
+  Windows desktop. Phase 1's `scripts/windows-install-check.ps1`, of a
+  candidate's installer on a runner, is not built; what it takes from
+  that script is for this plan's revision.
+
 Each GitHub release `vX.Y.Z` gets the Windows installer
 `frostmail-X.Y.Z-windows-x64-setup.exe`, beside the `.deb`. The installer
 is built and attested once, at the candidate `vX.Y.Z-rc.N`, the

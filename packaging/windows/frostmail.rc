@@ -1,0 +1,10 @@
+// The resources of the Windows program (cmd/frostmail-wails): its icon,
+// which Windows shows for the program's file, its Start menu shortcut, its
+// taskbar button and its entry in Settings > Apps. make wails-syso compiles
+// this file with windres into cmd/frostmail-wails/frostmail_windows_amd64.syso,
+// which go build links into the program; internal/workflowcheck holds that
+// the compiled file carries packaging/icons/icon.ico.
+//
+// There is no manifest: the program sets its DPI awareness when it starts
+// (Wails), and every test of it ran without one.
+1 ICON "../icons/icon.ico"
