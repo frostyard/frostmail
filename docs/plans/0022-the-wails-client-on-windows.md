@@ -9,8 +9,9 @@
   [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
   the read of Wails' window it rests on, is Accepted (Brian,
   2026-12-03); and CI's Windows job runs the tests in a WebView2 window
-  on main (Phase 1, On CI, and Done). Phase 2 is in progress
-  (2026-12-03): its first step, the observer, is built, and found that
+  on main (Phase 1, On CI, and Done). Phase 2 is done
+  (2026-12-03), with 2 differences from its "Done when" that Brian
+  accepted (Phase 2, Done): its first step, the observer, found that
   a web view connects to a link's host on the press, and on a hint of
   the page's with no press, on WebView2 and on WebKitGTK;
   [ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
@@ -18,11 +19,8 @@
   built with it (Phase 2, The first step). The reader's proof, the link
   test's additions and the 4 checks are built and run on Linux and on
   the Windows VM, with their failure cases (Phase 2, The reader's
-  proof), and differ from "Done when" in 2 places that the owner has
-  not accepted; they are merged (#503), and CI's Windows job ran them
-  on main (Phase 2, On main). The phase stays open on those 2
-  differences and on the picture of the VM's screen, which is not in
-  the record.
+  proof); they are merged (#503), and CI's Windows job ran them on
+  main (Phase 2, On main). Phase 3 is not started.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -583,14 +581,14 @@ Built on the first step, for both platforms
   (`x-frostmail-live:`), which reach the handler as written; the
   opener's refusal of a `file:` address is its own tests'
   (`internal/desktop/opener`, `file:///etc/passwd`). "Done when" asks
-  for `file:` and 1 more scheme: this differs, and is the owner's to
-  accept.
+  for `file:` and 1 more scheme: this differs. Brian accepted it
+  (Done, below).
 - **The first failure case needs the request handler off too on
   WebView2.** With the content security policy off alone, the reader
   test passes there: the request handler answers each request in the
   app. It fails with both off. On WebKitGTK, which has no request
   handler, it fails with the policy off alone. This differs from "Done
-  when" as written, and is the owner's to accept.
+  when" as written. Brian accepted it (Done, below).
 
 **The runs,** on the code of this record's commit. Linux: the nsl
 machine (Debian 13, WebKitGTK 2.54.0), under Xvfb. Windows: the Windows
@@ -630,11 +628,13 @@ job "Wails client (UI checks, live window)" passed on its Linux runner;
 its log was not read for the tests' lines (it does not run them with
 `-v`). No failure case ran on a runner.
 
-A picture of the VM's screen, taken about 9 s after the run of all
-tests was started,
-shows the app's window on the desktop with the taskbar, at 4:13 PM, and
-no lock screen. It is not in the repository: it shows the owner's
-desktop, and what of it is kept is his to say.
+A [picture of the VM's screen](../images/plan-0022-phase-2-vm.png),
+taken about 9 s after the run of all tests was started, shows the app's
+window on the desktop with the taskbar, at 4:13 PM on 12/3/2026, and no
+lock screen. The window's page says it is reconnecting to maild: the
+test's settings name no maild that runs. The picture is the whole
+screen, on the owner's word ("use the whole screen picture",
+2026-12-03).
 
 **Seen in 1 run and not looked into:** in the run with the policy off
 on Windows, after the test ended the browser process, the sink was
@@ -647,8 +647,7 @@ other run's last line has them. With the sink they ended there.
 
 - *CI's Windows job's log on main:* On main, below.
 - *The VM's run in this record, with the versions, the date and a
-  picture:* the output and the versions are above; the picture is taken
-  and not kept (above).
+  picture:* the output, the versions and the picture are above.
 - *The failure cases:* run, above, with the 2 differences named.
 - *The design section merged:* it is on main (#502, #503).
 
@@ -697,19 +696,32 @@ those for no loopback address were `CONNECT config.edge.skype.com:443`
 4 times and `CONNECT example.test:443` 2 times. No failure case ran on
 a runner.
 
-**The phase stays open.** Against "Done when":
+### Done (2026-12-03)
 
-- *main's log:* shown, above. It differs in check 3, which has `ftp:`
-  and `x-frostmail-live:` where "Done when" asks for `file:` and 1 more
-  scheme (the first difference, above). The owner has not accepted it.
-- *the VM's run in the record:* the output, the versions and the date
-  are in the record. The picture is not: it is taken, it shows the
-  owner's desktop, and he has not said what of it is kept.
-- *the failure cases:* run on the nsl machine and the VM, and recorded
-  here and in #503's description. The first one fails on WebView2 only
-  with the request handler off too (the second difference, above). The
-  owner has not accepted it.
+The phase is done, with 2 differences from its "Done when" that Brian
+accepted on 2026-12-03 ("accept both"). Against each line:
+
+- *main's log:* shown (On main). **It differs in check 3,** which has
+  the opener's refusal of `ftp:` and of `x-frostmail-live:` where "Done
+  when" asks for `file:` and 1 more scheme: no handler is asked about a
+  `file:` link on either engine, and the opener's refusal of
+  `file:///etc/passwd` is its own tests'. Brian accepted this.
+- *the VM's run in the record:* the output, WebView2's version,
+  Windows' build and the date are in The reader's proof, with the
+  picture of the screen during the run, which shows the app's window
+  and no lock screen.
+- *the failure cases:* both failed, on the nsl machine and the VM, and
+  are recorded here and in #503's description. **The first differs on
+  WebView2,** where the reader test fails with the content security
+  policy off only when the request handler is off too; with the policy
+  off alone it fails on WebKitGTK. Brian accepted this. The second, the
+  control with the proxy left off, failed on both as written.
 - *the design section:* merged (#502, #503).
+
+What the phase leaves is in "What these runs do not show", above, and
+in the open questions: no failure case on a runner, a link of a scheme
+the system has a program for, the page's stream requests seen at the
+proxy in 1 run, and a name's lookup.
 
 ## Phase 3 — What is Windows' own (M)
 
@@ -848,11 +860,8 @@ After Phase 5 closes.
   navigation is cancelled, and what the opener's rule needs of a request
   for a new window. A Wails that merges such an option could replace
   the read (ADR-0070). Nobody has read an answer there yet.
-- **Phase 2's 2 differences from its "Done when"** (The reader's
-  proof, above): the first failure case needs the request handler off
-  too on WebView2, and check 3 shows the opener's refusal of `ftp:` and
-  of a scheme nobody has, since no handler is asked about a `file:`
-  link. The owner's to accept.
+- **Phase 2's 2 differences from its "Done when":** answered. Brian
+  accepted both on 2026-12-03 (Phase 2, Done).
 - **A link of a scheme the system has a program for** (`ms-settings:`,
   `tel:`): the tests press none, so nothing shows whether WebView2
   hands it to the new-window handler or to the system. Pressing one
@@ -860,8 +869,9 @@ After Phase 5 closes.
 - **The page's stream requests at the proxy,** seen in 1 run after the
   browser process was ended (above): whether Wails answers them in the
   program on the web view it makes next, and what they carry.
-- **The picture of the VM's screen:** whether it goes in the
-  repository whole, cut to the app's window, or not at all.
+- **The picture of the VM's screen:** answered. Brian said to use the
+  whole screen (2026-12-03), and it is in the record (Phase 2, The
+  reader's proof).
 - **A name's lookup.** No test observes DNS, so nothing shows whether a
   web view with the sink looks a name up (a `dns-prefetch` hint).
   Chromium takes `--host-resolver-rules` to fail every lookup; with no
