@@ -110,7 +110,7 @@ func TestWindowsInstallerRefusesAnIncompleteBuild(t *testing.T) {
 	}
 	// The client in the installer is the one a person runs.
 	var client []string
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if strings.Contains(line, "frostmail.exe") && strings.Contains(line, "go build") {
 			client = append(client, line)
 		}
@@ -137,7 +137,7 @@ func TestWindowsInstallerProgramsAreStamped(t *testing.T) {
 		return string(data)
 	}
 	recipe := ""
-	for _, line := range strings.Split(read("Makefile"), "\n") {
+	for line := range strings.SplitSeq(read("Makefile"), "\n") {
 		if strings.Contains(line, "scripts/windows-installer.sh $(NOTIFIER)") {
 			recipe = line
 		}
@@ -193,7 +193,7 @@ func TestWindowsInstallerKeepsTheMailOnASilentUninstall(t *testing.T) {
 		t.Error("installer-check.nsh no longer gives a check a mail folder of its own")
 	}
 	found := 0
-	for _, line := range strings.Split(read("scripts", "windows-installer.sh"), "\n") {
+	for line := range strings.SplitSeq(read("scripts", "windows-installer.sh"), "\n") {
 		if strings.Contains(line, "-DFM_DELETE_SILENT") {
 			found++
 			if !strings.Contains(line, "-DFM_CHECK_NAMES") {
