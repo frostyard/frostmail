@@ -16,8 +16,9 @@ Linux desktop the same sources run in the Wails client's window
 the shell's frame, with no Go shell under them. From
 [plan 0017](../plans/0017-nsgo-as-the-only-client.md)'s Phase 3.5 until
 the switch, Lodge had the NSGo client's web build, compiled to
-WebAssembly under a loader in `app/`; both are gone, and the NSGo client
-is Windows' alone.
+WebAssembly under a loader in `app/`; both are gone, and so is the NSGo
+client itself ([plan 0022](../plans/0022-the-wails-client-on-windows.md),
+Phase 6).
 
 The web build reaches maild only through Lodge, and holds no mail of its
 own: lists are views kept by maild, messages are fetched when shown, and

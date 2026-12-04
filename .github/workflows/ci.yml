@@ -4,9 +4,9 @@
 # checked by internal/workflowcheck); tools come from go.mod, mise.lock and
 # the app's manifests (ADR-0043). The web app's targets normally run in the
 # nsl machine; here IN_NSL runs them on the runner. The Windows jobs run the
-# Go suite on Windows, which `make verify` only vets, and build the NSGo
-# client there and check that its window opens (ADR-0038, ADR-0063). They
-# build no installer: that work waits for plan 0018 (Brian's decision of
+# Go suite on Windows, which `make verify` only vets, and build the Wails
+# client there, check that its window opens and run its live tests in a
+# WebView2 window (ADR-0038, ADR-0069). They build no installer: that work waits for plan 0018 (Brian's decision of
 # 2026-12-01). Job display names also name required checks; coordinate
 # renames with the main branch rulesets.
 name: CI
@@ -165,53 +165,14 @@ jobs:
       - name: govulncheck
         run: make vulncheck
 
-  # The NSGo client: its workflows on fixture mail, headless and in a real
-  # GTK 4 window, and its Windows build. It has no web build since plan
-  # 0021's Phase 3: Lodge's mail app is the React UI, which the App UI job
-  # and the snapshot .deb's build. The name is the required check that the
-  # MyGo client's job had.
-  nsgo:
-    name: Desktop app (Linux e2e, cross-builds)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: cmd/frostmail-nsgo/go.mod
-          cache-dependency-path: |
-            go.sum
-            cmd/frostmail-nsgo/go.sum
-      - run: make nsgo-test nsgo-build
-      # The same workflows in a real GTK 4 window, under Xvfb (plan 0016,
-      # rule 10). NSGo loads GTK 4, WebKitGTK 6 and XTest at run time.
-      - name: Install the window runtime of the live suite
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends \
-            libgtk-4-1 libwebkitgtk-6.0-4 libxtst6 libxi6 fonts-dejavu-core xvfb xauth
-      - run: make nsgo-live
-      # The pictures this run drew, to read beside the kept ones
-      # (cmd/frostmail-nsgo/comparison/linux). No step compares them.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: nsgo-live-pictures
-          path: cmd/frostmail-nsgo/.nsgo/test/screenshots/linux
-          if-no-files-found: warn
-      - name: Cross-build the Windows client
-        run: make nsgo-build-windows
-
   # The Wails client (cmd/frostmail-wails; ADR-0066): its UI's lint, types
   # and tests, its Go shell's tests, and its live tests in a real GTK 4
   # window under Xvfb: the app's policy, the hostile corpus in the reader's
-  # frame, and the navigation policy.
+  # frame, and the navigation policy; then its build for Windows, which is
+  # vetted first. The name is the required check that the NSGo client's job
+  # had, and the MyGo client's before it: this job is the desktop app's.
   wails:
-    name: Wails client (UI checks, live window)
+    name: Desktop app (Linux e2e, cross-builds)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -249,6 +210,8 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: The shell's tests, and the live tests in a window
         run: make wails-test wails-live IN_NSL='sh -c'
+      - name: Cross-build the Windows client
+        run: make wails-build-windows IN_NSL='sh -c'
 
   # The app's UI, the React UI of cmd/frostmail-wails/frontend, which is
   # Lodge's mail app (ADR-0068): its lint, types and tests, and its build in
@@ -305,10 +268,12 @@ jobs:
       - name: The snapshot .deb (deb-check runs inside)
         run: make deb
 
-  # The notifier and the NSGo client, built on Windows, and the client's own
-  # window on the maild it starts beside it. No installer and no artifact:
-  # the trial installer build waits for plan 0018 (Brian's decision of
-  # 2026-12-01), and its reference build stays in scripts/windows-installer.sh.
+  # The notifier and the Wails client, built on Windows; the client's own
+  # window on the maild it starts beside it; and the client's live tests in
+  # a real WebView2 window, where the page's policy is set by a read of
+  # Wails' window (ADR-0069, ADR-0070). No installer and no artifact: an
+  # installer on a release waits for plan 0018 (Brian's decision of
+  # 2026-12-01), and scripts/windows-installer.sh builds one by hand.
   windows-app:
     name: Windows app (native window)
     runs-on: windows-2025
@@ -347,9 +312,22 @@ jobs:
           cd app/notify
           cargo test --release --locked
           cargo build --release --locked
+      # The client embeds its UI, so the UI is built first; pnpm comes from
+      # corepack, pinned with its hash by the UI's package.json.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: corepack enable
+      - name: The client's UI
+        run: |
+          set -euo pipefail
+          cd cmd/frostmail-wails/frontend
+          pnpm install --frozen-lockfile --silent
+          pnpm exec vite build
       # The client beside the maild it starts when no pipe is there, as the
-      # Flatpak carries both; make is not on the image, so the recipes of
-      # `make build-windows nsgo-build-windows` run here as they are.
+      # installer puts them; make is not on the image, so the recipes of
+      # `make build-windows wails-build-windows` run here as they are. The
+      # client takes Wails' production tag, as every build a person runs.
       - name: Build the client, maild and mailctl for Windows
         run: |
           set -euo pipefail
@@ -358,10 +336,10 @@ jobs:
           ldflags="-s -w -X main.version=$version -X main.commit=$commit"
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags -H=windowsgui" -o build/windows/maild.exe ./cmd/maild
           GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o build/windows/mailctl.exe ./cmd/mailctl
-          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 scripts/build-nsgo-native.sh build/windows/frostmail.exe
+          (cd cmd/frostmail-wails && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags production -trimpath -ldflags "-s -w -H windowsgui -X main.version=$version" -o ../../build/windows/frostmail.exe .)
           cp "$CARGO_TARGET_DIR/release/frostmail-notify.exe" build/windows/
-      # The client's first run, on the fresh runner's own maild: its window,
-      # then it and the maild it leaves are stopped.
+      # The client's first run, on the fresh runner's own maild: its window
+      # and the window's title, then it and the maild it leaves are stopped.
       - name: The client's window
         shell: pwsh
         run: |
@@ -375,27 +353,16 @@ jobs:
               if ($client.HasExited) { throw "frostmail.exe exited with $($client.ExitCode)" }
             } while ($client.MainWindowHandle -eq 0 -and [DateTime]::UtcNow -lt $deadline)
             if ($client.MainWindowHandle -eq 0) { throw 'frostmail.exe did not open a window' }
-            'frostmail.exe opened a window'
+            $title = $client.MainWindowTitle
+            "frostmail.exe opened a window titled '$title'"
+            if ($title -ne 'Frostmail') { throw "the window's title is '$title', want 'Frostmail': this is not the Wails client's main window" }
           } finally {
             if (-not $client.HasExited) { $client.Kill(); $client.WaitForExit() }
             Get-Process maild -ErrorAction SilentlyContinue | Stop-Process -Force
           }
-      # The Wails client, which takes the NSGo client's place on Windows
-      # (ADR-0069; plan 0022, Phase 1): its shell's tests, and its live tests
-      # in a real WebView2 window, where the page's policy is set by a read
-      # of Wails' window (ADR-0070). The test program embeds the UI, so the
-      # UI is built first; pnpm comes from corepack, pinned with its hash by
-      # the UI's package.json.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - run: corepack enable
-      - name: The Wails client's UI
-        run: |
-          set -euo pipefail
-          cd cmd/frostmail-wails/frontend
-          pnpm install --frozen-lockfile --silent
-          pnpm exec vite build
+      # The client's shell tests, and its live tests in a real WebView2
+      # window (plan 0022, Phase 1). The test program embeds the UI built
+      # above.
       - name: The Wails client's tests, and the live tests in a WebView2 window
         shell: pwsh
         run: scripts/wails-live.ps1

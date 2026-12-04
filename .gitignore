@@ -1,7 +1,6 @@
 /build/
 /maild
 /mailctl
-/cmd/frostmail-nsgo/frostmail-nsgo
 /dist/
 *.test
 /coverage.out
@@ -12,5 +11,4 @@
 /.envrc
 /resources/
 
-/cmd/frostmail-nsgo/.nsgo/
 /cmd/frostmail-wails/frostmail-wails

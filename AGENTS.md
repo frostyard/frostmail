@@ -2,9 +2,9 @@
 
 Frostmail is a Linux mail client that works like Apple Mail.app without
 looking like a GNOME or KDE app. A headless Go daemon, `maild`, owns sync,
-storage and the RPC socket. The desktop apps (the Wails client,
-`cmd/frostmail-wails`, on Linux; the NSGo client, `cmd/frostmail-nsgo`, on
-Windows) and `mailctl`, a CLI, are clients of that socket.
+storage and the RPC socket. The desktop app (the Wails client,
+`cmd/frostmail-wails`, on Linux and on Windows) and `mailctl`, a CLI, are
+clients of that socket.
 maild also runs as the `mail` app of
 [lodge](https://github.com/frostyard/lodge), frostyard's tailnet web shell,
 where the Wails client's React UI runs in a browser. Start at [docs/README.md](docs/README.md);
@@ -86,40 +86,18 @@ pass.
 
 Plan 0016 ([a shared look for the NSGo apps](docs/plans/0016-a-shared-look-for-the-nsgo-apps.md))
 and [ADR-0062](docs/adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md)
-(Accepted, 2026-11-24) give the NSGo client (`cmd/frostmail-nsgo`,
-[ADR-0061](docs/adr/0061-share-the-mail-client-with-nsgo.md)) Frostyard's
-look from a kit that FrostMail, Frostnotes and PocketGo share. Phase 0 is
-done (2026-11-24): the kit moved from `frostyard/pocketgo` to
-`github.com/frostyard/frostui/workspaceui` (`workspaceui/v0.1.0`), and the
-three apps build on it. Phase 0.5 is done (2026-11-24): FrostMail's and
-Frostnotes' suites run in a real GTK window (`make nsgo-live`) and keep
-their pictures. Phase 1 is done (2026-11-24; Brian accepted closing it on
-a desktop picture of PocketGo's title row alone, plan 0016, Phase 1): the
-kit has the Frostyard themes (`workspaceui/v0.2.0`), and the three clients
-draw them, in Inter, with a saved choice of appearance. Phase 2 is done
-(2026-11-24): the kit holds the accepted parts, the control map and the
-rules for an app (frostui's `docs/specs/workspaceui.md`), with a gallery
-that draws them (`workspaceui/v0.3.0`). Phase 3, the client's main window,
-placed the kit's parts and NSGo's controls by the control map, and each
-change carried its changed pictures. 3a, the shell
-(the module tabs, the navigation's rows and foot, the icon toolbar:
-`cmd/frostmail-nsgo/shell.go`), 3b, the list (summary rows, the search
-field, the filter, selection by Ctrl and Shift:
-`cmd/frostmail-nsgo/list.go`), and 3c, the reader (the header block, the
-banners, the page's frame: `cmd/frostmail-nsgo/reader_pane.go`), are
-built, and Phase 3 is done (2026-11-24): Brian accepted the main window
-from the live suite's pictures, without setting them beside `main.png`
-(plan 0016, Phase 3), and `dev/lodge/nsgo-smoke.py` passes. Phase 4, the
-client's other surfaces, is in progress, in 5 changes: 4a, one filled
-button for a region and confirmations on NSGo's alert dialog, 4b,
-Settings on NSGo's settings view (`cmd/frostmail-nsgo/settings_view.go`),
-4c, the compose window, and 4d, the other modules, each with its own
-rows in the navigation (`cmd/frostmail-nsgo/modules.go`), are built. Of
-4e, the narrow layout and Lodge's web build are checked in a browser, and
-the style test of rule 2 is on with no exception (`TestNoLiteralLooks`;
-the paddings take the kit's spacing, `workspaceui/v0.4.0`), and the
-README's pictures are the NSGo suite's. Recipients on NSGo's tag input
-are left, which waits on NSGo.
+(Accepted, 2026-11-24) gave the NSGo client
+([ADR-0061](docs/adr/0061-share-the-mail-client-with-nsgo.md)) Frostyard's
+look from a kit that FrostMail, Frostnotes and PocketGo shared,
+`github.com/frostyard/frostui/workspaceui`. Its Phases 0 to 3 are done
+(2026-11-24): Phase 1 on Brian's acceptance of a desktop picture of
+PocketGo's title row alone (plan 0016, Phase 1), and Phase 3, the client's
+main window, on his acceptance of the live suite's pictures, without
+setting them beside `main.png` (plan 0016, Phase 3). Phase 4, the client's
+other surfaces, was built in part (4a to 4d, and of 4e the narrow layout,
+the style test and the README's pictures); recipients on NSGo's tag input
+were left. The client the plan styled is gone from the repository (plan
+0022, Phase 6, below), and the README's pictures still show it.
 
 Plan 0017 ([NSGo as the only client](docs/plans/0017-nsgo-as-the-only-client.md))
 and [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)
@@ -127,15 +105,10 @@ and [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)
 2026-12-02, for Lodge by ADR-0068 on 2026-12-03, and for Windows by ADR-0069 on 2026-12-03) make the NSGo client the only client, in 3 steps:
 the default on the desktop, MyGo removed on Linux and Windows, then the
 React app's place in Lodge. The owner answered the plan's questions the
-same day. Of Phase 2, the NSGo client keeps its window, its panes' widths
-and how the list is shown (`cmd/frostmail-nsgo/window.go`), and records
-`bridge.socket_lost` as the MyGo client did, under the release's version,
-and shows the first run's welcome
-(`cmd/frostmail-nsgo/welcome.go`), and lays the day and the week out by
-time, where a drag moves, resizes and draws an event
-(`cmd/frostmail-nsgo/calendar_time.go`). Its package has the released
+same day. Of Phase 2, the NSGo client had the released app's id, and the
+Flatpak's launcher started it from `v0.10.0`:Its package has the released
 app's id, and **the Flatpak's launcher starts it**: `FROSTMAIL_UI=mygo`
-starts the MyGo client, which the Flatpak holds for 1 release: `v0.10.0`
+started the MyGo client, which the Flatpak held for that 1 release
 (2026-11-26). Phase 2 is done on Brian's report that the clean-install
 gate on `v0.10.0-rc.1` passed (plan 0017, Phase 2, The gate, which names
 what the report does not). Phase 3, MyGo's removal, is built and not
@@ -146,14 +119,15 @@ MyGo or frostui's root module, the Flatpak holds no MyGo client
 output; since plan 0020's Phase 4 its app is the Wails client), and Windows' installer was the NSGo client's
 until plan 0022's Phase 4 (below), which CI's Windows job built and installed until
 2026-12-01. Brian decided that day to stop the trial installer builds
-until plan 0018 is built, so CI now builds the client and maild on
+until plan 0018 is built, so CI builds the client and maild on
 Windows and opens the client's window instead, and no CI job builds or
 uploads an installer. Its installer was checked on the Windows VM over a
 Tauri and a MyGo install (2026-11-26); the release is still to do (plan
 0017, Phase 3). Phase 3.5,
 **the NSGo web build in Lodge,** was built on 2026-11-26 and is gone
 since plan 0021's Phase 3 (2026-12-03, below): Lodge's mail app is the
-React UI again, and the client has no `js/wasm` build and no loader.
+React UI again. The NSGo client itself is gone since plan 0022's Phase 6
+(below).
 
 Plan 0020 ([the Wails client](docs/plans/0020-the-wails-client.md)) and
 [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)
@@ -234,8 +208,7 @@ Plan 0022 ([the Wails client on Windows](docs/plans/0022-the-wails-client-on-win
 and [ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)
 (Accepted, Brian, 2026-12-03; it supersedes ADR-0063 for Windows) make
 the Wails client the Windows desktop app, in place of the NSGo client,
-which stays Windows' app in the repository until the plan's Phase 6
-removes it. Phase 1 is done (2026-12-03; plan 0022, Phase 1, Done), and
+which the plan's Phase 6 removes from the repository. Phase 1 is done (2026-12-03; plan 0022, Phase 1, Done), and
 Phase 2 is done (below): its first step, an observer of what a web view
 starts, found that a web view connects to a link's host on the press and
 on a hint of the page's, on both engines, and
@@ -290,7 +263,17 @@ his word, without some of its "Done when" evidence: his words do not say
 that he read and sent mail, and a reading of the VM does not show the
 sign-out (plan 0022, Phase 5, On main, and closed on the owner's word,
 which names each missing piece). Phase 6, the NSGo client's removal, is
-next.
+built (2026-12-04): `cmd/frostmail-nsgo` is gone with its module, its
+pictures, its build script, its make targets, CI's job for it and the 3
+packages of `internal/desktop/` that only it imported (`compose`, `live`,
+`organize`); `build/windows/frostmail.exe` is the Wails client's build,
+which CI's job "Windows app (native window)" builds and opens; and
+`internal/workflowcheck` holds that nothing builds the NSGo client and
+that no module names NSGo or frostui (plan 0022, Phase 6, The removal's
+record, which names what no run shows). CI's job "Desktop app (Linux e2e,
+cross-builds)", a required check, keeps its name and is the Wails
+client's job. The last line of its "Done when", CI's Windows jobs on
+main, is still to see.
 Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
@@ -345,24 +328,22 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   `problems`; the version rule); `cmd/maild` records `store.migrate_failed`,
   `secrets.unseal_failed` and crashes (`CrashOutput`), `internal/mailsync`
   `sync.apply_failed` (`apply.go`), `internal/render` `mime.parse_failed`;
-  `cmd/frostmail-nsgo` is the app's (`bridge.socket_lost`). Tests read
+  `cmd/frostmail-wails` is the app's (`bridge.socket_lost`). Tests read
   records from a test socket (`internal/problemstest`).
 - `internal/compose`: outgoing mail (reply rules, the message builder).
   `internal/smtpx`: the only package that imports go-smtp.
-- `cmd/frostmail-nsgo`: the desktop app, the NSGo client, a module of its
-  own (`cmd/frostmail-nsgo/go.mod`) on NSGo and the shared kit
-  (`workspaceui`), for Windows and a Linux build from the checkout. It
-  has no web build since plan 0021's Phase 3.
-  `internal/desktop/` holds its logic with no UI, which imports neither
-  NSGo nor frostui: `conn` (the maild connection, local or through lodge),
-  `live` (the state kept current from maild), `mail` (the models, the
-  reader's page and its CSP, thumbnails), `compose`, `organize` and
-  `settings` (their logic), `announce` (the notifications' IDs, what a
+- `internal/desktop/`: the desktop app's logic with no UI, which the Wails
+  client uses: `conn` (the maild connection, local or through lodge),
+  `mail` (the models, the reader's page and its CSP, thumbnails),
+  `settings` (the change of mode, the choices kept beside `app.json`),
+  `announce` (the notifications' IDs, what a
   click opens, and which due reminders a hidden page announces),
   `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
   icon) and `launcher`, which shows the All Inboxes count on the launcher
   icon on Linux (Unity's LauncherEntry signal; no Flatpak permission).
-- `cmd/frostmail-wails`: the Wails client (ADR-0066), a module of
+- `cmd/frostmail-wails`: the desktop app, the Wails client (ADR-0066,
+  ADR-0069), the only client in the repository since plan 0022's Phase 6
+  removed the NSGo client (`cmd/frostmail-nsgo`): a module of
   its own (`cmd/frostmail-wails/go.mod`) on Wails v3, with cgo, GTK 4 and
   WebKitGTK 6.0. The Go shell: `bridge.go` (the `maild` stream, a line
   bridge per window that parses nothing), `shell.go` (`Shell`, the only
@@ -459,11 +440,10 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   (`internal/workflowcheck` holds this).
 - `make flatpak-sources` regenerates the Flatpak's `go-sources.json`. Run it
   after any change to the root's `go.mod` or `go.sum` or the Wails
-  client's (`cmd/frostmail-wails`); the NSGo client's module is not in the
-  file since the Flatpak dropped that client. CI's job
+  client's (`cmd/frostmail-wails`). CI's job
   "Flatpak sources (make flatpak-sources)" fails on a stale file.
 - The Wails client's gates run where GTK 4 and WebKitGTK 6.0 are (the nsl
-  machine, CI's job "Wails client (UI checks, live window)"), not on the
+  machine, CI's job "Desktop app (Linux e2e, cross-builds)"), not on the
   host: `make wails-ui-check` (Biome, types, Vitest), `make wails-test`
   (the shell's vet and tests) and `make wails-live` (the same with the
   live tests, in a real GTK 4 window under Xvfb; it builds the UI first).
@@ -490,12 +470,6 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   by hand, on the host: no CI job has Lodge's test tools. A change of the
   UI's Lodge code (`frontend/src/lodge`, `rpc/transport/lodge.ts`, the
   reader's `ContentFrame.tsx`) runs both.
-- `make nsgo-test` runs the NSGo client's workflows headless on fixture mail
-  (`cmd/frostmail-nsgo`, `-tags integration`); `make nsgo-live` runs the same
-  suite in a real GTK 4 window under Xvfb. A change of the client's look runs
-  `make nsgo-pictures` and commits the changed PNGs of
-  `cmd/frostmail-nsgo/comparison/linux`
-  ([design/testing.md](docs/design/testing.md#the-nsgo-clients-live-suite)).
 - `make vulncheck` runs govulncheck (pinned in the Makefile; needs the
   network). It is not part of `check`, `verify` or `ci`; the CI job
   "Vulnerabilities (make vulncheck)" runs it. Keep it at 0 reachable findings.
@@ -538,12 +512,9 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   `problems`; clix needs it too). Neither `go.mod` requires MyGo
   (`github.com/egoist/mygo`) or frostui's root module
   (`github.com/frostyard/frostui`) since plan 0017's Phase 3.
-- The NSGo client's own module (`cmd/frostmail-nsgo/go.mod`) also requires
-  `github.com/frostyard/frostui/workspaceui` v0.6.0, the kit it shared with
-  Frostnotes and PocketGo before Frostnotes dropped its desktop window
-  and PocketGo was retired (plan 0017), and `github.com/nsgo-dev/nsgo`
-  v0.4.0, which frostyard does not own. The kit is a module of its own in
-  frostui (tags `workspaceui/vX.Y.Z`; frostui's `docs/design/workspaceui.md`).
+  No module requires NSGo (`github.com/nsgo-dev/nsgo`) or frostui's kit
+  (`github.com/frostyard/frostui/workspaceui`) since plan 0022's Phase 6
+  (`internal/workflowcheck`, `TestNoModuleNeedsNSGo`).
 - The Wails client's own module (`cmd/frostmail-wails/go.mod`) requires
   `github.com/wailsapp/wails/v3` v3.0.0, which frostyard does not own, and
   needs cgo with GTK 4 and WebKitGTK 6.0. Its UI
@@ -627,8 +598,8 @@ The repository follows core's baseline (frostyard/core ADR-0071, its spec
   risk categories, `L2` for governance. A glob that matches no file fails.
 - `.github/dependabot.yml` (B13, core ADR-0089): exactly 1 entry for each
   ecosystem. Each schedule has only `interval: monthly`. The entries are
-  `github-actions` at `/`, `gomod` with `/`, `/cmd/frostmail-nsgo` and
-  `/cmd/frostmail-wails` in its `directories`, `npm` with
+  `github-actions` at `/`, `gomod` with `/` and `/cmd/frostmail-wails` in
+  its `directories`, `npm` with
   `/cmd/frostmail-wails/frontend`, and `cargo` at `/app/notify`.
   A new manifest joins its ecosystem's entry. A new ecosystem gets an
   entry. Each entry has 1 group with `patterns: ["*"]`, no `group-by`

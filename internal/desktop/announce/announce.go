@@ -1,5 +1,5 @@
 // Package announce names notification IDs, reads presses, and selects fresh reminders.
-// The NSGo client (cmd/frostmail-nsgo) uses it. A hidden page in Lodge announces
+// The Wails client (cmd/frostmail-wails) uses it. A hidden page in Lodge announces
 // due calendar reminders as notifications. A visible page shows only the window's notice.
 package announce
 

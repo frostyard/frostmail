@@ -7,6 +7,8 @@
 # The MyGo client's packages left with it (plan 0017, Phase 3), and with
 # them the view tests of internal/desktop/settings, compose and icons, whose
 # rows are gone too: what those packages keep has not been measured.
+# internal/desktop/live left with the NSGo client (plan 0022, Phase 6), and
+# its row with it.
 #
 # The weights only balance the shards. To refresh them, read the "ok" lines of
 # the shard jobs' logs (docs/design/testing.md, The race gate).
@@ -22,7 +24,6 @@
 12	github.com/frostyard/frostmail/internal/rpcserver
 10	github.com/frostyard/frostmail/cmd/maild
 9	github.com/frostyard/frostmail/internal/workflowcheck
-7	github.com/frostyard/frostmail/internal/desktop/live
 6	github.com/frostyard/frostmail/tools/davrec
 4	github.com/frostyard/frostmail/internal/calendar
 4	github.com/frostyard/frostmail/internal/desktop/conn

@@ -1,9 +1,8 @@
 #!/bin/sh
 # Build the checksummed offline module proxy shared by maild and the module
-# of the Wails client (cmd/frostmail-wails), the Flatpak's app. The NSGo
-# client's module (cmd/frostmail-nsgo) is not in it: the Flatpak held that
-# client for 1 release, v0.13.0 (ADR-0067). A local replace (including the
-# parent FrostMail module) already comes from the checkout.
+# of the Wails client (cmd/frostmail-wails), the Flatpak's app. A local
+# replace (including the parent FrostMail module) already comes from the
+# checkout.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)

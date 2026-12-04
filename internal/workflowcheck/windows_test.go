@@ -50,10 +50,12 @@ func TestWindowsInstallerStaysOutOfCI(t *testing.T) {
 	}
 }
 
-// The Windows job still opens the NSGo client's own window, without an
-// installer: it builds the client and the maild beside it, starts the
-// client, and waits for a main window. Dropping that check is a decision
-// too, so a test names it.
+// The Windows job opens the client's own window, without an installer: it
+// builds the Wails client as build/windows/frostmail.exe, with Wails'
+// production tag, and the maild beside it, starts the client, waits for a
+// main window and reads the window's title, which the job's log then shows
+// (plan 0022, Phase 6). Dropping that check is a decision too, so a test
+// names it.
 func TestWindowsJobOpensTheClientWindow(t *testing.T) {
 	root, ok := workflows(t)["ci.yml"]
 	if !ok {
@@ -63,24 +65,75 @@ func TestWindowsJobOpensTheClientWindow(t *testing.T) {
 	if job == nil {
 		t.Fatal("ci.yml: no job windows-app to open the client's window on Windows")
 	}
-	var builds, probes bool
+	var runs []string
 	for _, step := range get(job, "steps").Content {
-		run := get(step, "run")
-		if run == nil {
-			continue
-		}
-		if strings.Contains(run.Value, "build/windows/frostmail.exe") {
-			builds = true
-		}
-		if strings.Contains(run.Value, "MainWindowHandle") {
-			probes = true
+		if run := get(step, "run"); run != nil {
+			runs = append(runs, run.Value)
 		}
 	}
-	if !builds {
-		t.Error("ci.yml: the Windows job builds no client at build/windows/frostmail.exe")
+	for _, p := range windowsJobProblems(runs) {
+		t.Error("ci.yml: " + p)
+	}
+}
+
+// windowsJobProblems reads the Windows job's run steps.
+func windowsJobProblems(runs []string) []string {
+	var problems []string
+	var client []string
+	var probes, titles bool
+	for _, run := range runs {
+		for line := range strings.SplitSeq(run, "\n") {
+			if strings.Contains(line, "build/windows/frostmail.exe") && strings.Contains(line, "go build") {
+				client = append(client, line)
+			}
+		}
+		if strings.Contains(run, "MainWindowHandle") {
+			probes = true
+			titles = strings.Contains(run, "MainWindowTitle") && strings.Contains(run, "'Frostmail'")
+		}
+	}
+	switch {
+	case len(client) != 1:
+		problems = append(problems, fmt.Sprintf("the Windows job builds the client at build/windows/frostmail.exe %d times, want 1", len(client)))
+	case !strings.Contains(client[0], "cd cmd/frostmail-wails &&"):
+		problems = append(problems, "the Windows job's client is not built in cmd/frostmail-wails: "+strings.TrimSpace(client[0]))
+	default:
+		_, noTag := buildsWithoutProduction("ci.yml", client[0])
+		problems = append(problems, noTag...)
 	}
 	if !probes {
-		t.Error("ci.yml: the Windows job waits for no client window")
+		problems = append(problems, "the Windows job waits for no client window")
+	} else if !titles {
+		problems = append(problems, "the Windows job does not read the window's title and compare it with 'Frostmail'")
+	}
+	return problems
+}
+
+// The check itself: the job as it is passes, and each thing it guards is
+// found when it goes.
+func TestWindowsJobProblems(t *testing.T) {
+	build := `(cd cmd/frostmail-wails && GOOS=windows go build -tags production -trimpath -o ../../build/windows/frostmail.exe .)`
+	probe := "while ($client.MainWindowHandle -eq 0)\n$title = $client.MainWindowTitle\nif ($title -ne 'Frostmail') { throw }"
+	for _, c := range []struct {
+		name string
+		runs []string
+		want string
+	}{
+		{"the job as it is", []string{build, probe}, ""},
+		{"no client is built", []string{probe}, "0 times"},
+		{"the NSGo client's build", []string{"GOOS=windows scripts/build-nsgo-native.sh build/windows/frostmail.exe", probe}, "0 times"},
+		{"a client built elsewhere", []string{"go build -tags production -o build/windows/frostmail.exe ./cmd/other", probe}, "not built in cmd/frostmail-wails"},
+		{"a client without the production tag", []string{"(cd cmd/frostmail-wails && go build -trimpath -o ../../build/windows/frostmail.exe .)", probe}, "builds without -tags production"},
+		{"no window is waited for", []string{build}, "waits for no client window"},
+		{"the title is not read", []string{build, "while ($client.MainWindowHandle -eq 0)"}, "does not read the window's title"},
+	} {
+		got := strings.Join(windowsJobProblems(c.runs), "; ")
+		if c.want == "" && got != "" {
+			t.Errorf("%s: problems found: %s", c.name, got)
+		}
+		if c.want != "" && !strings.Contains(got, c.want) {
+			t.Errorf("%s: problems %q, want one with %q", c.name, got, c.want)
+		}
 	}
 }
 
