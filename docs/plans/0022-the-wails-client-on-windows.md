@@ -23,10 +23,12 @@
   main (Phase 2, On main). Phase 3's first step, the table, is
   written from readings and a run on the VM (Phase 3, The first step);
   the owner chose the rows to build ("Yes, as proposed", 2026-12-03;
-  Phase 3, The owner's choice), and the 13 chosen rows are built, each
-  with a test, a run on the VM or both (Phase 3, The built rows, which
-  names what no run shows). Rows 3a, 8b, 11 and 19 are still his to
-  choose.
+  Phase 3, The owner's choice). Phase 3 is done (2026-12-03): the 13
+  chosen rows are built, each with a test, a run on the VM or both
+  (Phase 3, The built rows, which names what no run shows), and CI's
+  Windows job ran their live tests on main (Phase 3, On main, and
+  done). Rows 3a, 8b, 11 and 19 are still his to choose. Phase 4, the
+  installer, is next.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -1045,6 +1047,48 @@ are above. Of the 13 chosen rows, 12 have a test and a run, and row 12
 has tests and no run. Tests that do not reach the whole of their row
 say so above: 2a's page part, 2b's layout, 10a's dialog.
 
+### On main, and done (2026-12-03)
+
+The pull request (frostyard/frostmail#509) merged on 2026-12-03
+(`b24039b9`), on the owner's word ("Yes, when green"), with every job
+passed on its last commit and no review on it. CI's run on main for
+that commit: every job passed. The job "Windows app (native window)" ran on a
+hosted `windows-2025` runner (Windows Server 2025 Datacenter, build
+26100, WebView2 157.0.4341.60, which is a version before the VM's): 54
+tests passed, none skipped and none failed. Its log shows, of this
+phase's tests:
+
+- **16:** "WebView2's AreDevToolsEnabled is false; Wails tells the
+  page that its debug mode is false".
+- **17, 18, 8a:** `TestDesktopOptions` passed.
+- **3b:** "the field's menu: WebView2 filled it with [emoji - other -
+  cut copy paste pasteAndMatchStyle selectAll - print other -
+  moreTools], it holds [cut copy paste pasteAndMatchStyle selectAll]".
+- **2a:** "the system menu showed in window 0x3021c, with its commands
+  as a window maximized false takes them".
+- **10a:** `TestTheWebViewPrintsByTheSystemsDialog` passed.
+- **1a, 4, 7:** `TestFitWorkArea`, `TestRGBHex` and the 3 badge tests
+  passed, with `TestMenuKeeps`, `TestGUID` and `TestSystemMenuState`.
+
+The tests of rows 2b, 2c and 12 are the page's (Vitest), and not this
+job's: they run in "Wails client (UI checks, live window)", on Linux,
+which passed. No failure case ran on a runner.
+
+**The phase is done.** Against each line of "Done when":
+
+- *the table and the owner's choice, in his words:* in this plan (The
+  first step, The owner's choice; #507).
+- *each chosen row has a test that names what it observes, or a record
+  from the VM:* The built rows. 12 rows have both, and row 12 has tests
+  and no run.
+- *the rows no run showed are named:* The built rows, What no run
+  shows.
+
+What the phase leaves: rows 3a, 8b, 11 and 19 and the print dialog,
+which are the owner's (Open questions); the runs of rows 15 and 8c, of
+a drop of files and of an attachment that the system opens, which were
+not made; and the registry keys on the VM.
+
 ## Phase 4 — The installer (M)
 
 - `packaging/windows/` gets Frostmail's own NSIS script, which installs
@@ -1062,8 +1106,11 @@ say so above: 2a's page part, 2b's layout, 10a's dialog.
 - The installer installs over the Tauri app, over the MyGo client
   (`v0.10.0` or before) and over an NSGo trial build, and leaves the
   mail where maild looks for it.
-- What it does when WebView2's runtime is missing is the open question
-  below, answered before the script is written.
+- When WebView2's runtime is missing the installer stops with a message
+  and installs nothing (the owner's answer, Open questions).
+- The uninstaller removes the keys Wails' notification service wrote
+  for the app, beside the installer's own (row 8b, the owner's answer,
+  Open questions).
 - No CI job builds or uploads an installer, by Brian's decision of
   2026-12-01: plan 0018's candidate workflow is where one returns.
   `make windows-installer` works again by hand, and
@@ -1159,7 +1206,18 @@ After Phase 5 closes.
   whole screen (2026-12-03), and it is in the record (Phase 2, The
   reader's proof).
 - **Phase 3's rows:** answered for 13 rows (Phase 3, The owner's
-  choice). Rows 3a, 8b, 11 and 19 are still the owner's.
+  choice), and for row 8b (below). Rows 3a, 11 and 19 are still the
+  owner's.
+- **Row 8b, the 2 notification ids:** answered (Brian, 2026-12-03).
+  With Lodge the app shows its own notes under the id `Frostmail`,
+  which Wails' service writes to the user's registry at each start
+  (`…\AppUserModelId\Frostmail`, with an activator's id, and that
+  activator under `…\Classes\CLSID`); the installer registers
+  `org.frostyard.Frostmail` for maild's notifier. Asked what should
+  happen with the 2 ids, he chose "Keep both, clean both": each mode
+  keeps its id, and the uninstaller removes Wails' keys as well as the
+  installer's. Windows' notification settings may then list Frostmail 2
+  times; nobody looked.
 - **The registry keys the test runs left on the VM** (Phase 3, What the
   test runs left): whether they are removed. Row 8a is built: a test
   registers under a name of its own (Phase 3, The built rows).
@@ -1174,11 +1232,14 @@ After Phase 5 closes.
   observer for it, it is not set (ADR-0071).
 - **Telling the suite kit's planner of the sink:** the page policy the
   kit is to take grows on both platforms (ADR-0071). Brian relays.
-- **WebView2's runtime on Windows 10:** Windows 11 has it. The
-  installer can carry Microsoft's bootstrapper, which downloads a
-  runtime whose version nobody pins, carry the whole runtime, or stop
-  with a message. The owner decides, with whether Windows 10 stays
-  supported, by Phase 4.
+- **WebView2's runtime on Windows 10:** answered (Brian, 2026-12-03).
+  Windows 11 has it. The installer could carry Microsoft's
+  bootstrapper, which downloads a runtime whose version nobody pins,
+  carry the whole runtime, or stop with a message. Asked what the
+  installer should do on a machine with no runtime, he chose "Stop with
+  a message": the installer checks for the runtime and refuses with a
+  message that says what is missing, and downloads nothing. So Windows
+  10 is installed on only where the runtime is there already.
 - **Which of the VM's installs Phase 5 uses:** the VM's NSGo trial
   install with the owner's accounts, or another machine of his. His
   choice, by Phase 5.
