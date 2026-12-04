@@ -629,9 +629,15 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     ([design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge)),
     and in lodge's web build the browser downloads it
     ([lodge-app.md](lodge-app.md#the-web-build)).
-  - **Print:** the webview's print (`window.print()`). Print styles show
-    only the reader pane, unscrolled and without toolbars or banners'
-    buttons; the print dialog's Print to File is Export as PDF.
+  - **Print:** the system's print dialog: GTK's on Linux, by the
+    webview's print (`window.print()`), and Windows' own on Windows,
+    which the shell asks the web view for, since WebView2's own dialog
+    prints a browser's header and footer
+    ([design/desktop.md](../design/desktop.md#on-windows-desktop)). In a
+    browser it is the browser's. Print styles lay out only the reader
+    pane, unscrolled and without toolbars or banners' buttons: what is
+    not printed takes no room, so a short message is 1 sheet. The print
+    dialog's Print to File is Export as PDF.
 - **Remote content banner** (between header and body, `--bg-banner`, 12/400):
   "This message contains remote content." with a "Load Remote Content"
   button; when trackers were blocked, " N trackers blocked." follows. Hidden

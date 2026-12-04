@@ -1140,6 +1140,39 @@ in `desktop_windows.go`, which exports nothing
   Ctrl+Alt. The page's keymap reads the event's `AltGraph` state, so a
   character written with AltGr runs no Ctrl+Alt command
   (`frontend/src/lib/keymap.ts`).
+- **The system menu on the title bar.** The page draws the title bar, so
+  a right click there reaches the page, which asks the shell
+  (`Shell.ShowWindowMenu`). The shell shows the window's own system menu
+  at the pointer (`GetSystemMenu`, `TrackPopupMenu`) and sends the
+  window the command chosen (`WM_SYSCOMMAND`), as Windows does for a
+  title bar it draws. Windows sets the menu's items by the window's
+  state only when it opens the menu itself, so the shell grays what a
+  maximized window cannot take (Move, Size, Maximize) and Restore on one
+  that is not (`windowMenu`, `desktop_windows.go`).
+- **A text field's menu.** A web view shows its own menu in a text
+  field. WebView2 fills it as a browser's: in the search field it had 3
+  spelling suggestions, "Import passwords", Cut, Copy, Paste, "Paste as
+  plain text" and "More tools". The shell hears of the menu before it
+  shows (`ContextMenuRequested`, on `ICoreWebView2_11`) and takes out
+  every item that is not editing or spelling, by the name WebView2 gives
+  each kind of command (`menuKept`, `chrome.go`): a command WebView2
+  adds later has a name the list does not hold, and is left out. A
+  separator stays only between 2 kept items, and a menu with nothing
+  left is not shown. The handler is no part of the page's policy: a
+  runtime too old to tell of its menus keeps them, and the window keeps
+  its policy (`onContextMenu`, `native_windows.go`).
+- **Print by Windows' dialog.** The page's own way, `window.print`,
+  shows WebView2's print dialog, which prints a browser's header and
+  footer on every sheet: the date, the page's title, the app's address
+  (`wails.localhost`) and a page number. No style sheet takes them off
+  without taking the sheet's top and bottom margins too. So the page
+  asks the shell (`Shell.Print`), which asks the web view for Windows'
+  print dialog (`ShowPrintUI` with the system kind, on
+  `ICoreWebView2_16`): it prints the page with its margins and nothing
+  of a browser's. That dialog is Windows' own and has no preview of the
+  page, and its title names "Microsoft Edge WebView2". Where the shell
+  shows no dialog (Linux, whose engine shows GTK's) or fails, the page
+  prints its own way (`frontend/src/shell/print.ts`).
 
 ### Building and testing
 

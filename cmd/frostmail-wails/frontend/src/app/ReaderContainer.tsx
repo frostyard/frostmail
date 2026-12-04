@@ -51,6 +51,7 @@ import type {
 } from "../rpc/gen/api";
 import { ContextMenu } from "../shell/ContextMenu";
 import { invoke, isDesktop } from "../shell/core";
+import { printPage } from "../shell/print";
 import { ContactCardContainer } from "./ContactCardContainer";
 import { remindMessages } from "./commands";
 import { saveMessage } from "./saveMessage";
@@ -466,7 +467,7 @@ function ConversationMessage({
       } else if (action === "save") {
         await saveMessage(client, id, summary.subject);
       } else if (action === "print") {
-        window.print();
+        printPage();
       }
     },
     [client, id, headers, summary.subject],

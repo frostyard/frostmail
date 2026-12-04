@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/w32"
 )
 
 // The app's options on Windows: the app ends by its own rule, WebView2's
@@ -43,5 +44,29 @@ func TestDesktopOptions(t *testing.T) {
 	h.desktopOptions(&o)
 	if o.Windows.WebviewUserDataPath != "" {
 		t.Errorf("WebView2's data is at %q with no local folder", o.Windows.WebviewUserDataPath)
+	}
+}
+
+// An interface's id is laid out as COM reads it: the one written by hand
+// for ICoreWebView2_2 is the same bytes.
+func TestGUID(t *testing.T) {
+	if got := guid("9E8F0CF8-E670-4B5E-B2BC-73E061E3184C"); got != iidWebView2 {
+		t.Errorf("guid gives % x, want % x", got, iidWebView2)
+	}
+}
+
+// A maximized window is restored, and not moved, sized or maximized; one
+// that is not has nothing to restore. Both are minimized and closed.
+func TestSystemMenuState(t *testing.T) {
+	for _, maximized := range []bool{false, true} {
+		state := systemMenuState(maximized)
+		for command, want := range map[uint32]bool{
+			w32.SC_RESTORE: maximized, w32.SC_MOVE: !maximized, w32.SC_SIZE: !maximized,
+			w32.SC_MAXIMIZE: !maximized, w32.SC_MINIMIZE: true, w32.SC_CLOSE: true,
+		} {
+			if on, known := state[command]; !known || on != want {
+				t.Errorf("maximized %v: command %#x is %v (known %v), want %v", maximized, command, on, known, want)
+			}
+		}
 	}
 }

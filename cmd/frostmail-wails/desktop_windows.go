@@ -59,6 +59,8 @@ var (
 	user32               = syscall.NewLazyDLL("user32.dll")
 	systemParametersInfo = user32.NewProc("SystemParametersInfoW")
 	getDpiForSystem      = user32.NewProc("GetDpiForSystem")
+	enableMenuItem       = user32.NewProc("EnableMenuItem")
+	setMenuDefaultItem   = user32.NewProc("SetMenuDefaultItem")
 )
 
 // mainLeastWidth is the least width of the main window. Windows' 3 caption
@@ -150,4 +152,62 @@ func (h *host) taskbarCount(n int64) {
 		}
 		h.app.Logger.Debug("the taskbar has the count", "label", label)
 	})
+}
+
+// windowMenu shows Windows' system menu of a window at the pointer, as a
+// right click on a title bar that Windows draws does: Restore, Move,
+// Size, Minimize, Maximize, Close. The page draws the title bar, so the
+// press reaches the page and the page asks for the menu
+// (Shell.ShowWindowMenu). Windows keeps the menu's items in step with the
+// window only when it opens the menu itself, so the ones a maximized
+// window has no use for are grayed here. The command chosen goes to the
+// window as Windows' own would.
+func (h *host) windowMenu(w application.Window) {
+	native.mu.Lock()
+	skip := native.skip.systemMenu
+	native.mu.Unlock()
+	if skip {
+		return
+	}
+	application.InvokeAsync(func() {
+		hwnd := w32.HWND(uintptr(w.NativeWindow()))
+		if hwnd == 0 {
+			return
+		}
+		menu := w32.GetSystemMenu(hwnd, false)
+		if menu == 0 {
+			return
+		}
+		x, y, ok := w32.GetCursorPos()
+		if !ok {
+			return
+		}
+		for command, on := range systemMenuState(w32.IsZoomed(hwnd)) {
+			state := uintptr(w32.MF_BYCOMMAND | w32.MF_ENABLED)
+			if !on {
+				state = w32.MF_BYCOMMAND | w32.MF_GRAYED
+			}
+			_, _, _ = enableMenuItem.Call(uintptr(menu), uintptr(command), state)
+		}
+		_, _, _ = setMenuDefaultItem.Call(uintptr(menu), w32.SC_CLOSE, 0)
+		w32.SetForegroundWindow(hwnd)
+		command := w32.TrackPopupMenuCommand(menu, w32.TPM_LEFTALIGN|w32.TPM_TOPALIGN|w32.TPM_RIGHTBUTTON, int32(x), int32(y), hwnd, nil)
+		if command != 0 {
+			w32.PostMessage(hwnd, w32.WM_SYSCOMMAND, command, 0)
+		}
+	})
+}
+
+// systemMenuState says which commands of the system menu a window can
+// take: a maximized one is restored and neither moved, sized nor
+// maximized, and one that is not has nothing to restore.
+func systemMenuState(maximized bool) map[uint32]bool {
+	return map[uint32]bool{
+		w32.SC_RESTORE:  maximized,
+		w32.SC_MOVE:     !maximized,
+		w32.SC_SIZE:     !maximized,
+		w32.SC_MAXIMIZE: !maximized,
+		w32.SC_MINIMIZE: true,
+		w32.SC_CLOSE:    true,
+	}
 }

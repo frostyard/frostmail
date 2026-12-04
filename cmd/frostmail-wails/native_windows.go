@@ -4,12 +4,14 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
 	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -36,6 +38,11 @@ import (
 // Wails makes a window a new web view when the browser process of the old
 // one has exited. The old one's handlers are not on it, so each web view
 // also tells of its failure, and the policy is put on the one that follows.
+//
+// The same read gives 2 things that are no part of the policy: a text
+// field's menu, from which what WebView2 adds as a browser is taken out
+// (onContextMenu), and Windows' own print dialog for a window's page
+// (printPage).
 //
 // Nothing here is exported: the suite kit takes this file as it takes
 // native_linux.go.
@@ -78,10 +85,58 @@ const (
 
 	failedGetKind       = 3
 	failedBrowserExited = 0 // COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+
+	// ICoreWebView2_11 goes on where ICoreWebView2_10 ends, and
+	// ICoreWebView2_16 where ICoreWebView2_15 ends: each interface holds
+	// the methods of the ones before it.
+	wv11AddContextMenuRequested    = 100
+	wv11RemoveContextMenuRequested = 101
+	wv16ShowPrintUI                = 114
+
+	menuArgsGetItems   = 3
+	menuArgsPutHandled = 8
+
+	itemsGetCount           = 3
+	itemsGetValueAtIndex    = 4
+	itemsRemoveValueAtIndex = 5
+
+	itemGetName = 3
+	itemGetKind = 8
+
+	menuItemSeparator = 3 // COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR
+	printDialogSystem = 1 // COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM
 )
 
 // iidWebView2 is ICoreWebView2_2's id: 9E8F0CF8-E670-4B5E-B2BC-73E061E3184C.
 var iidWebView2 = [16]byte{0xF8, 0x0C, 0x8F, 0x9E, 0x70, 0xE6, 0x5E, 0x4B, 0xB2, 0xBC, 0x73, 0xE0, 0x61, 0xE3, 0x18, 0x4C}
+
+// The ids of the later interfaces of a web view that the shell asks for.
+var (
+	iidWebView11 = guid("0BE78E56-C193-4051-B943-23B460C08BDB") // ICoreWebView2_11: the menu
+	iidWebView16 = guid("0EB34DC9-9F91-41E1-8639-95CD5943906B") // ICoreWebView2_16: printing
+)
+
+// guid is an interface's id as COM lays it out: its first 3 fields with
+// the low byte first. A text that is no id is a mistake of this file.
+func guid(text string) [16]byte {
+	b, err := hex.DecodeString(strings.ReplaceAll(text, "-", ""))
+	if err != nil || len(b) != 16 {
+		panic("no interface id: " + text)
+	}
+	return [16]byte{b[3], b[2], b[1], b[0], b[5], b[4], b[7], b[6], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]}
+}
+
+// comAs asks a COM object for another of its interfaces. The caller
+// releases it.
+func comAs(object unsafe.Pointer, iid *[16]byte) (unsafe.Pointer, error) {
+	out := new(unsafe.Pointer)
+	err := comCall(object, comQueryMethod, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(out)))
+	runtime.KeepAlive(out)
+	if err != nil || *out == nil {
+		return nil, errors.Join(err, errors.New("the object has no such interface"))
+	}
+	return *out, nil
+}
 
 // errNoWebView says a window has no web view yet: Wails makes it when the
 // window runs.
@@ -266,6 +321,26 @@ func utf16String(p *uint16) string {
 	return syscall.UTF16ToString(unsafe.Slice(p, n))
 }
 
+// comObject reads an object a method gives through its last argument,
+// after the arguments before it. The caller releases it.
+func comObject(object unsafe.Pointer, method int, args ...uintptr) (unsafe.Pointer, error) {
+	out := new(unsafe.Pointer)
+	err := comCall(object, method, append(args, uintptr(unsafe.Pointer(out)))...)
+	runtime.KeepAlive(out)
+	if err != nil || *out == nil {
+		return nil, errors.Join(err, errors.New("the method gave no object"))
+	}
+	return *out, nil
+}
+
+// comUint32 reads a number a method gives through its first argument.
+func comUint32(object unsafe.Pointer, method int) (uint32, error) {
+	out := new(uint32)
+	err := comCall(object, method, uintptr(unsafe.Pointer(out)))
+	runtime.KeepAlive(out)
+	return *out, err
+}
+
 func comBool(object unsafe.Pointer, method int) bool {
 	out := new(int32)
 	err := comCall(object, method, uintptr(unsafe.Pointer(out)))
@@ -273,13 +348,15 @@ func comBool(object unsafe.Pointer, method int) bool {
 	return err == nil && *out != 0
 }
 
-// The policy's 4 handlers, made 1 time: every web view takes the same 4.
+// The policy's 4 handlers and the menu's, made 1 time: every web view
+// takes the same 5.
 var (
 	policyHandlers    sync.Once
 	navigationHandler *comHandler
 	newWindowHandler  *comHandler
 	requestHandler    *comHandler
 	failedHandler     *comHandler
+	menuHandler       *comHandler
 )
 
 // attached is what a window's web view carries of the policy: the web
@@ -287,8 +364,8 @@ var (
 // they are added again. The web view is kept to compare, never to call: a
 // call goes to the one the window has now.
 type attached struct {
-	view                                   unsafe.Pointer
-	top, frame, newWindow, request, failed int64
+	view                                         unsafe.Pointer
+	top, frame, newWindow, request, failed, menu int64
 }
 
 // native is the host the web views' events reach, and what is attached to
@@ -301,8 +378,13 @@ var native struct {
 	handlers []*comHandler
 	// skip leaves a handler off, or a window's later web views without
 	// the policy, or reads a field Wails does not have, for the tests
-	// that prove each is needed. It is set before the app is made.
-	skip struct{ navigation, newWindow, request, later, field bool }
+	// that prove each is needed; menu leaves a web view's menu as
+	// WebView2 fills it, and systemMenu shows no system menu. It is set
+	// before the app is made.
+	skip struct{ navigation, newWindow, request, later, field, menu, systemMenu bool }
+	// quietMenus shows no menu of a web view after it was read: the live
+	// tests set it, so a test's press leaves no menu open on the desktop.
+	quietMenus bool
 }
 
 // webViewOptions gives every web view the sink as its proxy (sink.go):
@@ -430,6 +512,7 @@ func attachPolicy(id uint, view unsafe.Pointer) error {
 		newWindowHandler = eventHandler(onNewWindow)
 		requestHandler = eventHandler(onRequest)
 		failedHandler = eventHandler(onFailed)
+		menuHandler = eventHandler(onContextMenu)
 	})
 	now := attached{view: view}
 	add := func(method int, handler *comHandler, token *int64) error {
@@ -461,6 +544,20 @@ func attachPolicy(id uint, view unsafe.Pointer) error {
 	}
 	errs = append(errs, add(wvAddProcessFailed, failedHandler, &now.failed))
 	err := errors.Join(errs...)
+	if err == nil {
+		// The menu is no part of the policy: a runtime too old to tell of
+		// its menus keeps them as they are, and the window its policy.
+		if menus, asErr := comAs(view, &iidWebView11); asErr == nil {
+			out := new(int64)
+			asErr = comCall(menus, wv11AddContextMenuRequested, uintptr(unsafe.Pointer(menuHandler)), uintptr(unsafe.Pointer(out)))
+			runtime.KeepAlive(out)
+			now.menu = *out
+			_ = comCall(menus, comReleaseMethod)
+			if asErr != nil {
+				now.menu = 0
+			}
+		}
+	}
 	if err != nil {
 		// Nothing of a refused attempt stays, so the next asking adds
 		// each handler 1 time.
@@ -488,6 +585,12 @@ func detachPolicy(on attached) {
 	} {
 		if token != 0 {
 			_ = comCall(on.view, method, uintptr(token))
+		}
+	}
+	if on.menu != 0 {
+		if menus, err := comAs(on.view, &iidWebView11); err == nil {
+			_ = comCall(menus, wv11RemoveContextMenuRequested, uintptr(on.menu))
+			_ = comCall(menus, comReleaseMethod)
 		}
 	}
 }
@@ -623,9 +726,84 @@ func onNewWindow(_, args unsafe.Pointer) {
 	h.linkAsked(uri, comBool(args, newWindowGetIsUserInitiated))
 }
 
-func (h *host) setTitle(w application.Window, title string) { w.SetTitle(title) }
+// onContextMenu hears that a web view is about to show its own menu, which
+// it does in a text field. WebView2 fills it as a browser's: beside the
+// editing commands and the spelling it has "Import passwords", "More
+// tools" and the like. The items a mail app's text field has stay
+// (menuKeeps, chrome.go), and the rest are taken out before it shows.
+func onContextMenu(_, args unsafe.Pointer) {
+	native.mu.Lock()
+	h, skip, quiet := native.host, native.skip.menu, native.quietMenus
+	native.mu.Unlock()
+	items, err := comObject(args, menuArgsGetItems)
+	if err != nil {
+		return
+	}
+	defer func() { _ = comCall(items, comReleaseMethod) }()
+	read := func() []menuItem {
+		count, err := comUint32(items, itemsGetCount)
+		if err != nil {
+			return nil
+		}
+		list := make([]menuItem, 0, count)
+		for i := range count {
+			item, err := comObject(items, itemsGetValueAtIndex, uintptr(i))
+			if err != nil {
+				// An item that cannot be read is not kept.
+				list = append(list, menuItem{})
+				continue
+			}
+			name, _ := comString(item, itemGetName)
+			kind, _ := comUint32(item, itemGetKind)
+			_ = comCall(item, comReleaseMethod)
+			list = append(list, menuItem{name: name, separator: kind == menuItemSeparator})
+		}
+		return list
+	}
+	before := read()
+	if !skip {
+		keep := menuKeeps(before)
+		for i := len(keep) - 1; i >= 0; i-- {
+			if !keep[i] {
+				_ = comCall(items, itemsRemoveValueAtIndex, uintptr(i))
+			}
+		}
+	}
+	after := read()
+	if len(after) == 0 || quiet {
+		// A menu with nothing left is not shown.
+		_ = comCall(args, menuArgsPutHandled, 1)
+	}
+	if h != nil {
+		h.app.Logger.Debug("a web view's menu", "had", menuNames(before), "has", menuNames(after))
+	}
+}
 
-func (h *host) windowMenu(application.Window) {}
+// printPage shows Windows' print dialog for a window's page. The page's
+// own way, window.print, shows the browser's dialog, which prints the
+// browser's header and footer on every sheet: the date, the page's title,
+// the app's address and a page number. It reports whether the dialog was
+// asked for; when it was not, the page prints its own way.
+func (h *host) printPage(w application.Window) (bool, error) {
+	var err error
+	application.InvokeSync(func() {
+		view, failed := webViewOf(w)
+		if failed != nil {
+			err = failed
+			return
+		}
+		printer, failed := comAs(view, &iidWebView16)
+		if failed != nil {
+			err = failed
+			return
+		}
+		err = comCall(printer, wv16ShowPrintUI, printDialogSystem)
+		_ = comCall(printer, comReleaseMethod)
+	})
+	return err == nil, err
+}
+
+func (h *host) setTitle(w application.Window, title string) { w.SetTitle(title) }
 
 func (h *host) windowSize(w application.Window) (width, height int) { return w.Size() }
 

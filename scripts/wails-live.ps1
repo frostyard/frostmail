@@ -15,7 +15,9 @@
 #   scripts\wails-live.ps1 -Run PATTERN    only the tests that match
 #   scripts\wails-live.ps1 -Skip NAME      leave a part of the policy off, to
 #                                          see its test fail: navigation,
-#                                          newwindow, request, later, field
+#                                          newwindow, request, later, field;
+#                                          or one of Windows' menus:
+#                                          textmenu, sysmenu
 #   scripts\wails-live.ps1 -Tags integration
 #                                          build without Wails' production
 #                                          tag, to see TestNoDeveloperTools

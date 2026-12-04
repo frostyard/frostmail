@@ -262,3 +262,59 @@ func allowNavigation(n navigation, devOrigin string) bool {
 	}
 	return false
 }
+
+// menuItem is an item of a web view's own menu: the name WebView2 gives
+// its kind of command, which no language changes, or a separator.
+type menuItem struct {
+	name      string
+	separator bool
+}
+
+// menuKept says whether a command of WebView2's own menu is one a text
+// field of a mail app has: editing, and the spelling of the word under
+// the pointer. WebView2 names its commands; one it adds later has a name
+// this does not know, and is left out.
+func menuKept(name string) bool {
+	switch name {
+	case "undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll", "spellcheck":
+		return true
+	}
+	return false
+}
+
+// menuKeeps says which items of a web view's own menu stay: the commands
+// menuKept names, and a separator only between 2 of them.
+func menuKeeps(items []menuItem) []bool {
+	keep := make([]bool, len(items))
+	last := -1 // the last item kept, to drop a separator that ends the menu
+	for i, item := range items {
+		switch {
+		case item.separator:
+			// Kept after a command, until the next kept item shows it
+			// is between 2.
+			keep[i] = last >= 0 && !items[last].separator
+		case menuKept(item.name):
+			keep[i] = true
+		}
+		if keep[i] {
+			last = i
+		}
+	}
+	if last >= 0 && items[last].separator {
+		keep[last] = false
+	}
+	return keep
+}
+
+// menuNames writes a menu for the log: its items' names, "-" for a
+// separator.
+func menuNames(items []menuItem) []string {
+	names := make([]string, len(items))
+	for i, item := range items {
+		names[i] = item.name
+		if item.separator {
+			names[i] = "-"
+		}
+	}
+	return names
+}

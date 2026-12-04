@@ -4,8 +4,10 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -14,6 +16,7 @@ import (
 	"unsafe"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/w32"
 )
 
 // liveOrigin is where Wails serves the app's pages on Windows.
@@ -34,6 +37,10 @@ func liveSetup() {
 	native.skip.request = strings.Contains(skip, "request")
 	native.skip.later = strings.Contains(skip, "later")
 	native.skip.field = strings.Contains(skip, "field")
+	native.skip.menu = strings.Contains(skip, "textmenu")
+	native.skip.systemMenu = strings.Contains(skip, "sysmenu")
+	// A test's press leaves no menu of a web view open on the desktop.
+	native.quietMenus = true
 }
 
 // wvGetBrowserProcessID is ICoreWebView2's method that gives the id of the
@@ -94,16 +101,20 @@ func developerTools(w application.Window) (on bool, what string, err error) {
 // own input (the DevTools protocol's Input.dispatchMouseEvent, called on
 // the web view): a press the web view takes as the user's. It needs no
 // pointer of the desktop's, so it presses a window that is not in front.
-func press(t *testing.T) {
+func press(t *testing.T) { t.Helper(); pressAt(t, 300, 300, "left", 1) }
+
+// pressAt presses a button of the mouse at a point of the main window's
+// page, through WebView2's own input.
+func pressAt(t *testing.T, x, y int, button string, buttons int) {
 	t.Helper()
 	w, ok := live.host.window(mainWindow)
 	if !ok {
 		t.Fatal("no main window")
 	}
 	steps := []string{
-		`{"type":"mouseMoved","x":300,"y":300,"button":"none"}`,
-		`{"type":"mousePressed","x":300,"y":300,"button":"left","buttons":1,"clickCount":1}`,
-		`{"type":"mouseReleased","x":300,"y":300,"button":"left","buttons":0,"clickCount":1}`,
+		fmt.Sprintf(`{"type":"mouseMoved","x":%d,"y":%d,"button":"none"}`, x, y),
+		fmt.Sprintf(`{"type":"mousePressed","x":%d,"y":%d,"button":%q,"buttons":%d,"clickCount":1}`, x, y, button, buttons),
+		fmt.Sprintf(`{"type":"mouseReleased","x":%d,"y":%d,"button":%q,"buttons":0,"clickCount":1}`, x, y, button),
 	}
 	results := make(chan uintptr, len(steps))
 	var failed error
@@ -213,4 +224,168 @@ func TestTheNextWebViewRefusesToo(t *testing.T) {
 	t.Logf("the policy's registrations on it are %d, %d, %d, %d and %d", on.top, on.frame, on.newWindow, on.request, on.failed)
 	t.Run("a link", TestALinkOpensOutsideOnThePress)
 	t.Run("the window", TestZTheWindowLoadsOnlyTheApp)
+}
+
+// A web view's own menu, which it shows in a text field, holds editing and
+// spelling alone: what WebView2 adds as a browser is taken out before it
+// shows. The test presses the right button in a field of its own through
+// WebView2's input, and reads from the shell's log what WebView2 filled
+// the menu with and what the menu holds after the shell's handler, read
+// back from WebView2's own list. No menu is drawn: the tests ask for
+// none (native.quietMenus). FROSTMAIL_LIVE_SKIP=textmenu leaves the menu
+// as WebView2 fills it, and the test fails on what it then holds.
+func TestATextFieldsMenuIsAMailApps(t *testing.T) {
+	ready(t)
+	ask(t, `const f = document.createElement("input"); f.id = "live-field"; f.value = "speling";
+		f.spellcheck = true;
+		f.style.cssText = "position:fixed;left:200px;top:200px;width:240px;height:32px;z-index:2147483647";
+		document.body.append(f); f.focus(); f.select(); return "ok"`)
+	t.Cleanup(func() { ask(t, `document.getElementById("live-field")?.remove(); return "ok"`) })
+	from := len(heard(0))
+	pressAt(t, 260, 216, "right", 2)
+	var menu hearing
+	waitFor(t, "the web view's menu", func() bool {
+		for _, h := range heard(from) {
+			if h.what == "a web view's menu" {
+				menu = h
+				return true
+			}
+		}
+		return false
+	})
+	names := func(list string) []string { return strings.Fields(strings.Trim(list, "[]")) }
+	had, has := names(menu.had), names(menu.has)
+	t.Logf("the field's menu: WebView2 filled it with %v, it holds %v", had, has)
+	if len(had) == 0 {
+		t.Fatal("WebView2 filled the field's menu with nothing: the press reached no text field")
+	}
+	for i, name := range has {
+		if name == "-" {
+			if i == 0 || i == len(has)-1 || has[i-1] == "-" {
+				t.Errorf("the menu holds a separator that parts nothing, at %d of %v", i, has)
+			}
+			continue
+		}
+		if !menuKept(name) {
+			t.Errorf("the menu holds %q, which is the browser's and no text field's", name)
+		}
+	}
+	for _, name := range []string{"cut", "copy", "paste"} {
+		if !slices.Contains(has, name) {
+			t.Errorf("the menu holds %v, without %q", has, name)
+		}
+	}
+}
+
+var (
+	liveUser32       = syscall.NewLazyDLL("user32.dll")
+	liveGetMenuState = liveUser32.NewProc("GetMenuState")
+	liveEnumWindows  = liveUser32.NewProc("EnumWindows")
+)
+
+// popupMenus are the visible menu windows of this process: Windows draws
+// a popup menu in a window of the class "#32768".
+func popupMenus() []w32.HWND {
+	var found []w32.HWND
+	callback := syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
+		h := w32.HWND(hwnd)
+		if _, pid := w32.GetWindowThreadProcessId(h); pid == os.Getpid() && w32.IsWindowVisible(h) && w32.GetClassName(h) == "#32768" {
+			found = append(found, h)
+		}
+		return 1
+	})
+	_, _, _ = liveEnumWindows.Call(callback, 0)
+	return found
+}
+
+// A right click on a title bar, which the page draws, shows Windows' own
+// system menu of the window, with the commands the window can take. The
+// test asks the shell for the menu as Shell.ShowWindowMenu does, finds
+// the menu window Windows then draws, asks it for its menu (MN_GETHMENU)
+// and reads each command's state, after having set 2 of them wrongly
+// itself. It ends the menu as a click away does (WM_CANCELMODE). The
+// page's part, from the right click to the shell's method, is not run
+// here: a test program's page cannot call the shell, whose methods have
+// another name in a test program. FROSTMAIL_LIVE_SKIP=sysmenu leaves the
+// shell's part out, and the test fails on the menu that never shows.
+func TestTheTitleBarsMenuIsTheSystemMenu(t *testing.T) {
+	ready(t)
+	w, ok := live.host.window(mainWindow)
+	if !ok {
+		t.Fatal("no main window")
+	}
+	hwnd := w32.HWND(uintptr(w.NativeWindow()))
+	system := w32.GetSystemMenu(hwnd, false)
+	if system == 0 {
+		t.Fatal("the window has no system menu")
+	}
+	if open := popupMenus(); len(open) != 0 {
+		t.Fatalf("a menu is open before the test: %v", open)
+	}
+	// What Windows leaves stale when another opens the menu: Restore on
+	// and Close off, on a window that is not maximized.
+	zoomed := w32.IsZoomed(hwnd)
+	_, _, _ = enableMenuItem.Call(uintptr(system), w32.SC_RESTORE, w32.MF_BYCOMMAND|w32.MF_ENABLED)
+	_, _, _ = enableMenuItem.Call(uintptr(system), w32.SC_CLOSE, w32.MF_BYCOMMAND|w32.MF_GRAYED)
+
+	live.host.windowMenu(w)
+	var popup w32.HWND
+	waitFor(t, "the system menu", func() bool {
+		open := popupMenus()
+		if len(open) == 0 {
+			return false
+		}
+		popup = open[0]
+		return true
+	})
+	t.Cleanup(func() {
+		w32.PostMessage(hwnd, w32.WM_CANCELMODE, 0, 0)
+		waitFor(t, "the menu's end", func() bool { return len(popupMenus()) == 0 })
+	})
+	const mnGetHMenu = 0x01E1
+	if shown := w32.HMENU(w32.SendMessage(popup, mnGetHMenu, 0, 0)); shown != system {
+		t.Errorf("the menu shown is %#x, want the window's system menu %#x", shown, system)
+	}
+	for command, on := range map[uint32]bool{
+		w32.SC_RESTORE: zoomed, w32.SC_MOVE: !zoomed, w32.SC_SIZE: !zoomed, w32.SC_MAXIMIZE: !zoomed,
+		w32.SC_MINIMIZE: true, w32.SC_CLOSE: true,
+	} {
+		state, _, _ := liveGetMenuState.Call(uintptr(system), uintptr(command), w32.MF_BYCOMMAND)
+		if int32(state) == -1 {
+			t.Errorf("the system menu has no command %#x", command)
+			continue
+		}
+		if grayed := state&w32.MF_GRAYED != 0; grayed == on {
+			t.Errorf("command %#x: grayed %v on a window that is maximized %v", command, grayed, zoomed)
+		}
+	}
+	t.Logf("the system menu showed in window %#x, with its commands as a window maximized %v takes them", popup, zoomed)
+}
+
+// The web view gives the interface the shell prints by: Windows' own
+// print dialog is asked of ICoreWebView2_16. The dialog itself is not
+// opened here: it is another process's window, which a test cannot end.
+func TestTheWebViewPrintsByTheSystemsDialog(t *testing.T) {
+	ready(t)
+	w, ok := live.host.window(mainWindow)
+	if !ok {
+		t.Fatal("no main window")
+	}
+	var err error
+	application.InvokeSync(func() {
+		view, failed := webViewOf(w)
+		if failed != nil {
+			err = failed
+			return
+		}
+		printer, failed := comAs(view, &iidWebView16)
+		if failed != nil {
+			err = failed
+			return
+		}
+		_ = comCall(printer, comReleaseMethod)
+	})
+	if err != nil {
+		t.Fatalf("the web view has no ICoreWebView2_16, so the page would print the browser's way: %v", err)
+	}
 }

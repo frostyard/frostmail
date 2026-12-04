@@ -23,6 +23,7 @@ import { frameWindowOpen } from "../lodge/frameWindow";
 import { IN_LODGE } from "../lodge/lodge";
 import { backToList } from "../lodge/shell";
 import type { Client, InviteNotice } from "../rpc/gen/api";
+import { printPage } from "../shell/print";
 import { activityAvailable, openActivity } from "./activity";
 import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";
@@ -146,7 +147,7 @@ function mailCommand(
       return handles.list.current?.command("redirect") ?? false;
     case "print":
       if (ids.length !== 1) return false;
-      window.print();
+      printPage();
       break;
     case "rawSource":
     case "allHeaders":

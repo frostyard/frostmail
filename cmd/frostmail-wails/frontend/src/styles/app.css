@@ -31,8 +31,10 @@
 }
 
 @media print {
-  body * {
-    visibility: hidden;
+  /* What is not printed takes no room: hidden panes as tall as the window
+     would add a sheet with nothing on it. */
+  body *:not([data-print-area], [data-print-area] *, :has([data-print-area])) {
+    display: none;
   }
 
   html,
@@ -41,11 +43,6 @@
   body *:has([data-print-area]) {
     height: auto;
     overflow: visible;
-  }
-
-  [data-print-area],
-  [data-print-area] * {
-    visibility: visible;
   }
 
   [data-print-area] {

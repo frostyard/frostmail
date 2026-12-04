@@ -338,6 +338,10 @@ func (h *host) windowSize(w application.Window) (width, height int) {
 	return width, height
 }
 
+// printPage leaves printing to the page: WebKitGTK's window.print shows
+// GTK's print dialog, which prints nothing of a browser's.
+func (h *host) printPage(application.Window) (bool, error) { return false, nil }
+
 // windowMenu shows the compositor's window menu where the window was last
 // pressed.
 func (h *host) windowMenu(w application.Window) {
