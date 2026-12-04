@@ -1,13 +1,23 @@
 # Plan 0019: Prove a draft copy before deleting it
 
-- **Status:** Proposed (2026-12-02), with
+- **Status:** Done (2026-12-04), with
   [ADR-0065](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md)
-  (Proposed). No phase has started.
+  (Accepted, Brian, 2026-12-02, in
+  [#461](https://github.com/frostyard/frostmail/pull/461)). Phase 1 is done
+  (2026-12-02, [#466](https://github.com/frostyard/frostmail/pull/466),
+  [the Dovecot check](#phase-1-dovecot-check-2026-12-02)). Phase 2 is closed
+  (2026-12-04, [#469](https://github.com/frostyard/frostmail/pull/469),
+  [#471](https://github.com/frostyard/frostmail/pull/471),
+  [#480](https://github.com/frostyard/frostmail/pull/480),
+  [#484](https://github.com/frostyard/frostmail/pull/484)) without 1 piece of
+  its "Done when" evidence; Brian's merge of this record
+  ([#518](https://github.com/frostyard/frostmail/pull/518)) is his acceptance
+  ([the Dovecot check](#phase-2-dovecot-check-2026-12-04) names it).
 
-This plan fixes [#449](https://github.com/frostyard/frostmail/issues/449).
-Today maild deletes a draft's old server copy by its UID alone, so a role
-change, a renumbered mailbox, a server without UIDPLUS, a changed server,
-Gmail's Trash or a resync can make it delete unrelated mail. After this plan,
+This plan addresses [#449](https://github.com/frostyard/frostmail/issues/449).
+Before this plan, maild deleted a draft's old server copy by its UID alone, so
+a role change, a renumbered mailbox, a server without UIDPLUS, a changed
+server, Gmail's Trash or a resync could make it delete unrelated mail. After this plan,
 every deletion proves at the moment of deletion that the message is that copy:
 its Message-ID and a per-save tag must match exactly. Untagged copies and
 anything else that is not proven are kept and shown in Activity
@@ -63,6 +73,40 @@ is unchanged in this phase.
   The no-UIDPLUS test is the failure case: on today's search it binds
   `<other-x@y>`.
 
+### Phase 1 Dovecot check (2026-12-02)
+
+Phase 1 is done. P1-S1 merged in
+[#466](https://github.com/frostyard/frostmail/pull/466) (`074567d`).
+
+- **Build:** `main` at `074567d`. The `mailsync` integration tests were built
+  for Linux with `CGO_ENABLED=0` and run inside the `frostmail-mailtest`
+  container against `127.0.0.1`. The planning host cannot reach the
+  container's address on the sandbox's bridge.
+- **Test runs:** `TestDraftCopiesCarryFreshTagsOnDovecot` ran 5 times, each
+  after a restore of the `clean` snapshot.
+  - It passed 4 times (0.68 s to 2.36 s).
+  - It failed once, in 0.46 s, inside the test helper `mailboxMessages`, with
+    `imapx: message not on the server`. The helper searches the Drafts
+    mailbox by Message-ID and then fetches each UID, so this error fits a copy
+    that the old deletion expunged between the search and the fetch. The run
+    does not prove that cause. The failure was in the test's own read, before
+    any assertion about tags.
+- **What the server held:** during one of the passing runs, `doveadm fetch`
+  read test4's Drafts and Sent mailboxes in a loop. It saw 3 messages, all
+  with Message-ID `<cafdf3643b1af02ae9668cb3234a5384@mailtest.test>`:
+
+  | Mailbox | UID | Subject | `X-Frostmail-Copy` |
+  | --- | --- | --- | --- |
+  | Drafts | 1 | Integration: tagged copies | `ACUOAW6RM4C2QJLWJTIIM733C4` |
+  | Drafts | 2 | Integration: tagged copies, again | `ANW667B6WXNZ6XNC2PAVUJ2H64` |
+  | Sent | 1 | Integration: tagged copies, again | (no field) |
+
+- **Failure case:** this was not re-run here. The PR records that putting the
+  old highest-UID lookup back made `TestSaveWithoutUIDPlusBindsOnlyItsOwnCopy`
+  fail, because it bound the unrelated UID.
+- **Clean-up:** after the check, the container was restored to `clean` and
+  stopped. `frostmail-desktop` was not touched.
+
 ## Phase 2 — Delete only proven copies (M + 3 × S)
 
 Every deletion of a copy goes through one op and one replay that proves the
@@ -86,6 +130,67 @@ case 5 (Gmail's Trash). P2-S4 cleans up copies a stop left pending.
     copy in Drafts, and `mailctl activity` shows no `draftcopykept` entry.
   - **Gmail:** P2-S1's and P2-S3's Gmail tests are the evidence for case 5. No
     live Gmail account is used.
+
+### Phase 2 Dovecot check (2026-12-04)
+
+Phase 2 is closed without 1 piece of its "Done when" evidence (below,
+Missing piece). Its 4 steps merged in
+[#469](https://github.com/frostyard/frostmail/pull/469) (`84403bd`),
+[#471](https://github.com/frostyard/frostmail/pull/471) (`d31357b`),
+[#480](https://github.com/frostyard/frostmail/pull/480) (`b000ec1`) and
+[#484](https://github.com/frostyard/frostmail/pull/484) (`182aa97`). The
+test gaps that P2-S3's review left were closed by
+[#486](https://github.com/frostyard/frostmail/pull/486) (issue
+[#479](https://github.com/frostyard/frostmail/issues/479)), before this check.
+
+- **Build and server:** the integration tests of
+  [#511](https://github.com/frostyard/frostmail/pull/511) (`56c452a`, reviewed
+  head `224df40`) ran against the `frostmail-mailtest` Dovecot container in the
+  `openbot-sandbox` Incus project. The values below come from the run at that
+  head; Message-IDs and tags are new on every run.
+- **Role change:** a draft was saved to `Drafts` (`UIDVALIDITY` 1796354430,
+  copy UID 2). The original mailbox was renamed away and a new `Drafts` was
+  created (`UIDVALIDITY` 1796354435), with an unrelated message at UID 2. The
+  draft was then discarded.
+  - The unrelated message was still on the server.
+  - The typed Activity entry was `draftcopykept` with path `Drafts` and
+    reason `notproven` (its wire value).
+- **Control:** a draft saved twice without a role change (UIDs 3, then 4) left
+  exactly 1 copy in Drafts (UID 4), and Activity held no `draftcopykept`
+  entry. So [#483](https://github.com/frostyard/frostmail/issues/483) (a
+  misleading `draftcopykept` when no copy exists) did not show here; it stays
+  a follow-up.
+- **Failure cases:** the role-change test failed its survival assertion with
+  UID-only deletion in scratch. The double-save control failed its
+  no-kept-entry assertion when a scratch build emitted a kept entry for a
+  proven replacement. Neither claim says both failed under the same revert.
+- **`mailctl activity`:** [#514](https://github.com/frostyard/frostmail/pull/514)
+  (`cc33a40`) makes the default output name the path and the reason. On
+  `main` at `cdeda27`, `TestLineDraftCopyKept` and the `mailctl` activity test
+  pass. The second runs the real `mailctl activity` command over RPC on a
+  separate, synthetic `draftcopykept` entry with path `Drafts` and reason
+  `notproven`, not on the Dovecot run's entry, and it
+  prints `Drafts: kept a draft's server copy (notProven: not proven to be that
+  copy)`.
+- **Gmail:** P2-S1's and P2-S3's Gmail tests, with #486's, are the evidence for
+  case 5. No live Gmail account was used.
+- **Missing piece:** "Done when" asks that `mailctl activity` show
+  `draftcopykept` (`notProven`) after the role change on the Dovecot server.
+  No single run did that. The Dovecot run recorded the typed Activity entry,
+  and the `mailctl` test printed a synthetic entry of the same kind and
+  reason. Brian's merge of this record
+  ([#518](https://github.com/frostyard/frostmail/pull/518)) accepts closing the
+  phase without that single run; until then the phase stays open.
+- **Limit of the role change:** the `Drafts` role stayed at the same path, on
+  a new mailbox. So the run does not tell whether the deletion uses the saved
+  path or the mailbox that has the role now. The property the plan protects,
+  that unrelated mail survives, held in the run.
+- **#449, case 3 (a server without UIDPLUS):** `TestSaveWithoutUIDPlusBindsOnlyItsOwnCopy`
+  shows that the save binds its own UID and not the unrelated one. No run
+  discards that draft and shows the unrelated message survives on such a
+  server, so this record does not close #449; it stays open for that control
+  or Brian's word.
+- **Evidence:** the PR bodies of #511 and #514.
 
 ## Later / ideas
 

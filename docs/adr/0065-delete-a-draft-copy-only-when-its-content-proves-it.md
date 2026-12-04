@@ -1,6 +1,6 @@
 # 0065 — Delete a draft's server copy only when its content proves it
 
-- **Status:** Proposed
+- **Status:** Accepted (Brian, 2026-12-02)
 - **Date:** 2026-12-02
 
 ## Context
