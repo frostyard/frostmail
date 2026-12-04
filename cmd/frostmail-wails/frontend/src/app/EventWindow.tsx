@@ -1,6 +1,5 @@
 // One event's draft and the requests that save it (docs/specs/pim-ui.md).
 
-import { X } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { type CalendarChoice, EventEditor } from "../features/calendar/EventEditor";
@@ -12,6 +11,7 @@ import { withNotify } from "../lib/notify";
 import { closeFrameWindow } from "../lodge/frameWindow";
 import type { CalendarEvent, Client, EventScope } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
+import { CloseButton } from "../shell/WindowButtons";
 import { getCurrentWindow } from "../shell/window";
 import type { EditorTarget } from "./openEvent";
 import { announceRestore } from "./pimUndo";
@@ -121,15 +121,7 @@ function TitleStrip({ title, onClose, busy }: { title: string; onClose: () => vo
       <span data-drag-region className="min-w-0 flex-1 truncate text-[13px] font-semibold">
         {title}
       </span>
-      <button
-        type="button"
-        aria-label="Close"
-        disabled={busy}
-        onClick={onClose}
-        className="text-secondary disabled:opacity-40"
-      >
-        <X size={16} aria-hidden="true" />
-      </button>
+      <CloseButton onClose={onClose} disabled={busy} edge="3" className="text-secondary disabled:opacity-40" />
     </div>
   );
 }

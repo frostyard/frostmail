@@ -267,7 +267,7 @@ func closesWith(closed string) []string {
 // openMain opens the main window as the device kept it: at its last size,
 // maximized if it was (windowstate.go).
 func (h *host) openMain() {
-	s := spec{name: mainWindow, title: "Frostmail", width: mainWidth, height: mainHeight, minW: mainMinWidth, minH: mainMinHeight}
+	s := spec{name: mainWindow, title: "Frostmail", width: mainWidth, height: mainHeight, minW: mainLeastWidth, minH: mainMinHeight}
 	if path, err := windowStateFile(h.getenv); err == nil {
 		h.mu.Lock()
 		if h.keeper == nil {

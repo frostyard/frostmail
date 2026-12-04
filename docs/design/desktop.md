@@ -1128,6 +1128,18 @@ in `desktop_windows.go`, which exports nothing
 - **A window's first size** is no larger than the main screen's work
   area (`fitScreen`): Wails centers a window, so one taller than the
   work area would start with its title bar above the screen.
+- **The main window's least width** is 840 (`mainLeastWidth`), 40 over
+  the least elsewhere: Windows' caption buttons are wider than the
+  desktop's on Linux, and at 800 the toolbar's search field would have
+  no width left ([specs/ui.md](../specs/ui.md), Toolbar).
+- **Every window draws Windows' buttons.** The page draws the title bar
+  in every window, so the compose window has the 3 caption buttons and a
+  window with Close alone the caption's Close
+  (`frontend/src/shell/WindowButtons.tsx`).
+- **AltGr is not Ctrl+Alt.** Windows sends a press with AltGr as
+  Ctrl+Alt. The page's keymap reads the event's `AltGraph` state, so a
+  character written with AltGr runs no Ctrl+Alt command
+  (`frontend/src/lib/keymap.ts`).
 
 ### Building and testing
 

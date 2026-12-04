@@ -97,6 +97,29 @@ describe("Toolbar's window controls on Windows", () => {
   });
 });
 
+describe("the search's least width beside the window controls", () => {
+  // The search gives way to the To-Do Bar button, Settings and the window
+  // controls, with the 4 gaps of 4 between the row's 5 parts: no width
+  // pushes the window controls out of the window. No layout runs in a
+  // test, so this holds the arithmetic, and a desktop run holds the result.
+  const reserve = (buttons: number[], gapsInGroup: number) =>
+    28 + (28 + buttons.reduce((sum, width) => sum + width, 0) + 4 * gapsInGroup) + 4 * 4;
+  const slot = () => document.querySelector<HTMLElement>("[data-search-slot]")?.className.split(" ") ?? [];
+
+  it("leaves room for Windows' 3 caption buttons of 46, which have no gap between them", () => {
+    toolbar({ platform: "windows" });
+    expect(reserve([46, 46, 46], 1)).toBe(214);
+    expect(slot()).toContain("min-w-[min(120px,calc(100%_-_214px))]");
+    expect(slot()).not.toContain("min-w-[min(120px,calc(100%_-_168px))]");
+  });
+
+  it("leaves room for the desktop's 3 buttons of 28 elsewhere", () => {
+    toolbar({ platform: "linux" });
+    expect(reserve([28, 28, 28], 3)).toBe(168);
+    expect(slot()).toContain("min-w-[min(120px,calc(100%_-_168px))]");
+  });
+});
+
 describe("Toolbar's window controls on Linux", () => {
   it("keeps the classes it drew before, and the strip's padding", () => {
     toolbar({ platform: "linux" });

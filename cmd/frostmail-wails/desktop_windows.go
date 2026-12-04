@@ -61,6 +61,13 @@ var (
 	getDpiForSystem      = user32.NewProc("GetDpiForSystem")
 )
 
+// mainLeastWidth is the least width of the main window. Windows' 3 caption
+// buttons are 46 wide where the desktop's are 28 with gaps of 4, so the
+// toolbar's last group is 46 wider and the row's padding 8 less (the page's
+// Toolbar.tsx): at 840 the search field keeps the width it has at the
+// least width elsewhere, where at 800 it would have none.
+const mainLeastWidth = mainMinWidth + 40
+
 // spiGetWorkArea asks SystemParametersInfo for the main screen's work
 // area.
 const spiGetWorkArea = 0x0030

@@ -8,6 +8,7 @@ import { Session } from "../data/session";
 import { useUI } from "../data/stores";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
+import { withAltGraph } from "../testing/altgraph";
 import { MainWindow } from "./MainWindow";
 
 beforeEach(() => {
@@ -146,5 +147,18 @@ describe("Ctrl+Alt+F", () => {
     expect(press("f", { ctrlKey: true, altKey: true })).toBe(true);
     expect(document.activeElement).toBe(searchField());
     expect(findField()).toBeNull();
+  });
+
+  it("is not the same key with AltGr, which Windows sends as Ctrl+Alt", async () => {
+    await setup();
+    const before = document.activeElement;
+    const event = withAltGraph(
+      new KeyboardEvent("keydown", { key: "f", bubbles: true, cancelable: true, ctrlKey: true, altKey: true }),
+    );
+    window.dispatchEvent(event);
+    // The window leaves the press to the page: AltGr writes a character.
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(before);
+    expect(document.activeElement).not.toBe(searchField());
   });
 });

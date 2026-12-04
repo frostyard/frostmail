@@ -4,6 +4,7 @@ import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 import { useSettingsPane } from "../app/settingsPane";
+import { browserAltGraph } from "./altgraph";
 
 // The desktop shell's runtime talks to the Go program as it loads; a test
 // has none. Each test that needs an answer from the shell mocks the app's
@@ -31,6 +32,9 @@ process.env.DEBUG_PRINT_LIMIT ??= "1500";
 configure({ asyncUtilTimeout: 5000 });
 
 afterEach(cleanup);
+
+// A press with Alt is not a press with AltGr (testing/altgraph.ts).
+browserAltGraph();
 
 // The settings window's pane and the Server pane's save outlive a window's
 // remount by design (app/settingsPane.ts), so each test starts afresh.

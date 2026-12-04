@@ -9,6 +9,9 @@ import "github.com/wailsapp/wails/v3/pkg/application"
 // makes them, the accent is the settings portal's, the launcher shows the
 // count (internal/desktop/launcher), and the desktop places the windows.
 
+// mainLeastWidth is the least width of the main window.
+const mainLeastWidth = mainMinWidth
+
 func (h *host) desktopOptions(*application.Options) {}
 
 func (h *host) accent() string { return portalAccent() }
