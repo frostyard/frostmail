@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -344,6 +345,9 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 	if newSel.UIDValidity != newValidity {
 		t.Fatalf("Drafts UIDVALIDITY = %d, want the created %d", newSel.UIDValidity, newValidity)
 	}
+	if oldValidity == 0 || newValidity == 0 || oldValidity == newValidity {
+		t.Fatalf("the role change kept one mailbox instance: %q UIDVALIDITY %d, %q UIDVALIDITY %d", saved.ServerPath, oldValidity, "Drafts", newValidity)
+	}
 	// The mailbox that left the name still holds the copy under its old
 	// UIDVALIDITY; the fresh Drafts is a distinct mailbox instance.
 	movedSel, err := s.Select(ctx, movedPath)
@@ -594,11 +598,12 @@ func TestRoleCleanupRefusesForeignDraftsOnDovecot(t *testing.T) {
 	ctx := t.Context()
 	run := itRunID(t)
 	for _, tc := range []struct {
-		name    string
-		replace bool
+		name       string
+		replace    bool
+		wantReason string
 	}{
-		{"nonempty", false},
-		{"unowned", true},
+		{"nonempty", false, "which this test did not seed"},
+		{"unowned", true, "is not the created"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := "DraftsGuard-" + tc.name + "-n1203-12"
@@ -632,6 +637,9 @@ func TestRoleCleanupRefusesForeignDraftsOnDovecot(t *testing.T) {
 			err := itDeleteOwnedMailbox(ctx, t, s, path, expected)
 			if err == nil {
 				t.Fatalf("the cleanup deleted %s", path)
+			}
+			if !strings.Contains(err.Error(), tc.wantReason) {
+				t.Fatalf("refusal = %v, want it to name %q", err, tc.wantReason)
 			}
 			t.Logf("cleanup refused %s: %v", path, err)
 
