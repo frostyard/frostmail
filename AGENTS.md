@@ -342,7 +342,8 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   `parts.go` (an attachment's save, by GTK's dialog, and its thumbnail),
   `host.go` (the tray, the launcher's count, notifications, the change of
   maild), `chrome.go` and `native_linux.go` (the navigation policy,
-  spelling, the client-side frame, GTK menus: the package's only cgo),
+  spelling, the client-side frame, GTK menus: the app's only cgo; the
+  live tests have `live_native_linux.go`),
   `native_windows.go` (the page's policy on WebView2, with no cgo:
   the web view read out of Wails' window, ADR-0070), and `sink.go` (the
   proxy every web view is given, which sends nothing on, ADR-0071).
@@ -432,6 +433,11 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   (native window)" runs them on its runner, and a Windows desktop runs
   them by hand. A change of `native_windows.go`, and a bump of Wails,
   merges only with that job green (ADR-0070).
+  Every build of the client that a person runs, and the live tests,
+  take Wails' `production` tag: without it Wails runs in its debug mode,
+  with the engine's developer tools in every web view
+  (`TestNoDeveloperTools`; `internal/workflowcheck` holds the tag on the
+  build commands).
   A change under `cmd/frostmail-wails` runs all 3; a change of the page's
   calls of the shell changes `frontend/src/shell/core.ts` and `Shell`
   together (`TestShellMethods`).

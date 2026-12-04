@@ -10,11 +10,19 @@
 #   scripts\wails-live.ps1                 build the test program, and run it
 #   scripts\wails-live.ps1 -Exe FILE       run a program built elsewhere
 #                                          (GOOS=windows CGO_ENABLED=0
-#                                          go test -c -tags integration)
+#                                          go test -c -tags
+#                                          integration,production)
 #   scripts\wails-live.ps1 -Run PATTERN    only the tests that match
 #   scripts\wails-live.ps1 -Skip NAME      leave a part of the policy off, to
 #                                          see its test fail: navigation,
 #                                          newwindow, request, later, field
+#   scripts\wails-live.ps1 -Tags integration
+#                                          build without Wails' production
+#                                          tag, to see TestNoDeveloperTools
+#                                          fail
+#
+# The tests run the build a person runs: with Wails' production tag (plan
+# 0022, Phase 3, row 16).
 #
 # The run keeps to folders of its own under build\wails-live: the app's
 # files, WebView2's data and the temporary files. It reads and writes
@@ -24,7 +32,8 @@
 param(
     [string]$Exe = '',
     [string]$Run = '',
-    [string]$Skip = ''
+    [string]$Skip = '',
+    [string]$Tags = 'integration,production'
 )
 $ErrorActionPreference = 'Stop'
 
@@ -47,7 +56,7 @@ if ($Exe) {
     $env:CGO_ENABLED = '0'
     Push-Location $shell
     try {
-        go test -c -tags integration -o $program .
+        go test -c -tags $Tags -o $program .
         if ($LASTEXITCODE -ne 0) { throw "wails-live: the build exited with $LASTEXITCODE" }
     } finally {
         Pop-Location

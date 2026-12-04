@@ -492,6 +492,33 @@ func TestThePageHasTheAppsPolicy(t *testing.T) {
 	t.Logf("check 4 (the content security policy): the page's header is %s; an inline script the page did not ship ran: %s", got, ran)
 }
 
+// The program a person runs has no developer tools: it is built with
+// Wails' production tag, and so are these tests (scripts/wails-live.sh,
+// scripts\wails-live.ps1). Without the tag Wails runs in its debug mode:
+// it turns the engine's developer tools on in every web view, and tells
+// the page so, whose runtime then lets the engine's own menu show on every
+// element (plan 0022, Phase 3, row 16). The engine's setting is read from
+// the main window's web view, and Wails' mode from the page.
+func TestNoDeveloperTools(t *testing.T) {
+	ready(t)
+	w, ok := live.host.window(mainWindow)
+	if !ok {
+		t.Fatal("no main window")
+	}
+	on, what, err := developerTools(w)
+	if err != nil {
+		t.Fatalf("the web view's developer tools: %v", err)
+	}
+	if on {
+		t.Errorf("%s is on: the web view has the engine's developer tools", what)
+	}
+	debug := ask(t, `return window._wails.environment.Debug`)
+	if debug != "false" {
+		t.Errorf("Wails tells the page that its debug mode is %s, want false", debug)
+	}
+	t.Logf("%s is %v; Wails tells the page that its debug mode is %s", what, on, debug)
+}
+
 // Every message of the hostile corpus, raw in the reader's frame (the
 // sandbox, the app's policy and the navigation policy alone, without
 // maild's sanitizer), reaches no server, runs no script and opens nothing.

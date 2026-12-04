@@ -21,5 +21,9 @@ fi
 # FROSTMAIL_VERSION is the release's version, which the client's problem
 # records carry (internal/problemrec): a release's build sets it. Any other
 # build is "dev", and records nothing.
-CGO_ENABLED=1 go build -trimpath -ldflags "-s -w -X main.version=${FROSTMAIL_VERSION:-dev}" -o "$out" .
+# The production tag is Wails' own: without it Wails runs in its debug
+# mode, where every web view has the engine's developer tools and its own
+# menus, and the app's pages come from the server FRONTEND_DEVSERVER_URL
+# names (plan 0022, Phase 3, row 16). internal/workflowcheck holds the tag.
+CGO_ENABLED=1 go build -tags production -trimpath -ldflags "-s -w -X main.version=${FROSTMAIL_VERSION:-dev}" -o "$out" .
 "$out" -version >/dev/null
