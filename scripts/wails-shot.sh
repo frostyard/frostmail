@@ -9,6 +9,8 @@
 #
 # STEPS_FILE is a shell fragment run once the window shows, with shot NAME
 # (a picture into OUT_DIR/NAME.png), key and click (xdotool) at hand.
+# SIZE=WxH is the screen's and the main window's size; DARK=1 gives GTK's
+# dark theme, which the page follows.
 set -euo pipefail
 
 OUT=${1:?usage: wails-shot.sh OUT_DIR [STEPS_FILE]}
@@ -29,12 +31,20 @@ export FROSTMAIL_DATA_DIR=$RUN/data
 export FROSTMAIL_CACHE_DIR=$RUN/cache
 export FROSTMAIL_SOCKET=$RUN/maild.sock
 export XDG_CONFIG_HOME=$RUN/config
+# The web view keeps the page's choices (the To-Do Bar, the panes' widths)
+# under XDG_DATA_HOME: a run starts with none, and leaves none behind.
+export XDG_DATA_HOME=$RUN/share
+export XDG_CACHE_HOME=$RUN/xdg-cache
 export FROSTMAIL_SECRETS=file
+# The made-up accounts have no server: maild serves the store and connects
+# to nothing (tools/uifixture, showcase.go).
+export FROSTMAIL_SYNC=off
 export FROSTMAIL_INSTANCE=shot$$
 export FROSTMAIL_OPEN_LOG=$RUN/opened.log
 # Xvfb has no GPU: WebKitGTK draws on the CPU.
 export FROSTMAIL_WEBKIT_SAFE=1 LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 XDG_SESSION_TYPE=x11 TZ=UTC
 unset WAYLAND_DISPLAY
+if [[ -n "${DARK:-}" ]]; then export GTK_THEME=Adwaita:dark; else unset GTK_THEME; fi
 
 "$FIXTURE" -out "$FROSTMAIL_DATA_DIR" -showcase "${SHOWCASE:-tools/uifixture/showcase}" >/dev/null
 

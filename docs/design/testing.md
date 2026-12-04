@@ -399,34 +399,49 @@ commands (`scripts/seal_test.go`, `scripts/move_test.go`).
 ## README screenshots
 
 The README's pictures (`docs/images`, which the Flatpak's metainfo also
-names) show the NSGo client, the desktop app before the Wails client: they
-are copies of that client's kept pictures, taken in a real GTK 4 window
+names) show the Wails client, the desktop app, in a real GTK 4 window
 under Xvfb on the showcase's made-up mail, contacts, calendars and tasks
-(`tools/uifixture/showcase`). The NSGo client is gone
-([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6), and
-with it the kept pictures and `make nsgo-pictures`, which took them: no
-make target takes these pictures again, and they do not show the app a
-user installs. Pictures of the Wails client for the README are still to
-take (`make wails-shot` takes pictures of it on the same made-up mail;
-plan 0022, Later). The table names the kept picture each one was a copy
-of.
+(`tools/uifixture/showcase`). `make readme-pictures` (nsl) takes them into
+`build/readme-pictures`: it builds the client and the showcase's data,
+and runs `scripts/wails-shot.sh` 2 times with the steps of
+`scripts/readme-pictures.steps`, once with `DARK=1` (GTK's dark theme,
+which the page follows) for `main.png`, and once without it for the
+others. Each run has its own data, socket, configuration and web view
+storage in a directory under `/var/tmp/frostmail`, which the script
+removes at its end, and maild runs with `FROSTMAIL_SYNC=off`.
 
-| `docs/images` | The kept picture |
+The window is 1280 by 820 and fills the screen, with a compositor
+running, so a picture is the window alone. The steps are presses and
+clicks at positions (xdotool): a change of the layout can move a row or
+a button from under one, and the picture then shows another view. The
+target copies nothing into `docs/images`. A person looks at each picture
+first, for the view, a clipped window and text that is not the
+showcase's, and then copies it.
+
+The showcase's dates are relative to the day of the run, and the week
+starts on Sunday in the machine's locale: the Calendar's week shows what
+falls in that week, which a run on another weekday changes.
+
+| `docs/images` | What the steps do |
 | --- | --- |
-| `main.png` | `dark-mail-message.png` |
-| `main-light.png` | `mail-message.png` |
-| `search.png` | `mail-several-selected.png` |
-| `compose.png` | `compose.png` |
-| `settings.png` | `module-Settings.png` |
-| `people.png` | `module-People.png` |
-| `calendar.png` | `calendar-week.png` |
-| `calendar-month.png` | `module-Calendar.png` |
-| `tasks.png` | `module-Tasks.png` |
-| `todo-bar.png` | `mail-todo-bar.png` |
-| `invitation.png` | `reader-invitation.png` |
+| `main.png` | the dark theme; All Inboxes, the HTML itinerary in the reader |
+| `main-light.png` | a message with an attachment in the reader |
+| `invitation.png` | the invitation in the reader |
+| `selected.png` | 4 messages chosen |
+| `todo-bar.png` | the To-Do Bar on, a flagged message in the reader |
+| `calendar.png` | the Calendar's week, today's Design review chosen |
+| `calendar-month.png` | the month, the same event chosen |
+| `people.png` | All Contacts, a contact's card |
+| `tasks.png` | All Tasks, a task with a subtask chosen |
+| `settings.png` | the Settings window on General, over the main window |
+| `compose.png` | a new message with a recipient, a subject and a body, over the main window |
 
-Until 2026-11-24 they were the MyGo client's, taken by hand from a
-headless GNOME Shell's compositor (plan 0015).
+The pictures in `docs/images` were taken on 2026-12-04. Until then they
+showed the NSGo client, the desktop app before this one, which is gone
+([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6); the
+picture of several chosen messages was `search.png`. Until 2026-11-24
+they were the MyGo client's, taken by hand from a headless GNOME Shell's
+compositor (plan 0015).
 
 ## Planned layers
 

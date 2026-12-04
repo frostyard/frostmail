@@ -1759,7 +1759,9 @@ installer on a release is plan 0018's.
 - The kit's own WebView2 code in place of this plan's, when the kit has
   it.
 - Pictures of this client for the README and the Flatpak's metainfo,
-  in place of the NSGo client's (Phase 6, The removal's record).
+  in place of the NSGo client's (Phase 6, The removal's record): taken
+  on 2026-12-04 with `make readme-pictures`
+  ([testing](../design/testing.md#readme-screenshots)).
 
 ## Open questions
 
