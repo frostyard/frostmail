@@ -1329,8 +1329,6 @@ func TestShippedBuildsLeaveOutAutomation(t *testing.T) {
 	for _, f := range []string{
 		"packaging/flatpak/org.frostyard.Frostmail.json",
 		"packaging/nfpm.yaml",
-		"cmd/frostmail-nsgo/nsgo.yaml",
-		"scripts/build-nsgo-native.sh",
 		"scripts/build-wails-native.sh",
 		"scripts/windows-installer.sh",
 		".github/workflows/flatpak.yml",

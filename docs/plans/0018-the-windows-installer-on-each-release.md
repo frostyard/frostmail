@@ -1,50 +1,23 @@
 # Plan 0018: The Windows installer on each release
 
-- **Status:** Proposed (2026-11-29), with
+- **Status:** Accepted (Brian, 2026-12-04: "Accept both now"), with
   [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
-  (Proposed). No phase has started.
+  (Accepted the same day), after his answers to the plan's 5 questions
+  (Open questions). Both were revised that day, before acceptance, for
+  the Wails client and Frostmail's own installer, on his word ("Revise
+  it now, as the next plan";
+  [plan 0022](0022-the-wails-client-on-windows.md), What remained). No
+  phase has started.
 
-  **2026-12-01:** Brian decided to drop the trial installer CI. `ci.yml`'s
-  job "Windows app (installer, native e2e)" no longer builds, uploads or
-  checks an installer; it is now "Windows app (native window)", which
-  builds the client and maild on the runner and opens the client's window.
-  `scripts/windows-installer.sh`, `packaging/windows/` and
-  `tools/nsgoinstaller` stay as this plan's reference, and the phases below
-  build their own workflows. The removal and its guard are recorded in
-  `.memory/corrections/2026-12-01-windows-installer-ci-retired.json`.
-
-  **The reference cannot run with NSGo v0.4.0 (checked 2026-12-01).**
-  NSGo's build writes its own installer and no `.nsi` script now, so
-  `scripts/windows-installer.sh` stops at `nsgo build wrote no …
-  /FrostMail.nsi`, and `tools/nsgoinstaller`, which patches that script,
-  has nothing to patch. Replacing that generator dependency is the first
-  prerequisite for resuming: this plan's phases need a build step that
-  writes the installer's script again, or NSGo's own installer made to
-  take Frostmail's steps. `scripts/windows-installer.sh` keeps its refusal
-  and `internal/workflowcheck` holds it, so a run cannot pass for an
-  installer build.
-
-  **2026-12-03:** [plan 0022](0022-the-wails-client-on-windows.md) and
-  [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)
-  (both Accepted, Brian, 2026-12-03) make the Wails client the Windows
-  app. This plan's program is that client, its Phase 2 is plan
-  0022's Phase 2, and the generator it waits for is plan 0022's Phase 4,
-  Frostmail's own NSIS script. This plan and ADR-0064 are revised to
-  say so before they are accepted; the text below still names the NSGo
-  client.
-
-  **2026-12-03, the generator:** plan 0022's Phase 4 built that script,
-  `packaging/windows/frostmail.nsi`, which `scripts/windows-installer.sh`
-  compiles on the Wails client, maild, mailctl, the notifier and the
-  icon. `tools/nsgoinstaller` is gone, and `make windows-installer`
-  builds an installer by hand again; no CI job builds one. The refusal
-  named above is gone with NSGo's build: the script now stops on a
-  build with no UI, a package without one of its 5 files, or no
-  installer written (`internal/workflowcheck` holds these).
-  `scripts/windows-installer-check.ps1` runs a check build's steps on a
-  Windows desktop. Phase 1's `scripts/windows-install-check.ps1`, of a
-  candidate's installer on a runner, is not built; what it takes from
-  that script is for this plan's revision.
+  **What came before the revision.** The first form (2026-11-29) named
+  the NSGo client and NSGo's installer. Brian stopped the trial installer
+  builds in CI on 2026-12-01, until this plan is built
+  (`.memory/corrections/2026-12-01-windows-installer-ci-retired.json`).
+  Plan 0022 made the Wails client the Windows app
+  ([ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)),
+  proved its reader on WebView2 (its Phases 1 and 2), built Frostmail's
+  own installer (its Phase 4, `packaging/windows/frostmail.nsi`), and
+  removed the NSGo client (its Phase 6).
 
 Each GitHub release `vX.Y.Z` gets the Windows installer
 `frostmail-X.Y.Z-windows-x64-setup.exe`, beside the `.deb`. The installer
@@ -53,9 +26,10 @@ clean-install gate installs it from the candidate's pre-release before
 `make bump`, and the release attaches the same bytes
 ([ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)).
 It stays unsigned while Frostmail is `v0`
-([ADR-0038](../adr/0038-windows-as-a-second-platform.md)). Before any
-release carries it, the NSGo client's reader passes ADR-0038's checks on
-WebView2. The M7 trial
+([ADR-0038](../adr/0038-windows-as-a-second-platform.md); Brian's
+choice of 2026-12-04, Open questions). Before the candidate's
+installer is built, the Wails client's reader passes ADR-0038's checks on
+WebView2, on the candidate's commit. The M7 trial
 ([#320](https://github.com/frostyard/frostmail/issues/320), plan 0010's
 old Phase 6) takes its installer from a release made by this plan. This
 plan replaces the plan stub in issue
@@ -67,134 +41,231 @@ Brian's explicit request for that specific tag or release. Each "Done when"
 below that needs a candidate or a release waits for that tag. The checks
 after it are an agent's.
 
-## Phase 1 — The install check as 1 script (S)
+## What is there today (2026-12-04)
 
-- Move the removed step "Install and uninstall" of `ci.yml`'s old job
-  "Windows app (installer, native e2e)" into
-  `scripts/windows-install-check.ps1`. The step is gone from `ci.yml`
-  (2026-12-01, the status note above); its last version is the reference
-  in this branch's history, and it did what the script must do. Its
-  parameters:
-  - `-Installer` (required): the path of the `.exe` to check, which the
-    old step found with `Get-Item build/windows-installer/*-setup.exe`;
-  - `-Version` (required): after the install, it reads `DisplayVersion`
-    under
+- **The installer:** `scripts/windows-installer.sh NOTIFIER` builds the
+  client, `maild.exe` and `mailctl.exe` for Windows and compiles
+  `packaging/windows/frostmail.nsi` on them, the notifier and the toast's
+  icon. `FROSTMAIL_VERSION` is the installer's version and the client's;
+  `FROSTMAIL_BUILD_VERSION` and `FROSTMAIL_BUILD_COMMIT` are what maild
+  and mailctl print. It is built by hand (`make windows-installer`, in
+  the nsl machine), and no CI job builds one.
+- **Its check under a check's names:**
+  `scripts/windows-installer-check.ps1` runs a check build's steps on a
+  Windows desktop, beside a real install that it never touches.
+- **The reader on WebView2:** the client's live tests
+  (`cmd/frostmail-wails/live_test.go`, `live_windows_test.go`), which
+  `scripts/wails-live.ps1` runs in a real WebView2 window and CI's job
+  "Windows app (native window)" runs on every pull request and on main.
+- **What no run shows of the installer** (plan 0022, Phase 4, What no
+  run shows, and Phase 5): an install over what a Tauri or a MyGo
+  installer wrote; a silent install and the uninstaller under the real
+  names; the installer's pages with a person at them, the owner's 1 run
+  aside; a computer with no WebView2 runtime; the installer compiled on
+  Windows with the pinned NSIS 3.13; a release's version stamp.
+
+## Phase 1 — The install check of an installer under the real names (S)
+
+A candidate's installer has the real names: it installs as "Frostmail",
+under the entry `org.frostyard.Frostmail`, with the mail in
+`%LOCALAPPDATA%\Frostmail`. Its check runs on a machine that has no
+Frostmail: a runner, or the gate's machine.
+
+- **The gate's machine** is a new Windows 11 VM, made for the gate, with
+  no Frostmail and none of the owner's mail (Brian, 2026-12-04: "A new
+  Windows VM"). It is made before this phase's "Done when" runs. How it
+  is made is the phase's first step (Open questions).
+
+- `scripts/windows-install-check.ps1`, with the steps `install`, `state`,
+  `start`, `uninstall`, as `scripts/windows-installer-check.ps1` has them
+  for a check's names. What both scripts read (the entry, the files, the
+  registrations, the first lines of `maild.exe -version` and `mailctl.exe
+  --version`) is in 1 file that both load. Its parameters:
+  - `-Installer` (required for `install`): the path of the `.exe`;
+  - `-Version` (required): after the install, `DisplayVersion` under
     `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\org.frostyard.Frostmail`
-    and fails when it is not this version;
+    must be this version;
   - `-BinaryVersion` and `-Commit` (optional, together): the installed
     `maild.exe -version` must print `maild <BinaryVersion> (<Commit>)`,
     and `mailctl.exe --version` must name both.
   It prints each value it read.
-- The check runs where an installer is built, which is Phase 3's
-  candidate workflow once it exists; until then a person runs it on a
-  scratch install. It is called with `-Version` set to the version of
-  `cmd/frostmail-nsgo/nsgo.yaml`, which an unstamped build carries, and
-  without `-BinaryVersion`.
-- The pull request touches `scripts/windows-install-check.ps1` and,
-  once Phase 3's workflow exists, that workflow (`L2`, `risk:high`). No
-  job's display name changes, so the main branch rulesets do not.
-- **Done when:** on that pull request and on main after the merge, the
-  job that builds an installer passes, its log shows the
-  `DisplayVersion` that the script read, and no workflow holds an inline
-  install check; and a run of the script with a wrong `-Version`, on the
-  pull request's branch, fails on that check (recorded in the pull
-  request).
-
-## Phase 2 — The reader on WebView2 (M)
-
-This phase sets the properties the tests must have, not their design.
-How a test sees WebView2's requests through NSGo is not known yet (see
-Open questions), so the design is this phase's first step: a section of
-`docs/design/testing.md` (Windows), in the phase's first pull request,
-that says for each property below what the test observes and why that
-observation covers it. A hook in NSGo, which frostyard does not own,
-goes through NSGo's maintainers.
-
-- **The reader test** shows each file of
-  `internal/render/testdata/hostile` (53 on 2026-11-29), rendered by
-  maild's renderer, in the NSGo client's reader page on WebView2, with
-  the page's CSP. Its observer sees every request that the page starts,
-  to any destination (a loopback address, a name such as `canary.test`,
-  any scheme), not only requests to a server of the test. It fails on any
-  request, and when the number of files it showed is not the number of
-  files in the folder. It prints both numbers.
-- **The observer's control:** a test-only page that does start a request
-  to a destination outside the test's own servers. The observer must
-  report it, else the test fails.
-- **The link test** checks that links of the reader page go through the
-  client's link handler and `internal/desktop/opener`, and that no click
-  makes a window. Its success control: a click on 1 valid `https:`
-  link must reach the system browser (a stub in the test) with that exact
-  URL, and must open no WebView2 window. For each refused target, the
-  test first asserts that
-  the handler received the target as the test wrote it, and only then
-  that the system browser (a stub in the test) received nothing. A target
-  that WebView2 changes before the handler sees it (`https:///no-host`
-  can become `https://no-host/`) is tested at the opener's own boundary,
-  in `internal/desktop/opener`'s Go tests, with the exact string.
-- CI's Windows job runs both tests.
+- **It never touches an install it did not make.** The `install` step
+  stops before it runs anything when the machine has the entry
+  `org.frostyard.Frostmail` or the folder `%LOCALAPPDATA%\Frostmail`, and
+  says which it found. When it has installed, it writes a marker file
+  beside its output. Every other step stops when the marker is not
+  there.
+- `install` is a silent install (`/S`), then `state`. `start` starts the
+  installed client and reads its window's title, as CI's step "The
+  client's window" does, then stops it and the maild it started.
+  `uninstall` is a silent uninstall, then `state`: the files, the entry,
+  the 2 registrations, the Run value and Wails' keys under the name
+  `Frostmail` are gone, and the mail's folder is still there (a silent
+  uninstall keeps it).
+- Until Phase 4's workflow exists, a person runs the script on a Windows
+  machine with no Frostmail, on a by-hand build.
 - **Done when:**
-  - on main, CI's Windows job runs both tests, and its log shows the
-    number of hostile files shown (the folder's count), 0 requests, the
-    control's request, and each link case, the valid `https:` link's
-    URL at the browser stub among them;
-  - the design section above is merged and names, for each property,
-    what the test observes;
-  - the pull request records 2 runs that fail on purpose, each on an
-    assertion of the property it proves: the observer's control with the
-    observer wired to nothing, and the link test with the opener's
-    checks off (a test-only option), where a refused target that the
-    handler received reaches the stub.
+  - on the gate's machine, the 4 steps run on a by-hand build made
+    with
+    `FROSTMAIL_VERSION` set, and the record holds each value the script
+    printed: the `DisplayVersion`, the installed files, the first lines
+    of the 2 programs, the window's title, and what `state` found after
+    the uninstall;
+  - **failure case, the wrong version:** the `install` step with a
+    `-Version` that the installer does not carry exits with a code that
+    is not 0, on the `DisplayVersion` check, and prints both versions;
+  - **failure case, a machine with Frostmail:** with the entry
+    `org.frostyard.Frostmail` made by hand on that machine, with no
+    install behind it, the `install` step exits with a code that is not
+    0 before it starts the installer: no file is in the install's
+    folder, and the entry's values are the same before and after;
+  - **failure case, no marker:** on a machine where the script has not
+    installed, the `uninstall` step exits with a code that is not 0 and
+    starts no program.
 
-## Phase 3 — The candidate's installer (M)
+## Phase 2 — The reader on WebView2 (built by plan 0022)
 
-- `scripts/windows-installer.sh`: with `FROSTMAIL_VERSION` set, stamp
-  `maild.exe` and `mailctl.exe` with `-X main.version=X.Y.Z` and
-  `-X main.commit=` the short commit, as
-  `packaging/flatpak/stamp-version.sh` does for the Flatpak. Without it,
-  keep `git describe`.
+ADR-0038's checks before a release, for the Wails client. Plan 0022 built
+them (its Phases 1 and 2, done on 2026-12-03, with 2 differences from its
+"Done when" that Brian accepted; plan 0022, Phase 2, Done):
+
+- **The reader test** (`TestHostileMailInTheFrame`) shows each file of
+  `internal/render/testdata/hostile` (53 on 2026-12-04), raw and as
+  maild's renderer writes it, in the reader's frame in a WebView2 window,
+  under the app's policy. It fails on any request a web view makes, and
+  prints the number of files shown.
+- **The observer** is the proxy every web view is given, the shell's sink
+  ([ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)),
+  and its control is a window with no policy, whose request must be seen
+  there.
+- **The link tests** (`TestALinkOpensOutsideOnThePress`,
+  `TestALinkOfARegisteredSchemeStartsNothing`,
+  `TestZTheWindowLoadsOnlyTheApp`) press links through WebView2's own
+  input and observe what the handlers received, what the opener was
+  given, what Windows started for a scheme it has a program for, and
+  the number of windows.
+- `scripts/wails-live.ps1` runs them with the shell's other tests, and
+  CI's job "Windows app (native window)" runs it.
+
+What this plan adds is in Phase 4: the candidate's build job runs
+`scripts/wails-live.ps1` on the tag's commit before it builds the
+installer. The tests run in a test program, not in the installed
+program.
+
+## Phase 3 — The notices file (M)
+
+An install carries `THIRD_PARTY_NOTICES.txt`, made at the installer's
+build (Brian's answer of 2026-12-04;
+[#526](https://github.com/frostyard/frostmail/issues/526)). This phase
+is the Windows installer's part of #526; the Flatpak and the `.deb` stay
+with the issue.
+
+How the file is made is this phase's first step: a section of
+`docs/design/desktop.md` (Windows), in the phase's first pull request,
+that names the generator for each of the 3 kinds below and where it reads
+each license text. A tool that the build downloads is pinned and checked
+by its SHA-256 (frostyard/core ADR-0023). The properties it must have:
+
+- **It lists what the programs are built from, not what the repository
+  names.** For `Frostmail.exe`, `maild.exe` and `mailctl.exe`: the
+  modules that `go version -m` prints for the built file. For the UI: the
+  npm packages of the production build. For `frostmail-notify.exe`: the
+  crates of its release build for Windows.
+- **Each entry has the name, the version and the license's text.** The
+  build stops when one has no license text, and names it.
+- `scripts/windows-installer.sh` writes the file into the package, as a
+  6th file; `frostmail.nsi` installs it beside the app, and no longer
+  deletes a file of that name; the uninstaller removes it.
+  `internal/workflowcheck` holds the 6 files where it holds 5 today.
+  Phase 1's `state` reads the file's size and its first line.
+- **Done when:**
+  - a by-hand build's installer, installed by Phase 1's script, has
+    `THIRD_PARTY_NOTICES.txt` beside the app, and after the uninstall it
+    is gone (the script's lines, in the record);
+  - a test compares the Go modules the file names with what `go version
+    -m` prints for the 3 built programs, and the record holds both
+    counts;
+  - **failure case:** with 1 module's license text made unreadable to the
+    generator (a test-only input that names a module with no license
+    file), the build stops with a code that is not 0 and names that
+    module, and no notices file and no installer are written;
+  - the design section is merged.
+
+## Phase 4 — The candidate's installer (M)
+
 - `.github/workflows/windows-candidate.yml`, on `push` of tags
   `v*-rc.*`, as ADR-0064 says:
   - a check that the tag is `^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$`;
   - the build job on `windows-2025` (`contents: read`, no `id-token`):
-    `actions/setup-go` with `cache: false` and no `actions/cache`; the
-    notifier's `cargo test` and `cargo build --release --locked` on
-    `ci.yml`'s `RUST_TOOLCHAIN`; Phase 2's tests; the installer with
-    `FROSTMAIL_VERSION=X.Y.Z`; Phase 1's script with `-Version X.Y.Z
-    -BinaryVersion X.Y.Z -Commit` the short commit; and an upload of the
-    `.exe`;
+    `actions/setup-go` with `cache: false`, `actions/setup-node` with no
+    cache, and no `actions/cache`; the UI with `pnpm install
+    --frozen-lockfile` and `vite build`, on `ci.yml`'s `NODE_VERSION`;
+    the notifier's `cargo test` and `cargo build --release --locked` on
+    `ci.yml`'s `RUST_TOOLCHAIN`; `scripts/wails-live.ps1`; then the
+    installer with `FROSTMAIL_VERSION=X.Y.Z`,
+    `FROSTMAIL_BUILD_VERSION=X.Y.Z` and `FROSTMAIL_BUILD_COMMIT` the
+    short commit; Phase 1's script with `-Version X.Y.Z -BinaryVersion
+    X.Y.Z -Commit` the short commit, its 4 steps; and an upload of the
+    `.exe`. A step that fails ends the job: no installer is uploaded
+    when the live tests or the install check failed;
   - the publish job on `ubuntu-24.04` (`contents: write`,
-    `id-token: write`, `attestations: write`): first a refusal when the
-    tag's release already has an asset of the `.exe`'s name; then
-    `actions/attest-build-provenance` on the `.exe`; then `gh release
-    create "$TAG" --verify-tag --prerelease` with the `.exe` when the tag
-    has no release, else `gh release upload "$TAG"` without `--clobber`.
+    `id-token: write`, `attestations: write`), on a tag's push only:
+    first a refusal when the tag's release already has an asset of the
+    `.exe`'s name; then `actions/attest-build-provenance` on the `.exe`;
+    then `gh release create "$TAG" --verify-tag --prerelease` with the
+    `.exe` when the tag has no release, else `gh release upload "$TAG"`
+    without `--clobber`.
+- **The rehearsal** (Brian, 2026-12-04: "Yes, with the rehearsal"): the
+  same workflow runs on a pull request that
+  changes `.github/workflows/windows-candidate.yml`,
+  `scripts/windows-installer.sh`, `scripts/windows-install-check.ps1` or
+  `packaging/windows/**`. Then the build job runs with version `0.0.0`
+  and no upload, and the publish job does not run.
 - `internal/workflowcheck`: the new workflow follows frostyard/core
   ADR-0021 as the others do (pinned actions, `permissions: {}` at the
-  top); new tests fail when its build job has a permission other than
-  `contents: read`, when it uses `actions/cache` or `actions/setup-go`
-  without `cache: false`, and when its `RUST_TOOLCHAIN` differs from
-  `ci.yml`'s.
+  top). New tests fail when its build job has a permission other than
+  `contents: read`; when it uses `actions/cache`, `actions/setup-go`
+  without `cache: false` or `actions/setup-node` with a cache; when its
+  `RUST_TOOLCHAIN` or `NODE_VERSION` differs from `ci.yml`'s; when the
+  build job's installer step does not come after
+  `scripts/wails-live.ps1`; and when the publish job can run on an event
+  that is not a tag's push. The tests that hold "no CI job builds an
+  installer" change to hold that only this workflow does.
 - `.github/risk-paths.json`: the `L1` publication glob becomes
   `.github/workflows/{release,flatpak,promote,windows-candidate}.yml`.
+- `docs/design/desktop.md` (Windows) and `docs/design/testing.md`
+  (Windows): the candidate's workflow, its rehearsal and the install
+  check; `AGENTS.md`'s lines that say no CI job builds an installer.
 - The pull request touches `.github/workflows/**`,
-  `.github/risk-paths.json` and `scripts/windows-installer.sh`: it is
+  `.github/risk-paths.json` and `internal/workflowcheck/**`: it is
   `risk:high`, and its body names each path and why the change is safe.
-- **Done when:** after the merge, Brian's next candidate tag
-  `vX.Y.Z-rc.N` gives a GitHub pre-release that lists
-  `frostmail-X.Y.Z-windows-x64-setup.exe`, and:
-  - on a download of it, `gh attestation verify
-    frostmail-X.Y.Z-windows-x64-setup.exe --repo frostyard/frostmail
-    --signer-workflow
-    frostyard/frostmail/.github/workflows/windows-candidate.yml
-    --source-ref refs/tags/vX.Y.Z-rc.N --source-digest "$(git rev-list -n1
-    vX.Y.Z-rc.N)" --deny-self-hosted-runners` exits 0;
-  - the run's log shows Phase 2's tests passed, and Phase 1's script
-    read `DisplayVersion` `X.Y.Z` and `maild X.Y.Z (<commit>)`;
-  - a re-run of the publish job fails on the existing asset, and the
-    asset's SHA-256 is the same before and after it.
+- **Done when:**
+  - on the pull request, the rehearsal's build job passes, and its log
+    shows the live tests' count of hostile files and 0 requests, the
+    installer compiled on the runner with the pinned NSIS, and Phase 1's
+    lines: `DisplayVersion` `0.0.0`, the installed files with the
+    notices file, the window's title, and what was left after the
+    uninstall. The run uploaded no artifact, and its publish job did not
+    run;
+  - **failure case:** a commit on that pull request's branch that makes
+    1 live test fail on purpose gives a run whose build job fails at the
+    live tests and has no installer step run (recorded in the pull
+    request, then the commit is taken back);
+  - after the merge, Brian's next candidate tag `vX.Y.Z-rc.N` gives a
+    GitHub pre-release that lists
+    `frostmail-X.Y.Z-windows-x64-setup.exe`, and:
+    - on a download of it, `gh attestation verify
+      frostmail-X.Y.Z-windows-x64-setup.exe --repo frostyard/frostmail
+      --signer-workflow
+      frostyard/frostmail/.github/workflows/windows-candidate.yml
+      --source-ref refs/tags/vX.Y.Z-rc.N --source-digest "$(git rev-list
+      -n1 vX.Y.Z-rc.N)" --deny-self-hosted-runners` exits 0;
+    - the run's log shows the live tests passed, and Phase 1's script
+      read `DisplayVersion` `X.Y.Z` and `maild X.Y.Z (<commit>)`;
+    - a re-run of the publish job fails on the existing asset, and the
+      asset's SHA-256 is the same before and after it.
 
-## Phase 4 — The release takes the gated candidate (M)
+## Phase 5 — The release takes the gated candidate (M)
 
 - `Makefile`, `bump`: a second required variable, `WINDOWS_SHA256`, the
   SHA-256 of the `.exe` that the gate installed (64 lowercase hex
@@ -219,7 +290,7 @@ goes through NSGo's maintainers.
     pre-release with `gh release download`, refuses a release tag whose
     annotation has no `windows-installer-sha256:` line of 64 lowercase
     hex digits, refuses an `.exe` whose SHA-256 is not that value, runs
-    Phase 3's `gh attestation verify` command with the candidate tag and
+    Phase 4's `gh attestation verify` command with the candidate tag and
     the release tag's commit, and uploads the `.exe` as an artifact. Each
     refusal comes before the release job, so no release is made;
   - the release job needs it too, downloads both artifacts, attests the
@@ -239,8 +310,7 @@ goes through NSGo's maintainers.
 - `README.md`: the Windows row names the release page as the place to
   get the installer, says that it is unsigned, and names the SmartScreen
   step ("More info", "Run anyway"). `docs/design/desktop.md` (Windows) and
-  `docs/design/testing.md` (Windows): the candidate's workflow, the
-  release's installer, the install check's script and Phase 2's tests.
+  `docs/design/testing.md` (Windows): the release's installer.
 - `release.yml` is `L1` and `Makefile` is `L2` in
   `.github/risk-paths.json`: the pull request is `risk:high`, and Brian
   reads it before he approves or merges it.
@@ -254,23 +324,56 @@ goes through NSGo's maintainers.
   before it tags (run on a scratch clone with no push; recorded in the
   pull request).
 
-## Phase 5 — The first release with the installer (S)
+## Phase 6 — The first release with the installer (S)
 
-No code. Brian pushes a new candidate whose commit holds Phases 3 and 4
+No code. Brian pushes a new candidate whose commit holds Phases 4 and 5
 (a candidate tagged before them gives a release without the installer,
 or none).
 
+**The gate's machine** is Phase 1's: the new Windows 11 VM, with no
+Frostmail install and none of the owner's mail. Accounts in the gate
+are made-up mail's.
+
+**Left out on the owner's word.** Plan 0022 left 4 installer runs to
+this gate (its What remained). Asked where a Tauri and a MyGo installer
+would come from, since no release holds one and CI's copies have
+expired, Brian chose "Drop both lines" on 2026-12-04. So the gate does
+not have, and no run shows:
+
+- an install over what a Tauri installer wrote;
+- an install over what a MyGo installer wrote (`v0.10.0` or before);
+- for each, whether maild then listed the accounts that install had.
+
+What stands in their place is plan 0022's 3 runs on stand-ins (its
+Phase 4, The installer's record). The other 2 runs, a silent install
+and the uninstaller under the real names, are lines of the gate below.
+
 - **Done when:**
-  1. The gate passed before `make bump`: on a Windows 11 machine with no
-     FrostMail install (the Windows VM restored to a state from before
-     any install, or a new Windows user on it), the `.exe` of the
-     candidate's pre-release, downloaded in a browser that is not signed
-     in to GitHub, installs after SmartScreen's "More info" and "Run
-     anyway", with no administrator rights; Settings > Apps shows
-     FrostMail `X.Y.Z`; FrostMail's window opens; and `maild.exe
-     -version` in the install folder prints `maild X.Y.Z (<commit>)`. The
-     record names the candidate tag and the `.exe`'s SHA-256, and states
-     what was seen.
+  1. The gate passed before `make bump`. Its record names the candidate
+     tag and the `.exe`'s SHA-256, says who ran each line, and states
+     what was seen. A line that did not run is recorded as not run, and
+     the release waits for it unless Brian accepts the release without
+     it; the record then names the line and that he accepted it.
+     - **The install by a person:** the `.exe` of the candidate's
+       pre-release, downloaded in a browser that is not signed in to
+       GitHub, installs after SmartScreen's "More info" and "Run
+       anyway", with no administrator rights. Settings > Apps shows
+       Frostmail `X.Y.Z` with the publisher "Frostyard"; the `.exe`'s
+       properties show "Copyright (c) 2026 Brian Ketelsen"; Frostmail's
+       window opens; `maild.exe -version` in the install folder prints
+       `maild X.Y.Z (<commit>)`; and `THIRD_PARTY_NOTICES.txt` is beside
+       the app.
+     - **A notification:** with an account of made-up mail, a new
+       message gives a toast, and a press of it opens the message. The
+       notifier is the candidate's, linked with MSVC.
+     - **The uninstaller under the real names, by a person:** it asks
+       about the mail; with the answer that keeps it, the mail's folder
+       has the same file count after, and the files, the entry, the 2
+       registrations, the Run value and Wails' keys are gone.
+     - **A silent install and a silent uninstall under the real names**
+       (`/S`): each exits 0, with Phase 1's `state` lines after each.
+       The candidate's build job shows the same on its runner; this
+       line is the gate machine's.
   2. After Brian's `make bump CANDIDATE=<that candidate>
      WINDOWS_SHA256=<the recorded SHA-256>`, the release
      page of `vX.Y.Z` lists `frostyard-maild_X.Y.Z_amd64.deb` and
@@ -278,7 +381,7 @@ or none).
   3. The release's `.exe` has the SHA-256 that the gate's record and the
      release tag's annotation name, and the run's log shows the
      installer job's digest check.
-  4. Phase 3's `gh attestation verify` command passes on the release's
+  4. Phase 4's `gh attestation verify` command passes on the release's
      `.exe`, with `--source-ref refs/tags/<the gated candidate>` and
      `--source-digest "$(git rev-list -n1 vX.Y.Z)"`.
   5. The release notes' "Full Changelog" compares the previous `vX.Y.Z`
@@ -288,18 +391,41 @@ or none).
 
 ## Later / ideas
 
-- Signing the installer: the signing ADR that ADR-0064 requires before
-  the first `v1` release or a public offer of Windows (certificate or
-  signing service, where the secret lives, who renews it).
-- Automatic updates on Windows (ADR-0038: later).
-- An installer for Windows on Arm (NSGo's `windows_arm64` target).
+- Signing the installer
+  ([#530](https://github.com/frostyard/frostmail/issues/530)): the
+  signing ADR that ADR-0064 requires before the first `v1` release or a
+  public offer of Windows (certificate or signing service, where the
+  secret lives, who renews it).
+- Updates from inside the app on Windows
+  ([#531](https://github.com/frostyard/frostmail/issues/531)), after
+  signing (Brian, 2026-12-04).
+- An installer for Windows on Arm
+  ([#532](https://github.com/frostyard/frostmail/issues/532)).
+- The notices file in the Flatpak and the `.deb` (#526).
 
 ## Open questions
 
-- **How Phase 2's reader test sees every request of the page, to any
-  destination** (WebView2's `WebResourceRequested` through NSGo, or
-  another observer): decided in Phase 2's design section, its first step;
-  an ADR if it needs a change in NSGo.
+- **How the gate's VM is made:** which Windows image, who installs it,
+  and how an agent reaches its desktop. Decided with Brian in Phase 1's
+  first step, before that phase's "Done when".
+
+Answered by Brian on 2026-12-04, each in the option's own words, before
+he accepted the plan:
+
+- **Signing: unsigned while `v0`, or signed from the first release with
+  an installer?** "Unsigned while v0": as ADR-0064 says, with a signing
+  ADR before `v1` or a public offer of Windows (#530).
+- **Updates from inside the app** (#531): "Later, after signing". This
+  plan builds none.
+- **Which machine is the gate's:** "A new Windows VM". Not a second user
+  on the VM that holds his mail, and not that VM wiped.
+- **Where a Tauri installer and a MyGo installer come from:** "Drop both
+  lines". The gate has neither install-over (Phase 6, Left out on the
+  owner's word).
+- **Whether the rehearsal is wanted,** though it builds an installer in
+  CI on pull requests that change the installer, which his decision of
+  2026-12-01 stopped until this plan is built: "Yes, with the
+  rehearsal".
 
 ADR-0064 answers #360's 3 questions: unsigned while `v0`; the notifier
 built in the candidate's build job; candidates publish a pre-release
@@ -312,10 +438,16 @@ installer.
   [design/testing.md](../design/testing.md#windows)
 - Builds on: [ADR-0038](../adr/0038-windows-as-a-second-platform.md),
   [ADR-0048](../adr/0048-tag-each-release-on-its-tested-candidates-commit.md),
+  [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md),
+  [ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md),
   [plan 0013](0013-m6-the-standalone-desktop-flatpak.md) (Phases 8 to 10,
   release by promotion),
-  [plan 0017](0017-nsgo-as-the-only-client.md) (Phase 3, the NSGo
-  installer)
+  [plan 0022](0022-the-wails-client-on-windows.md) (the client, its
+  reader's proof on WebView2 and its installer)
 - For: [plan 0010](0010-m7-microsoft-and-windows.md),
   [#320](https://github.com/frostyard/frostmail/issues/320)
 - Replaces the stub in: [#360](https://github.com/frostyard/frostmail/issues/360)
+- Issues: [#526](https://github.com/frostyard/frostmail/issues/526),
+  [#530](https://github.com/frostyard/frostmail/issues/530),
+  [#531](https://github.com/frostyard/frostmail/issues/531),
+  [#532](https://github.com/frostyard/frostmail/issues/532)

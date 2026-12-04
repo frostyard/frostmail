@@ -31,8 +31,9 @@ Flatpak does not use it (see below).
   in `~/.local/bin`, `packaging/systemd/maild.service` in
   `~/.config/systemd/user/`, then enables and restarts the service.
   `make uninstall` reverses it and leaves the data.
-- `make install-app` builds the app, the NSGo client (`make nsgo-build`),
-  and runs `packaging/flatpak/install.sh`: the binary, the desktop entry
+- `make install-app` builds the app, the Wails client (`make wails-build`,
+  in the nsl machine), and runs `packaging/flatpak/install.sh`: the binary,
+  which finds the runtime's GTK 4 and WebKitGTK 6.0, the desktop entry
   (`org.frostyard.Frostmail.desktop`) and icons go into a Flatpak on
   `org.gnome.Platform//51`, installed for the user, and
   `~/.local/bin/frostmail` runs it. The runtime must be installed
@@ -203,7 +204,8 @@ click and the move from a host maild.
   "Add Account…" and, on this computer's maild, "Connect to lodge…", which
   opens Settings on Server; the first look at a connection with no account
   opens the account's dialog over the welcome itself, once
-  (`cmd/frostmail-nsgo/welcome.go`; [ui.md](../specs/ui.md#first-run-m6)).
+  (`cmd/frostmail-wails/frontend/src/app/FirstRun.tsx`;
+  [ui.md](../specs/ui.md#first-run-m6)).
   Nothing about lodge, Tailscale or a host maild is asked. The app is 1
   window, so its close ends the app (unless it closes to the tray).
 - **Changing the mode.** Only the Server pane writes `app.json`, and only
@@ -397,10 +399,10 @@ GNOME's own dash shows no count.
   properties `count` (int64) and `count-visible` (false for 0, which hides
   the badge). The object path is libunity's,
   `/com/canonical/unity/launcherentry/<g_str_hash of the URI>`.
-- The client calls `Changed` after each change of the mail it holds
-  (`cmd/frostmail-nsgo/tray_native.go`), so the count follows the same
-  `mailbox.changed` and `account.changed` events as the sidebar, and sets
-  NSGo's own badge (`SetBadge`) with it. One goroutine reads the count
+- The client calls `Changed` after each change of the count the page
+  gives it (`setUnread` in `cmd/frostmail-wails/host.go`), so the count
+  follows the same `mailbox.changed` and `account.changed` events as the
+  sidebar. One goroutine reads the count
   and sends only a count that differs from the last one sent. A move to
   another maild empties the store, so the badge shows 0 until the new
   maild's mailboxes load.
@@ -427,25 +429,25 @@ GNOME's own dash shows no count.
   manifest's two `--talk` names: `dbus-monitor` on the bus behind the proxy
   saw the signal with its URI, `count` 3 and `count-visible` true, and a
   call to a name the proxy does not allow failed with `ServiceUnknown`.
-- On Windows the count lies over the app's taskbar button. The Wails
-  client draws it ([On Windows' desktop](#on-windows-desktop)); the NSGo
-  client's is NSGo's (`cx.SetBadge`, `cmd/frostmail-nsgo/tray_native.go`).
+- On Windows the count lies over the app's taskbar button, where the
+  client draws it ([On Windows' desktop](#on-windows-desktop)).
 
 ## Tray icon
 
 While the app runs, it shows an icon in the panel's tray (the notification
-area on Windows), on NSGo's tray (`cmd/frostmail-nsgo/tray_native.go`;
+area on Windows), on Wails' tray (`startTray` in
+`cmd/frostmail-wails/host.go`;
 [ADR-0060](../adr/0060-close-to-the-tray-is-an-opt-in-setting.md)).
 
-- **The menu:** Open FrostMail, Compose (a new draft, when no dialog is
-  open), Quit (refused while a dialog is open). The tooltip is
-  "FrostMail · N unread", the All Inboxes count, the same
+- **The menu:** Open Frostmail, New Message, Get Mail and Quit Frostmail;
+  a press of the icon opens the window. The tooltip is
+  "Frostmail · N unread", the All Inboxes count, the same
   `mail.InboxesUnread` as the launcher count, and it follows the count as
   the launcher count does.
 - **The icon** is `packaging/icons/128x128.png` in color
   (`internal/desktop/icons/tray.png`, a copy that a test keeps equal).
   GNOME's top bar is dark in both modes, so it is never a template icon.
-  On Linux NSGo gives the panel its pixels over D-Bus, as a
+  On Linux Wails gives the panel its pixels over D-Bus, as a
   StatusNotifierItem.
 - **Close to tray** is a switch in Settings, off by default, kept as the
   file `close-to-tray` beside `app.json` (`internal/desktop/settings`).
@@ -454,12 +456,13 @@ area on Windows), on NSGo's tray (`cmd/frostmail-nsgo/tray_native.go`;
   has an owner on the session bus (`internal/desktop/trayhost`, which waits
   half a second at most); elsewhere always. A second launch, a
   notification's click and its Reply show a hidden window.
-- **No tray:** where NSGo makes no tray, the app runs as before and
-  Settings shows no switch.
+- **No tray:** where no panel hosts the icon, a close of the window ends
+  the app as before, and Settings shows the switch only while the choice
+  is on.
 - **Flatpak:** the manifest may talk to `org.kde.StatusNotifierWatcher`.
   The launcher sets the app's `TMPDIR` to `$XDG_RUNTIME_DIR/app/$FLATPAK_ID`,
   which the host sees at the same path: the MyGo client gave the panel its
-  icon as a file there. The NSGo client needs no file, and keeps that
+  icon as a file there. This client needs no file, and keeps that
   `TMPDIR` for its temporary files.
 
 ## Text size
@@ -468,9 +471,9 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
 `settings.textSize` (`smaller`, `default`, `larger`, `largest`), and
 `mail.TextScale` turns it into 0.9, 1, 1.15 or 1.3.
 
-- **Where it applies:** the client reads `mail.TextScale` of maild's
-  settings into its `textScale`, and the list's summary rows take it
-  (workspaceui's `SummaryRow.Scale`).
+- **Where it applies:** the page reads maild's settings into its text
+  scale (`useTextScale`, `lib/textSize.ts`), and the list's summary rows
+  take it.
 - **The reader:** the page's style carries `mail.ZoomStyle(scale)`:
   `@layer text-size{@media screen{:root{zoom:X!important}}}`, and nothing at
   Default, so the Default document is as it always was. The rule is
@@ -549,9 +552,9 @@ the notifier and the installer.
   ([The Wails client](#the-wails-client),
   [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)),
   a GUI program built with no cgo, whose windows are WebView2's. It
-  needs the WebView2 runtime, which Windows 11 has. The NSGo client
-  (`make nsgo-build-windows`) stays in the repository until
-  [plan 0022](../plans/0022-the-wails-client-on-windows.md)'s Phase 6.
+  needs the WebView2 runtime, which Windows 11 has. The NSGo client,
+  Windows' app before it, is gone from the repository
+  ([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6).
   The app dials the pipe at the identification level and starts `maild.exe`
   from beside it when no pipe is there (`internal/desktop/conn`). The
   attachment types that never open include Windows' own (`.lnk`, `.url`,
@@ -668,9 +671,10 @@ the notifier and the installer.
   No release carries the installer yet: [plan
   0018](../plans/0018-the-windows-installer-on-each-release.md) and
   [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
-  (Proposed) attach it to each release. The trial builds stopped on
-  2026-12-01 and return with that plan's phases, whose checks are
-  described in [testing.md](testing.md#windows).
+  (Accepted, Brian, 2026-12-04; no phase built) attach it to each
+  release. The trial builds stopped on 2026-12-01 and return with that
+  plan's phases, whose checks are described in
+  [testing.md](testing.md#windows).
 
 ## On a maild behind lodge
 
@@ -732,8 +736,9 @@ tailnet, such as the friend's Windows install.
 - **Notifications.** A remote maild has no session bus, so it sends each
   connected client `message.announced` (above), and the app shows the notes
   as maild would on this machine:
-  - on Linux, through NSGo's notifications; a click brings the window
-    forward at the message;
+  - on Linux, through Wails' notification service
+    (`cmd/frostmail-wails/shell.go`); a click brings the window forward
+    at the message;
   - on Windows, through `frostmail-notify.exe` beside the app, with the
     operation maild writes it (`mail` group, `m<id>` or `a<account>`
     tags), whose click runs `frostmail.exe --open-message`, which the
@@ -751,12 +756,11 @@ tailnet, such as the friend's Windows install.
 
 ## One app instance
 
-The app is single-instance (NSGo's, under `FROSTMAIL_INSTANCE` when it is
+The app is single-instance (Wails', under `FROSTMAIL_INSTANCE` when it is
 set; in the Flatpak a click in another sandbox reaches it): a second launch
 passes its arguments to the running app, which shows and focuses its
-window, and exits. The client maps `--open-message` and `--reply-message`
-to a link scoped to its maild (`prepareLaunch` in
-`cmd/frostmail-nsgo/tray_native.go`). `--open-message
+window, and exits. The client reads `--open-message` and `--reply-message`
+from them (`cmd/frostmail-wails/host.go`). `--open-message
 <id>` shows the window, selects the message's inbox (or All Inboxes)
 and the message, and focuses the window; with no running app it starts on
 that message. `--reply-message <id>`, a notification's Reply, starts a
@@ -1057,6 +1061,16 @@ window, `scripts/wails-live.ps1`):
    which refuses it; on WebKitGTK the content security policy refuses
    it first and no handler hears of it. With the handler off, the opener
    is given nothing.
+   `TestALinkOfARegisteredSchemeStartsNothing` presses links of a scheme
+   that Windows has a program for: one the test registers for the user,
+   whose program writes the address it is started with to a file, and
+   `ms-settings:` and `tel:`. It observes what the handlers received (a
+   link that asks for a window as written, refused by the opener; a link
+   of the frame's own as written, refused by the navigation handler),
+   and the program's file, which holds the test's 2 controls alone:
+   Windows starting the program when it is asked to, before the presses
+   and after them. With either handler off, no handler receives its
+   link.
 3. *It is on the web view Wails makes after a failure:*
    `TestTheNextWebViewRefusesToo` ends the web view's browser process,
    which is the test's own, waits for a web view in another browser
@@ -1083,8 +1097,8 @@ it finds no web view. The tests above are the guard, so a bump of Wails
 runs them in a WebView2 window before it merges (ADR-0070).
 
 The shell's menu at a point is not built on Windows: it answers an
-error, and the page draws its own (plan 0022, row 3a, the owner's to
-choose). What Windows' desktop gives the client is
+error, and the page draws its own (plan 0022, row 3a: Brian chose to
+keep the page's menus, 2026-12-04). What Windows' desktop gives the client is
 [below](#on-windows-desktop), and the installer is in
 [Windows](#windows).
 
@@ -1232,8 +1246,9 @@ The host has no GTK headers, so the targets run in the nsl machine
   start; CI's job allows it with a sysctl, so the tests run with the
   sandbox on.
 - `make wails-build-windows` vets the shell for Windows and builds
-  `build/windows/frostmail-wails.exe`, a GUI program, with
-  `CGO_ENABLED=0`.
+  `build/windows/frostmail.exe`, a GUI program, with `CGO_ENABLED=0`.
+  CI's job "Windows app (native window)" builds the same program,
+  starts it beside the maild it built and reads its window's title.
 - `make windows-installer NOTIFIER=FILE` builds the Windows installer,
   and `make wails-syso` compiles the program's icon again after a change
   of `packaging/icons/icon.ico` ([Windows](#windows)).
@@ -1247,7 +1262,9 @@ The host has no GTK headers, so the targets run in the nsl machine
   builds the UI and runs it on its runner (plan 0022, Phase 1).
 - `make ci` runs all of these but the Windows desktop's, which CI's
   Windows job runs.
-- `make wails-shot` takes pictures of the client on made-up mail.
+- `make wails-shot` takes pictures of the client on made-up mail, and
+  `make readme-pictures` the README's
+  ([testing](testing.md#readme-screenshots)).
 
 **The production tag.** Every program a person runs is built with
 `-tags production`, which is Wails' own tag: `scripts/build-wails-native.sh`

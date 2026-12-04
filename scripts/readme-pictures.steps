@@ -1,0 +1,129 @@
+# The README's pictures of the Wails client: the steps scripts/wails-shot.sh
+# runs in a 1280x820 window on the showcase's made-up mail (make
+# readme-pictures; docs/design/testing.md, README screenshots). A run with
+# DARK=1 takes main.png alone, and a run without it the others.
+#
+# The positions are the window's at that size with the panes' first
+# widths. A picture that shows the wrong view after a change of the layout
+# wants its position here read again from a fresh picture.
+
+# rest moves the pointer off the rows and buttons, whose hover would show
+# in the picture, and waits for the page to draw.
+rest() {
+	xdotool mousemove 450 28
+	sleep "${1:-2}"
+}
+
+# place finds the window titled $1 and moves it to $2,$3 over the main
+# window. It prints the window's id.
+place() {
+	local w=""
+	for _ in $(seq 50); do
+		w=$(xdotool search --onlyvisible --name "^$1\$" 2>/dev/null | head -1) && [[ -n "$w" ]] && break
+		sleep 0.2
+	done
+	[[ -n "$w" ]] || { echo "readme-pictures: no window titled $1" >&2; return 1; }
+	xdotool windowmove "$w" "$2" "$3"
+	sleep 1
+	echo "$w"
+}
+
+if [[ -n "${DARK:-}" ]]; then
+	# All Inboxes, the itinerary in the reader.
+	click 400 375
+	rest 3
+	shot main
+	return
+fi
+
+# A message with an attachment in the reader.
+click 400 625
+rest 3
+shot main-light
+
+# An invitation in the reader.
+click 400 285
+rest 3
+shot invitation
+
+# Several messages chosen.
+click 400 455
+key shift+Down
+key shift+Down
+key shift+Down
+rest
+shot selected
+
+# The To-Do Bar beside the reader, then off again.
+click 901 26
+click 400 540
+rest 3
+shot todo-bar
+click 901 26
+
+# The Calendar's week with today's Design review chosen, then the month.
+key ctrl+2
+sleep 2
+click 785 490
+rest
+shot calendar
+key ctrl+alt+3
+rest
+shot calendar-month
+
+# People, a contact's card.
+key ctrl+3
+sleep 2
+click 400 340
+rest
+shot people
+
+# Tasks: all of them, one with a subtask chosen.
+key ctrl+4
+sleep 2
+click 68 128
+sleep 1
+click 600 405
+rest
+shot tasks
+
+# Settings, a window of its own, on General, over Mail with a message in
+# the reader.
+key ctrl+1
+sleep 1
+click 400 625
+sleep 2
+key ctrl+comma
+if place Settings 260 130 >/dev/null; then
+	click 325 156
+	rest
+	shot settings
+	key alt+F4
+	sleep 2
+fi
+
+# A new message, a window of its own.
+xdotool windowactivate "$window"
+sleep 1
+key ctrl+n
+if place "New Message" 280 130 >/dev/null; then
+	sleep 2
+	# The first suggestion for "iris" is the contact; Down and Return take it.
+	xdotool type --delay 40 "iris"
+	sleep 1
+	key Down
+	key Return
+	key Tab
+	key Tab
+	xdotool type --delay 40 "Lunch on Thursday"
+	key Tab
+	xdotool type --delay 40 "Hi Iris,"
+	key Return
+	key Return
+	xdotool type --delay 40 "Are you free for lunch on Thursday? The new place by the river opens at noon."
+	key Return
+	key Return
+	xdotool type --delay 40 "Ann"
+	rest
+	shot compose
+fi

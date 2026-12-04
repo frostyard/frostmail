@@ -27,7 +27,8 @@
   chosen rows are built, each with a test, a run on the VM or both
   (Phase 3, The built rows, which names what no run shows), and CI's
   Windows job ran their live tests on main (Phase 3, On main, and
-  done). Rows 3a, 11 and 19 are still his to choose. Phase 4, the
+  done). Rows 3a, 11 and 19 stay as they are, on his choice of
+  2026-12-04 (What remained, and the owner's answers). Phase 4, the
   installer, is closed (2026-12-03): Frostmail's own NSIS script
   installs this client, and a check build of it ran on the VM, where
   the first 4 lines of "Done when" are shown and the 3 installs-over
@@ -36,14 +37,21 @@
   accepted closing the phase on his word, without installs over real
   earlier installs: "let the installs stand" (Phase 4, On main, and
   closed on the owner's word, which names each missing piece). Phase
-  5, on the owner's Windows desktop, is in progress (2026-12-04): he
+  5, on the owner's Windows desktop: he
   chose the VM's install (Phase 5, The first step), ran the named build
   of the installer there himself, and said that it worked and that the
   8 things of "Done when" were confirmed. His words do not say that he
   read and sent mail, and a reading of the VM does not show the
   sign-out (Phase 5, The owner's install, and his words, which names
-  what the words and the reading leave open). The phase stays open: he
-  was asked.
+  what the words and the reading leave open). Phase 5 is closed
+  (2026-12-04): Brian accepted closing it on his word, "Close on my
+  word", without those pieces of "Done when" (Phase 5, On main, and
+  closed on the owner's word, which names each missing piece). Phase 6,
+  the NSGo client's removal, is built (2026-12-04; Phase 6, The
+  removal's record, which names what no run shows), and done
+  (2026-12-04): it is merged (#520), and CI's run on main passed, with
+  this client's window title in the Windows job's log (Phase 6, On
+  main, and done). The plan's 6 phases are done or closed.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -688,7 +696,8 @@ the renderer's HTML in the test's frame, not `MessageFrame`'s own
 document. Each link was pressed 1 time in a run (2 on Windows, where
 the test runs again on the next web view). A scheme that the system has
 a program for was not pressed: whether WebView2 hands such a link to
-the handler or to the system is not shown.
+the handler or to the system is not shown. (Pressed on 2026-12-04:
+What remained, A link of a scheme the system has a program for.)
 
 ### On main (2026-12-03)
 
@@ -1538,6 +1547,42 @@ things, they leave out the notification's click and the attachment's
 save. He was asked whether the phase closes on these words or he says
 more.
 
+### On main, and closed on the owner's word (2026-12-04)
+
+The pull request with the stamp's fix and the 2 records above
+(frostyard/frostmail#517) merged on 2026-12-04 (`cdeda276`), on the
+owner's word ("record, merge when green"), with 16 checks passed and 2
+skipped on its last commit and no review on it. CI's run on main for
+the merge commit passed. No CI job built or ran an installer.
+
+**Closed on the owner's word.** Told that his words do not say that he
+read and sent mail, that they leave out the notification's click and
+the attachment's save, and that the VM shows no sign-out after the
+install, and asked whether the phase closes on his words as they
+stand, Brian said on 2026-12-04: "Close on my word". He accepted
+closing the phase without these pieces of "Done when":
+
+- his words that he read and sent mail with the build. No record
+  holds a message that he read or one that he sent;
+- what he saw of the notification's click;
+- what he saw of the attachment's save;
+- a sign-out of Windows and a sign-in after the install. His words say
+  "app after signing out"; the reading of the VM shows a session that
+  began the day before the uninstaller's write, and no record settles
+  the two.
+
+What the record holds: his words (The owner's install, and his words),
+which confirm in a word each the install with his accounts kept, a
+notification, an attachment opened, a link pressed, compose, print, the
+tray and the app after signing out; and the reading of what the
+installer left on the VM. Nobody but him saw the app on his mail: no
+agent started it, and none read his accounts.
+
+He named nothing wrong, so the phase fixed nothing. His words close
+this phase and nothing else: what "What no run shows" names under
+Phase 4 and under The first step is still not shown, less the 1 run of
+the installer under the real names.
+
 ## Phase 6 — The NSGo client goes (M)
 
 After Phase 5 closes.
@@ -1564,15 +1609,264 @@ After Phase 5 closes.
   - on main, CI's Windows jobs pass, and the log of "Windows app
     (native window)" shows this client's window title.
 
+### The removal's record (2026-12-04)
+
+**What went:** 117 files, 13947 lines.
+
+- `cmd/frostmail-nsgo`, 99 files: the client, its module with its pins
+  of `frostui/workspaceui` and of NSGo, its tests and its 43 kept
+  pictures.
+- `scripts/build-nsgo-native.sh`; the make targets `nsgo-build`,
+  `nsgo-build-windows`, `nsgo-test`, `nsgo-live` and `nsgo-pictures`,
+  with `webkit-check`; CI's job that ran them.
+- 3 packages of `internal/desktop/` that only that client imported, 17
+  files: `compose`, `live` and `organize`. The 8 others are the Wails
+  client's. The root module's `clipperhouse/uax29` is no longer a
+  direct requirement: `compose` was its only importer.
+- Its entry in `.github/risk-paths.json`, its directory in Dependabot's
+  `gomod` entry, and its 2 lines of `.gitignore`.
+
+**What the Wails client took over:**
+
+- **`build/windows/frostmail.exe`** is what `make wails-build-windows`
+  writes (it wrote `frostmail-wails.exe`). CI's job "Windows app
+  (native window)" builds the client's UI, then the client by the same
+  recipe, with Wails' `production` tag, beside the maild it starts;
+  the window step prints the main window's title and fails on one that
+  is not "Frostmail".
+- **The required check "Desktop app (Linux e2e, cross-builds)".** The
+  2 rulesets on main require a check of that name, which was the NSGo
+  client's job. The Wails client's Linux job has the name now, with
+  `make wails-build-windows` as its last step; its old name, "Wails
+  client (UI checks, live window)", was in no ruleset. So the client's
+  UI checks, its shell's tests and its live tests are part of a
+  required check, which they were not. No ruleset changed.
+- **`make app-build`, `make app-dev` and `make app-run`** build and run
+  this client. `scripts/dev-app.sh` starts `build/frostmail-wails`, and
+  `make app-dev` runs it in the nsl machine, where GTK 4 and WebKitGTK
+  6.0 are. Run there under Xvfb, the script showed a window titled
+  "Frostmail" with `build/maild` and the client running on the dev
+  socket, and left neither running after the client ended.
+- **The development bundle** (`make install-app`,
+  `packaging/flatpak/install.sh`; ADR-0013) wraps `build/frostmail-wails`
+  where it wrapped the NSGo client. Its sandbox is as it was. Nobody
+  ran it (below).
+
+**The tests** (`internal/workflowcheck`):
+
+- `TestNothingBuildsTheNSGoClient` reads the Makefile and the 5
+  workflows for a call of an NSGo make target, the build script, the
+  client's folder, its program or NSGo's tool; `TestNSGoClientCallers`
+  holds that the lines that were there are found, and that a comment, a
+  job's name and the lines of what is left are not.
+- `TestNoModuleNeedsNSGo` reads the `go.mod` and `go.sum` of the 2
+  modules for NSGo and for frostui.
+- `TestWindowsJobOpensTheClientWindow` holds that the Windows job builds
+  the client once, in `cmd/frostmail-wails`, with the `production` tag,
+  waits for its window and compares the title; `TestWindowsJobProblems`
+  holds that each of those is found when it goes, the NSGo build script
+  in the client's place among them.
+
+**"Done when", line by line:**
+
+- **No module names NSGo.** `go list -m all` printed 106 modules in the
+  root module and 191 in the Wails client's; 0 lines of either name
+  `nsgo-dev/nsgo` or `frostyard/frostui`. The test read the Makefile
+  and 5 workflows and found no call.
+- **The failure case.** With a step `run: make nsgo-build-windows` put
+  back into `ci.yml`, the test failed with
+  `.github/workflows/ci.yml:216 names a make target of the NSGo client:
+  run: make nsgo-build-windows`; with the file as it is, it passes.
+- **On main:** still to see. On the pull request's first run
+  (frostyard/frostmail#520), "Windows app (native window)" passed on a
+  hosted runner (Windows Server 2025): its window step printed
+  `frostmail.exe opened a window titled 'Frostmail'`, and its live
+  tests' 55 tests passed, none skipped and none failed. "Desktop app
+  (Linux e2e, cross-builds)" passed too, with the Windows cross-build.
+
+**What the first run found.** 3 jobs of that run failed on 1 test,
+`TestWeightsNameThisModulesPackages`: `tools/testshard/weights.txt`
+still named `internal/desktop/live`. `make verify` had exited 0 on the
+same tree here: Go kept that test's earlier pass, since the test reads
+the packages from `go list` and no file it opens had changed. The row is
+gone, and `go test -count=1 ./...` then passed here.
+
+**The gates:** `make verify` exit 0, and `go test -count=1 ./...` exit
+0 after the fix above. In the nsl machine, `make
+wails-ui-check wails-test wails-live wails-build-windows` exit 0: Biome
+on 531 files, Vitest's 1905 tests passed and 1 skipped in 331 files, the
+shell's tests, the live tests in a GTK 4 window, and the Windows build
+with its 2 vets. `make flatpak-sources` changed nothing.
+
+**What the documents said that was the NSGo client's alone:**
+
+- The compose spec's rule for Backspace and Delete over a character of
+  several runes was that client's code. The React UI has no such rule,
+  and the spec now says so.
+- The UI spec's paragraph on the NSGo client's look is gone.
+- The README's pictures, which the Flatpak's metainfo names too, show
+  the NSGo client. The README and the testing design now say so
+  (Later).
+
+**What no run shows:**
+
+- **The development bundle with this client.** This host has no GNOME
+  51 runtime, and the bundle has the released app's id, which an
+  installed Frostmail holds. The client built in the nsl machine needs
+  `libwebkitgtk-6.0.so.4`, `libjavascriptcoregtk-6.0.so.1`,
+  `libgtk-4.so.1`, `libsoup-3.0.so.0`, GLib's 3 libraries, `libX11.so.6`
+  and glibc symbols up to 2.34 (read from the built file); nobody read
+  whether the runtime has each. The bundle's sandbox may not talk to
+  `org.kde.StatusNotifierWatcher`, which the release's may, so whether
+  its tray shows is not known either.
+- **`make app-dev` on a desktop:** the run above was under Xvfb.
+
+ADR-0063's status line is as it was: it already says the ADR is
+superseded for the Linux desktop, for Lodge and for Windows.
+
+### On main, and done (2026-12-04)
+
+The pull request (frostyard/frostmail#520) merged on 2026-12-04
+(`7ac1261c`), on the owner's word ("Yes, merge 520"), with 15 checks
+passed and 2 skipped on its last commit and no review on it.
+
+CI's run on main for the merge commit: all 12 jobs passed, "Windows (go
+test)" and "Windows app (native window)" among them. The log of
+"Windows app (native window)", on a hosted runner (Windows Server 2025,
+WebView2 157.0.4341.60), holds the line `frostmail.exe opened a window
+titled 'Frostmail'`, which is this client's main window's title, and
+its live tests' 55 tests passed, none skipped and none failed.
+
+So the 3 lines of "Done when" are shown: the modules and the test, the
+failure case (The removal's record), and main's Windows jobs with the
+window's title. Phase 6 is done.
+
+What "What no run shows" names in The removal's record is still not
+shown: the development bundle with this client, and `make app-dev` on a
+desktop. The README's pictures still show the NSGo client (Later).
+
+With Phase 6 the plan's 6 phases are done or closed: Phases 1, 2, 3 and
+6 done, and Phases 4 and 5 closed on the owner's word, each without
+some of its "Done when" evidence (Phase 4, On main, and closed on the
+owner's word; Phase 5, On main, and closed on the owner's word). An
+installer on a release is plan 0018's.
+
+## What remained, and the owner's answers (2026-12-04)
+
+With the 6 phases done or closed, what the plan left open was put to
+Brian one item at a time on 2026-12-04. The table has each item, the
+option he chose in its words, and what follows. Nothing in it reopens a
+phase.
+
+| Item | His answer | What follows |
+| --- | --- | --- |
+| Row 3a, menus at a point on Windows | "Keep the page's menus" | nothing: as built |
+| Row 11, the kept window | "As it is" | nothing: the size, and no place |
+| Row 19, scroll bars and form controls | "As it is" | nothing: the web view's own |
+| Which print dialog (row 10a) | "Windows' dialog" | nothing: as built |
+| The installer's publisher | "Frostyard" | nothing: as built |
+| The installer's copyright line | "Copyright (c) 2026 Brian Ketelsen" | changed with this record, with a test that it is LICENSE's line |
+| A notices file | "Yes, generated at build" | #526 |
+| The compiled icon resource | "Keep it committed" | nothing |
+| The registry keys test runs left on the VM | "Leave them" | nothing |
+| ADR-0061 and ADR-0062 | "Mark both superseded" | their status lines changed with this record |
+| The required check's name | "Keep the name" | nothing |
+| A link of a scheme the system has a program for | "I test it on the VM" (the agent) | a live test, and its runs on the VM under the check's names (below) |
+| A name's lookup from a web view | "File an issue" | #527 |
+| The page's stream requests at the proxy | "File an issue" | #528 |
+| The installer over real Tauri and MyGo installs, its silent install, its uninstaller under the real names | "Defer to plan 0018's gate" | plan 0018's gate has the silent install and the uninstaller; he then left the 2 installs-over out of it ("Drop both lines", 2026-12-04; plan 0018, Phase 6) |
+| The development bundle, and `make app-dev` on a desktop | "File an issue" | #529 |
+| Wails' pull request 6300 | "Yes, read and record" | read: open, not merged, nothing after his comment (Open questions) |
+| Telling the suite kit's planner of the sink and `Shell.Print` | "Write me the note" | a note, written on 2026-12-04 and given to him to send |
+| An installer on each release | "Revise it now, as the next plan" | plan 0018 and ADR-0064, revised for this client and accepted by him on 2026-12-04 (#535) |
+| Signing, and updates from inside the app | "File an issue, decide with plan 0018" | #530, #531 |
+| Windows on arm64; the kit's WebView2 code | "Issues for both" | #532, #533 |
+
+For him to check on the VM, when each is built: a named build of the
+installer shows the new copyright line in its file's properties and
+"Frostyard" in Settings > Apps; and an install has the notices file
+beside the app, which the uninstaller removes (#526).
+
+### A link of a scheme the system has a program for (2026-12-04)
+
+`TestALinkOfARegisteredSchemeStartsNothing`
+(`cmd/frostmail-wails/live_windows_test.go`) registers a scheme of its
+own for the user (`x-frostmail-live-registered`, under
+`HKCU\Software\Classes`, removed at the test's end), whose program
+writes the address it is started with to a file in the test's folder.
+The file is the observer of what Windows starts. The control is Windows
+starting that program when it is asked to open such an address
+(`rundll32 url.dll,FileProtocolHandler`), 1 time before the presses and
+1 time after them. The test then presses 7 links in the reader's frame
+through WebView2's own input: the test's scheme with the targets
+`_blank`, `_self` and `_top`, and `ms-settings:display` and
+`tel:+15550100` with `_blank` and `_self`. For `ms-settings:` and
+`tel:` it observes the handlers alone: it has no observer of the
+programs Windows has for them.
+
+It ran on the VM's desktop (Windows 11 Pro, build 26300, WebView2
+158.0.4370.45) in a test program under the check's own names, with its
+data in the test's folder: not the VM's install, and no mail.
+
+| Run | What it showed |
+| --- | --- |
+| The test alone, the policy on | passed. The control: the file held `x-frostmail-live-registered:control`. Each `_blank` link: "a link was not opened", with the address as written and the opener's reason ("the scheme … is not allowed"). Each `_self` link: "a navigation was refused", with the address as written. The `_top` link: the handlers received nothing. After the second control the file held the 2 controls alone; the opener's log had 0 new lines; 1 window before and after; the page stayed at the app's address |
+| The whole suite, the policy on | 0 failed, with this test after `TestTheNextWebViewRefusesToo`, on the web view Wails made next: the same lines |
+| `FROSTMAIL_LIVE_SKIP=newwindow` | failed, on "no handler received the link" for the 3 `_blank` links. The file held the 2 controls alone |
+| `FROSTMAIL_LIVE_SKIP=navigation` | failed, on "no handler received the link" for the 3 `_self` links. The file held the 2 controls alone |
+
+After the runs the scheme's key was not in the VM's registry.
+
+Pictures of the VM's screen, taken during 2 earlier runs of the test's
+first form with the new-window handler off (not kept: they show the
+desktop): a window of WebView2's own, titled "Untitled", with the
+link's address and a dialog, "This site is trying to open Windows
+Command Processor." for the test's scheme and "This site is trying to
+open Settings." for `ms-settings:display`, each with "Open" and
+"Cancel". 2 pictures during the run with the navigation handler off, 6 s
+and 13 s after its start: the frame with its link, and the frame with
+the engine's blocked-page picture; no dialog in either.
+
+**What these runs do not show.** 1 machine beside CI's runners (On
+main, below), where no failure case ran. With a handler off,
+Windows started nothing in these runs, where nobody pressed a dialog's
+"Open": the runs do not show what a press of it starts. They do not
+show what refuses the frame's own link when the navigation handler is
+off, or why no handler hears of the `_top` link. No program of
+Windows' own was watched: for `ms-settings:` and `tel:` the handlers'
+refusals are what is shown. In the run with the new-window handler off,
+the sink was asked for the page's stream requests
+(`http://wails.localhost/wails/stream/poll` and `/send`, 2 times
+each), which #528 is about; nothing here shows why.
+
+**On main (2026-12-04).** The pull request with the answers, the
+copyright line and this test (frostyard/frostmail#534) merged on
+2026-12-04 (`1b75b2ef`), on the owner's word ("Yes, merge 534"), with
+15 checks passed and 2 skipped on its last commit and no review on it.
+CI's run on main for the merge commit: all 12 jobs passed. Its job
+"Windows app (native window)" ran on a hosted runner (Windows Server
+2025 Datacenter, build 26100, WebView2 158.0.4370.45): 56 tests passed,
+none skipped and none failed. This test's lines there are the VM's: the
+control's launch written to the file; each `_blank` link "a link was not
+opened", and each `_self` link "a navigation was refused", with the
+address as written; nothing received for the `_top` link; and after the
+second control the file held the 2 controls alone, with 0 new lines in
+the opener's log and 1 window before and after.
+
 ## Later / ideas
 
 - An installer on each release: plan 0018, revised to this client, with
-  ADR-0064.
-- Signing, and updates from inside the app (ADR-0038 leaves both for
-  later).
-- Windows on arm64.
+  ADR-0064. Brian accepted both on 2026-12-04; no phase has started.
+- Signing (#530), and updates from inside the app (#531): ADR-0038
+  leaves both for later. Brian's answers with plan 0018 (2026-12-04):
+  unsigned while `v0`, and updates after signing.
+- Windows on arm64 (#532).
 - The kit's own WebView2 code in place of this plan's, when the kit has
-  it.
+  it (#533).
+- Pictures of this client for the README and the Flatpak's metainfo,
+  in place of the NSGo client's (Phase 6, The removal's record): taken
+  on 2026-12-04 with `make readme-pictures`
+  ([testing](../design/testing.md#readme-screenshots)).
 
 ## Open questions
 
@@ -1581,22 +1875,31 @@ After Phase 5 closes.
   pull request 6300 says both things: the request that is sent after a
   navigation is cancelled, and what the opener's rule needs of a request
   for a new window. A Wails that merges such an option could replace
-  the read (ADR-0070). Nobody has read an answer there yet.
+  the read (ADR-0070). Read on 2026-12-04, on Brian's word: the pull
+  request is open and not merged, its last commit is of 2026-10-18, and
+  no comment or review follows his of 2026-12-03.
 - **Phase 2's 2 differences from its "Done when":** answered. Brian
   accepted both on 2026-12-03 (Phase 2, Done).
 - **A link of a scheme the system has a program for** (`ms-settings:`,
   `tel:`): the tests press none, so nothing shows whether WebView2
   hands it to the new-window handler or to the system. Pressing one
-  opens a program on the desktop that runs the test.
+  opens a program on the desktop that runs the test. Answered (Brian,
+  2026-12-04): a live test presses one on the VM's desktop, under the
+  check's own names. It is built and run (What remained, A link of a
+  scheme the system has a program for): the handlers received each
+  link and refused it, and Windows started nothing.
 - **The page's stream requests at the proxy,** seen in 1 run after the
   browser process was ended (above): whether Wails answers them in the
-  program on the web view it makes next, and what they carry.
+  program on the web view it makes next, and what they carry. Answered
+  (Brian, 2026-12-04): an issue, #528.
 - **The picture of the VM's screen:** answered. Brian said to use the
   whole screen (2026-12-03), and it is in the record (Phase 2, The
   reader's proof).
 - **Phase 3's rows:** answered for 13 rows (Phase 3, The owner's
-  choice), and for row 8b (below). Rows 3a, 11 and 19 are still the
-  owner's.
+  choice), and for row 8b (below). Rows 3a, 11 and 19: answered
+  (Brian, 2026-12-04). Each stays as it is: the page's menus, the
+  window's size with no place, and the web view's scroll bars and form
+  controls.
 - **Row 8b, the 2 notification ids:** answered (Brian, 2026-12-03).
   With Lodge the app shows its own notes under the id `Frostmail`,
   which Wails' service writes to the user's registry at each start
@@ -1609,18 +1912,23 @@ After Phase 5 closes.
   times; nobody looked.
 - **The registry keys the test runs left on the VM** (Phase 3, What the
   test runs left): whether they are removed. Row 8a is built: a test
-  registers under a name of its own (Phase 3, The built rows).
+  registers under a name of its own (Phase 3, The built rows). Answered
+  (Brian, 2026-12-04): "Leave them".
 - **Which print dialog the app shows on Windows** (row 10a): Windows',
   with no preview and no browser's header, is built; WebView2's has a
-  preview and the header. The owner's to change.
+  preview and the header. Answered (Brian, 2026-12-04): Windows'
+  dialog, as built.
 - **The build without Wails' `production` tag** (row 16): answered.
   It is among the rows the owner chose, and it is built first.
 - **A name's lookup.** No test observes DNS, so nothing shows whether a
   web view with the sink looks a name up (a `dns-prefetch` hint).
   Chromium takes `--host-resolver-rules` to fail every lookup; with no
-  observer for it, it is not set (ADR-0071).
+  observer for it, it is not set (ADR-0071). Answered (Brian,
+  2026-12-04): an issue for an observer, #527.
 - **Telling the suite kit's planner of the sink:** the page policy the
-  kit is to take grows on both platforms (ADR-0071). Brian relays.
+  kit is to take grows on both platforms (ADR-0071), and `Shell.Print`
+  is a method the kit has not heard of. Brian relays: he asked
+  (2026-12-04) for a note of both to send.
 - **WebView2's runtime on Windows 10:** answered (Brian, 2026-12-03).
   Windows 11 has it. The installer could carry Microsoft's
   bootstrapper, which downloads a runtime whose version nobody pins,
@@ -1639,32 +1947,48 @@ After Phase 5 closes.
   check's script made under the check's names. An install over a real
   earlier install needs a place that is not his mail's: another Windows
   user on the VM, another VM, or Phase 5's own install on his word.
+- **ADR-0061 and ADR-0062** (share the mail client with NSGo; give the
+  NSGo client Frostyard's look) still read Accepted, and the client
+  they are about is gone. ADR-0063, which made that client the only
+  one, reads superseded. Answered (Brian, 2026-12-04): both read
+  superseded by ADR-0066, ADR-0068 and ADR-0069. Only their status
+  lines changed.
+- **The required check's name.** "Desktop app (Linux e2e,
+  cross-builds)" is the Wails client's job now (Phase 6, The removal's
+  record). A name that says so would need the 2 rulesets changed, which
+  is the owner's to do. Answered (Brian, 2026-12-04): "Keep the name".
 - **What the installer says of itself.** The publisher in Settings >
   Apps and the installer's company are "Frostyard", and its copyright
   line is "MIT License": NSIS wants one, and nobody chose these. The
   app is "Frostmail" where NSGo's installer wrote "FrostMail"; an
   install over that one keeps its folder, since Windows' names ignore
-  case.
+  case. Answered (Brian, 2026-12-04): the publisher stays "Frostyard",
+  and the copyright line is the LICENSE file's, "Copyright (c) 2026
+  Brian Ketelsen" (`internal/workflowcheck` holds that the 2 agree).
 - **No notices file.** NSGo's installer put `THIRD_PARTY_NOTICES.txt`
   beside the app. This installer installs none and deletes that one.
-  Whether an install carries the licenses of what it holds is not
-  decided.
+  Answered (Brian, 2026-12-04): an install carries one, made at the
+  installer's build. It is not built: #526, which names the Flatpak and
+  the `.deb` too.
 - **The compiled resources in the repository.** The program's icon is
   a compiled file that is committed, so that a build needs no resource
   compiler; `internal/workflowcheck` holds what it may contain. The
   other way is to compile it at each build, which CI's Windows job and
   the Flatpak's build would then need a compiler for. It holds no
   manifest: Wails sets the DPI awareness when the program starts, and
-  nothing else of a manifest was asked for.
+  nothing else of a manifest was asked for. Answered (Brian,
+  2026-12-04): "Keep it committed".
 - **Which of the VM's installs Phase 5 uses:** answered. Asked whether
   it is the VM's NSGo trial install with his accounts or another
   machine of his, Brian chose "The VM's install" (2026-12-03; Phase 5,
   The first step).
-- **Whether Phase 5 closes on the owner's words of 2026-12-04.** They
+- **Whether Phase 5 closes on the owner's words of 2026-12-04:** they
   confirm the 8 things in a word each and do not say that he read and
   sent mail; they leave out the notification's click and the
   attachment's save; and the VM's session began before the install he
-  ran (Phase 5, The owner's install, and his words). He was asked.
+  ran (Phase 5, The owner's install, and his words). Answered: Brian
+  said "Close on my word" on 2026-12-04 (Phase 5, On main, and closed
+  on the owner's word).
 
 ## References
 

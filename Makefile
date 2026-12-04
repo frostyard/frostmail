@@ -77,7 +77,7 @@ install: build ## Install maild and mailctl for this user and (re)start maild as
 	systemctl --user enable maild.service
 	systemctl --user restart maild.service
 
-install-app: nsgo-build ## Package the app as a local Flatpak and install it for this user (ADR-0013)
+install-app: wails-build ## Package the app as a local Flatpak and install it for this user (ADR-0013; the client is built in nsl)
 	packaging/flatpak/install.sh
 
 # The Flatpak's offline sources (docs/adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md):
@@ -154,7 +154,7 @@ else
 	go test -race $(RACE_FLAGS) $$pkgs
 endif
 
-ci: verify nsgo-test nsgo-build nsgo-build-windows wails-ui-check wails-build wails-build-windows wails-test wails-live ## verify plus race tests and the app checks
+ci: verify wails-ui-check wails-build wails-build-windows wails-test wails-live ## verify plus race tests and the app checks
 	$(MAKE) --no-print-directory race
 
 vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
@@ -163,7 +163,7 @@ vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
 zones: ## Regenerate internal/calendar/zones_gen.go from CLDR's pinned windowsZones.xml (network)
 	go run ./tools/zonesgen
 
-app-build: nsgo-build ## Build the app binary into build/frostmail-nsgo
+app-build: wails-build ## Build the app, the Wails client, into build/frostmail-wails (nsl)
 
 # web-build makes Lodge's mail app in build/web (docs/specs/lodge-app.md, The
 # web build; ADR-0068): the Wails client's React UI, built by Vite in its
@@ -288,15 +288,14 @@ bump: ## Tag the candidate's commit as the release and push the tag (CANDIDATE=v
 # does.
 app-test: ## Run the desktop app's Go tests and the Windows notifier's Rust tests
 	go test ./internal/desktop/...
-	cd cmd/frostmail-nsgo && go test ./...
 	$(IN_NSL) 'cd app/notify && cargo test --release'
 
 # Windows CI builds the notifier (ADR-0038); here it is only type-checked.
 app-check-windows: ## Type-check the notifier for Windows (nsl)
 	$(IN_NSL) 'export CARGO_TARGET_DIR="$$CARGO_TARGET_DIR-windows" && cd app/notify && cargo check --release --target x86_64-pc-windows-msvc'
 
-app-dev: build nsgo-build ## Run maild and the built app on fixture-free local state
-	scripts/dev-app.sh
+app-dev: build wails-build ## Run maild and the built app on fixture-free local state (nsl)
+	$(IN_NSL) scripts/dev-app.sh
 
 app-run: app-dev ## Alias for app-dev
 
@@ -342,7 +341,7 @@ clean: ## Remove build output
 # machine (dev/nsl/provision.sh), as the loader's do, and CI runs them with
 # IN_NSL='sh -c'. The UI builds into frontend/dist, which the Go program
 # embeds.
-.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-build-windows wails-syso wails-test wails-live wails-shot lodge-ui-app lodge-ui-smoke
+.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-build-windows wails-syso wails-test wails-live wails-shot readme-pictures lodge-ui-app lodge-ui-smoke
 WAILS := cmd/frostmail-wails
 WAILS_UI = cd $(WAILS)/frontend && pnpm install --frozen-lockfile --silent
 wails-ui: ## Build the Wails client's UI into cmd/frostmail-wails/frontend/dist (nsl)
@@ -374,8 +373,8 @@ WAILS_WINDOWS := GOOS=windows GOARCH=amd64 CGO_ENABLED=0
 wails-syso: ## Compile the Windows program's icon into cmd/frostmail-wails/frostmail_windows_amd64.syso (nsl, windres)
 	$(IN_NSL) 'cd packaging/windows && x86_64-w64-mingw32-windres -O coff -o ../../$(WAILS)/frostmail_windows_amd64.syso frostmail.rc'
 
-wails-build-windows: wails-ui ## Cross-compile the Wails client into build/windows/frostmail-wails.exe (a GUI program, no cgo)
-	$(IN_NSL) 'cd $(WAILS) && $(WAILS_WINDOWS) go vet . && $(WAILS_WINDOWS) go vet -tags integration,production . && $(WAILS_WINDOWS) go build -tags production -trimpath -ldflags "-s -w -H windowsgui -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/windows/frostmail-wails.exe .'
+wails-build-windows: wails-ui ## Cross-compile the Wails client into build/windows/frostmail.exe (a GUI program, no cgo)
+	$(IN_NSL) 'cd $(WAILS) && $(WAILS_WINDOWS) go vet . && $(WAILS_WINDOWS) go vet -tags integration,production . && $(WAILS_WINDOWS) go build -tags production -trimpath -ldflags "-s -w -H windowsgui -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/windows/frostmail.exe .'
 
 wails-test: ## Vet and test the Wails client's Go shell (nsl)
 	$(IN_NSL) 'cd $(WAILS) && go vet . && go vet -tags integration,production . && go test .'
@@ -412,45 +411,13 @@ wails-shot: build wails-build ## Take pictures of the Wails client on made-up ma
 	go build -o build/uifixture ./tools/uifixture
 	$(IN_NSL) 'APP_BINARY=build/frostmail-wails COMPOSITOR=$(COMPOSITOR) scripts/wails-shot.sh build/wails-shots $(STEPS)'
 
-.PHONY: nsgo-build nsgo-build-windows nsgo-test nsgo-live nsgo-pictures webkit-check
-nsgo-build: ## Build the desktop app, the NSGo client, into build/frostmail-nsgo
-	scripts/build-nsgo-native.sh build/frostmail-nsgo
-
-nsgo-build-windows: ## Cross-compile the NSGo client into build/windows/frostmail.exe (a GUI program)
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 scripts/build-nsgo-native.sh build/windows/frostmail.exe
-
-nsgo-test: ## Exercise the NSGo client's workflows headless on fixture mail
-	cd cmd/frostmail-nsgo && go test -tags integration ./...
-
-# The same suite in a real Linux window (plan 0016, rule 10). Xvfb gives it a
-# screen of one size on every host and keeps its windows off the desktop.
-# GDK_BACKEND=x11 is what keeps them off: without it GTK tries Wayland first,
-# and with WAYLAND_DISPLAY unset it still finds a desktop's compositor at the
-# default socket, wayland-0. NSGo's test command has no -tags flag, so the
-# integration tag goes through GOFLAGS. GTK reads testdata/xdg's settings
-# file last of the system's: it stops the text caret's blinking. Pictures go
-# to cmd/frostmail-nsgo/.nsgo/test/screenshots/linux, which git ignores.
-NSGO_LIVE = env -u WAYLAND_DISPLAY GDK_BACKEND=x11 XDG_SESSION_TYPE=x11 GOFLAGS=-tags=integration \
-	XDG_CONFIG_DIRS=/etc/xdg:$(CURDIR)/cmd/frostmail-nsgo/testdata/xdg \
-	xvfb-run -a -s "-screen 0 1600x1200x24" go tool nsgo test -target linux
-nsgo-live: ## Run the shared client's workflows in a real Linux window, under Xvfb
-	@command -v xvfb-run >/dev/null 2>&1 || { echo "make nsgo-live needs xvfb-run (the xvfb package)"; exit 1; }
-	cd cmd/frostmail-nsgo && $(NSGO_LIVE) .
-
-nsgo-pictures: webkit-check ## Take the kept pictures of the client's main views again (cmd/frostmail-nsgo/comparison/linux)
-	@command -v xvfb-run >/dev/null 2>&1 || { echo "make nsgo-pictures needs xvfb-run (the xvfb package)"; exit 1; }
-	cd cmd/frostmail-nsgo && $(NSGO_LIVE) -run '^TestPictures' -screenshots comparison/linux .
-
-# A message's page is HTML in WebKitGTK 6.0. Without it the page shows
-# "WebView is not available on Linux", and a picture of it is not the app's
-# rendering, so a run without it cannot be the evidence a look change is
-# committed from. CI installs libwebkitgtk-6.0-4; LD_LIBRARY_PATH is where a
-# run from an extracted root finds it, the multiarch directories where an
-# install does, and ld.so.cache knows a library installed elsewhere.
-webkit-check:
-	@for d in $$(printf '%s' "$$LD_LIBRARY_PATH" | tr ':' ' ') /usr/lib/x86_64-linux-gnu /usr/local/lib/x86_64-linux-gnu /lib/x86_64-linux-gnu; do \
-		[ -e "$$d/libwebkitgtk-6.0.so.4" ] && exit 0; \
-	done; \
-	echo "make nsgo-pictures needs WebKitGTK 6.0 (libwebkitgtk-6.0-4): without it a message's page is a placeholder, not the app's rendering, and pictures taken then are not evidence"; \
-	exit 1
-
+# The README's pictures (docs/images), into build/readme-pictures: a run in
+# GTK's dark theme for main.png, and a run in the light one for the others
+# (scripts/readme-pictures.steps). A person looks at each picture before it
+# replaces the one in docs/images (docs/design/testing.md, README screenshots).
+README_SHOT := APP_BINARY=build/frostmail-wails COMPOSITOR=1 SIZE=1280x820 scripts/wails-shot.sh build/readme-pictures scripts/readme-pictures.steps
+readme-pictures: build wails-build ## Take the README's pictures of the Wails client into build/readme-pictures (nsl)
+	go build -o build/uifixture ./tools/uifixture
+	rm -rf build/readme-pictures
+	$(IN_NSL) 'DARK=1 $(README_SHOT)'
+	$(IN_NSL) '$(README_SHOT)'

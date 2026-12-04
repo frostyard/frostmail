@@ -15,11 +15,14 @@ import (
 // are gone, and nothing that runs may still call one of them: a caller left
 // behind fails only when someone runs it.
 
-// nsgoWebBuild names what built, checked or ran the NSGo web build.
-var nsgoWebBuild = []struct {
+// A named call is a pattern of a line that runs something, and what it runs.
+type namedCall struct {
 	pattern *regexp.Regexp
 	what    string
-}{
+}
+
+// nsgoWebBuild names what built, checked or ran the NSGo web build.
+var nsgoWebBuild = []namedCall{
 	{regexp.MustCompile(`\bnsgo-lodge-app\b`), "make nsgo-lodge-app, which staged the NSGo web build"},
 	{regexp.MustCompile(`\bnsgo-smoke\b`), "dev/lodge/nsgo-smoke.py, the NSGo web build's browser test"},
 	{regexp.MustCompile(`\bGOOS=js\b|\bGOARCH=wasm\b`), "a build of Go code for js/wasm"},
@@ -34,6 +37,13 @@ var nsgoWebBuild = []struct {
 // workflow's name, of a job or of a step: the job "App UI (make ui-check)"
 // keeps the name of the required check, and runs the React UI's checks.
 func nsgoWebBuildCallers(name, text string) []string {
+	return callers(name, text, nsgoWebBuild)
+}
+
+// callers lists the lines of a Makefile or a workflow that match one of the
+// named calls, by nsgoWebBuildCallers' rule for what a comment and a name
+// are.
+func callers(name, text string, calls []namedCall) []string {
 	var problems []string
 	for i, line := range strings.Split(text, "\n") {
 		code := line
@@ -46,7 +56,7 @@ func nsgoWebBuildCallers(name, text string) []string {
 				continue
 			}
 		}
-		for _, n := range nsgoWebBuild {
+		for _, n := range calls {
 			if n.pattern.MatchString(code) {
 				problems = append(problems, name+":"+strconv.Itoa(i+1)+" names "+n.what+": "+strings.TrimSpace(line))
 			}

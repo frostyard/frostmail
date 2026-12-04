@@ -88,18 +88,12 @@ window.
 - **Body:** the TipTap editor, 16px vertical and 20px horizontal padding,
   14/21 `--text-primary`; it scrolls; it fills the space between the header
   (and format bar) and the attachments.
-  - Backspace deletes the rune before the caret: a character of several
-    runes (a letter and its accent, a joined emoji, a flag) goes 1 rune at
-    a time, as an input method counts when it takes back what it typed.
-    Delete deletes the whole character at the caret, also from inside it;
-    a character is a grapheme cluster of Unicode's text segmentation
-    (UAX #29), such as a letter with its marks, a joined emoji or a flag,
-    and an inline image or line break is one alone. At a block's start or end,
-    and over a selection, the editor's own commands act: they join or lift
-    the block, or delete the selection
-    (`cmd/frostmail-nsgo/compose_keys.go`). While the keyboard is in the
-    body, Ctrl+Backspace (Option+Backspace on macOS) deletes the word
-    before the caret.
+  - Backspace and Delete are the editor's own, as the web view gives
+    them: the app adds no rule for a character of several runes (a letter
+    and its accent, a joined emoji, a flag). The NSGo client had one,
+    Backspace by 1 rune and Delete by a whole character, and it went with
+    that client
+    ([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6).
 - **Attachments (`ComposeAttachments`, only when there are any):**
   `--bg-banner`, 1px `--separator` top, 8px vertical and 12px horizontal
   padding, chips wrapping with 8px gaps, then the total pushed to the right.

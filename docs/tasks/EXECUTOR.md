@@ -44,10 +44,10 @@ You are implementing one task card. The card is the whole job.
 
 ## TypeScript conventions
 
-`app/` holds only the loader of the NSGo client's web build in Lodge
-(docs/design/app.md); the client itself is Go (`cmd/frostmail-nsgo`).
+The TypeScript is the React UI of the desktop app and of Lodge's mail
+app (`cmd/frostmail-wails/frontend`; docs/design/app.md).
 
 - Strict mode, no `any`, no non-null assertions (`!`).
-- The loader reaches the shell only through `@frostyard/lodge-client`, and
-  maild not at all: the client does.
+- The UI reaches Wails' runtime only in `src/shell/`, and Lodge's shell
+  only in `src/lodge`.
 - Never set `innerHTML`; build elements and set `textContent`.
