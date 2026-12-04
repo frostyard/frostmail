@@ -16,7 +16,8 @@ type Names interface {
 
 // Line writes an entry as a client's console shows it: its source (the
 // account's name, "maild" for an entry of no account) and its text. Every
-// word comes from this function or from names; the entry holds no text.
+// word comes from this function or from names, except a draftcopykept
+// entry's mailbox path, which the entry holds (ADR-0065).
 func Line(e api.ActivityEntry, names Names) (source, text string) {
 	source = "maild"
 	if e.AccountID != nil {
