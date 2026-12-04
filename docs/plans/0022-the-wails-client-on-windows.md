@@ -22,7 +22,8 @@
   proof); they are merged (#503), and CI's Windows job ran them on
   main (Phase 2, On main). Phase 3's first step, the table, is
   written from readings and a run on the VM (Phase 3, The first step);
-  the owner has not chosen its rows, and none is built.
+  the owner chose the rows to build ("Yes, as proposed", 2026-12-03;
+  Phase 3, The owner's choice), and none is built yet.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -855,9 +856,18 @@ a Lodge; a second screen or a screen that is not at 96 DPI; a person's
 hand on any of it. Row 16 on Linux: the Flatpak's own program, and
 the inspector itself.
 
-**The owner's choice:** not made yet. Proposed for building: 1a, 2a,
-2b, 2c, 3b, 4, 7, 8a, 10a, 12, 16, 17 and 18; left to his word: 3a, 8b,
-11 and 19; left out: 2d, 5, 14.
+**The owner's choice** (Brian, 2026-12-03). He was shown the proposal:
+to build 1a, 2a, 2b, 2c, 3b, 4, 7, 8a, 10a, 12, 16, 17 and 18; his to
+decide, 3a, 8b, 11 and 19; left out, 2d, 5 and 14. Asked "Build the
+rows I proposed for Phase 3?", he said: "Yes, as proposed". So:
+
+- **Built in this phase:** 1a, 2a, 2b, 2c, 3b, 4, 7, 8a, 10a, 12, 16,
+  17 and 18.
+- **Not built until he says:** 3a (the page's menus stay meanwhile), 8b
+  (with Phase 4), 11 and 19 (each stays as it is meanwhile).
+- **Left out:** 2d, 5 and 14.
+- Rows 6, 9, 13 and 15 propose no change; their runs (6, 13, 15, and
+  8c, 10b) are still to do, and row 9's is Phase 4's.
 
 ## Phase 4 — The installer (M)
 
@@ -972,16 +982,13 @@ After Phase 5 closes.
 - **The picture of the VM's screen:** answered. Brian said to use the
   whole screen (2026-12-03), and it is in the record (Phase 2, The
   reader's proof).
-- **Phase 3's rows:** which are built (Phase 3, The first step, The
-  owner's choice). The owner's.
+- **Phase 3's rows:** answered for 13 rows (Phase 3, The owner's
+  choice). Rows 3a, 8b, 11 and 19 are still the owner's.
 - **The registry keys the test runs left on the VM** (Phase 3, What the
   test runs left): whether they are removed, and row 8a, so that a test
   never registers under the app's name.
-- **The build without Wails' `production` tag** (row 16): the script
-  that builds the Linux release's client builds it so, and a run of
-  that build showed "Inspect Element" (Phase 3, Row 16's run on
-  Linux). Whether its fix waits for Phase 3's choice or goes first is
-  the owner's.
+- **The build without Wails' `production` tag** (row 16): answered.
+  It is among the rows the owner chose, and it is built first.
 - **A name's lookup.** No test observes DNS, so nothing shows whether a
   web view with the sink looks a name up (a `dns-prefetch` hint).
   Chromium takes `--host-resolver-rules` to fail every lookup; with no
