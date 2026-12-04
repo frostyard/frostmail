@@ -86,7 +86,8 @@ pass.
 
 Plan 0016 ([a shared look for the NSGo apps](docs/plans/0016-a-shared-look-for-the-nsgo-apps.md))
 and [ADR-0062](docs/adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md)
-(Accepted, 2026-11-24) gave the NSGo client
+(Accepted, 2026-11-24; superseded by ADR-0066, ADR-0068 and ADR-0069
+on 2026-12-04, as ADR-0061 is) gave the NSGo client
 ([ADR-0061](docs/adr/0061-share-the-mail-client-with-nsgo.md)) Frostyard's
 look from a kit that FrostMail, Frostnotes and PocketGo shared,
 `github.com/frostyard/frostui/workspaceui`. Its Phases 0 to 3 are done
@@ -246,8 +247,9 @@ view's data folder, the app's own rule for its last window, a test's
 own name to Windows, a first size that fits the screen, Windows'
 accent, the count on the taskbar, Windows' caption buttons in every
 window, AltGr, the system menu on a title bar, a text field's menu, and
-print by Windows' dialog. Rows 3a, 11 and 19 are still Brian's to
-choose. Phase 4, the installer, is closed (2026-12-03; #513):
+print by Windows' dialog. Rows 3a, 11 and 19 stay as they are, on
+Brian's choice of 2026-12-04 (plan 0022, What remained, and the owner's
+answers, which holds his answer to each item the plan left open). Phase 4, the installer, is closed (2026-12-03; #513):
 Frostmail's own NSIS script (`packaging/windows/frostmail.nsi`) installs
 the Wails client, `tools/nsgoinstaller` is gone, and a check build ran on
 the Windows VM, where the first 4 lines of "Done when" are shown and the
