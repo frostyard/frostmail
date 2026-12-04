@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -118,19 +119,40 @@ func itKeptEntries(h *itHarness, after, accountID int64) []api.ActivityEntry {
 	return out
 }
 
-// itDeleteAll removes every message of a mailbox through s.
-func itDeleteAll(ctx context.Context, s *imapx.Session, path string) error {
+// itExpungeExact deletes only the messages of path whose single Message-ID
+// is one of ids. It never deletes another test's or the fixture's mail.
+func itExpungeExact(ctx context.Context, s *imapx.Session, path string, ids ...string) error {
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
 	if _, err := s.Select(ctx, path); err != nil {
 		return err
 	}
 	uids, err := s.UIDs(ctx)
-	if err != nil || len(uids) == 0 {
+	if err != nil {
 		return err
 	}
-	if err := s.StoreFlags(ctx, uids, []string{`\Deleted`}, nil); err != nil {
+	var del []uint32
+	for _, uid := range uids {
+		raw, err := s.FetchRaw(ctx, uid)
+		if errors.Is(err, imapx.ErrNoMessage) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if want[itMessageID(raw)] {
+			del = append(del, uid)
+		}
+	}
+	if len(del) == 0 {
+		return nil
+	}
+	if err := s.StoreFlags(ctx, del, []string{`\Deleted`}, nil); err != nil {
 		return err
 	}
-	return s.Expunge(ctx, uids)
+	return s.Expunge(ctx, del)
 }
 
 // TestDraftCopyKeptAfterRoleChangeOnDovecot is plan 0019 Phase 2's role-change
@@ -143,18 +165,35 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 	ctx := t.Context()
 	run := itRunID(t)
 
+	// A pre-existing message in the Drafts mailbox: the cleanup must put the
+	// renamed mailbox back without touching it.
+	setup := itRaw4(t)
+	preexistingID := itSyntheticID(run, "preexisting")
+	preexistingUID, err := setup.Append(ctx, "Drafts", itSyntheticMessage(preexistingID), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preexistingUID == 0 {
+		t.Fatal("the pre-existing message got no UID")
+	}
+
 	d := h.draftTo("Integration: draft copy after a Drafts role change")
 	saved := itDraftCopy(t, h, d.ID, 0)
 	if saved.ServerPath != "Drafts" {
 		t.Fatalf("the copy was saved at %q, want Drafts", saved.ServerPath)
 	}
+	if saved.ServerUID == preexistingUID {
+		t.Fatalf("the copy reused the pre-existing message's UID %d", preexistingUID)
+	}
 
 	// The role change uses its own session: a session that had the mailbox
 	// selected sees it renamed, so later commands on it name the old mailbox.
 	mover := itRaw4(t)
-	if _, err := mover.Select(ctx, saved.ServerPath); err != nil {
+	oldSel, err := mover.Select(ctx, saved.ServerPath)
+	if err != nil {
 		t.Fatal(err)
 	}
+	oldValidity := oldSel.UIDValidity
 	copyRaw, err := mover.FetchRaw(ctx, saved.ServerUID)
 	if err != nil {
 		t.Fatalf("read the copy at UID %d: %v", saved.ServerUID, err)
@@ -173,39 +212,68 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 	if err := mover.Rename(ctx, "Drafts", movedPath); err != nil {
 		t.Fatal(err)
 	}
-	s := itRaw4(t)
 	created := false
-	t.Cleanup(func() {
-		// t.Context is canceled before cleanups run, and the test's own
-		// session may have seen the mailbox it worked in deleted.
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		c, err := imapx.Open(ctx, itDial4(t))
-		if err != nil {
-			t.Logf("cleanup: open a session: %v", err)
-			return
-		}
-		defer c.Close()
-		if created {
-			// Deleting the mailbox also deletes the seeded messages.
-			if err := c.Delete(ctx, "Drafts"); err != nil {
-				t.Logf("cleanup: delete the fresh Drafts: %v", err)
+	var seeded []string
+	// Restore the name at once, before any later command can fail. Only the
+	// test's own messages are removed; the renamed mailbox keeps all other
+	// mail, and the fresh Drafts is this test's own mailbox.
+	var restoreOnce sync.Once
+	restore := func() {
+		restoreOnce.Do(func() {
+			// t.Context is canceled before cleanups run.
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			c, err := imapx.Open(ctx, itDial4(t))
+			if err != nil {
+				t.Logf("cleanup: open a session: %v", err)
+				return
 			}
-		}
-		if err := itDeleteAll(ctx, c, movedPath); err != nil {
-			t.Logf("cleanup: empty %s: %v", movedPath, err)
-		}
-		if _, err := c.Select(ctx, "INBOX"); err != nil {
-			t.Logf("cleanup: select INBOX: %v", err)
-		}
-		if err := c.Rename(ctx, movedPath, "Drafts"); err != nil {
-			t.Logf("cleanup: restore Drafts from %s: %v", movedPath, err)
-		}
-	})
+			defer c.Close()
+			if err := itExpungeExact(ctx, c, movedPath, saved.MessageID); err != nil {
+				t.Logf("cleanup: remove the test's copy in %s: %v", movedPath, err)
+			}
+			if created {
+				if err := itExpungeExact(ctx, c, "Drafts", seeded...); err != nil {
+					t.Logf("cleanup: remove the test's seeded messages: %v", err)
+				}
+				// Leave the selected mailbox first: deleting the selected one
+				// ends the session before the rename below.
+				if _, err := c.Select(ctx, "INBOX"); err != nil {
+					t.Logf("cleanup: select INBOX: %v", err)
+				}
+				// The fresh mailbox itself is the test's artifact.
+				if err := c.Delete(ctx, "Drafts"); err != nil {
+					t.Logf("cleanup: delete the fresh Drafts: %v", err)
+				}
+			}
+			if err := c.Rename(ctx, movedPath, "Drafts"); err != nil {
+				t.Logf("cleanup: restore Drafts from %s: %v", movedPath, err)
+			}
+		})
+	}
+	t.Cleanup(restore)
+	s := itRaw4(t)
 	if err := s.Create(ctx, "Drafts"); err != nil {
 		t.Fatal(err)
 	}
 	created = true
+	newSel, err := s.Select(ctx, "Drafts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	newValidity := newSel.UIDValidity
+	if oldValidity == 0 || newValidity == 0 || oldValidity == newValidity {
+		t.Fatalf("the role change kept one mailbox instance: %q UIDVALIDITY %d, %q UIDVALIDITY %d", saved.ServerPath, oldValidity, "Drafts", newValidity)
+	}
+	// The mailbox that left the name still holds the copy under its old
+	// UIDVALIDITY; the fresh Drafts is a distinct mailbox instance.
+	movedSel, err := s.Select(ctx, movedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if movedSel.UIDValidity != oldValidity {
+		t.Fatalf("%s UIDVALIDITY = %d, want the saved mailbox's %d", movedPath, movedSel.UIDValidity, oldValidity)
+	}
 
 	// Read the roles from the real setup: the fresh mailbox is Drafts and
 	// the mailbox that left the name is not.
@@ -231,12 +299,14 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 		if _, err := s.Append(ctx, "Drafts", itSyntheticMessage(filler), nil); err != nil {
 			t.Fatalf("append filler %d: %v", uid, err)
 		}
+		seeded = append(seeded, filler)
 	}
 	unrelatedID := itSyntheticID(run, "unrelated")
 	unrelatedUID, err := s.Append(ctx, "Drafts", itSyntheticMessage(unrelatedID), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	seeded = append(seeded, unrelatedID)
 	if unrelatedUID != saved.ServerUID {
 		t.Fatalf("the unrelated message got UID %d, want the recorded copy's UID %d", unrelatedUID, saved.ServerUID)
 	}
@@ -298,9 +368,27 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 		t.Fatalf("draftcopykept reason = %v, want notproven; entry %+v", kept.Reason, kept)
 	}
 
-	t.Logf("role change: copy path %q UID %d Message-ID %q tag %q; moved to %q; fresh Drafts path %q; unrelated UID %d Message-ID %q; kept path %q reason %q seq %d",
-		saved.ServerPath, saved.ServerUID, saved.MessageID, saved.ServerTag, movedPath, "Drafts",
-		unrelatedUID, unrelatedID, *kept.Path, *kept.Reason, kept.Seq)
+	// Restore the role change here and prove the pre-existing message in the
+	// renamed mailbox survived. Only the sentinel itself is removed after.
+	restore()
+	check := itRaw4(t)
+	if _, err := check.Select(ctx, "Drafts"); err != nil {
+		t.Fatal(err)
+	}
+	preexistingRaw, err := check.FetchRaw(ctx, preexistingUID)
+	if err != nil {
+		t.Fatalf("the pre-existing message at UID %d did not survive the restore: %v", preexistingUID, err)
+	}
+	if got := itMessageID(preexistingRaw); got != preexistingID {
+		t.Fatalf("the pre-existing UID %d holds Message-ID %q, want %q", preexistingUID, got, preexistingID)
+	}
+	if err := itExpungeExact(ctx, check, "Drafts", preexistingID); err != nil {
+		t.Fatalf("remove the test's pre-existing sentinel: %v", err)
+	}
+
+	t.Logf("role change: saved Drafts UIDVALIDITY %d, path %q, copy UID %d Message-ID %q tag %q; pre-existing UID %d Message-ID %q survived the restore; moved instance %q UIDVALIDITY %d; fresh instance %q UIDVALIDITY %d; unrelated UID %d Message-ID %q; kept path %q reason %q seq %d",
+		oldValidity, saved.ServerPath, saved.ServerUID, saved.MessageID, saved.ServerTag, preexistingUID, preexistingID,
+		movedPath, movedSel.UIDValidity, "Drafts", newValidity, unrelatedUID, unrelatedID, *kept.Path, *kept.Reason, kept.Seq)
 }
 
 // TestDraftSavedTwiceLeavesOneCopyOnDovecot is plan 0019 Phase 2's control:
@@ -313,11 +401,16 @@ func TestDraftSavedTwiceLeavesOneCopyOnDovecot(t *testing.T) {
 	before := h.newestActivity()
 	d := h.draftTo("Integration: a draft saved twice")
 	first := itDraftCopy(t, h, d.ID, 0)
+	if first.ServerPath != "Drafts" {
+		t.Fatalf("the first save was recorded at %q, want Drafts", first.ServerPath)
+	}
 
 	s := itRaw4(t)
-	if _, err := s.Select(ctx, first.ServerPath); err != nil {
+	firstSel, err := s.Select(ctx, first.ServerPath)
+	if err != nil {
 		t.Fatal(err)
 	}
+	validity := firstSel.UIDValidity
 	firstRaw, err := s.FetchRaw(ctx, first.ServerUID)
 	if err != nil {
 		t.Fatalf("read the first copy at UID %d: %v", first.ServerUID, err)
@@ -337,8 +430,16 @@ func TestDraftSavedTwiceLeavesOneCopyOnDovecot(t *testing.T) {
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		if err := itDeleteAll(ctx, s, first.ServerPath); err != nil {
-			t.Logf("cleanup: empty %s: %v", first.ServerPath, err)
+		// Only this draft's own copies may leave Drafts; the fixture's and
+		// other tests' mail stays.
+		c, err := imapx.Open(ctx, itDial4(t))
+		if err != nil {
+			t.Logf("cleanup: open a session: %v", err)
+			return
+		}
+		defer c.Close()
+		if err := itExpungeExact(ctx, c, first.ServerPath, first.MessageID); err != nil {
+			t.Logf("cleanup: remove the test's copies in %s: %v", first.ServerPath, err)
 		}
 	})
 
@@ -348,6 +449,9 @@ func TestDraftSavedTwiceLeavesOneCopyOnDovecot(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := itDraftCopy(t, h, d.ID, first.ServerUID)
+	if second.ServerPath != "Drafts" {
+		t.Fatalf("the second save was recorded at %q, want Drafts", second.ServerPath)
+	}
 	if second.ServerTag == first.ServerTag {
 		t.Fatalf("both saves carry tag %q", first.ServerTag)
 	}
@@ -365,6 +469,17 @@ func TestDraftSavedTwiceLeavesOneCopyOnDovecot(t *testing.T) {
 		uids = got
 		return len(got) == 1 && got[0] == second.ServerUID
 	})
+	// The surviving second UID is the draft's copy by its exact Message-ID.
+	survivor, err := s.FetchRaw(ctx, second.ServerUID)
+	if err != nil {
+		t.Fatalf("read the surviving second copy at UID %d: %v", second.ServerUID, err)
+	}
+	if got := itMessageID(survivor); got != second.MessageID {
+		t.Fatalf("the surviving second UID %d holds Message-ID %q, want %q", second.ServerUID, got, second.MessageID)
+	}
+	if first.ServerUID == second.ServerUID {
+		t.Fatalf("both saves recorded UID %d", first.ServerUID)
+	}
 	if _, err := s.FetchRaw(ctx, first.ServerUID); !errors.Is(err, imapx.ErrNoMessage) {
 		t.Fatalf("the replacement left the first copy at UID %d: %v", first.ServerUID, err)
 	}
@@ -387,6 +502,7 @@ func TestDraftSavedTwiceLeavesOneCopyOnDovecot(t *testing.T) {
 			len(kept), len(entries), kept)
 	}
 
-	t.Logf("double save: first UID %d tag %q, second UID %d tag %q, Message-ID %q; Drafts copies %v (count %d); window entries %d, kept 0",
-		first.ServerUID, first.ServerTag, second.ServerUID, second.ServerTag, second.MessageID, uids, len(uids), len(entries))
+	t.Logf("double save: Drafts UIDVALIDITY %d; first UID %d tag %q, second UID %d tag %q, Message-ID %q; both saves recorded at %q; surviving copies %v (count %d); window entries %d, kept 0",
+		validity, first.ServerUID, first.ServerTag, second.ServerUID, second.ServerTag, second.MessageID,
+		second.ServerPath, uids, len(uids), len(entries))
 }
