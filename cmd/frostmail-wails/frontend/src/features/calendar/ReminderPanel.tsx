@@ -1,11 +1,12 @@
 // The reminder window's content (docs/specs/pim-ui.md, Reminder window).
 
-import { Check, ChevronDown, X } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { type CSSProperties, useState } from "react";
 import { calendarColor } from "../../lib/eventText";
 import { reminderWhen, snoozeChoices } from "../../lib/reminderText";
 import type { Reminder } from "../../rpc/gen/api";
 import { ContextMenu } from "../../shell/ContextMenu";
+import { CloseButton } from "../../shell/WindowButtons";
 
 /** ReminderPanelProps are the reminder window's inputs. */
 export interface ReminderPanelProps {
@@ -48,14 +49,12 @@ export function ReminderPanel(props: ReminderPanelProps) {
         <h1 data-drag-region className="text-[13px]/[16px] font-semibold">
           Reminders
         </h1>
-        <button
-          type="button"
-          aria-label="Close"
+        <CloseButton
+          onClose={props.onClose}
+          edge="3"
+          size={14}
           className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-selection-inactive"
-          onClick={props.onClose}
-        >
-          <X size={14} />
-        </button>
+        />
       </header>
       {props.reminders.length === 0 && (
         <p className="flex min-h-0 flex-1 items-center justify-center text-secondary">No Reminders</p>

@@ -319,6 +319,17 @@ func (s *Shell) ShowWindowMenu(ctx context.Context) error {
 	return nil
 }
 
+// Print shows the system's print dialog for the calling window's page,
+// where the shell has one to show, and reports whether it did. With false
+// the page prints its own way (window.print).
+func (s *Shell) Print(ctx context.Context) (bool, error) {
+	w, err := window(ctx)
+	if err != nil {
+		return false, err
+	}
+	return s.h.printPage(w)
+}
+
 // Chrome says how the desktop draws a window's frame and colors, so the
 // page's title bars follow it (chrome.go).
 func (s *Shell) Chrome() Chrome { return s.h.chrome() }

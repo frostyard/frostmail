@@ -10,7 +10,7 @@
 // Windows' caption buttons, full height at the strip's right edge
 // (ADR-0038).
 
-import { IconButton, type WindowPlatform, windowPlatform } from "@frostyard/lodge-ui/react";
+import { IconButton, type WindowPlatform } from "@frostyard/lodge-ui/react";
 import {
   Archive,
   Bell,
@@ -49,7 +49,7 @@ import type { CalendarPane, NarrowPane, PeoplePane, TasksPane } from "../../app/
 import type { CalendarView } from "../../lib/calendarDates";
 import { FLAG_NAMES, flagLabel } from "../../lib/flags";
 import { ContextMenu, type MenuItem } from "../../shell/ContextMenu";
-import { WindowButtons } from "../../shell/WindowButtons";
+import { WINDOW_PLATFORM, WindowButtons } from "../../shell/WindowButtons";
 import { fitItems } from "./fit";
 
 /** ToolbarCommand is what a toolbar control asks for. */
@@ -177,12 +177,6 @@ interface MenuState {
   x: number;
   y: number;
 }
-
-// WINDOW_PLATFORM is whose title bar buttons the window controls draw: Windows'
-// caption buttons on Windows, lodge-ui's own look on Linux (docs/specs/ui.md,
-// Toolbar; ADR-0038). It is read once, at load: the platform cannot change
-// while the app runs.
-const WINDOW_PLATFORM: WindowPlatform = windowPlatform();
 
 const BUTTON_CLASS =
   "flex size-7 items-center justify-center rounded-md text-secondary hover:bg-selection-inactive disabled:opacity-40";
@@ -789,9 +783,14 @@ function ReaderSegment({
       {!fixedPane && (
         // The search shrinks before the message actions (1000 to 1), from
         // 220 to 120. Below that, the room beside the To-Do Bar button,
-        // Settings and the window controls, with the gaps (168), is all it
-        // can give: no width pushes the window controls out of the window.
-        <div data-search-slot className="w-[220px] min-w-[min(120px,calc(100%_-_168px))] shrink-[1000]">
+        // Settings and the window controls, with the gaps, is all it can
+        // give: no width pushes the window controls out of the window.
+        // That room is 168 with the 3 buttons of 28, and 214 with Windows'
+        // 3 caption buttons of 46.
+        <div
+          data-search-slot
+          className={`w-[220px] shrink-[1000] ${windows ? "min-w-[min(120px,calc(100%_-_214px))]" : "min-w-[min(120px,calc(100%_-_168px))]"}`}
+        >
           {search}
         </div>
       )}

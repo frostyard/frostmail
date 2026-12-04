@@ -58,6 +58,9 @@ type hearing struct {
 	what   string // "a link opens", "a link was not opened", "a navigation was refused"
 	target string
 	why    string
+	// For "a web view's menu": the items WebView2 filled it with, and the
+	// ones it shows, as the log writes them.
+	had, has string
 }
 
 // listen is the app's log with the handlers' lines kept for the tests.
@@ -68,7 +71,7 @@ func (l listen) Enabled(context.Context, slog.Level) bool { return true }
 
 func (l listen) Handle(ctx context.Context, r slog.Record) error {
 	switch r.Message {
-	case "a link opens", "a link was not opened", "a navigation was refused":
+	case "a link opens", "a link was not opened", "a navigation was refused", "a web view's menu":
 		h := hearing{what: r.Message}
 		r.Attrs(func(a slog.Attr) bool {
 			switch a.Key {
@@ -76,6 +79,10 @@ func (l listen) Handle(ctx context.Context, r slog.Record) error {
 				h.target = a.Value.String()
 			case "why":
 				h.why = a.Value.String()
+			case "had":
+				h.had = a.Value.String()
+			case "has":
+				h.has = a.Value.String()
 			}
 			return true
 		})

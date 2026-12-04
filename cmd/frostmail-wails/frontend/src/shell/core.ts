@@ -41,6 +41,7 @@ const COMMANDS = {
   window_title: (a: Args) => ["SetWindowTitle", a.title],
   window_menu: () => ["ShowWindowMenu"],
   window_ready: () => ["WindowReady"],
+  print: () => ["Print"],
   chrome: () => ["Chrome"],
   context_menu: (a: Args) => ["ContextMenu", a.items, a.x, a.y],
   badge: (a: Args) => ["SetBadge", a.count],

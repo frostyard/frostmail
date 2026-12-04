@@ -3,7 +3,7 @@
 // panes to maild, and the Server pane to the shell, which stays usable while
 // the window has no maild (M6).
 
-import { AtSign, KeyRound, ListFilter, PenLine, ScrollText, Server, Settings2, X } from "lucide-react";
+import { AtSign, KeyRound, ListFilter, PenLine, ScrollText, Server, Settings2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { useMail } from "../data/stores";
@@ -44,6 +44,7 @@ import { RPCError } from "../rpc/transport";
 import { invoke, isDesktop } from "../shell/core";
 import { ask } from "../shell/dialog";
 import { listen } from "../shell/event";
+import { CloseButton } from "../shell/WindowButtons";
 import { getCurrentWindow } from "../shell/window";
 import { browserNotifications } from "./announce";
 import { openInBrowser } from "./settings";
@@ -164,15 +165,11 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
             setWent((n) => n + 1);
           }}
         />
-        <button
-          type="button"
-          aria-label="Close"
-          title="Close"
+        <CloseButton
+          onClose={close}
+          edge="2"
           className="flex h-7 w-7 items-center justify-center rounded-md text-secondary hover:bg-selection-inactive"
-          onClick={close}
-        >
-          <X size={16} />
-        </button>
+        />
       </div>
       <div ref={content} className="min-h-0 flex-1">
         <PaneContent pane={pane} offline={offline} />

@@ -23,7 +23,10 @@
   main (Phase 2, On main). Phase 3's first step, the table, is
   written from readings and a run on the VM (Phase 3, The first step);
   the owner chose the rows to build ("Yes, as proposed", 2026-12-03;
-  Phase 3, The owner's choice), and none is built yet.
+  Phase 3, The owner's choice), and the 13 chosen rows are built, each
+  with a test, a run on the VM or both (Phase 3, The built rows, which
+  names what no run shows). Rows 3a, 8b, 11 and 19 are still his to
+  choose.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -869,6 +872,179 @@ rows I proposed for Phase 3?", he said: "Yes, as proposed". So:
 - Rows 6, 9, 13 and 15 propose no change; their runs (6, 13, 15, and
   8c, 10b) are still to do, and row 9's is Phase 4's.
 
+### The built rows (2026-12-03)
+
+The 13 chosen rows are built. Each has a test, a record of a run on the
+Windows VM, or both, and each says which. Row 16 merged first
+(frostyard/frostmail#508); the other 12 are 1 change.
+
+**The runs.** The Windows VM of the first step (Windows 11 Pro, build
+26300, WebView2 158.0.4370.45, 1 screen of 1280x800 at 96 DPI, a work
+area of 1280x752), in the desktop's session, on 2026-12-03. 2 kinds:
+the live test program in a real WebView2 window
+(`scripts\wails-live.ps1`'s way), and the client as `make
+wails-build-windows` builds it on the fixture of the first step (a maild
+of its own with made-up mail, its own pipe, data and settings). Presses
+and keys were sent by a script, and each result is a screen picture, a
+pixel of one, or what Windows reports of a window. The pictures are not
+in the repository. No person used the window.
+
+- **16, the production tag.** **Tests:** `TestNoDeveloperTools` (live,
+  both platforms), which reads the engine's setting and Wails' mode,
+  and `TestTheWailsClientIsBuiltForProduction`
+  (`internal/workflowcheck`), which holds the tag on the build
+  commands. Built without the tag, the live test failed on both
+  platforms. **Run:** with the tag the search field's menu had no
+  "Inspect".
+- **17, the web view's data.** `WebviewUserDataPath` is
+  `%LOCALAPPDATA%\Frostmail\WebView2`; a test's instance gets a folder
+  of its own (`desktopOptions`, `desktop_windows.go`). **Test:**
+  `TestDesktopOptions`. **Run:** the fixture, whose instance is named
+  `wailsfixture`, had `EBWebView` under
+  `localappdata\Frostmail.wailsfixture\WebView2`. The app's own folder
+  was not looked at: no run was the app without an instance's name.
+- **18, the last window's closing.** `DisableQuitOnLastWindowClosed` on
+  Windows too. **Test:** `TestDesktopOptions`. **Run:** the main window
+  closed with a compose window open, and the program stayed; the
+  compose window closed, and the program ended; the fixture's maild
+  stayed.
+- **8a, a test's own name.** A test's instance is `Frostmail-test` to
+  Wails (`testAppName`). **Test:** `TestDesktopOptions`. **Run:** after
+  a run of the live tests and of the fixture, the registry had a key
+  `…\AppUserModelId\Frostmail-test`, and the key `Frostmail` held what
+  it held before. No notification was shown under that name.
+- **1a, the first size.** The first size is fitted to the screen's work
+  area (`fitWorkArea`, `chrome.go`). **Test:** `TestFitWorkArea`.
+  **Run:** on a first start the window was 1200x752 at 40,0, where it
+  was 1200x780 at y -14 in the first step's run, and `window.json` held
+  `{"width":1200,"height":752}`.
+- **4, the accent.** `Chrome.Accent` is Windows' accent
+  (`w32.GetAccentColor`). **Test:** `TestRGBHex`. **Run:** the unread
+  dot in the list was `#0078d4`, which is the VM's accent. A change of
+  the accent while the client runs was not run.
+- **7, the taskbar's count.** An overlay on the taskbar's button, drawn
+  by the shell (`badge.go`) and set by Wails' dock service. **Tests:**
+  `TestBadgeLabel`, `TestBadgeImage`, `TestBadgePNG`. **Run:** the
+  taskbar's button had a red (`#d92d20`) overlay that read "2"; the
+  count was not set beside the sidebar's. A window hidden to the tray and shown
+  again was not looked at for its count.
+- **2b, the close button stays in view.** The search field keeps back
+  214 for Windows' 3 caption buttons, where it keeps 168 on Linux, and
+  the main window's least width is 840 on Windows (`mainLeastWidth`).
+  **Test:** the toolbar's class for each platform, and the sum that
+  gives 214 and 168 (`Toolbar.platform.test.tsx`); no layout runs in
+  it. **Run:** asked for 700 by 500, the window was 840 by 500, with
+  the 3 caption buttons in view and the search field about 38 wide.
+- **2c, Windows' buttons in every window.** **Tests:**
+  `WindowButtons.test.tsx`, `ComposeToolbar.platform.test.tsx`. **Run:**
+  the compose window drew minimize, maximize and close as caption
+  buttons at its right edge; Settings drew the caption's Close, red
+  (`#c42b1c`) under the pointer to the window's edge; a press closed
+  each. The event, Activity and reminders windows were not opened.
+- **12, AltGr.** A press with AltGr is the press of its key with neither
+  Ctrl nor Alt (`keymap.ts`). **Tests:** `keymap.altgr.test.ts`, and a
+  press in the main window (`Find.test.tsx`); with the keymap's check
+  taken out, 3 of them fail. The tests' DOM answers `AltGraph` for any
+  press with Alt, which no browser does, so the tests' setup corrects
+  it (`testing/altgraph.ts`). **No run:** the VM's keyboard layout has
+  no AltGr.
+- **2a, the system menu.** A right click on a title bar shows the
+  window's own system menu at the pointer (`windowMenu`,
+  `desktop_windows.go`). **Test:** `TestTheTitleBarsMenuIsTheSystemMenu`
+  (live, Windows): it calls the shell's method, waits for a menu window
+  of the program, and reads the items' states; with
+  `FROSTMAIL_LIVE_SKIP=sysmenu` it failed on "timed out waiting for the
+  system menu". The page's part, from the right click to the shell's
+  method, is not in it: in the test program a page's call of the shell
+  is answered "unknown bound method name", and nobody looked into why.
+  **Run:** a right click on an empty part
+  of the main window's title bar showed Restore (gray), Move, Size,
+  Minimize, Maximize and Close (bold, Alt+F4) at the pointer; Maximize
+  maximized the window; the menu on the maximized window had Restore on
+  and Move, Size and Maximize gray; Restore restored it. The other
+  windows' title bars were not pressed.
+- **3b, a text field's menu.** The shell hears of a web view's menu
+  before it shows (`ContextMenuRequested`, by ADR-0070's read) and
+  takes out what is not editing or spelling, by the items' names
+  (`menuKeeps`, `chrome.go`). **Tests:** `TestMenuKeeps`, and
+  `TestATextFieldsMenuIsAMailApps` (live, Windows): WebView2 filled the
+  test's field's menu with `emoji - other - cut copy paste
+  pasteAndMatchStyle selectAll - print other - moreTools`, and it held
+  `cut copy paste pasteAndMatchStyle selectAll`; with
+  `FROSTMAIL_LIVE_SKIP=textmenu` it failed on each of `emoji`, `other`,
+  `print`, `other` and `moreTools`, which the menu then held. **Run:**
+  in the search field, on a misspelt word, the menu had 3 spelling
+  suggestions, Cut, Copy, Paste and "Paste as plain text", where
+  WebView2 had filled it with `spellcheck spellcheck spellcheck - other
+  - cut copy paste pasteAndMatchStyle - moreTools`. The compose
+  window's fields were not pressed.
+- **10a, print.** The page asks the shell first (`Shell.Print`), and on
+  Windows the shell asks the web view for Windows' print dialog
+  (`ShowPrintUI`). **Tests:** `print.test.ts` (the page asks the shell
+  first, and prints by itself where the shell does not), and
+  `TestTheWebViewPrintsByTheSystemsDialog` (live, Windows), which
+  observes only that the web view gives `ICoreWebView2_16`: no test
+  opens the dialog. **Run:** Ctrl+P on a message showed Windows' print
+  dialog, titled "Microsoft Edge WebView2 - Print", with "This app
+  doesn't support print preview" where a preview would be; printed to
+  "Microsoft Print to PDF", the file had the message with margins and
+  no header or footer. It had 2 sheets, the second empty; with the
+  print style changed so that what is not printed takes no room
+  (`app.css`), it had 1. That style is the page's on every platform.
+  **Not run:** a message longer than 1 sheet; a paper printer; a print
+  on Linux or in a browser with the changed style.
+
+**The way not taken for print.** A page rule with a margin box (`@page
+{ @bottom-right { … } }`) left the browser's header in WebView2's own
+dialog, in 1 try. WebView2's dialog has a preview, and Windows' has
+none. Which of the 2 the app shows is the owner's to change.
+
+**The live tests on Windows,** on this change's code (the test
+program's SHA-256 begins `bea22c53`), 1 run: exit 0, 50 passed, 4
+skipped (they need a symbolic link), none failed. With
+`FROSTMAIL_LIVE_SKIP=sysmenu` and with `textmenu`, on the same code
+before it was put on main's `6cbc8069`: exit 1 each, on the lines
+above.
+
+**The rows that propose no change, run the same day** on the fixture:
+
+- **13, the text size.** "Larger" in Settings made the text of the main
+  window's list and of the Settings window larger at once; "Default"
+  put both back. The other 2 sizes, the reader and the compose window
+  were not looked at.
+- **6, the tray icon.** With "Keep Frostmail in the tray" on, closing
+  the main window left no window and the process running; the icon was
+  still in the taskbar's hidden icons, and a left click on it showed
+  the main window again at its place and size. The option was turned
+  off again. With the pointer placed on the icon for 3 s no tooltip
+  showed; the pointer was placed, not moved, so this shows nothing of
+  the tooltip.
+- **10b, save and open.** The attachment's save button showed Windows'
+  save dialog, and the file written was the PDF's 782 bytes. A press on
+  the attachment reached the shell, which after the opener's check had
+  the file under the fixture's cache to open
+  (`cache\parts\m\13\2\Q4-roadmap.pdf`, 3 lines in the fixture's log
+  for 3 presses). The fixture writes an opening to a log in place of
+  making it, so no program was started. No drop of files was made.
+
+**What no run shows.** Rows 15 and 8c, which need a Lodge; a drop of
+files; a program that the system starts for an attachment; an AltGr
+press in a WebView2 window; the tray's tooltip; the system menu and
+the field's menu in the other windows; the event, Activity and
+reminders windows' Close; the taskbar's count after the window was
+hidden; a change of the accent while the client runs; a screen that is
+not at 96 DPI; a notification under the tests' name; a person's hand
+on any of it.
+
+**Beside the suite kit:** `Shell.Print` is a new method of the shell,
+added and nothing renamed; the kit's planner has not been told. Brian
+relays.
+
+**Against this phase's "Done when":** the table and the owner's choice
+are above. Of the 13 chosen rows, 12 have a test and a run, and row 12
+has tests and no run. Tests that do not reach the whole of their row
+say so above: 2a's page part, 2b's layout, 10a's dialog.
+
 ## Phase 4 — The installer (M)
 
 - `packaging/windows/` gets Frostmail's own NSIS script, which installs
@@ -985,8 +1161,11 @@ After Phase 5 closes.
 - **Phase 3's rows:** answered for 13 rows (Phase 3, The owner's
   choice). Rows 3a, 8b, 11 and 19 are still the owner's.
 - **The registry keys the test runs left on the VM** (Phase 3, What the
-  test runs left): whether they are removed, and row 8a, so that a test
-  never registers under the app's name.
+  test runs left): whether they are removed. Row 8a is built: a test
+  registers under a name of its own (Phase 3, The built rows).
+- **Which print dialog the app shows on Windows** (row 10a): Windows',
+  with no preview and no browser's header, is built; WebView2's has a
+  preview and the header. The owner's to change.
 - **The build without Wails' `production` tag** (row 16): answered.
   It is among the rows the owner chose, and it is built first.
 - **A name's lookup.** No test observes DNS, so nothing shows whether a

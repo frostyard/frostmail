@@ -71,6 +71,8 @@ export interface KeyInput {
   altKey: boolean;
   shiftKey: boolean;
   metaKey: boolean;
+  /** getModifierState is the event's own; a press made by hand has none. */
+  getModifierState?: (key: string) => boolean;
 }
 
 interface Binding {
@@ -146,8 +148,13 @@ function allowedInTextField(b: Binding): boolean {
 export function commandFor(e: KeyInput, inTextField: boolean): Command | null {
   if (e.metaKey) return null;
   const key = e.key.toLowerCase();
+  // AltGr writes a character: "@" is AltGr+Q on a German keyboard. Windows
+  // sends it as Ctrl+Alt, so its Ctrl and Alt are not the user's.
+  const altGr = e.getModifierState?.("AltGraph") === true;
+  const ctrl = e.ctrlKey && !altGr;
+  const alt = e.altKey && !altGr;
   for (const b of BINDINGS) {
-    if (b.key === key && b.ctrl === e.ctrlKey && b.alt === e.altKey && b.shift === e.shiftKey) {
+    if (b.key === key && b.ctrl === ctrl && b.alt === alt && b.shift === e.shiftKey) {
       if (inTextField && !allowedInTextField(b)) return null;
       return b.command;
     }

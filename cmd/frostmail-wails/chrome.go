@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,7 +73,7 @@ func doubleClick(action string) string {
 func (h *host) chrome() Chrome {
 	layout, action := decorationSettings()
 	left, right := buttons(layout)
-	return Chrome{Left: left, Right: right, Accent: portalAccent(), Dark: h.app.Env.IsDarkMode(), DoubleClick: doubleClick(action)}
+	return Chrome{Left: left, Right: right, Accent: h.accent(), Dark: h.app.Env.IsDarkMode(), DoubleClick: doubleClick(action)}
 }
 
 // portalAccent asks the settings portal for the desktop's accent color
@@ -127,6 +128,41 @@ func accentHex(value any) string {
 		out[i] = int(f*255 + 0.5)
 	}
 	return fmt.Sprintf("#%02x%02x%02x", out[0], out[1], out[2])
+}
+
+// rgbHex is a color written "rgb(r,g,b)", as Wails reads Windows' accent,
+// as "#rrggbb"; "" for anything else.
+func rgbHex(rgb string) string {
+	inner, ok := strings.CutPrefix(strings.TrimSpace(rgb), "rgb(")
+	if !ok {
+		return ""
+	}
+	inner, ok = strings.CutSuffix(inner, ")")
+	if !ok {
+		return ""
+	}
+	parts := strings.Split(inner, ",")
+	if len(parts) != 3 {
+		return ""
+	}
+	var out [3]int
+	for i, part := range parts {
+		n, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || n < 0 || n > 255 {
+			return ""
+		}
+		out[i] = n
+	}
+	return fmt.Sprintf("#%02x%02x%02x", out[0], out[1], out[2])
+}
+
+// fitWorkArea is a window's first size, in the units Wails takes (pixels
+// at 96 DPI), made no larger than a work area given in pixels at dpi.
+func fitWorkArea(width, height, areaWidth, areaHeight, dpi int) (int, int) {
+	if dpi <= 0 || areaWidth <= 0 || areaHeight <= 0 {
+		return width, height
+	}
+	return min(width, areaWidth*96/dpi), min(height, areaHeight*96/dpi)
 }
 
 // MenuEntry is one row of a menu the page asks the desktop to show
@@ -225,4 +261,60 @@ func allowNavigation(n navigation, devOrigin string) bool {
 		return true
 	}
 	return false
+}
+
+// menuItem is an item of a web view's own menu: the name WebView2 gives
+// its kind of command, which no language changes, or a separator.
+type menuItem struct {
+	name      string
+	separator bool
+}
+
+// menuKept says whether a command of WebView2's own menu is one a text
+// field of a mail app has: editing, and the spelling of the word under
+// the pointer. WebView2 names its commands; one it adds later has a name
+// this does not know, and is left out.
+func menuKept(name string) bool {
+	switch name {
+	case "undo", "redo", "cut", "copy", "paste", "pasteAndMatchStyle", "selectAll", "spellcheck":
+		return true
+	}
+	return false
+}
+
+// menuKeeps says which items of a web view's own menu stay: the commands
+// menuKept names, and a separator only between 2 of them.
+func menuKeeps(items []menuItem) []bool {
+	keep := make([]bool, len(items))
+	last := -1 // the last item kept, to drop a separator that ends the menu
+	for i, item := range items {
+		switch {
+		case item.separator:
+			// Kept after a command, until the next kept item shows it
+			// is between 2.
+			keep[i] = last >= 0 && !items[last].separator
+		case menuKept(item.name):
+			keep[i] = true
+		}
+		if keep[i] {
+			last = i
+		}
+	}
+	if last >= 0 && items[last].separator {
+		keep[last] = false
+	}
+	return keep
+}
+
+// menuNames writes a menu for the log: its items' names, "-" for a
+// separator.
+func menuNames(items []menuItem) []string {
+	names := make([]string, len(items))
+	for i, item := range items {
+		names[i] = item.name
+		if item.separator {
+			names[i] = "-"
+		}
+	}
+	return names
 }

@@ -119,12 +119,14 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 	if s.keeper != nil && s.keeper.kept().Maximised {
 		start = application.WindowStateMaximised
 	}
+	// No window opens larger than the screen it opens on.
+	width, height := h.fitScreen(s.width, s.height)
 	w := h.app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             s.name,
 		StartState:       start,
 		Title:            s.title,
-		Width:            s.width,
-		Height:           s.height,
+		Width:            width,
+		Height:           height,
 		MinWidth:         s.minW,
 		MinHeight:        s.minH,
 		AlwaysOnTop:      s.onTop,
@@ -155,6 +157,13 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 	// Wails makes when the window runs and again after its process fails
 	// (native_windows.go).
 	h.watchWindow(w, s.title)
+	if s.name == mainWindow {
+		// A window's taskbar button is made when it shows, and a new one
+		// has no count: the main window's gets the count again each time.
+		w.OnWindowEvent(events.Common.WindowShow, func(*application.WindowEvent) {
+			h.taskbarCount(h.unread.Load())
+		})
+	}
 	w.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		if files := e.Context().DroppedFiles(); len(files) > 0 {
 			w.EmitEvent(eventFilesDropped, files)
@@ -258,7 +267,7 @@ func closesWith(closed string) []string {
 // openMain opens the main window as the device kept it: at its last size,
 // maximized if it was (windowstate.go).
 func (h *host) openMain() {
-	s := spec{name: mainWindow, title: "Frostmail", width: mainWidth, height: mainHeight, minW: mainMinWidth, minH: mainMinHeight}
+	s := spec{name: mainWindow, title: "Frostmail", width: mainWidth, height: mainHeight, minW: mainLeastWidth, minH: mainMinHeight}
 	if path, err := windowStateFile(h.getenv); err == nil {
 		h.mu.Lock()
 		if h.keeper == nil {

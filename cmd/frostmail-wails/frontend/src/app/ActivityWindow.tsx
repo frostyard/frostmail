@@ -1,7 +1,7 @@
 // The activity window's container (ADR-0055): maild's recent activity and
 // each new entry as it comes, each account's sync state with Sync Now, and
 // a filter by level. It reads; the only thing it asks maild to do is sync.
-import { RefreshCw, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useClient } from "../data/session";
@@ -9,6 +9,7 @@ import { useMail } from "../data/stores";
 import { ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 import { isDesktop } from "../shell/core";
+import { CloseButton } from "../shell/WindowButtons";
 import { getCurrentWindow } from "../shell/window";
 import { type ActivityNames, type ActivityRow, KEEP, LEVELS, type LevelFilter, merge, shown, toRows } from "./activity";
 
@@ -133,15 +134,12 @@ export function ActivityWindow() {
             ))}
           </select>
         </label>
-        <button
-          type="button"
-          aria-label="Close"
-          title="Close"
+        <CloseButton
+          onClose={closeWindow}
+          edge="3"
+          size={14}
           className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-selection-inactive"
-          onClick={closeWindow}
-        >
-          <X size={14} />
-        </button>
+        />
       </header>
       {accounts.length > 0 && (
         <ul aria-label="Accounts" className="shrink-0 border-b border-separator py-1">

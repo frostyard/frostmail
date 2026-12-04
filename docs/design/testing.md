@@ -172,6 +172,25 @@ the main window's web view (WebKit's `enable-developer-extras`, by cgo in
 `AreDevToolsEnabled`, by COM) and Wails' debug mode from the page. Built
 without the tag, it fails on both.
 
+**Windows' own menus left off** (`FROSTMAIL_LIVE_SKIP=textmenu`,
+`sysmenu`; Windows only). `TestATextFieldsMenuIsAMailApps` presses the
+right button in a text field through WebView2's input and reads, from
+the shell's log, what WebView2 filled the field's menu with and what the
+menu holds after the shell's handler, read back from WebView2's own
+list; the tests ask that no menu be drawn. With `textmenu` the handler
+leaves the menu as it was filled, and the test fails on an item that is
+the browser's. `TestTheTitleBarsMenuIsTheSystemMenu` asks the shell for
+the window's menu as `Shell.ShowWindowMenu` does, finds the menu window
+Windows draws, asks it for its menu and reads each command's state,
+after setting 2 of them wrongly itself; with `sysmenu` the shell shows
+no menu, and the test fails on the menu that never shows. The page's
+part, from the right click to the shell's method, is not run by a test:
+a test program's page cannot call the shell, whose methods have another
+name there. The print
+dialog is not opened by a test: it is a window of another process.
+`TestTheWebViewPrintsByTheSystemsDialog` observes only that the web view
+gives the interface the shell asks the dialog of.
+
 **What the observer does not see:**
 
 - a connection past the proxy to an address that is not the canary's.

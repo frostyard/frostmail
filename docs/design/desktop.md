@@ -427,7 +427,9 @@ GNOME's own dash shows no count.
   manifest's two `--talk` names: `dbus-monitor` on the bus behind the proxy
   saw the signal with its URI, `count` 3 and `count-visible` true, and a
   call to a name the proxy does not allow failed with `ServiceUnknown`.
-- Windows shows no count yet: a taskbar overlay is later (P-113).
+- On Windows the count lies over the app's taskbar button. The Wails
+  client draws it ([On Windows' desktop](#on-windows-desktop)); the NSGo
+  client's is NSGo's (`cx.SetBadge`, `cmd/frostmail-nsgo/tray_native.go`).
 
 ## Tray icon
 
@@ -1089,6 +1091,88 @@ domain shows a line that says so.
   a panel hosts the tray icon. A
   local maild notifies by itself; the app notifies for a maild behind
   lodge.
+
+### On Windows' desktop
+
+What Windows' desktop gives the Wails client beside the page's policy is
+in `desktop_windows.go`, which exports nothing
+([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 3);
+`desktop_other.go` is its stand-in elsewhere.
+
+- **The app's end.** Wails ends an app with its last window unless told
+  not to. The shell tells it not to on Windows as on Linux
+  (`DisableQuitOnLastWindowClosed`), so the app's own rule decides
+  (`host.closed`).
+- **WebView2's data** is under `%LOCALAPPDATA%\Frostmail\WebView2`,
+  beside maild's data. Wails' default is `%APPDATA%\<the program
+  file's name>`, in the roaming folder.
+- **A test's instance has another name.** Wails' notification service
+  writes the app's name to the user's registry at every start
+  (`HKCU\Software\Classes\AppUserModelId\<name>`, with an activator
+  under `CLSID` that names the running program). With
+  `FROSTMAIL_INSTANCE` set, which the live tests and a fixture set, the
+  name is `Frostmail-test` and WebView2's data is under
+  `Frostmail.<instance>`, so a test's run never re-points the app's own
+  registration.
+- **The accent** is Windows' (`HKCU\Software\Microsoft\Windows\DWM`,
+  `AccentColor`, read by Wails' `w32`), given to the page as the portal's
+  is on Linux (`Shell.Chrome`).
+- **The count on the taskbar.** The All Inboxes count lies over the main
+  window's taskbar button (`ITaskbarList3`, `SetOverlayIcon`). The icon
+  is a picture the shell draws (`badge.go`): a red disc with the count
+  in white, "99+" above 99, at the size of Windows' small icon. No count
+  takes it off. It is set when the count changes and each time the main
+  window shows, since a new taskbar button has none. Wails' own badge
+  service goes to the window that has the focus, and to none while the
+  app is behind another.
+- **A window's first size** is no larger than the main screen's work
+  area (`fitScreen`): Wails centers a window, so one taller than the
+  work area would start with its title bar above the screen.
+- **The main window's least width** is 840 (`mainLeastWidth`), 40 over
+  the least elsewhere: Windows' caption buttons are wider than the
+  desktop's on Linux, and at 800 the toolbar's search field would have
+  no width left ([specs/ui.md](../specs/ui.md), Toolbar).
+- **Every window draws Windows' buttons.** The page draws the title bar
+  in every window, so the compose window has the 3 caption buttons and a
+  window with Close alone the caption's Close
+  (`frontend/src/shell/WindowButtons.tsx`).
+- **AltGr is not Ctrl+Alt.** Windows sends a press with AltGr as
+  Ctrl+Alt. The page's keymap reads the event's `AltGraph` state, so a
+  character written with AltGr runs no Ctrl+Alt command
+  (`frontend/src/lib/keymap.ts`).
+- **The system menu on the title bar.** The page draws the title bar, so
+  a right click there reaches the page, which asks the shell
+  (`Shell.ShowWindowMenu`). The shell shows the window's own system menu
+  at the pointer (`GetSystemMenu`, `TrackPopupMenu`) and sends the
+  window the command chosen (`WM_SYSCOMMAND`), as Windows does for a
+  title bar it draws. Windows sets the menu's items by the window's
+  state only when it opens the menu itself, so the shell grays what a
+  maximized window cannot take (Move, Size, Maximize) and Restore on one
+  that is not (`windowMenu`, `desktop_windows.go`).
+- **A text field's menu.** A web view shows its own menu in a text
+  field. WebView2 fills it as a browser's: in the search field it had 3
+  spelling suggestions, "Import passwords", Cut, Copy, Paste, "Paste as
+  plain text" and "More tools". The shell hears of the menu before it
+  shows (`ContextMenuRequested`, on `ICoreWebView2_11`) and takes out
+  every item that is not editing or spelling, by the name WebView2 gives
+  each kind of command (`menuKept`, `chrome.go`): a command WebView2
+  adds later has a name the list does not hold, and is left out. A
+  separator stays only between 2 kept items, and a menu with nothing
+  left is not shown. The handler is no part of the page's policy: a
+  runtime too old to tell of its menus keeps them, and the window keeps
+  its policy (`onContextMenu`, `native_windows.go`).
+- **Print by Windows' dialog.** The page's own way, `window.print`,
+  shows WebView2's print dialog, which prints a browser's header and
+  footer on every sheet: the date, the page's title, the app's address
+  (`wails.localhost`) and a page number. No style sheet takes them off
+  without taking the sheet's top and bottom margins too. So the page
+  asks the shell (`Shell.Print`), which asks the web view for Windows'
+  print dialog (`ShowPrintUI` with the system kind, on
+  `ICoreWebView2_16`): it prints the page with its margins and nothing
+  of a browser's. That dialog is Windows' own and has no preview of the
+  page, and its title names "Microsoft Edge WebView2". Where the shell
+  shows no dialog (Linux, whose engine shows GTK's) or fails, the page
+  prints its own way (`frontend/src/shell/print.ts`).
 
 ### Building and testing
 

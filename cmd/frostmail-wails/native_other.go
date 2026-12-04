@@ -25,6 +25,8 @@ func (h *host) setTitle(w application.Window, title string) { w.SetTitle(title) 
 
 func (h *host) windowMenu(application.Window) {}
 
+func (h *host) printPage(application.Window) (bool, error) { return false, nil }
+
 func (h *host) windowSize(w application.Window) (width, height int) { return w.Size() }
 
 func (h *host) popupMenu(context.Context, application.Window, []MenuEntry, int, int) (string, error) {

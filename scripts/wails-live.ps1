@@ -15,7 +15,9 @@
 #   scripts\wails-live.ps1 -Run PATTERN    only the tests that match
 #   scripts\wails-live.ps1 -Skip NAME      leave a part of the policy off, to
 #                                          see its test fail: navigation,
-#                                          newwindow, request, later, field
+#                                          newwindow, request, later, field;
+#                                          or one of Windows' menus:
+#                                          textmenu, sysmenu
 #   scripts\wails-live.ps1 -Tags integration
 #                                          build without Wails' production
 #                                          tag, to see TestNoDeveloperTools
@@ -25,9 +27,10 @@
 # 0022, Phase 3, row 16).
 #
 # The run keeps to folders of its own under build\wails-live: the app's
-# files, WebView2's data and the temporary files. It reads and writes
-# nothing of an install on the same machine, and its pipe has the run's own
-# name. It writes out.log and err.log there, prints them, and exits with
+# files, WebView2's data and the temporary files. Its pipe has the run's
+# own name. It writes 1 thing outside those folders: Wails' notification
+# service registers the test program in the user's registry, under the
+# name Frostmail-test, which is not the app's (desktop_windows.go). It writes out.log and err.log there, prints them, and exits with
 # the tests' code.
 param(
     [string]$Exe = '',

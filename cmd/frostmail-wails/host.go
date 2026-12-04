@@ -133,8 +133,8 @@ func (h *host) command(kind string) {
 	}
 }
 
-// setUnread shows the All Inboxes count on the launcher icon and in the
-// tray's tooltip.
+// setUnread shows the All Inboxes count on the launcher icon, on Windows'
+// taskbar button and in the tray's tooltip.
 func (h *host) setUnread(n int64) {
 	if n < 0 {
 		n = 0
@@ -143,6 +143,7 @@ func (h *host) setUnread(n int64) {
 		return
 	}
 	h.badge.Changed()
+	h.taskbarCount(n)
 	if h.tray != nil {
 		tip := "Frostmail"
 		if n > 0 {

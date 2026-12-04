@@ -165,9 +165,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     Settings beside them. They are the desktop app's: the web build has
     none, since the browser or lodge's shell holds the window.
     They are whose buttons the platform has, since Windows became a second
-    platform ([ADR-0038](../adr/0038-windows-as-a-second-platform.md)): the
-    toolbar reads `windowPlatform()` once and passes it as the group's
-    `platform`.
+    platform ([ADR-0038](../adr/0038-windows-as-a-second-platform.md)): a
+    window of the desktop app reads `windowPlatform()` once
+    (`WINDOW_PLATFORM`, `shell/WindowButtons.tsx`) and the toolbar passes
+    it as the group's `platform`. A page in a browser is "linux" on every
+    system, since the browser holds the window.
     - On **Linux** the three buttons keep the look they had: lodge-ui's
       own, 28 × 28 targets with 16px icons in `--text-secondary`, 4px
       apart, and the segment keeps its 8px padding at both ends.
@@ -181,6 +183,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
       The strip's drag region stays on that row and never on a button. A
       build that draws no buttons, as a browser on Windows does, keeps the
       Linux padding, so Settings stays off the window's edge.
+      Every other window of the app draws them too: the compose window
+      the 3 of them, in place of the desktop's layout, and a window that
+      has Close alone (Settings, an event, Activity, the reminders) the
+      caption's Close, at the window's right edge and the row's full
+      height (`CloseButton`).
     In a window too narrow for
     the segment, the search field shrinks from 220 to 120. Then the message
     actions that do not fit move into a » menu from their end, Move first,
@@ -188,7 +195,12 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     and shows only while an action is hidden; its menu lists the hidden
     actions in toolbar order, with Flag and Move as submenus. At the smallest widths the search gives up the rest of the
     room it needs. Settings and the window controls never shrink and stay
-    in the window.
+    in the window: the search keeps back the width of the To-Do Bar
+    button, Settings and the window controls with their gaps, 168 with
+    the 3 buttons of 28 and 214 with Windows' 3 caption buttons. On
+    Windows the main window's least width is 840, where it is 800
+    elsewhere, so the search has there the width it has at 800 with the
+    smaller buttons.
   - Over the list, beside the primary Compose button, Get Mail is a
     secondary 28 × 28 icon button (`refresh-cw`) with the accessible name
     "Get Mail". It asks every account for a sync, once each in the
@@ -617,9 +629,15 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     ([design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge)),
     and in lodge's web build the browser downloads it
     ([lodge-app.md](lodge-app.md#the-web-build)).
-  - **Print:** the webview's print (`window.print()`). Print styles show
-    only the reader pane, unscrolled and without toolbars or banners'
-    buttons; the print dialog's Print to File is Export as PDF.
+  - **Print:** the system's print dialog: GTK's on Linux, by the
+    webview's print (`window.print()`), and Windows' own on Windows,
+    which the shell asks the web view for, since WebView2's own dialog
+    prints a browser's header and footer
+    ([design/desktop.md](../design/desktop.md#on-windows-desktop)). In a
+    browser it is the browser's. Print styles lay out only the reader
+    pane, unscrolled and without toolbars or banners' buttons: what is
+    not printed takes no room, so a short message is 1 sheet. The print
+    dialog's Print to File is Export as PDF.
 - **Remote content banner** (between header and body, `--bg-banner`, 12/400):
   "This message contains remote content." with a "Load Remote Content"
   button; when trackers were blocked, " N trackers blocked." follows. Hidden
@@ -1206,6 +1224,12 @@ hold, since maild has finished that request.
 | Ctrl+P | print the message shown (M5) | anywhere with one message selected |
 | Ctrl+Alt+U | Raw Source… of the message selected (M5) | anywhere with one message selected |
 | Ctrl+Shift+H | show or hide all headers of the message selected (M5) | anywhere with one message selected |
+
+A press with AltGr is the press of the character it writes, and never a
+Ctrl+Alt binding. Windows sends AltGr as Ctrl+Alt, and the map binds
+Ctrl+Alt with letters and digits, in a text field too, so the map reads
+the event's `AltGraph` state and takes such a press as having neither
+Ctrl nor Alt (`lib/keymap.ts`).
 
 The compose window's own keys are in [compose-ui.md](compose-ui.md).
 

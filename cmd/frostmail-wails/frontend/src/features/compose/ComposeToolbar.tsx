@@ -3,6 +3,7 @@
 // presentational: the container wires them to maild and to the TipTap
 // editor, and every control only reports the command it asks for.
 
+import { WindowControls, type WindowPlatform } from "@frostyard/lodge-ui/react";
 import {
   Bold,
   ChevronDown,
@@ -28,6 +29,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { LaterChoice } from "../../lib/later";
 import { ContextMenu, type MenuItem } from "../../shell/ContextMenu";
 import { useChrome, windowButtons } from "../../shell/chrome";
+import { WINDOW_PLATFORM } from "../../shell/WindowButtons";
 
 /** ComposeCommand is what a compose toolbar control asks for. */
 export type ComposeCommand =
@@ -60,6 +62,8 @@ export interface ComposeToolbarProps {
   onCommand: (command: ComposeCommand) => void;
   /** Minimize and Maximize; only the desktop app's windows have them (default true). Close always shows. */
   windowControls?: boolean;
+  /** Whose window buttons are drawn; the window's own platform by default. */
+  platform?: WindowPlatform;
 }
 
 // The main toolbar's button style, with Send drawn in the accent color.
@@ -214,6 +218,8 @@ export function ComposeToolbar(props: ComposeToolbarProps) {
   const left = useChrome((s) => s.left);
   const right = useChrome((s) => s.right);
   const buttons = windowButtons({ left, right });
+  // Only a window of the desktop app has window buttons to draw as Windows'.
+  const captions = (props.windowControls ?? true) && (props.platform ?? WINDOW_PLATFORM) === "windows";
   return (
     <div
       role="toolbar"
@@ -257,7 +263,17 @@ export function ComposeToolbar(props: ComposeToolbarProps) {
         command="delete"
         onCommand={props.onCommand}
       />
-      {(props.windowControls ?? true) && (
+      {captions && (
+        // Windows' caption buttons: the 3 of them, the bar's full height, at
+        // the window's right edge, over the bar's own padding.
+        <WindowControls
+          platform="windows"
+          maximized={props.maximized}
+          onWindow={(command) => props.onCommand(command.kind)}
+          className="-mr-2 self-stretch"
+        />
+      )}
+      {!captions && (props.windowControls ?? true) && (
         <>
           {buttons.includes("minimize") && (
             <ComposeButton
@@ -287,7 +303,9 @@ export function ComposeToolbar(props: ComposeToolbarProps) {
           )}
         </>
       )}
-      <ComposeButton name="Close" title="Close" icon={<X size={16} />} command="close" onCommand={props.onCommand} />
+      {!captions && (
+        <ComposeButton name="Close" title="Close" icon={<X size={16} />} command="close" onCommand={props.onCommand} />
+      )}
     </div>
   );
 }
