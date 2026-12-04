@@ -1,6 +1,6 @@
 // The modular main window, shared pane resizing and keyboard dispatch.
 
-import { Splitter } from "@frostyard/lodge-ui/react";
+import { Splitter } from "@frostyard/frostui/react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useClient } from "../data/session";
 import { type Pane, useMail, useUI } from "../data/stores";

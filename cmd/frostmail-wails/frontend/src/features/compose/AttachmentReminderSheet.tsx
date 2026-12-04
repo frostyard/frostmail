@@ -1,4 +1,4 @@
-import { Sheet } from "@frostyard/lodge-ui/react";
+import { Sheet } from "@frostyard/frostui/react";
 import { useRef } from "react";
 import { BUTTON, PRIMARY_BUTTON } from "../settings/labels";
 

@@ -1,4 +1,4 @@
-import { Sheet } from "@frostyard/lodge-ui/react";
+import { Sheet } from "@frostyard/frostui/react";
 import { useState } from "react";
 import { zoned } from "../../lib/calendarDates";
 import { atLocal } from "../../lib/later";

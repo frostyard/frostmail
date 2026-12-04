@@ -1,4 +1,4 @@
-import { Sheet } from "@frostyard/lodge-ui/react";
+import { Sheet } from "@frostyard/frostui/react";
 import { type KeyboardEvent, useId, useState } from "react";
 import { localeWeekStart } from "../../lib/calendarDates";
 import { defaultRepeat, type Frequency, nthWeekday, type Repeat, WEEKDAYS, type Weekday } from "../../lib/repeat";

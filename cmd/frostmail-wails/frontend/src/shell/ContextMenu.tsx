@@ -2,7 +2,7 @@
 // own menu, a GTK popover the shell shows (cmd/frostmail-wails,
 // native_linux.go), with the desktop's theme, keys and placement; in a
 // browser, in lodge and as a narrow window's sheet it is the kit's.
-import { Menu, type MenuEntry, type MenuProps } from "@frostyard/lodge-ui/react";
+import { Menu, type MenuEntry, type MenuProps } from "@frostyard/frostui/react";
 import { useEffect, useRef } from "react";
 
 import { invoke, isDesktop } from "./core";

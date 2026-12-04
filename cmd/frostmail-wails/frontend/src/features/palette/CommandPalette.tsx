@@ -3,7 +3,7 @@
 // palette). It is presentational: PaletteContainer gives it the commands of
 // the module shown and runs the one chosen.
 
-import { Sheet } from "@frostyard/lodge-ui/react";
+import { Sheet } from "@frostyard/frostui/react";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
 import { type Command, matchesQuery, type PaletteItem } from "../../lib/keymap";
 
