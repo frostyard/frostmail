@@ -806,10 +806,25 @@ window.
 | 13 | **The text size** | The page's zoom from maild's setting (`useTextScale.ts`) | The same 4 scales | The same page code. Not run | **13.** Nothing, after a run |
 | 14 | **The problem record** `bridge.socket_lost` | To the journal, by std's `problems` | Dropped: std's `problems` sends nothing on a system that is not Linux | Dropped, by the same library | **14.** Nothing in this plan: it is std's |
 | 15 | **A local maild and Lodge** | Outside the Flatpak the change writes `app.json` and every window reconnects (`settings.ChangeServer`) | The same: maild is neither stopped nor started | The same code. Not run: the run had no Lodge | **15.** Nothing, after a run with a Lodge |
-| 16 | **The build** (found in the run) | `scripts/build-wails-native.sh` sets no build tag | — | `make wails-build-windows` sets none either. Without the `production` tag Wails runs in its debug mode: on Windows the developer tools are on and the web view's own menus are always on, and **the run's field menu had "Inspect"**; on Linux, by Wails' source, the same mode turns WebKitGTK's developer tools on in every window. That was not run on Linux, and it is the mode `v0.13.0`'s Flatpak was built in | **16.** Both builds take `-tags production`, with a test that holds it, and a run on each platform that shows no "Inspect" |
+| 16 | **The build** (found in the run) | `scripts/build-wails-native.sh` sets no build tag | — | `make wails-build-windows` sets none either. Without the `production` tag Wails runs in its debug mode: on Windows the developer tools are on and the web view's own menus are always on, and **the run's field menu had "Inspect"**; on Linux, by Wails' source, the same mode turns WebKitGTK's developer tools on in every window. **Run on Linux** (below): the client as the script builds it showed "Inspect Element" in the search field's menu, and the same tree built with `-tags production` showed the menu without it. The script is the one the Flatpak's manifest calls; `v0.13.0`'s Flatpak itself was not run | **16.** Both builds take `-tags production`, with a test that holds it, and a run on Windows that shows no "Inspect" |
 | 17 | **Where the web view keeps its data** (found) | — | `%LOCALAPPDATA%\org.frostyard.Frostmail\WebView2` | **Run:** `%APPDATA%\frostmail-wails.exe\EBWebView`: Wails' default, in the roaming folder, named for the program's file | **17.** A folder under `%LOCALAPPDATA%\Frostmail` (`WebviewUserDataPath`) |
 | 18 | **The last window's closing** (found) | `DisableQuitOnLastWindowClosed`, so the app's own rule ends it (`host.closed`) | — | The option is in `LinuxOptions` alone, so on Windows Wails also quits when its last window closes. **Run:** Ctrl+Q ended the program and left the fixture's maild running | **18.** The same option on Windows, so 1 rule decides on both |
 | 19 | **Scroll bars and form controls** (found) | WebKitGTK's | NSGo's own | **Run:** the lists have wide scroll bars with arrow buttons, and Settings' pickers are the browser's plain ones | **19.** The owner's choice: thin scroll bars by the page's styles, or as it is |
+
+**Row 16's run on Linux** (2026-12-03): the nsl machine (Debian 13,
+WebKitGTK 2.54.0), under Xvfb with openbox, on the showcase mail
+(`scripts/wails-shot.sh`), with this branch's tree, whose code is
+main's `7cc742a0`. 2 programs: 1 as `scripts/build-wails-native.sh`
+builds it (its SHA-256 begins `b3bd4b96`), and 1 by the same command
+with `-tags production` added (`f2bbf674`). In each, a script pressed
+the left button and then the right button in the search field
+(`xdotool`), and a picture of the screen was taken 2 s later. The
+first program's menu: Cut, Copy, Paste, Delete, Select All, Insert
+Emoji, Insert Unicode Control Character, **Inspect Element**. The
+second program's: the same 7 without Inspect Element. 1 run of each.
+"Inspect Element" was not pressed, so no run shows the inspector open.
+Nothing else of the tagged program was looked at, and no test ran on
+it. The pictures are not in the repository.
 
 **What the test runs left on the VM.** Wails' notification service
 writes to the user's registry at every start of the app, and no record
@@ -837,7 +852,8 @@ to the tray; a notification, its click and its Reply; the start of a
 `maild.exe` beside the program; an attachment's save and open; a drop
 of files; the text size; a change of the theme while the client runs;
 a Lodge; a second screen or a screen that is not at 96 DPI; a person's
-hand on any of it. Row 16's Linux half is a reading.
+hand on any of it. Row 16 on Linux: the Flatpak's own program, and
+the inspector itself.
 
 **The owner's choice:** not made yet. Proposed for building: 1a, 2a,
 2b, 2c, 3b, 4, 7, 8a, 10a, 12, 16, 17 and 18; left to his word: 3a, 8b,
@@ -961,9 +977,11 @@ After Phase 5 closes.
 - **The registry keys the test runs left on the VM** (Phase 3, What the
   test runs left): whether they are removed, and row 8a, so that a test
   never registers under the app's name.
-- **The build without Wails' `production` tag** (row 16): it is the
-  Linux release's build too. Whether its fix waits for Phase 3's choice
-  or goes first is the owner's.
+- **The build without Wails' `production` tag** (row 16): the script
+  that builds the Linux release's client builds it so, and a run of
+  that build showed "Inspect Element" (Phase 3, Row 16's run on
+  Linux). Whether its fix waits for Phase 3's choice or goes first is
+  the owner's.
 - **A name's lookup.** No test observes DNS, so nothing shows whether a
   web view with the sink looks a name up (a `dns-prefetch` hint).
   Chromium takes `--host-resolver-rules` to fail every lookup; with no
