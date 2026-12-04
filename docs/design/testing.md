@@ -12,92 +12,10 @@
 | IMAP, real | `*_integration_test.go` (build tag `integration`) against `frostmail-mailtest` | `make engine-it` |
 | DAV and Tasks, recorded | `internal/pimsync/replay_test.go`: Google's and iCloud's CardDAV, CalDAV and Tasks sessions replayed (below) | `make test` |
 | Desktop app's shared logic | `internal/desktop/**`, with no UI: the maild connection, the live state, the mail models, the opener's allow-lists, the reader's page and thumbnails, the change of mode | `make test` |
-| NSGo client | `cmd/frostmail-nsgo/*_test.go` (build tags `linux` and `integration`): NSGo's `nsgotest` drives the shared client against a real maild on `tools/uifixture`'s showcase, by label, text and test id. 25 workflows (`workspace_test.go`), 10 picture tours (`pictures_test.go`) and the style test (`style_test.go`, which reads the package's files) | `make nsgo-test`, headless (no pixels) |
-| NSGo client, real window | The same suite in a GTK 4 window with the platform's own input (`TestMain` is `nsgotest.Main`). The tours' `app.Screenshot` calls are PNGs there. No workflow skips on a target | `make nsgo-live`, under Xvfb |
 | Wails client, UI | `cmd/frostmail-wails/frontend/src/**/*.test.{ts,tsx}`: Vitest on happy-dom, against `rpc/mock`, with the shell's modules (`src/shell`) mocked where a test needs an answer of the shell | `make wails-ui-check` |
 | Wails client, shell | `cmd/frostmail-wails/shell_test.go`: the navigation policy, the parts cache and its policies, the windows' roles, the line bridge on a socket, the desktop's settings as the page reads them, and the page's and the shell's lists of calls | `make wails-test` |
 | Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files in the reader's frame, raw and as maild's renderer writes them (`internal/render`, which the test imports), against a canary; a page that asks its window to go elsewhere; 5 links pressed with the X server's pointer (`xdotool`), with what the web view's handlers received for each; hints and presses that would connect, against the web view's proxy ([the observer at the sink](#the-observer-at-the-sink)). 4 lines of the output begin "check 1" to "check 4", each with what it observed (plan 0022, Phase 2) | `make wails-live`, under Xvfb |
 | Wails client, real WebView2 window | The same tests on a Windows desktop, with `cmd/frostmail-wails/live_windows_test.go`: links pressed through WebView2's own input; the web view is found by the read of [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and has the policy; the web view Wails makes after the browser process is ended refuses as the first did. `FROSTMAIL_LIVE_SKIP` leaves a part of the policy off for a failure case ([design/desktop.md](desktop.md#the-page-policy-on-webview2)), on both platforms the sink (`proxy`) and the content security policy (`csp`) | `scripts\wails-live.ps1`: CI's job "Windows app (native window)", on its runner, and by hand on a Windows desktop |
-
-## The NSGo client's live suite
-
-The shared client has one suite, run two ways
-([plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md), rule 10).
-
-- **Headless,** `make nsgo-test`: `go test -tags integration` in
-  `cmd/frostmail-nsgo`. NSGo models the views, with approximate text and no
-  pixels: `app.Screenshot` only logs.
-- **In a real window,** `make nsgo-live`: `go tool nsgo test -target linux`
-  under `xvfb-run`, each test in a process of its own, in a GTK 4 window
-  with WebKitGTK for the message's page. It needs the `xvfb` package, GTK 4
-  and WebKitGTK 6. The target has no `-tags` flag, so the Makefile passes
-  the tag in `GOFLAGS`. It sets `GDK_BACKEND=x11`, which is what keeps the
-  windows on Xvfb: GTK tries Wayland first, and with `WAYLAND_DISPLAY`
-  unset it still finds a desktop's compositor at the default socket,
-  `wayland-0`. Until 2026-11-24 the Makefile only unset the variable, so on
-  a Wayland desktop the windows opened on that desktop, with its GTK
-  settings and its title bar; a runner has no compositor, so CI's runs were
-  on Xvfb throughout. GTK also reads `testdata/xdg`'s settings, which stop
-  the caret's blinking. On a target the tests' working directory is under
-  `cmd/frostmail-nsgo/.nsgo/`, so they find the repository with
-  `repoRoot`. Pictures go to `cmd/frostmail-nsgo/.nsgo/test/screenshots/linux`,
-  which git ignores; CI uploads them as `nsgo-live-pictures`.
-- **The kept pictures,** `cmd/frostmail-nsgo/comparison/linux`: 41 PNGs, 2 of them of the
-  first run on a store with no account (the account's dialog over the
-  welcome, and the welcome with the move note) and 2 of the calendar's
-  week and day laid out by time.
-  31 are the main views in Frostyard light (3 of Settings' categories, an account's panel and a mailbox's, the list, the To-Do Bar
-  beside it, a row under the pointer, a message, its More menu, a
-  confirmation, several rows chosen, a search with no match, the reader
-  with an invitation, with a file and with a conversation's banner, a conversation, compose, its time to send at and its alert before discarding,
-  the five modules, the narrow list and message, and in the same narrow window the navigation, compose, the Calendar and Settings), and 6, named
-  `dark-`, are a message, its actions menu, a confirmation, the Calendar,
-  compose and the narrow message in Frostyard. A tour names its appearance
-  (`fixtureLook`), so a run does not follow its host's. They are 1280 by
-  820 and 620 by 820, taken on Xvfb's X11.
-  (The first set, of 2026-11-24, was 781 high and in the desktop's font:
-  it was taken on a Wayland desktop, as above.) `make nsgo-pictures` takes
-  them again. A message's page is HTML in WebKitGTK 6.0, so a picture run
-  needs it (`libwebkitgtk-6.0-4`, as CI installs): without it the page shows
-  "WebView is not available on Linux", and such a run's pictures are not
-  the app's rendering. `make nsgo-pictures` therefore refuses to run
-  without WebKitGTK 6.0 (`webkit-check`), so a picture set taken without it
-  cannot be the evidence a look change is committed from. A change of
-  the look commits its changed pictures. No test compares pixels: the
-  fixture's dates follow the day it is generated, so the list's dates and
-  the Calendar differ from day to day, and fonts differ between hosts. A
-  message of today shows its time of day, so every picture with the list
-  in it changes with each take: a count of changed pictures says little
-  of what a change touched. A dependency bump is compared at its merge
-  base and at the head on one host, with a second run at the head for the
-  host's own noise, which is a few pixels: only a picture that differs
-  beyond that noise is one the bump changed, and is committed.
-- **What the real window found** (2 workflows skipped on a target from
-  2026-11-24 until plan 0016's Phase 3b, the same day):
-  - `TestMessageRowQuickActions` (frostyard/frostmail#391): no quick
-    action showed under the pointer. The view that listened for the
-    pointer was 0 points high: it had a flex basis of 0 in a column, and
-    its content stood outside it (346 by 0 in the headless tree). Why
-    the headless run passed was not looked into. The quick actions now follow the list row's own hover state, which a
-    target does not report, so the test checks it headless and the tour
-    keeps a picture of it (`mail-row-hover`).
-  - `TestDragMessageToMailbox` (frostyard/frostmail#392): the drop was
-    made, and the same release also pressed the mailbox's row, so the
-    list showed that mailbox, with the message in it. The client now
-    passes over a press of the navigation in the drop's own turn of the
-    loop, and the test looks for the message in the list, not in the
-    window.
-  Neither was tried with a person's mouse on a desktop.
-- **A blank picture.** With a message open, the picture of the window is
-  blank from about a second after the To-Do Bar opens beside it (seen
-  2026-11-24 on Xvfb's X11, on main at 65637f05 and with plan 0016's
-  Phase 3a). A picture taken sooner shows the window, and so does one of
-  the bar beside the list with no message open, which is what the tour
-  keeps. The view tree is whole while the picture is blank. Not tried on
-  a desktop, and the cause is not found.
-- **The client has no web target** since plan 0021's Phase 3: Lodge's
-  mail app is the React UI, whose browser test is
-  `dev/lodge/ui-smoke.py`.
 
 ## The observer at the sink
 
@@ -208,19 +126,21 @@ gives the interface the shell asks the dialog of.
 `main`, every pull request and merge-queue entry, and nightly (so upstream
 drift shows within a day): **Verify** (`make verify`, with golangci-lint
 from `mise.lock`), **Race detector** (`make race`, in shards; see below),
-**Desktop app** (the NSGo client: `make nsgo-test nsgo-build`, then `make
-nsgo-live` under Xvfb, whose pictures it uploads, and the Windows build),
-**Wails client** (`make wails-ui-check wails-build wails-test wails-live`,
-the last under Xvfb;
-[ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)),
+**Desktop app** (the Wails client: `make wails-ui-check wails-build
+wails-test wails-live`, the last under Xvfb, then `make
+wails-build-windows`;
+[ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md); the
+job's name, "Desktop app (Linux e2e, cross-builds)", is the required
+check that the NSGo client's job had, and that client's suites went with
+it, [plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6),
 **App UI** (`make wails-ui-check`, then `make lodge-ui-app`, the UI built
 for Lodge; the job's name, "App UI (make ui-check)", is the required
 check that the loader's job had, and `make ui-check` is gone),
 **Snapshot .deb** (`make web-build`, then `make deb`, whose `deb-check`
 runs inside),
 **Windows** (`go test ./...` on
-Windows) and **Windows app** (the notifier, the client built on Windows,
-and its window, then the Wails client's tests with its live tests in a
+Windows) and **Windows app** (the notifier, the Wails client built on
+Windows, and its window, then the client's tests with its live tests in a
 WebView2 window; see below). The MyGo client's real-window suite
 (`internal/desktop/e2e`) went with it (plan 0017, Phase 3).
 The app targets normally run in the nsl machine; CI installs the same
@@ -305,13 +225,15 @@ too:
   app-check-windows` in the nsl machine; its tests run with `make
   app-test` in the nsl machine, its toast XML, activation URIs and RPC
   calls being the same on Linux.
-- CI's **Windows app** job tests and builds the notifier, builds the NSGo
-  client, `maild.exe` and `mailctl.exe` on the Windows runner (the
-  recipes of `make build-windows nsgo-build-windows`, which needs no
-  `make` there; the client sits beside the maild it starts), and starts
-  the client, which must open a window within 60 s in the runner's
-  interactive session; `internal/workflowcheck` holds that the job keeps
-  the window check. It then builds the Wails client's UI and runs
+- CI's **Windows app** job tests and builds the notifier, builds the
+  Wails client's UI, then the client (`build/windows/frostmail.exe`, with
+  Wails' production tag), `maild.exe` and `mailctl.exe` on the Windows
+  runner (the recipes of `make build-windows wails-build-windows`, which
+  needs no `make` there; the client sits beside the maild it starts), and
+  starts the client, which must open a window titled "Frostmail" within
+  60 s in the runner's interactive session; the step prints the title,
+  and `internal/workflowcheck` holds that the job keeps the build and the
+  window check (`TestWindowsJobOpensTheClientWindow`). It then runs
   `scripts/wails-live.ps1`: the shell's tests, and the live tests in a
   WebView2 window on the runner (plan 0022, Phase 1). It builds no installer and uploads no artifact
   (Brian's decision of 2026-12-01, until plan 0018 is built;
@@ -477,13 +399,17 @@ commands (`scripts/seal_test.go`, `scripts/move_test.go`).
 ## README screenshots
 
 The README's pictures (`docs/images`, which the Flatpak's metainfo also
-names) are the NSGo client's kept pictures
-(`cmd/frostmail-nsgo/comparison/linux`), copied under the names the README
-and the metainfo link: the app in a real GTK 4 window under Xvfb, on the
-showcase's made-up mail, contacts, calendars and tasks
-(`tools/uifixture/showcase`). `make nsgo-pictures` takes the kept pictures
-again; a change of one that the README shows copies it to `docs/images`
-in the same change. No make target does the copy.
+names) show the NSGo client, the desktop app before the Wails client: they
+are copies of that client's kept pictures, taken in a real GTK 4 window
+under Xvfb on the showcase's made-up mail, contacts, calendars and tasks
+(`tools/uifixture/showcase`). The NSGo client is gone
+([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6), and
+with it the kept pictures and `make nsgo-pictures`, which took them: no
+make target takes these pictures again, and they do not show the app a
+user installs. Pictures of the Wails client for the README are still to
+take (`make wails-shot` takes pictures of it on the same made-up mail;
+plan 0022, Later). The table names the kept picture each one was a copy
+of.
 
 | `docs/images` | The kept picture |
 | --- | --- |

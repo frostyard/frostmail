@@ -143,7 +143,7 @@ describe("wireShell", () => {
   });
 
   // The NSGo web build gave each module a URL, which bookmarks and the
-  // browser's history hold (cmd/frostmail-nsgo/routes.go).
+  // browser's history hold (that client's routes.go, gone with it).
   it.each(["calendar", "people", "tasks"] as const)("opens the %s module at its route", (module) => {
     const { l, routes } = fakeLodge();
     useUI.setState({ source: { kind: "mailbox", mailboxId: 2 }, selected: [5] });

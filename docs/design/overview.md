@@ -9,7 +9,7 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
 ## Architecture
 
 ```
- Native app (NSGo, workspaceui)   mailctl (Go CLI)
+ Desktop app (Wails, React UI)    mailctl (Go CLI)
  Client (api)                     Client (api)
      │                                 │
  internal/desktop/conn ────────┐       │
@@ -73,7 +73,7 @@ may open, and runs as the system user `frostmail`.
 
 ```
  browser · phone · desktop app ──https──▶ lodge ──Unix socket──▶ maild --lodge (user frostmail)
-   /app/mail/        the NSGo web build, served from disk         ├─ /health
+   /app/mail/        the React UI's web build, from disk          ├─ /health
    /app/mail/api     WebSocket, caller session ─────────────────▶ ├─ /api   JSON-RPC, as above
    lodge-content     /mail/r/…, /mail/p/…, sandboxed ────────────▶ ├─ /content/  reader pages, parts
    /mcp/mail         agents, with lodge's tokens (plan 0011) ────▶ └─ /mcp
@@ -106,7 +106,7 @@ may open, and runs as the system user `frostmail`.
   maild, mailctl and the shell record panics and a few coded errors with
   frostyard/std, under `org.frostyard.Frostmail`. maild's recorder comes from
   `internal/problemrec` and reaches mailsync (`Config.Problems`) and the
-  renderer (`Renderer.Problems`); the app's is in `cmd/frostmail-nsgo`. A code
+  renderer (`Renderer.Problems`); the app's is in `cmd/frostmail-wails`. A code
   names the failure; the error text stays in the record's local `MESSAGE`.
 
 ## Configuration

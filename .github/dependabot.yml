@@ -34,7 +34,6 @@ updates:
   - package-ecosystem: gomod
     directories:
       - /
-      - /cmd/frostmail-nsgo
       - /cmd/frostmail-wails
     schedule:
       interval: monthly

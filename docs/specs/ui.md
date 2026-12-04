@@ -16,8 +16,11 @@ Lodge's mail app again
 ([ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)).
 [Plan 0017](../plans/0017-nsgo-as-the-only-client.md)'s Phase 3.5 had put
 the NSGo client's web build in Lodge in its place. The NSGo client, which
-Windows still has, draws the shared kit's Frostyard themes instead
-([plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md)).
+drew the shared kit's Frostyard themes instead
+([plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md)), is gone
+([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6):
+Windows' app is the React UI in the Wails client's window too
+([ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)).
 
 Defined by [lodge's UI package](https://github.com/frostyard/lodge/blob/main/docs/specs/ui-package.md)
 (`@frostyard/lodge-ui`) as CSS custom properties on `:root`, with dark
@@ -56,17 +59,6 @@ through the planner: the planner approved `@frostyard/lodge-ui` on
 
 The domain tokens (`--flag-*`, `--quote-*`, `--avatar-*`) come from the
 package's `accents.css`; an app that does not use them does not import it.
-
-**The NSGo client** (`cmd/frostmail-nsgo`, Windows' app; [ADR-0063](../adr/0063-make-the-nsgo-client-the-only-client.md))
-does not read these tokens. It draws in the Frostyard look of the shared
-kit, `github.com/frostyard/frostui/workspaceui`
-([ADR-0062](../adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md)):
-the Frostyard theme in a dark desktop and Frostyard light otherwise, or
-the user's saved choice, Inter, nearly square corners, hairlines and no
-shadows. Where this spec names a token, a size in CSS pixels or a rounded
-corner, the NSGo client draws the kit's role that plays its part; the
-layout, the order and the behavior bind both builds. The flag colors are
-the same in both.
 
 **Text size (desktop app).** The user's choice in Settings' Text size
 (P-957, `settings.textSize`, kept by maild) is Smaller, Default, Larger

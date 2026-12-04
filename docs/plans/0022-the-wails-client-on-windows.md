@@ -46,7 +46,9 @@
   (2026-12-04): Brian accepted closing it on his word, "Close on my
   word", without those pieces of "Done when" (Phase 5, On main, and
   closed on the owner's word, which names each missing piece). Phase 6,
-  the NSGo client's removal, is next.
+  the NSGo client's removal, is built (2026-12-04; Phase 6, The
+  removal's record, which names what no run shows). The last line of
+  its "Done when", CI's Windows jobs on main, is still to see.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -1603,6 +1605,111 @@ After Phase 5 closes.
   - on main, CI's Windows jobs pass, and the log of "Windows app
     (native window)" shows this client's window title.
 
+### The removal's record (2026-12-04)
+
+**What went:** 117 files, 13947 lines.
+
+- `cmd/frostmail-nsgo`, 99 files: the client, its module with its pins
+  of `frostui/workspaceui` and of NSGo, its tests and its 43 kept
+  pictures.
+- `scripts/build-nsgo-native.sh`; the make targets `nsgo-build`,
+  `nsgo-build-windows`, `nsgo-test`, `nsgo-live` and `nsgo-pictures`,
+  with `webkit-check`; CI's job that ran them.
+- 3 packages of `internal/desktop/` that only that client imported, 17
+  files: `compose`, `live` and `organize`. The 8 others are the Wails
+  client's. The root module's `clipperhouse/uax29` is no longer a
+  direct requirement: `compose` was its only importer.
+- Its entry in `.github/risk-paths.json`, its directory in Dependabot's
+  `gomod` entry, and its 2 lines of `.gitignore`.
+
+**What the Wails client took over:**
+
+- **`build/windows/frostmail.exe`** is what `make wails-build-windows`
+  writes (it wrote `frostmail-wails.exe`). CI's job "Windows app
+  (native window)" builds the client's UI, then the client by the same
+  recipe, with Wails' `production` tag, beside the maild it starts;
+  the window step prints the main window's title and fails on one that
+  is not "Frostmail".
+- **The required check "Desktop app (Linux e2e, cross-builds)".** The
+  2 rulesets on main require a check of that name, which was the NSGo
+  client's job. The Wails client's Linux job has the name now, with
+  `make wails-build-windows` as its last step; its old name, "Wails
+  client (UI checks, live window)", was in no ruleset. So the client's
+  UI checks, its shell's tests and its live tests are part of a
+  required check, which they were not. No ruleset changed.
+- **`make app-build`, `make app-dev` and `make app-run`** build and run
+  this client. `scripts/dev-app.sh` starts `build/frostmail-wails`, and
+  `make app-dev` runs it in the nsl machine, where GTK 4 and WebKitGTK
+  6.0 are. Run there under Xvfb, the script showed a window titled
+  "Frostmail" with `build/maild` and the client running on the dev
+  socket, and left neither running after the client ended.
+- **The development bundle** (`make install-app`,
+  `packaging/flatpak/install.sh`; ADR-0013) wraps `build/frostmail-wails`
+  where it wrapped the NSGo client. Its sandbox is as it was. Nobody
+  ran it (below).
+
+**The tests** (`internal/workflowcheck`):
+
+- `TestNothingBuildsTheNSGoClient` reads the Makefile and the 5
+  workflows for a call of an NSGo make target, the build script, the
+  client's folder, its program or NSGo's tool; `TestNSGoClientCallers`
+  holds that the lines that were there are found, and that a comment, a
+  job's name and the lines of what is left are not.
+- `TestNoModuleNeedsNSGo` reads the `go.mod` and `go.sum` of the 2
+  modules for NSGo and for frostui.
+- `TestWindowsJobOpensTheClientWindow` holds that the Windows job builds
+  the client once, in `cmd/frostmail-wails`, with the `production` tag,
+  waits for its window and compares the title; `TestWindowsJobProblems`
+  holds that each of those is found when it goes, the NSGo build script
+  in the client's place among them.
+
+**"Done when", line by line:**
+
+- **No module names NSGo.** `go list -m all` printed 106 modules in the
+  root module and 191 in the Wails client's; 0 lines of either name
+  `nsgo-dev/nsgo` or `frostyard/frostui`. The test read the Makefile
+  and 5 workflows and found no call.
+- **The failure case.** With a step `run: make nsgo-build-windows` put
+  back into `ci.yml`, the test failed with
+  `.github/workflows/ci.yml:216 names a make target of the NSGo client:
+  run: make nsgo-build-windows`; with the file as it is, it passes.
+- **On main:** still to see. The Windows job's new steps had run on no
+  runner when this record was written.
+
+**The gates:** `make verify` exit 0. In the nsl machine, `make
+wails-ui-check wails-test wails-live wails-build-windows` exit 0: Biome
+on 531 files, Vitest's 1905 tests passed and 1 skipped in 331 files, the
+shell's tests, the live tests in a GTK 4 window, and the Windows build
+with its 2 vets. `make flatpak-sources` changed nothing.
+
+**What the documents said that was the NSGo client's alone:**
+
+- The compose spec's rule for Backspace and Delete over a character of
+  several runes was that client's code. The React UI has no such rule,
+  and the spec now says so.
+- The UI spec's paragraph on the NSGo client's look is gone.
+- The README's pictures, which the Flatpak's metainfo names too, show
+  the NSGo client. The README and the testing design now say so
+  (Later).
+
+**What no run shows:**
+
+- **The development bundle with this client.** This host has no GNOME
+  51 runtime, and the bundle has the released app's id, which an
+  installed Frostmail holds. The client built in the nsl machine needs
+  `libwebkitgtk-6.0.so.4`, `libjavascriptcoregtk-6.0.so.1`,
+  `libgtk-4.so.1`, `libsoup-3.0.so.0`, GLib's 3 libraries, `libX11.so.6`
+  and glibc symbols up to 2.34 (read from the built file); nobody read
+  whether the runtime has each. The bundle's sandbox may not talk to
+  `org.kde.StatusNotifierWatcher`, which the release's may, so whether
+  its tray shows is not known either.
+- **`make app-dev` on a desktop:** the run above was under Xvfb.
+- **The Windows job's window step** on a runner, until the pull
+  request's run.
+
+ADR-0063's status line is as it was: it already says the ADR is
+superseded for the Linux desktop, for Lodge and for Windows.
+
 ## Later / ideas
 
 - An installer on each release: plan 0018, revised to this client, with
@@ -1612,6 +1719,8 @@ After Phase 5 closes.
 - Windows on arm64.
 - The kit's own WebView2 code in place of this plan's, when the kit has
   it.
+- Pictures of this client for the README and the Flatpak's metainfo,
+  in place of the NSGo client's (Phase 6, The removal's record).
 
 ## Open questions
 
@@ -1678,6 +1787,15 @@ After Phase 5 closes.
   check's script made under the check's names. An install over a real
   earlier install needs a place that is not his mail's: another Windows
   user on the VM, another VM, or Phase 5's own install on his word.
+- **ADR-0061 and ADR-0062** (share the mail client with NSGo; give the
+  NSGo client Frostyard's look) still read Accepted, and the client
+  they are about is gone. ADR-0063, which made that client the only
+  one, reads superseded. Whether the 2 status lines change is the
+  owner's.
+- **The required check's name.** "Desktop app (Linux e2e,
+  cross-builds)" is the Wails client's job now (Phase 6, The removal's
+  record). A name that says so would need the 2 rulesets changed, which
+  is the owner's to do.
 - **What the installer says of itself.** The publisher in Settings >
   Apps and the installer's company are "Frostyard", and its copyright
   line is "MIT License": NSIS wants one, and nobody chose these. The

@@ -2,7 +2,7 @@
 // message, an attachment) against allow-lists before the client hands them
 // to the system. It was frostui's Opener (v0.10.1, MIT, the same owner),
 // without its calls into MyGo: the client opens what passes with its own
-// platform's calls (NSGo's OpenURL and OpenFile).
+// platform's calls (cmd/frostmail-wails, host.go).
 package opener
 
 import (
