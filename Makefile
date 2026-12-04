@@ -60,7 +60,7 @@ build-windows: ## Cross-compile maild.exe (a GUI program: no console at sign-in)
 # of 2026-12-01): plan 0018's candidate workflow is where one returns.
 NOTIFIER ?= build/frostmail-notify.exe
 windows-installer: wails-ui ## Build the Windows installer by hand (nsl; NOTIFIER=path to frostmail-notify.exe)
-	$(IN_NSL) 'FROSTMAIL_VERSION="$(FROSTMAIL_VERSION)" FROSTMAIL_INSTALLER_CHECK="$(FROSTMAIL_INSTALLER_CHECK)" scripts/windows-installer.sh $(NOTIFIER)'
+	$(IN_NSL) 'FROSTMAIL_VERSION="$(FROSTMAIL_VERSION)" FROSTMAIL_INSTALLER_CHECK="$(FROSTMAIL_INSTALLER_CHECK)" FROSTMAIL_BUILD_VERSION="$(VERSION)" FROSTMAIL_BUILD_COMMIT="$(COMMIT)" scripts/windows-installer.sh $(NOTIFIER)'
 
 NOTIFY_WINDOWS := x86_64-pc-windows-gnu
 windows-notifier: ## Build frostmail-notify.exe into build/ for the by-hand installer (nsl, MinGW's linker)

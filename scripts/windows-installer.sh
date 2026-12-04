@@ -21,6 +21,10 @@
 #                              records carry it, and MAJOR.MINOR.PATCH is
 #                              the installer's version too; without one
 #                              the installer is 0.0.0
+#   FROSTMAIL_BUILD_VERSION, FROSTMAIL_BUILD_COMMIT
+#                              what maild and mailctl print as their version
+#                              and commit; without them, what git says here,
+#                              or "dev" and "none"
 #   FROSTMAIL_INSTALLER_CHECK  1 builds a check of the installer into
 #                              build/windows-installer-check, under names of
 #                              its own (packaging/windows/installer-check.nsh),
@@ -71,7 +75,13 @@ client=cmd/frostmail-wails
 pkg=$out/pkg
 rm -rf "$out"
 mkdir -p "$pkg"
-stamp="-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev) -X main.commit=$(git rev-parse --short HEAD 2>/dev/null || echo none)"
+# maild and mailctl say what they were built from. make reads it from git
+# where it runs and passes it in: the build machine's git may not read the
+# checkout (a worktree's git folder is elsewhere).
+build_version=${FROSTMAIL_BUILD_VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}
+build_commit=${FROSTMAIL_BUILD_COMMIT:-$(git rev-parse --short HEAD 2>/dev/null || echo none)}
+stamp="-X main.version=$build_version -X main.commit=$build_commit"
+echo "windows-installer: maild and mailctl are stamped $build_version ($build_commit)"
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $stamp -H=windowsgui" -o "$pkg/maild.exe" ./cmd/maild
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w $stamp" -o "$pkg/mailctl.exe" ./cmd/mailctl
 # The client is a GUI program with no cgo, built with Wails' production tag

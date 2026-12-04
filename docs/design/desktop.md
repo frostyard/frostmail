@@ -572,7 +572,10 @@ the notifier and the installer.
     `app/notify`) and the icon in `build/windows-installer/pkg`, and
     compiles `packaging/windows/frostmail.nsi` on them with makensis,
     into `frostmail-<version>-windows-x64-setup.exe`. The version is
-    `FROSTMAIL_VERSION`, or 0.0.0 without one. The client embeds its UI,
+    `FROSTMAIL_VERSION`, or 0.0.0 without one. maild and mailctl print
+    the version and the commit that git gives where make runs, which
+    make passes to the script: the build machine's git may not read
+    the checkout. The client embeds its UI,
     so `make windows-installer` builds the UI first, and the script
     stops with no UI build, and when the package lacks one of the 5
     files or makensis wrote no installer (`internal/workflowcheck` holds
