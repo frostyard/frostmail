@@ -259,6 +259,84 @@ func TestWindowsInstallerKeepsTheMailOnASilentUninstall(t *testing.T) {
 	}
 }
 
+// The installer's copyright line is the LICENSE file's own (Brian's choice
+// of 2026-12-04; plan 0022, What remained, and the owner's answers): a
+// line that names a licence, or another holder, is not one he chose.
+func TestWindowsInstallerCopyrightIsTheLicenses(t *testing.T) {
+	license, err := os.ReadFile(filepath.Join("..", "..", "LICENSE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nsi, err := os.ReadFile(filepath.Join("..", "..", "packaging", "windows", "frostmail.nsi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if problem := copyrightProblem(string(license), string(nsi)); problem != "" {
+		t.Error(problem)
+	}
+}
+
+// copyrightProblem says how an installer script's LegalCopyright differs
+// from a licence text's copyright line, or "" when the 2 agree.
+func copyrightProblem(license, nsi string) string {
+	var holder string
+	for line := range strings.Lines(license) {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "Copyright (c) ") {
+			holder = line
+			break
+		}
+	}
+	if holder == "" {
+		return "LICENSE has no line that starts with \"Copyright (c) \""
+	}
+	var found []string
+	for line := range strings.Lines(nsi) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] != "VIAddVersionKey" {
+			continue
+		}
+		if _, value, ok := strings.Cut(line, `"LegalCopyright" `); ok {
+			found = append(found, strings.Trim(strings.TrimSpace(value), `"`))
+		}
+	}
+	switch {
+	case len(found) != 1:
+		return fmt.Sprintf("the installer's script sets LegalCopyright %d times, want 1", len(found))
+	case found[0] != holder:
+		return fmt.Sprintf("the installer's LegalCopyright is %q, want LICENSE's line %q", found[0], holder)
+	}
+	return ""
+}
+
+func TestCopyrightProblem(t *testing.T) {
+	const license = "MIT License\n\nCopyright (c) 2026 A Holder\n\nPermission is hereby granted\n"
+	key := func(value string) string {
+		return `VIAddVersionKey /LANG=${LANG_ENGLISH} "LegalCopyright" "` + value + "\"\n"
+	}
+	for _, c := range []struct {
+		name, license, nsi, want string
+	}{
+		{"the license's line", license, key("Copyright (c) 2026 A Holder"), ""},
+		{"a licence's name", license, key("MIT License"), `is "MIT License"`},
+		{"another holder", license, key("Copyright (c) 2026 Someone Else"), "Someone Else"},
+		{"another year", license, key("Copyright (c) 2025 A Holder"), "2025"},
+		{"no line", license, "Name \"Frostmail\"\n", "0 times"},
+		{"2 lines", license, key("Copyright (c) 2026 A Holder") + key("Copyright (c) 2026 A Holder"), "2 times"},
+		{"a comment is not the line", license, "; " + key("Copyright (c) 2026 A Holder"), "0 times"},
+		{"a license with no holder", "MIT License\n", key("MIT License"), "LICENSE has no line"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := copyrightProblem(c.license, c.nsi)
+			if c.want == "" && got != "" {
+				t.Errorf("problem %q, want none", got)
+			}
+			if c.want != "" && !strings.Contains(got, c.want) {
+				t.Errorf("problem %q, want one with %q", got, c.want)
+			}
+		})
+	}
+}
+
 // The installer's files install what the script builds, under the names the
 // notifier and maild look for, and nothing reads the NSGo generator again.
 func TestWindowsInstallerScriptInstallsTheFiveFiles(t *testing.T) {

@@ -1,6 +1,6 @@
 # 0062 — Give the NSGo client the Frostyard look from the shared kit
 
-- **Status:** Accepted (Brian, 2026-11-24)
+- **Status:** Superseded for the Linux desktop by [0066](0066-draw-the-desktop-app-in-a-wails-window.md), for Lodge by [0068](0068-serve-the-react-ui-as-lodges-mail-app.md) and for Windows by [0069](0069-make-the-wails-client-the-windows-desktop-app.md) (Brian, 2026-12-04: the NSGo client is gone from the repository); Accepted (Brian, 2026-11-24)
 - **Date:** 2026-11-24
 
 ## Context

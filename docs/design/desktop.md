@@ -1086,8 +1086,8 @@ it finds no web view. The tests above are the guard, so a bump of Wails
 runs them in a WebView2 window before it merges (ADR-0070).
 
 The shell's menu at a point is not built on Windows: it answers an
-error, and the page draws its own (plan 0022, row 3a, the owner's to
-choose). What Windows' desktop gives the client is
+error, and the page draws its own (plan 0022, row 3a: Brian chose to
+keep the page's menus, 2026-12-04). What Windows' desktop gives the client is
 [below](#on-windows-desktop), and the installer is in
 [Windows](#windows).
 
