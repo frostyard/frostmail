@@ -1827,8 +1827,8 @@ open Settings." for `ms-settings:display`, each with "Open" and
 and 13 s after its start: the frame with its link, and the frame with
 the engine's blocked-page picture; no dialog in either.
 
-**What these runs do not show.** 1 machine; no run on a runner yet (CI's
-Windows job runs the test with this change). With a handler off,
+**What these runs do not show.** 1 machine beside CI's runners (On
+main, below), where no failure case ran. With a handler off,
 Windows started nothing in these runs, where nobody pressed a dialog's
 "Open": the runs do not show what a press of it starts. They do not
 show what refuses the frame's own link when the navigation handler is
@@ -1838,6 +1838,20 @@ refusals are what is shown. In the run with the new-window handler off,
 the sink was asked for the page's stream requests
 (`http://wails.localhost/wails/stream/poll` and `/send`, 2 times
 each), which #528 is about; nothing here shows why.
+
+**On main (2026-12-04).** The pull request with the answers, the
+copyright line and this test (frostyard/frostmail#534) merged on
+2026-12-04 (`1b75b2ef`), on the owner's word ("Yes, merge 534"), with
+15 checks passed and 2 skipped on its last commit and no review on it.
+CI's run on main for the merge commit: all 12 jobs passed. Its job
+"Windows app (native window)" ran on a hosted runner (Windows Server
+2025 Datacenter, build 26100, WebView2 158.0.4370.45): 56 tests passed,
+none skipped and none failed. This test's lines there are the VM's: the
+control's launch written to the file; each `_blank` link "a link was not
+opened", and each `_self` link "a navigation was refused", with the
+address as written; nothing received for the `_top` link; and after the
+second control the file held the 2 controls alone, with 0 new lines in
+the opener's log and 1 window before and after.
 
 ## Later / ideas
 

@@ -135,9 +135,11 @@ them (its Phases 1 and 2, done on 2026-12-03, with 2 differences from its
   and its control is a window with no policy, whose request must be seen
   there.
 - **The link tests** (`TestALinkOpensOutsideOnThePress`,
+  `TestALinkOfARegisteredSchemeStartsNothing`,
   `TestZTheWindowLoadsOnlyTheApp`) press links through WebView2's own
   input and observe what the handlers received, what the opener was
-  given, and the number of windows.
+  given, what Windows started for a scheme it has a program for, and
+  the number of windows.
 - `scripts/wails-live.ps1` runs them with the shell's other tests, and
   CI's job "Windows app (native window)" runs it.
 
