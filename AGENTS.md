@@ -272,8 +272,14 @@ view's data folder, the app's own rule for its last window, a test's
 own name to Windows, a first size that fits the screen, Windows'
 accent, the count on the taskbar, Windows' caption buttons in every
 window, AltGr, the system menu on a title bar, a text field's menu, and
-print by Windows' dialog. Rows 3a, 8b, 11 and 19 are still Brian's to
-choose. Phase 4, the installer, is next and not built. Windows' code goes in `*_windows.go` files that export
+print by Windows' dialog. Rows 3a, 11 and 19 are still Brian's to
+choose. Phase 4, the installer, is built and not closed (2026-12-03):
+Frostmail's own NSIS script (`packaging/windows/frostmail.nsi`) installs
+the Wails client, `tools/nsgoinstaller` is gone, and a check build ran on
+the Windows VM, where the first 4 lines of "Done when" are shown and the
+3 installs-over ran on stand-ins (plan 0022, Phase 4, The installer's
+record, which names what no run shows). Whether that closes the phase is
+Brian's. Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
 0022, The planner's answers).

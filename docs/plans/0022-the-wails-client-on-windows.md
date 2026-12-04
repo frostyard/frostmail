@@ -27,8 +27,13 @@
   chosen rows are built, each with a test, a run on the VM or both
   (Phase 3, The built rows, which names what no run shows), and CI's
   Windows job ran their live tests on main (Phase 3, On main, and
-  done). Rows 3a, 8b, 11 and 19 are still his to choose. Phase 4, the
-  installer, is next.
+  done). Rows 3a, 11 and 19 are still his to choose. Phase 4, the
+  installer, is built and not closed (2026-12-03): Frostmail's own NSIS
+  script installs this client, and a check build of it ran on the VM,
+  where the first 4 lines of "Done when" are shown and the 3
+  installs-over ran on stand-ins, not on what an earlier installer
+  wrote (Phase 4, The installer's record, which names what no run
+  shows). Whether that closes the phase is his.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -1135,6 +1140,198 @@ not made; and the registry keys on the VM.
     same accounts; one that cannot be staged in the VM is recorded as
     not run.
 
+### The installer's record (2026-12-03)
+
+**What is built.**
+
+- `packaging/windows/frostmail.nsi`, the installer's frame: the 5
+  files, the uninstaller, the entry in Settings > Apps, the Start Menu
+  shortcut, a desktop shortcut on the last page's box, the stop of what
+  runs from the folder, and the refusal with no WebView2 runtime (exit
+  code 3). It reads the runtime's version where Microsoft's updater
+  records it, for the computer and then for the user.
+- `packaging/windows/installer.nsh` keeps Frostmail's steps, and gets 3
+  additions: what an NSGo build left that this installer does not
+  install (`THIRD_PARTY_NOTICES.txt`, and the NSGo client's toast
+  activator, removed only while its program ends in
+  `--nsgo-toast-activation`); the removal on uninstall of the keys
+  Wails' notification service wrote, only while their activator starts
+  the program this install put there; and `WebView2` beside `Data` and
+  `Cache` behind the question about the mail.
+- The installer is a 32-bit program, and Windows shows it another
+  `HKCU\Software\Classes\CLSID` than the 64-bit client writes to. The
+  first build's uninstall left Wails' keys for that reason; the script
+  now reads and removes them in the 64-bit view, and the runs below
+  are after that change.
+- `scripts/windows-installer.sh` builds the client, maild and mailctl
+  for Windows and compiles the script with makensis (`make
+  windows-installer`, with `make windows-notifier`'s notifier), and
+  `tools/nsgoinstaller` is gone. The pinned NSIS download stays for a
+  build on Windows.
+- `scripts/windows-installer-check.ps1` runs a check build's steps on a
+  Windows desktop, 1 at a time, and prints the state after each
+  ([design/testing.md](../design/testing.md#windows)).
+- **The program's icon.** The first installed client showed Windows'
+  generic icon on the taskbar: a Go program for Windows has no icon
+  resource. `cmd/frostmail-wails/frostmail_windows_amd64.syso` now holds
+  `packaging/icons/icon.ico`, compiled by MinGW's windres from
+  `packaging/windows/frostmail.rc` (`make wails-syso`) and committed.
+- **A silent uninstall keeps the mail.** `FROSTMAIL_INSTALLER_CHECK=delete`
+  builds the check whose silent uninstall answers yes; `frostmail.nsi`
+  refuses that switch without the check's names.
+- **`internal/workflowcheck`** holds: the build script's refusals (no UI
+  build, a package without one of the 5 files, no makensis, no
+  installer written) and the production tag on the client's build; the
+  5 files in the script and their removal by name; the refusal with no
+  runtime; the mail kept on a silent uninstall; every image of
+  `icon.ico` in the compiled resources, which are the client's only
+  compiled object and hold 1 section of resources and no code. The
+  test that held NSGo's refusal is gone with that refusal.
+
+**The build.** In the nsl machine, from this change's first commit:
+Go's cross build of the 3 programs, the notifier by cargo for
+`x86_64-pc-windows-gnu` with MinGW's linker (Rust 1.100.1; 493056
+bytes), and Debian's makensis v3.11-1. `make windows-installer` with
+`FROSTMAIL_VERSION=0.14.0`, a number made up for the check, gave:
+
+| Build | Bytes | SHA-256 |
+|---|---|---|
+| `FROSTMAIL_INSTALLER_CHECK=1` | 16118220 | `ce612baee6131e806e456e07f1f0c0add728b11d42b6592a4f159cfb5b7bac7d` |
+| `FROSTMAIL_INSTALLER_CHECK=delete` | 16118145 | `86c4b2b1870dc5fa1993c7b00dca095e2d0552a9bb7597ee1e7eca13f921a72e` |
+
+No installer without the check's names was built or run.
+
+**The runs.** The Windows VM of Phase 3 (Windows 11 Pro, build 26300,
+WebView2 158.0.4370.45 recorded for the computer, 1 screen of
+1280x800), in the desktop's session, on 2026-12-03, each step by
+`scripts/windows-installer-check.ps1`, which printed the installer's
+SHA-256 before it ran one. The fixture is a maild data folder of
+made-up mail, 25 files, with 2 accounts. The VM also has a real
+install, "FrostMail 0.9.0", with a running maild: every state printed
+that entry unchanged and that its mail folder was there, and after the
+runs the only maild that ran was that install's. No person ran the
+installer or used a window.
+
+Against each line of "Done when":
+
+- **A silent install:** exit 0. The script printed `DisplayVersion`
+  0.14.0 and `DisplayName` "Frostmail Check"; 6 files, the 5 and the
+  uninstaller (`Frostmail Check.exe` 15548416 bytes, `frostmail.png`
+  6900, `frostmail-notify.exe` 493056, `mailctl.exe` 13285888,
+  `maild.exe` 21331968, `Uninstall.exe` 156419); the notifier's id
+  with `DisplayName` "Frostmail Check" and `IconUri` the installed
+  `frostmail.png`; the scheme `frostmail-toast-check` with the command
+  `"…\Frostmail Check\frostmail-notify.exe" --activate "%1"`; the Start
+  Menu shortcut; and the first lines `maild dev (none)` and `mailctl
+  version dev (Commit: none) (Date: unknown) (Built by: local)`. The
+  programs carry the script's fallback stamp: the build machine's git
+  gave no version for the checkout. The check's maild ran after the
+  install.
+- **The installed client:** `mailctl account list` on the check's pipe
+  printed 2 accounts, `ann.lee@example.com` and
+  `ann@northwind.example`, the fixture's 2 and no other. The client's
+  process had a window titled "Frostmail". The screen picture
+  (1280x800) shows the main window with "All Inboxes", "15 messages, 0
+  unread", both accounts in the navigation and the list's messages,
+  and on the taskbar a button with Frostmail's icon. The picture is
+  not in the repository.
+- **A silent uninstall,** with the client and the check's maild
+  running: exit 0. After it: no install folder, no entry, neither
+  registration, no shortcut; the check's `Data` held 25 files before
+  and 25 after.
+- **Failure case, the refused folder:** a silent install with `/D=`
+  the check's mail folder exited 2. The folder held 48 names before
+  and 48 after, and the 2 lists were the same.
+- **The 3 installs-over.** No earlier installer of Frostmail's ran:
+  the VM's real install is the one such an installer would install
+  over. Each "before" is a stand-in that the check's script made under
+  the check's names: text files with the earlier install's file names,
+  and its registry entries. So these runs show what this installer does
+  with those names, and not an install over what an earlier installer
+  wrote. Each install exited 0, and after each the client started with
+  a window and maild listed the same 2 accounts; each silent uninstall
+  after it exited 0; `Data` held 25 files throughout.
+
+  | Before (staged) | After the install |
+  |---|---|
+  | **Tauri:** in the mail folder, `frostmail.exe`, `uninstall.exe` and the 4 sidecars beside `Data` and `Cache`; the Tauri entry with that folder; the vendor key | The mail folder held `Cache` and `Data` alone; no Tauri entry, no vendor key; the 6 files in the install folder |
+  | **MyGo:** the entry at 0.10.0 on the install folder, which held `Frostmail Check.exe`, `frostmail-nsgo.exe`, `.mygo-files`, `Uninstall.exe` and the 4 sidecars | The entry at 0.14.0; the install folder held the 6 files alone |
+  | **NSGo:** the entry at 0.9.0 on the install folder, which held `Frostmail Check.exe`, `THIRD_PARTY_NOTICES.txt`, `.mygo-files`, `Uninstall.exe` and the 4 sidecars; NSGo's activator key with `"…\Frostmail Check.exe" --nsgo-toast-activation` | The entry at 0.14.0; the install folder held the 6 files alone; no activator key |
+
+**Other runs,** the same day, on the same build unless said:
+
+- **No runtime.** With `FROSTMAIL_CHECK_NO_WEBVIEW2` set, a silent
+  install exited 3; there was no install folder before or after, and
+  no entry.
+- **Over a running install.** With the installed client and its maild
+  running, a second silent install exited 0. After it the client did
+  not run, a maild with another process id did, and the client then
+  started with a window and the same 2 accounts.
+- **Wails' keys.** With the client running, the name `Frostmail-test`
+  had an activator whose program was the installed `Frostmail
+  Check.exe`; after the uninstall the name had no key. When the
+  activator's program was the live tests' (they ran last), an install
+  and an uninstall with no start of the client left the name and that
+  program as they were.
+- **The delete check:** install exit 0, silent uninstall exit 0; the
+  check's `Data` held 25 files before, and after it the check's mail
+  folder was gone. The real install's mail folder was there.
+- **The refusal of the delete switch:** makensis, given
+  `-DFM_DELETE_SILENT=IDYES` without `-DFM_CHECK_NAMES`, stopped with
+  the script's error and exit 1, and wrote no installer.
+- **The icon.** `TestTheProgramCarriesItsIcon` (the shell's, on
+  Windows) passed in the live test program, and failed in one built
+  with the compiled resources moved away: "the program has no icon
+  resource 1". With 1 byte of the compiled resources changed,
+  `TestWindowsProgramCarriesTheIcon` failed: "do not hold image 5 of
+  icon.ico (20755 bytes)".
+- **The production tag.** With the tag taken off the script's build of
+  the client, `TestWindowsInstallerRefusesAnIncompleteBuild` failed:
+  "builds without -tags production".
+- **The live tests** on the VM, in a WebView2 window, with the
+  resources: exit 0, 51 passed, 4 skipped (they need a symbolic
+  link), none failed.
+- `make verify` on the host, and `make wails-ui-check`, `wails-test`,
+  `wails-live` and `wails-build-windows` in the nsl machine: exit 0.
+
+**What no run shows.**
+
+- An installer under the real names: `Frostmail`, the entry
+  `org.frostyard.Frostmail`, `maild -autostart on`, the Run value and
+  its removal, and Wails' keys under the name `Frostmail`. A check
+  leaves the first 4 out, and the VM's real install is where such an
+  installer would go.
+- An install over what a Tauri, a MyGo or an NSGo installer wrote
+  (above).
+- The installer's pages: the folder page and its refusal as a person
+  types, the last page's 2 boxes, the question when the app runs, and
+  the question about the mail with a person's answer. Every run was
+  silent.
+- A computer with no WebView2 runtime. The refusal ran on the check's
+  switch, and the read of the registry found the VM's runtime.
+- The notifier. No toast was posted from an installed check, and the
+  notifier linked with MinGW never ran. Plan 0018's build links it
+  with MSVC.
+- The installer compiled on Windows, and the pinned NSIS 3.13: the
+  compiler was Debian's 3.11.
+- A version stamp from git, and a `FROSTMAIL_VERSION` of a release.
+- `dev/nsl/provision.sh`'s 2 new packages and its new Rust target on a
+  new machine: the machine of these builds got them by hand.
+- Windows' notification settings, and Settings > Apps, with a check
+  installed: nobody looked.
+
+**What the runs left on the VM:** `C:\fm\instcheck`, with the 2
+installers, the script, the fixture and the runs' lines and pictures.
+The script's `clean` ran last: no check's folder, entry or key is
+left, and the name `Frostmail-test` has no key.
+
+**The phase is built and not closed.** The first 4 lines of "Done
+when" are shown above. The fifth asks for the 3 installs-over, or for
+one that cannot be staged to be recorded as not run: an install over a
+real earlier install was not run, and the stand-ins are what is
+recorded. Whether that closes the phase is the owner's (Open
+questions).
+
 ## Phase 5 — On the owner's Windows desktop (S)
 
 - The owner installs a named build over what his Windows desktop has,
@@ -1240,6 +1437,31 @@ After Phase 5 closes.
   a message": the installer checks for the runtime and refuses with a
   message that says what is missing, and downloads nothing. So Windows
   10 is installed on only where the runtime is there already.
+- **Whether Phase 4 closes on stand-ins** (Phase 4, The installer's
+  record). Its fifth line asks for installs over the Tauri app, the
+  MyGo client and an NSGo trial build. The VM's real install, an NSGo
+  trial build with the owner's accounts, is where an earlier installer
+  would install, so none ran, and each "before" is files and keys the
+  check's script made under the check's names. An install over a real
+  earlier install needs a place that is not his mail's: another Windows
+  user on the VM, another VM, or Phase 5's own install on his word.
+- **What the installer says of itself.** The publisher in Settings >
+  Apps and the installer's company are "Frostyard", and its copyright
+  line is "MIT License": NSIS wants one, and nobody chose these. The
+  app is "Frostmail" where NSGo's installer wrote "FrostMail"; an
+  install over that one keeps its folder, since Windows' names ignore
+  case.
+- **No notices file.** NSGo's installer put `THIRD_PARTY_NOTICES.txt`
+  beside the app. This installer installs none and deletes that one.
+  Whether an install carries the licenses of what it holds is not
+  decided.
+- **The compiled resources in the repository.** The program's icon is
+  a compiled file that is committed, so that a build needs no resource
+  compiler; `internal/workflowcheck` holds what it may contain. The
+  other way is to compile it at each build, which CI's Windows job and
+  the Flatpak's build would then need a compiler for. It holds no
+  manifest: Wails sets the DPI awareness when the program starts, and
+  nothing else of a manifest was asked for.
 - **Which of the VM's installs Phase 5 uses:** the VM's NSGo trial
   install with the owner's accounts, or another machine of his. His
   choice, by Phase 5.
