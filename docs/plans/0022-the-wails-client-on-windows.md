@@ -20,7 +20,9 @@
   test's additions and the 4 checks are built and run on Linux and on
   the Windows VM, with their failure cases (Phase 2, The reader's
   proof); they are merged (#503), and CI's Windows job ran them on
-  main (Phase 2, On main). Phase 3 is not started.
+  main (Phase 2, On main). Phase 3's first step, the table, is
+  written from readings and a run on the VM (Phase 3, The first step);
+  the owner has not chosen its rows, and none is built.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -767,6 +769,80 @@ or a reading, and says which.
   observes, or a record from the VM of what a run showed, with the
   rows no run showed named as such.
 
+### The first step: the table (2026-12-03)
+
+**How each cell was filled.** "Read" is a reading of code: this
+repository's, Wails v3.0.0's (`pkg/application`) or NSGo v0.4.0's, in
+the module cache. "Run" is the run below. A cell with neither word is a
+reading. The NSGo client's column is all readings: that client was not
+started for this table.
+
+**The run.** The client as `make wails-build-windows` builds it (the
+tree that is main's `1ee3784c`; the program's SHA-256 begins
+`39f77549`), on the Windows VM (Windows 11 Pro, build 26300, WebView2
+158.0.4370.45, 1 screen of 1280x800 at 96 DPI), in the desktop's
+session, on a maild of the fixture's own with the showcase mail (its
+own pipe, data and settings, 2 made-up accounts), on 2026-12-03 from
+19:25 to 19:37 by the VM's clock. Presses and keys were sent by a
+script (`mouse_event`, `SendKeys`), and each result is a screen picture
+or the window's frame as Windows reports it (`GetWindowRect`,
+`IsZoomed`). The pictures are not in the repository. No person used the
+window.
+
+| # | The desktop gives | The Linux client | The NSGo client on Windows | This client on Windows today | Proposed |
+|---|---|---|---|---|---|
+| 1 | **The frame:** resize border, shadow, snapping, corners | `Frameless`, with GTK's client-side frame for the desktop's shadow and resize border (`native_linux.go`, `fm_prepare`) | Windows' frame with the title bar hidden: resize borders, DWM's shadow, Windows 11's corners (NSGo's source) | `Frameless` alone; Wails keeps the overlapped style. **Run:** a drag of the right edge widened the window (1000 to 1050), a drag of the bottom left corner moved and sized it, a drag of the title row to the screen's left edge snapped it to the work area's height, and a shadow shows around a window that is not maximized. The corners are square in the pictures; nothing shows whether that is the client or this VM. **Run:** on the first start the window was 1200x780 at y -14 on the 752-high work area, so its title row began above the screen | **1a.** Fit the first size to the screen's work area. **1b.** Nothing else, unless a desktop with a graphics card shows square corners |
+| 2 | **The title bar:** buttons and their side, double click, right click's system menu, drag | The page draws it. Buttons and double click follow GTK's settings; a right click opens the desktop's window menu; the row drags (`chrome.go`, `native_linux.go`) | NSGo's own buttons on the right; double click maximizes, right click opens the system menu, the row drags and snaps, and the maximize button shows snap layouts (NSGo's source) | The page draws it. **Run:** the main window has Windows-style buttons on the right (lodge-ui's, chosen by the user agent); a double click maximized to the work area and another restored; the row drags; **a right click on the row opened nothing** (`windowMenu` is a stand-in), while Alt+Space opened Windows' system menu; **at 800 wide the close button is past the window's right edge**, and minimize and maximize are the last 2 in view; a drag that began on the title's text did not move the window (1 try). The compose and Settings windows draw the Linux buttons (compose: minimize, maximize, close; Settings: close). No snap layouts on the maximize button (Wails has them only in its composition hosting, off by default) | **2a.** The system menu on a right click of the row (`native_windows.go`, Win32 calls). **2b.** The close button stays in view at every width. **2c.** Windows' buttons in every window. **2d.** Snap layouts on the maximize button: left out, since Wails' composition hosting changes how the web view is hosted, which ADR-0070's read rests on |
+| 3 | **Menus at a point,** and a text field's own | GTK popover menus through `Shell.ContextMenu`; a text field gets WebKitGTK's | Menus that NSGo draws; a text field gets a Win32 menu with Undo, Cut, Copy, Paste, Delete, Select All, and no spelling suggestions (NSGo's source) | The page's own menu (`nativeMenus()` is false on Windows; `popupMenu` returns an error). **Run:** a right click on a message row showed it, with the keys beside each item. **Run:** a right click in the search field showed WebView2's menu: the spelling suggestion, then **"Import passwords", Cut, Copy, Paste, "Paste as plain text", "More tools", "Inspect"**. A right click on a message's text in the reader showed no menu | **3a.** Keep the page's menus (the owner's choice: Win32 popup menus are the other way, and they do not follow the app's dark setting by themselves). **3b.** A text field's menu holds editing and spelling alone: see row 16 for "Inspect", and take "Import passwords" and "More tools" out (WebView2's `ContextMenuRequested`, by ADR-0070's way, or the page's own menu for fields) |
+| 4 | **Accent, dark mode, fonts** | Accent from the desktop portal (`chrome.go`, `portalAccent`); dark by the page's `prefers-color-scheme` and `Env.IsDarkMode()`; Inter, bundled | Frostyard's own accent, not Windows'; a saved choice of light, dark or the system's; Inter, embedded | No accent: the portal call is compiled in and fails with no bus, so the page keeps its default. **Run:** with Windows' apps setting dark at start, the page was dark. A change while the client runs was not run (Wails maps Windows' event to the one the shell listens for). The VM's accent is `rgb(0,120,212)`; by the code the page's is not taken from it. Fonts as on Linux. No choice of appearance (plan 0020's row 6, left out for good) | **4.** Windows' accent, from `app.Env.GetAccentColor()`, on the same `Chrome.Accent` |
+| 5 | **Spelling** and its languages | WebKitGTK's, in the system's languages (`chrome.go`, `spellLanguages`) | Windows' proofing in plain fields; none in the compose body (NSGo's source) | Nothing is set. **Run:** the compose body and the search field underlined misspelled English words, and the field's menu offered a correction. Which languages WebView2 uses was not looked for; Wails has no option for them | **5.** Nothing |
+| 6 | **The tray icon** and its menu | Wails' tray: Open Frostmail, New Message, Get Mail, Quit Frostmail; a click opens; the count in the tooltip; closing hides the window when the user chose it and a panel hosts the icon (`host.go`, `windows.go`) | The same shape by NSGo: Open FrostMail, Compose, Quit | The same code. **Run:** the icon is in the taskbar's hidden icons, and a right click showed the 4 items in a Win32 menu. A left click, the tooltip and closing to the tray were not run | **6.** Nothing, after a run of the 3 things not run |
+| 7 | **The count on the taskbar** | The launcher's count (Unity's signal, `internal/desktop/launcher`) | A red overlay with the count, by NSGo's `SetBadge` (`tray_native.go`; NSGo's source). design/desktop.md says "Windows shows no count yet", which the code contradicts | None: `launcher_windows.go` does nothing | **7.** The overlay, by Wails' `dock` service (`SetBadge`, `ITaskbarList3`), and the design's line corrected |
+| 8 | **A notification,** its click and Reply, and a second start | maild's notifier shows them; a click runs the app with `--open-message`, Reply with `--reply-message`. With Lodge the app shows them (Wails' service). A second start hands its arguments to the first | maild runs `frostmail-notify.exe` under the id `org.frostyard.Frostmail`, which the installer registers with the `frostmail-toast` protocol; a click starts the app with `--open-message`; no Reply on Windows; reminders have Snooze and Dismiss. With Lodge, NSGo's own toasts | **Run:** a second start with `--open-message 6` exited with code 0, 1 process stayed, and the first window showed message 6. No notification was shown in the run. **Read and seen:** Wails' service registers the id `Frostmail` (the app's name) and an activator for the running program in the user's registry at every start: after the run, the activator's key named the fixture's program, where the test program's runs had left it naming theirs (below) | **8a.** A test's instance, and the live tests, register under a name of their own, never the app's. **8b.** Which id the app's own notes use, beside the installer's `org.frostyard.Frostmail`: the owner's, with Phase 4. **8c.** A run of a note's click, with Lodge |
+| 9 | **How the app starts maild,** and what it shows while none answers | It never starts maild; the page says "Connecting to maild…" or "Reconnecting to maild… (why)", with Server Settings | It dials the user's pipe and starts `maild.exe` from its own folder when there is none, once, waiting up to 10 s (`internal/desktop/conn/local_windows.go`) | The same `conn` code. **Seen** in Phase 2's picture: with no `maild.exe` beside the program, the page read "Reconnecting to maild… (start …\maild.exe: … The system cannot find the file specified.)", with Server Settings. The start of a `maild.exe` that is there was not run: the fixture's was started first | **9.** Nothing here; the installer puts `maild.exe` beside the app (Phase 4), and that start is run then |
+| 10 | **An attachment's save and open, a drop of files, print** | GTK's dialog or the portal; the opener's check, then the system's handler; a drop gives paths outside the Flatpak; `window.print()` | NSGo's save and open after the same check; no drop of files on compose; a dialog that prints | The same code: Windows' file dialog by Wails, `Browser.OpenFile` after the opener's check with its 2 Windows rules, paths from WebView2 on a drop. **Run:** Ctrl+P from the list showed WebView2's print dialog with the message; its preview has the browser's header and footer (date, "Frostmail", `wails.localhost`, page numbers). Ctrl+P after a click on the message's text did nothing (1 try). Save, open and a drop were not run | **10a.** Print without the browser's header and footer. **10b.** A run of save, open and a drop. Whether a key reaches the app after a click in the message is a question for Linux too |
+| 11 | **The kept window** (`window.json`) | `$XDG_CONFIG_HOME/frostmail/window.json`: `width`, `height`, `maximised`. No place: GTK 4 tells none | `%APPDATA%\org.frostyard.Frostmail\storage.json`: width, height and the place; no maximized flag | **Run:** after a quit of the snapped window, `%APPDATA%\Frostmail\window.json` held `{"width":800,"height":752}`. No place is kept | **11.** The owner's choice: as it is, or the place too on Windows (2 fields more, which the kit's brief asks to hear of first) |
+| 12 | **The keys** | Ctrl alone; Meta is never bound; Ctrl+Q quits (`frontend/src/lib/keymap.ts`, `host.go`) | Ctrl; nothing avoids a key Windows keeps | The same map. **Run:** Ctrl+comma opened Settings, Ctrl+N a new message, Ctrl+Q quit with 2 empty drafts open, and Alt+F4 closed a compose window whose text was then in All Drafts. Wails turns WebView2's own accelerator keys off. The map binds Ctrl+Alt with 1, 2, 3 and letters, and lets them through in a text field; Windows sends Ctrl+Alt for AltGr. No AltGr press was run | **12.** A press with AltGr is not a Ctrl+Alt binding (the page's keymap, with a test) |
+| 13 | **The text size** | The page's zoom from maild's setting (`useTextScale.ts`) | The same 4 scales | The same page code. Not run | **13.** Nothing, after a run |
+| 14 | **The problem record** `bridge.socket_lost` | To the journal, by std's `problems` | Dropped: std's `problems` sends nothing on a system that is not Linux | Dropped, by the same library | **14.** Nothing in this plan: it is std's |
+| 15 | **A local maild and Lodge** | Outside the Flatpak the change writes `app.json` and every window reconnects (`settings.ChangeServer`) | The same: maild is neither stopped nor started | The same code. Not run: the run had no Lodge | **15.** Nothing, after a run with a Lodge |
+| 16 | **The build** (found in the run) | `scripts/build-wails-native.sh` sets no build tag | — | `make wails-build-windows` sets none either. Without the `production` tag Wails runs in its debug mode: on Windows the developer tools are on and the web view's own menus are always on, and **the run's field menu had "Inspect"**; on Linux, by Wails' source, the same mode turns WebKitGTK's developer tools on in every window. That was not run on Linux, and it is the mode `v0.13.0`'s Flatpak was built in | **16.** Both builds take `-tags production`, with a test that holds it, and a run on each platform that shows no "Inspect" |
+| 17 | **Where the web view keeps its data** (found) | — | `%LOCALAPPDATA%\org.frostyard.Frostmail\WebView2` | **Run:** `%APPDATA%\frostmail-wails.exe\EBWebView`: Wails' default, in the roaming folder, named for the program's file | **17.** A folder under `%LOCALAPPDATA%\Frostmail` (`WebviewUserDataPath`) |
+| 18 | **The last window's closing** (found) | `DisableQuitOnLastWindowClosed`, so the app's own rule ends it (`host.closed`) | — | The option is in `LinuxOptions` alone, so on Windows Wails also quits when its last window closes. **Run:** Ctrl+Q ended the program and left the fixture's maild running | **18.** The same option on Windows, so 1 rule decides on both |
+| 19 | **Scroll bars and form controls** (found) | WebKitGTK's | NSGo's own | **Run:** the lists have wide scroll bars with arrow buttons, and Settings' pickers are the browser's plain ones | **19.** The owner's choice: thin scroll bars by the page's styles, or as it is |
+
+**What the test runs left on the VM.** Wails' notification service
+writes to the user's registry at every start of the app, and no record
+of Phase 1 or 2 says so. On 2026-12-03, before this step's run,
+`HKCU\Software\Classes\AppUserModelId\Frostmail` held a display name, an
+activator's id and an icon's path under the tests' folder, and 2 keys
+under `HKCU\Software\Classes\CLSID` named the live test program as
+their `LocalServer32`. After this step's run, 1 of the 2 named the
+fixture's program. The installed NSGo client's key
+(`…\AppUserModelId\org.frostyard.Frostmail`) is another key; it held a
+display name and an icon's path in the install's folder, and nothing
+compares it with an earlier state. The owner said the VM is his to
+throw away ("it's a throw-away vm. have fun, break things",
+2026-12-03), and that the mail account in it is his live mail: the run
+kept to the fixture's own maild and did not stop or reach his. The keys
+are still there. By the same code CI's runners get such keys too; nobody
+looked.
+
+**What the run changed and put back:** Windows' apps setting, to dark
+for 1 start and back to light.
+
+**What no run shows.** The corners on a desktop with a graphics card;
+snapping by keys; a left click of the tray icon, its tooltip, closing
+to the tray; a notification, its click and its Reply; the start of a
+`maild.exe` beside the program; an attachment's save and open; a drop
+of files; the text size; a change of the theme while the client runs;
+a Lodge; a second screen or a screen that is not at 96 DPI; a person's
+hand on any of it. Row 16's Linux half is a reading.
+
+**The owner's choice:** not made yet. Proposed for building: 1a, 2a,
+2b, 2c, 3b, 4, 7, 8a, 10a, 12, 16, 17 and 18; left to his word: 3a, 8b,
+11 and 19; left out: 2d, 5, 14.
+
 ## Phase 4 — The installer (M)
 
 - `packaging/windows/` gets Frostmail's own NSIS script, which installs
@@ -880,6 +956,14 @@ After Phase 5 closes.
 - **The picture of the VM's screen:** answered. Brian said to use the
   whole screen (2026-12-03), and it is in the record (Phase 2, The
   reader's proof).
+- **Phase 3's rows:** which are built (Phase 3, The first step, The
+  owner's choice). The owner's.
+- **The registry keys the test runs left on the VM** (Phase 3, What the
+  test runs left): whether they are removed, and row 8a, so that a test
+  never registers under the app's name.
+- **The build without Wails' `production` tag** (row 16): it is the
+  Linux release's build too. Whether its fix waits for Phase 3's choice
+  or goes first is the owner's.
 - **A name's lookup.** No test observes DNS, so nothing shows whether a
   web view with the sink looks a name up (a `dns-prefetch` hint).
   Chromium takes `--host-resolver-rules` to fail every lookup; with no
