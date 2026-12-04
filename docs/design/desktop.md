@@ -427,7 +427,9 @@ GNOME's own dash shows no count.
   manifest's two `--talk` names: `dbus-monitor` on the bus behind the proxy
   saw the signal with its URI, `count` 3 and `count-visible` true, and a
   call to a name the proxy does not allow failed with `ServiceUnknown`.
-- Windows shows no count yet: a taskbar overlay is later (P-113).
+- On Windows the count lies over the app's taskbar button. The Wails
+  client draws it ([On Windows' desktop](#on-windows-desktop)); the NSGo
+  client's is NSGo's (`cx.SetBadge`, `cmd/frostmail-nsgo/tray_native.go`).
 
 ## Tray icon
 
@@ -1089,6 +1091,43 @@ domain shows a line that says so.
   a panel hosts the tray icon. A
   local maild notifies by itself; the app notifies for a maild behind
   lodge.
+
+### On Windows' desktop
+
+What Windows' desktop gives the Wails client beside the page's policy is
+in `desktop_windows.go`, which exports nothing
+([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 3);
+`desktop_other.go` is its stand-in elsewhere.
+
+- **The app's end.** Wails ends an app with its last window unless told
+  not to. The shell tells it not to on Windows as on Linux
+  (`DisableQuitOnLastWindowClosed`), so the app's own rule decides
+  (`host.closed`).
+- **WebView2's data** is under `%LOCALAPPDATA%\Frostmail\WebView2`,
+  beside maild's data. Wails' default is `%APPDATA%\<the program
+  file's name>`, in the roaming folder.
+- **A test's instance has another name.** Wails' notification service
+  writes the app's name to the user's registry at every start
+  (`HKCU\Software\Classes\AppUserModelId\<name>`, with an activator
+  under `CLSID` that names the running program). With
+  `FROSTMAIL_INSTANCE` set, which the live tests and a fixture set, the
+  name is `Frostmail-test` and WebView2's data is under
+  `Frostmail.<instance>`, so a test's run never re-points the app's own
+  registration.
+- **The accent** is Windows' (`HKCU\Software\Microsoft\Windows\DWM`,
+  `AccentColor`, read by Wails' `w32`), given to the page as the portal's
+  is on Linux (`Shell.Chrome`).
+- **The count on the taskbar.** The All Inboxes count lies over the main
+  window's taskbar button (`ITaskbarList3`, `SetOverlayIcon`). The icon
+  is a picture the shell draws (`badge.go`): a red disc with the count
+  in white, "99+" above 99, at the size of Windows' small icon. No count
+  takes it off. It is set when the count changes and each time the main
+  window shows, since a new taskbar button has none. Wails' own badge
+  service goes to the window that has the focus, and to none while the
+  app is behind another.
+- **A window's first size** is no larger than the main screen's work
+  area (`fitScreen`): Wails centers a window, so one taller than the
+  work area would start with its title bar above the screen.
 
 ### Building and testing
 

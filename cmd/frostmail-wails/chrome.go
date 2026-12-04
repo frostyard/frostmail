@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,7 +73,7 @@ func doubleClick(action string) string {
 func (h *host) chrome() Chrome {
 	layout, action := decorationSettings()
 	left, right := buttons(layout)
-	return Chrome{Left: left, Right: right, Accent: portalAccent(), Dark: h.app.Env.IsDarkMode(), DoubleClick: doubleClick(action)}
+	return Chrome{Left: left, Right: right, Accent: h.accent(), Dark: h.app.Env.IsDarkMode(), DoubleClick: doubleClick(action)}
 }
 
 // portalAccent asks the settings portal for the desktop's accent color
@@ -127,6 +128,41 @@ func accentHex(value any) string {
 		out[i] = int(f*255 + 0.5)
 	}
 	return fmt.Sprintf("#%02x%02x%02x", out[0], out[1], out[2])
+}
+
+// rgbHex is a color written "rgb(r,g,b)", as Wails reads Windows' accent,
+// as "#rrggbb"; "" for anything else.
+func rgbHex(rgb string) string {
+	inner, ok := strings.CutPrefix(strings.TrimSpace(rgb), "rgb(")
+	if !ok {
+		return ""
+	}
+	inner, ok = strings.CutSuffix(inner, ")")
+	if !ok {
+		return ""
+	}
+	parts := strings.Split(inner, ",")
+	if len(parts) != 3 {
+		return ""
+	}
+	var out [3]int
+	for i, part := range parts {
+		n, err := strconv.Atoi(strings.TrimSpace(part))
+		if err != nil || n < 0 || n > 255 {
+			return ""
+		}
+		out[i] = n
+	}
+	return fmt.Sprintf("#%02x%02x%02x", out[0], out[1], out[2])
+}
+
+// fitWorkArea is a window's first size, in the units Wails takes (pixels
+// at 96 DPI), made no larger than a work area given in pixels at dpi.
+func fitWorkArea(width, height, areaWidth, areaHeight, dpi int) (int, int) {
+	if dpi <= 0 || areaWidth <= 0 || areaHeight <= 0 {
+		return width, height
+	}
+	return min(width, areaWidth*96/dpi), min(height, areaHeight*96/dpi)
 }
 
 // MenuEntry is one row of a menu the page asks the desktop to show

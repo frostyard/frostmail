@@ -176,6 +176,7 @@ func newApp(h *host, dist fs.FS, more func(*application.Options)) (*application.
 		h.sink = s
 	}
 	h.webViewOptions(&options)
+	h.desktopOptions(&options)
 	if more != nil {
 		more(&options)
 	}

@@ -348,7 +348,9 @@ goes first on Windows and that the kit's Phase 6 takes this code (plan
   spelling, the client-side frame, GTK menus: the app's only cgo; the
   live tests have `live_native_linux.go`),
   `native_windows.go` (the page's policy on WebView2, with no cgo:
-  the web view read out of Wails' window, ADR-0070), and `sink.go` (the
+  the web view read out of Wails' window, ADR-0070), `desktop_windows.go`
+  (Windows' own: the app's options there, the accent, the count on the
+  taskbar, a window's first size; `badge.go` draws the count), and `sink.go` (the
   proxy every web view is given, which sends nothing on, ADR-0071).
   `frontend/` is its React UI (Vite, Tailwind, `@frostyard/lodge-ui`):
   `src/shell/` is the only place that touches Wails' runtime,
