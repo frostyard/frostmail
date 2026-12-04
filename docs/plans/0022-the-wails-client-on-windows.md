@@ -36,7 +36,10 @@
   accepted closing the phase on his word, without installs over real
   earlier installs: "let the installs stand" (Phase 4, On main, and
   closed on the owner's word, which names each missing piece). Phase
-  5, on the owner's Windows desktop, is next.
+  5, on the owner's Windows desktop, is in progress (2026-12-04): he
+  chose the VM's install, and a named build of the installer under the
+  real names is on the VM, which nobody has run (Phase 5, The first
+  step). The phase waits for his install and his words.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -1383,6 +1386,77 @@ on his desktop is over a real earlier install.
   a message, compose in a window of its own, print, the tray, and the
   app started again after signing out of Windows and in.
 
+### The first step: the named build (2026-12-04)
+
+Asked which install the phase uses, Brian chose "The VM's install"
+(2026-12-03): the Windows VM's NSGo trial install, "FrostMail 0.9.0",
+with his accounts.
+
+**The build.** `make windows-installer`, with no check's names, in the
+nsl machine, from this change's commit `d8a946a4`, which git names
+`v0.13.0-101-gd8a946a4`:
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `frostmail-0.0.0-windows-x64-setup.exe` | 16115465 | `c9834cf1c66c5ea75be16668ea59d9571014011bcb861d8151d3bb9efddcd3c3` |
+
+It is on the VM, in `C:\fm\phase5`, with the same SHA-256 there.
+**Nobody has run it.** It is the first installer built under the real
+names, and the owner's run is its first. An installer of no release is
+0.0.0, so Settings > Apps will show that version. It is unsigned.
+
+**The programs' stamp.** Phase 4's installers held a maild and a
+mailctl that printed `dev (none)`: the build machine's git does not
+read a worktree. `make windows-installer` now reads the version and the
+commit where make runs and passes both to the script
+(`TestWindowsInstallerProgramsAreStamped`).
+
+**A check of the same commit** (`FROSTMAIL_INSTALLER_CHECK=1`, SHA-256
+`9a3af17ececa4d0acfb159ca2f8476c14094476058eec9a4d8a461198c40ed61`), on
+the VM on 2026-12-04, by the check's script:
+
+- **A silent install:** exit 0. The first lines were `maild
+  v0.13.0-101-gd8a946a4 (d8a946a4)` and `mailctl version
+  v0.13.0-101-gd8a946a4 (Commit: d8a946a4) (Date: unknown) (Built by:
+  local)`.
+- **The notifier,** which Phase 4's record names as never run. The
+  installed check's `frostmail-notify.exe` (linked with MinGW, 493056
+  bytes, the file the real installer holds too) took a `show`
+  operation on its input in the desktop's session and exited 0 with
+  nothing on its error output. Windows' notification history for
+  `org.frostyard.Frostmail` held 0 toasts with the check's tag before
+  it and 1 after. A `remove` operation exited 0, and the history then
+  held 0. Nobody looked at the toast on the screen, and nobody pressed
+  it.
+- **The client:** a window titled "Frostmail", and `mailctl account
+  list` printed the fixture's 2 accounts. A silent uninstall exited 0,
+  with 25 files in the check's `Data` before and after. The script's
+  `clean` ran last, and the only maild that then ran was the real
+  install's.
+
+**What the owner was told before his install:**
+
+- **The way back needs a copy of the mail's folder.** The VM's
+  `maild.exe` is dated 2026-11-26, and main's maild has a migration
+  added on 2026-12-02 (`0024_draft_copy_tags.sql`). A maild migrates
+  the database when it opens it, and refuses one newer than itself
+  ("database schema N is newer than this maild"). So after this
+  install the trial's maild would not open the mail's database: going
+  back takes a copy of `%LOCALAPPDATA%\Frostmail\Data` made before the
+  install with maild stopped, or a new sync. Nobody read the schema of
+  his database.
+- **What the installer does there,** by its script: it asks before it
+  stops the app and maild, installs into the folder the entry names,
+  over the app and the 4 sidecars, deletes `.mygo-files`,
+  `THIRD_PARTY_NOTICES.txt` and NSGo's toast activator, runs `maild
+  -autostart on` and starts maild. It does not touch `Data` or `Cache`.
+
+**What no run shows:** anything the installer under the real names
+does. Phase 4's "What no run shows" holds for it, less the notifier's
+toast and the stamp, which the check above shows.
+
+The phase stays open until the owner's words of "Done when".
+
 ## Phase 6 — The NSGo client goes (M)
 
 After Phase 5 closes.
@@ -1501,9 +1575,10 @@ After Phase 5 closes.
   the Flatpak's build would then need a compiler for. It holds no
   manifest: Wails sets the DPI awareness when the program starts, and
   nothing else of a manifest was asked for.
-- **Which of the VM's installs Phase 5 uses:** the VM's NSGo trial
-  install with the owner's accounts, or another machine of his. His
-  choice, by Phase 5.
+- **Which of the VM's installs Phase 5 uses:** answered. Asked whether
+  it is the VM's NSGo trial install with his accounts or another
+  machine of his, Brian chose "The VM's install" (2026-12-03; Phase 5,
+  The first step).
 
 ## References
 

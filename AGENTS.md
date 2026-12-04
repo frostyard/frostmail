@@ -281,8 +281,11 @@ the Windows VM, where the first 4 lines of "Done when" are shown and the
 record, which names what no run shows). Brian accepted closing the phase
 on his word, without installs over real earlier installs (plan 0022,
 Phase 4, On main, and closed on the owner's word, which names each
-missing piece). Phase 5, on the owner's Windows desktop, is next and not
-started. Windows' code goes in `*_windows.go` files that export
+missing piece). Phase 5, on the owner's Windows desktop, is in progress
+(2026-12-04): Brian chose the VM's install, and a named build of the
+installer under the real names is on the VM, which nobody has run (plan
+0022, Phase 5, The first step). It waits for his install and his words.
+Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
 0022, The planner's answers).
