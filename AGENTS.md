@@ -284,6 +284,19 @@ nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
 0022, The planner's answers).
 
+Plan 0018 ([the Windows installer on each release](docs/plans/0018-the-windows-installer-on-each-release.md))
+and [ADR-0064](docs/adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
+(both Accepted, Brian, 2026-12-04, as revised that day for the Wails
+client and Frostmail's own installer) put the installer on each release:
+built and attested once, at the candidate, gated before `make bump`, and
+attached to the release by its SHA-256. His answers of that day: unsigned
+while `v0` (#530), updates from inside the app after signing (#531), the
+gate on a new Windows VM that holds none of his mail, no install over a
+Tauri or a MyGo install in the gate (plan 0018, Phase 6, Left out on the
+owner's word), and a rehearsal of the candidate's build on pull requests
+that change the installer. No phase has started: no workflow builds an
+installer yet.
+
 ## Two kinds of agent work
 
 - **Planning and core work** (architecture, contracts, the sync engine,

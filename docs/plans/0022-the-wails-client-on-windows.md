@@ -1774,11 +1774,11 @@ phase.
 | A link of a scheme the system has a program for | "I test it on the VM" (the agent) | a live test, and its runs on the VM under the check's names (below) |
 | A name's lookup from a web view | "File an issue" | #527 |
 | The page's stream requests at the proxy | "File an issue" | #528 |
-| The installer over real Tauri and MyGo installs, its silent install, its uninstaller under the real names | "Defer to plan 0018's gate" | plan 0018's revision takes them as lines of its gate |
+| The installer over real Tauri and MyGo installs, its silent install, its uninstaller under the real names | "Defer to plan 0018's gate" | plan 0018's gate has the silent install and the uninstaller; he then left the 2 installs-over out of it ("Drop both lines", 2026-12-04; plan 0018, Phase 6) |
 | The development bundle, and `make app-dev` on a desktop | "File an issue" | #529 |
 | Wails' pull request 6300 | "Yes, read and record" | read: open, not merged, nothing after his comment (Open questions) |
 | Telling the suite kit's planner of the sink and `Shell.Print` | "Write me the note" | a note, written on 2026-12-04 and given to him to send |
-| An installer on each release | "Revise it now, as the next plan" | a revision of plan 0018 and ADR-0064 for this client, in a pull request of its own |
+| An installer on each release | "Revise it now, as the next plan" | plan 0018 and ADR-0064, revised for this client and accepted by him on 2026-12-04 (#535) |
 | Signing, and updates from inside the app | "File an issue, decide with plan 0018" | #530, #531 |
 | Windows on arm64; the kit's WebView2 code | "Issues for both" | #532, #533 |
 
@@ -1856,9 +1856,10 @@ the opener's log and 1 window before and after.
 ## Later / ideas
 
 - An installer on each release: plan 0018, revised to this client, with
-  ADR-0064. The revision is next, on Brian's word of 2026-12-04 (above).
+  ADR-0064. Brian accepted both on 2026-12-04; no phase has started.
 - Signing (#530), and updates from inside the app (#531): ADR-0038
-  leaves both for later, and Brian decides them with plan 0018.
+  leaves both for later. Brian's answers with plan 0018 (2026-12-04):
+  unsigned while `v0`, and updates after signing.
 - Windows on arm64 (#532).
 - The kit's own WebView2 code in place of this plan's, when the kit has
   it (#533).

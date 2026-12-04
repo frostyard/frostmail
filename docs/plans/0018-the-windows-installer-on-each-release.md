@@ -1,13 +1,13 @@
 # Plan 0018: The Windows installer on each release
 
-- **Status:** Proposed, with
+- **Status:** Accepted (Brian, 2026-12-04: "Accept both now"), with
   [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
-  (Proposed). Both were revised on 2026-12-04, before acceptance, for the
-  Wails client and Frostmail's own installer, on Brian's word of that day
-  ("Revise it now, as the next plan";
+  (Accepted the same day), after his answers to the plan's 5 questions
+  (Open questions). Both were revised that day, before acceptance, for
+  the Wails client and Frostmail's own installer, on his word ("Revise
+  it now, as the next plan";
   [plan 0022](0022-the-wails-client-on-windows.md), What remained). No
-  phase has started: nothing of this plan is built before Brian accepts
-  it, and no workflow changes before that.
+  phase has started.
 
   **What came before the revision.** The first form (2026-11-29) named
   the NSGo client and NSGo's installer. Brian stopped the trial installer
@@ -26,8 +26,8 @@ clean-install gate installs it from the candidate's pre-release before
 `make bump`, and the release attaches the same bytes
 ([ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)).
 It stays unsigned while Frostmail is `v0`
-([ADR-0038](../adr/0038-windows-as-a-second-platform.md)), which is
-Brian's to decide with this plan (Open questions). Before the candidate's
+([ADR-0038](../adr/0038-windows-as-a-second-platform.md); Brian's
+choice of 2026-12-04, Open questions). Before the candidate's
 installer is built, the Wails client's reader passes ADR-0038's checks on
 WebView2, on the candidate's commit. The M7 trial
 ([#320](https://github.com/frostyard/frostmail/issues/320), plan 0010's
@@ -71,6 +71,11 @@ under the entry `org.frostyard.Frostmail`, with the mail in
 `%LOCALAPPDATA%\Frostmail`. Its check runs on a machine that has no
 Frostmail: a runner, or the gate's machine.
 
+- **The gate's machine** is a new Windows 11 VM, made for the gate, with
+  no Frostmail and none of the owner's mail (Brian, 2026-12-04: "A new
+  Windows VM"). It is made before this phase's "Done when" runs. How it
+  is made is the phase's first step (Open questions).
+
 - `scripts/windows-install-check.ps1`, with the steps `install`, `state`,
   `start`, `uninstall`, as `scripts/windows-installer-check.ps1` has them
   for a check's names. What both scripts read (the entry, the files, the
@@ -100,9 +105,8 @@ Frostmail: a runner, or the gate's machine.
 - Until Phase 4's workflow exists, a person runs the script on a Windows
   machine with no Frostmail, on a by-hand build.
 - **Done when:**
-  - on the gate's machine (Open questions), which has no Frostmail
-    install and none of the owner's mail, the 4 steps run on a by-hand
-    build made with
+  - on the gate's machine, the 4 steps run on a by-hand build made
+    with
     `FROSTMAIL_VERSION` set, and the record holds each value the script
     printed: the `DisplayVersion`, the installed files, the first lines
     of the 2 programs, the window's title, and what `state` found after
@@ -211,7 +215,8 @@ by its SHA-256 (frostyard/core ADR-0023). The properties it must have:
     then `gh release create "$TAG" --verify-tag --prerelease` with the
     `.exe` when the tag has no release, else `gh release upload "$TAG"`
     without `--clobber`.
-- **The rehearsal:** the same workflow runs on a pull request that
+- **The rehearsal** (Brian, 2026-12-04: "Yes, with the rehearsal"): the
+  same workflow runs on a pull request that
   changes `.github/workflows/windows-candidate.yml`,
   `scripts/windows-installer.sh`, `scripts/windows-install-check.ps1` or
   `packaging/windows/**`. Then the build job runs with version `0.0.0`
@@ -325,10 +330,23 @@ No code. Brian pushes a new candidate whose commit holds Phases 4 and 5
 (a candidate tagged before them gives a release without the installer,
 or none).
 
-**The gate's machine** is a Windows 11 machine with no Frostmail install
-and none of the owner's mail: not the Windows VM's user whose install
-holds his accounts. Which machine is an open question, answered before
-the candidate. Accounts in the gate are made-up mail's.
+**The gate's machine** is Phase 1's: the new Windows 11 VM, with no
+Frostmail install and none of the owner's mail. Accounts in the gate
+are made-up mail's.
+
+**Left out on the owner's word.** Plan 0022 left 4 installer runs to
+this gate (its What remained). Asked where a Tauri and a MyGo installer
+would come from, since no release holds one and CI's copies have
+expired, Brian chose "Drop both lines" on 2026-12-04. So the gate does
+not have, and no run shows:
+
+- an install over what a Tauri installer wrote;
+- an install over what a MyGo installer wrote (`v0.10.0` or before);
+- for each, whether maild then listed the accounts that install had.
+
+What stands in their place is plan 0022's 3 runs on stand-ins (its
+Phase 4, The installer's record). The other 2 runs, a silent install
+and the uninstaller under the real names, are lines of the gate below.
 
 - **Done when:**
   1. The gate passed before `make bump`. Its record names the candidate
@@ -356,12 +374,6 @@ the candidate. Accounts in the gate are made-up mail's.
        (`/S`): each exits 0, with Phase 1's `state` lines after each.
        The candidate's build job shows the same on its runner; this
        line is the gate machine's.
-     - **An install over what a Tauri installer wrote, and over what a
-       MyGo installer wrote** (`v0.10.0` or before): for each, what was
-       installed before, with an account of made-up mail in it; what
-       the install's folder held after; and whether maild listed the
-       same account. Where the 2 old installers come from is an open
-       question.
   2. After Brian's `make bump CANDIDATE=<that candidate>
      WINDOWS_SHA256=<the recorded SHA-256>`, the release
      page of `vX.Y.Z` lists `frostyard-maild_X.Y.Z_amd64.deb` and
@@ -383,45 +395,37 @@ the candidate. Accounts in the gate are made-up mail's.
   ([#530](https://github.com/frostyard/frostmail/issues/530)): the
   signing ADR that ADR-0064 requires before the first `v1` release or a
   public offer of Windows (certificate or signing service, where the
-  secret lives, who renews it), unless Brian decides it with this plan
-  (Open questions).
+  secret lives, who renews it).
 - Updates from inside the app on Windows
-  ([#531](https://github.com/frostyard/frostmail/issues/531); ADR-0038:
-  later).
+  ([#531](https://github.com/frostyard/frostmail/issues/531)), after
+  signing (Brian, 2026-12-04).
 - An installer for Windows on Arm
   ([#532](https://github.com/frostyard/frostmail/issues/532)).
 - The notices file in the Flatpak and the `.deb` (#526).
 
 ## Open questions
 
+- **How the gate's VM is made:** which Windows image, who installs it,
+  and how an agent reaches its desktop. Decided with Brian in Phase 1's
+  first step, before that phase's "Done when".
+
+Answered by Brian on 2026-12-04, each in the option's own words, before
+he accepted the plan:
+
 - **Signing: unsigned while `v0`, or signed from the first release with
-  an installer?** Brian said on 2026-12-04 that he decides it with this
-  plan (#530). ADR-0064 proposes unsigned while `v0`, with a signing ADR
-  before `v1` or a public offer: accepting the ADR as it stands accepts
-  that. The other answer needs a certificate or a signing service, a
-  place for its secret and someone who renews it, in an ADR of its own
-  before Phase 4, whose publish job would sign. Decided by Brian when he
-  accepts or sends back the ADR.
-- **Updates from inside the app** (#531): this plan builds none. Brian
-  said on 2026-12-04 that he decides it with this plan; the proposal is
-  later, after signing, since an updater that installs unsigned bytes
-  has only the release page's word for them. Decided by Brian with the
-  ADR.
-- **Which machine is the gate's.** It holds none of his mail and no
-  Frostmail: another Windows VM, or a machine made for the gate. A
-  second Windows user on the VM that holds his mail is not shown to be
-  apart from his install (nobody has read whether 2 users' maild pipes
-  can meet). Phase 1's "Done when" runs there too, so it is decided by
-  Brian before Phase 1.
-- **Where a Tauri installer and a MyGo installer come from.** No release
-  holds one, and CI's artifacts of them have expired. Each could be
-  built from the repository's history at the last commit that held its
-  client, or the gate's line is recorded as not run and Brian accepts
-  the release without it. Decided before Phase 6's candidate.
-- **Whether the rehearsal is wanted.** It builds an installer in CI on
-  pull requests that change the installer, which Brian's decision of
-  2026-12-01 stopped until this plan is built. Without it the
-  workflow's first run is his candidate. Decided by Brian with the ADR.
+  an installer?** "Unsigned while v0": as ADR-0064 says, with a signing
+  ADR before `v1` or a public offer of Windows (#530).
+- **Updates from inside the app** (#531): "Later, after signing". This
+  plan builds none.
+- **Which machine is the gate's:** "A new Windows VM". Not a second user
+  on the VM that holds his mail, and not that VM wiped.
+- **Where a Tauri installer and a MyGo installer come from:** "Drop both
+  lines". The gate has neither install-over (Phase 6, Left out on the
+  owner's word).
+- **Whether the rehearsal is wanted,** though it builds an installer in
+  CI on pull requests that change the installer, which his decision of
+  2026-12-01 stopped until this plan is built: "Yes, with the
+  rehearsal".
 
 ADR-0064 answers #360's 3 questions: unsigned while `v0`; the notifier
 built in the candidate's build job; candidates publish a pre-release

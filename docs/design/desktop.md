@@ -671,9 +671,10 @@ the notifier and the installer.
   No release carries the installer yet: [plan
   0018](../plans/0018-the-windows-installer-on-each-release.md) and
   [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
-  (Proposed) attach it to each release. The trial builds stopped on
-  2026-12-01 and return with that plan's phases, whose checks are
-  described in [testing.md](testing.md#windows).
+  (Accepted, Brian, 2026-12-04; no phase built) attach it to each
+  release. The trial builds stopped on 2026-12-01 and return with that
+  plan's phases, whose checks are described in
+  [testing.md](testing.md#windows).
 
 ## On a maild behind lodge
 

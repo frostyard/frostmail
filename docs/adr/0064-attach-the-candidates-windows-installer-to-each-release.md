@@ -1,12 +1,13 @@
 # 0064 — Attach the candidate's Windows installer to each release
 
-- **Status:** Proposed. Revised on 2026-12-04, before acceptance, for the
-  Wails client and Frostmail's own installer
+- **Status:** Accepted (Brian, 2026-12-04: "Accept both now", of this
+  ADR and plan 0018, with his answers to the plan's 5 questions). It was
+  revised that day, before acceptance, for the Wails client and
+  Frostmail's own installer
   ([ADR-0069](0069-make-the-wails-client-the-windows-desktop-app.md),
-  [plan 0022](../plans/0022-the-wails-client-on-windows.md)), on Brian's
-  word of that day ("Revise it now, as the next plan"). Its first form
-  (2026-11-29) named the NSGo client and NSGo's installer, and was not
-  accepted.
+  [plan 0022](../plans/0022-the-wails-client-on-windows.md)), on his word
+  ("Revise it now, as the next plan"). Its first form (2026-11-29) named
+  the NSGo client and NSGo's installer, and was not accepted.
 - **Date:** 2026-11-29
 
 ## Context
@@ -56,7 +57,8 @@ read at `origin/main` on 2026-12-04.
   0022, Phase 5). No run shows an install over what a Tauri or a MyGo
   installer wrote, a silent install under the real names, or the
   uninstaller under the real names. Brian deferred those 4 runs to this
-  decision's gate (2026-12-04; plan 0022, What remained).
+  decision's gate (2026-12-04; plan 0022, What remained), and then left
+  the 2 installs-over out of it (below).
 - **What a release holds.** `release.yml` runs on `vX.Y.Z` tags only
   (`!v*-*`). Its candidate job takes the first `vX.Y.Z-rc.N` tag that it
   finds on the release tag's commit, and refuses a release tag with none.
@@ -143,7 +145,8 @@ release attaches those same bytes, as Promote does for the Flatpak.
     Then it attests the `.exe` with `actions/attest-build-provenance`, and
     puts it on the GitHub pre-release of the candidate tag: it creates
     that pre-release when none exists, else it uploads to it.
-  - **A rehearsal.** On a pull request that changes the workflow, the
+  - **A rehearsal** (Brian, 2026-12-04: "Yes, with the rehearsal"). On a
+    pull request that changes the workflow, the
     installer's script, `packaging/windows` or the install check, the
     build job runs alone, with version `0.0.0`: it uploads nothing, and
     the publish job does not run. So the build is proved before a
@@ -161,8 +164,12 @@ release attaches those same bytes, as Promote does for the Flatpak.
   the installer before they pass.
 - **The gate installs the candidate's installer, before `make bump`.**
   The clean-install check on Windows takes the `.exe` from the candidate's
-  pre-release page, on a Windows machine that holds none of the owner's
-  mail, and its record names the candidate tag and the `.exe`'s SHA-256.
+  pre-release page, on a Windows VM made for the gate, which holds none
+  of the owner's mail (Brian, 2026-12-04: "A new Windows VM"), and its
+  record names the candidate tag and the `.exe`'s SHA-256. The gate has a
+  silent install and the uninstaller under the real names. It has no
+  install over what a Tauri or a MyGo installer wrote: Brian left both
+  out on 2026-12-04 ("Drop both lines").
   Brian runs `make bump` on that candidate only after the gate passed,
   and gives it that SHA-256 (`WINDOWS_SHA256`), which `make bump` writes
   into the release tag's annotation, on a line
@@ -193,10 +200,11 @@ release attaches those same bytes, as Promote does for the Flatpak.
   anyway"). A signing ADR (a certificate or a signing service, where its
   secret lives, who renews it) must be accepted before the first `v1`
   release, or before Frostmail offers Windows to the public, whichever
-  comes first (#530). That ADR supersedes this bullet. This bullet is
-  what Brian decides when he accepts or sends back this ADR.
+  comes first (#530). That ADR supersedes this bullet. Brian chose it on
+  2026-12-04 ("Unsigned while v0").
 - **A release has no update from inside the app.** A user finds a new
-  version on the release page (#531, later).
+  version on the release page. Updates come after signing (#531; Brian,
+  2026-12-04: "Later, after signing").
 - **`windows-candidate.yml` joins `.github/risk-paths.json` at `L1`**
   ("publication"), in the pull request that adds it, beside
   `release.yml`, `flatpak.yml` and `promote.yml`.
@@ -232,8 +240,12 @@ release attaches those same bytes, as Promote does for the Flatpak.
   pinned NSIS 3.13, and its notifier is linked with MSVC where the
   by-hand builds linked it with MinGW. The rehearsal and the gate are
   their first checks.
-- The gate needs a Windows machine that is not the VM's install with the
-  owner's mail.
+- The gate needs a new Windows VM, beside the one whose install holds
+  the owner's mail. Somebody has to make it before the first check runs
+  there.
+- No run shows the installer over what a Tauri or a MyGo installer
+  wrote, and the gate will not show it. What stands for it is plan
+  0022's runs on stand-ins (its Phase 4).
 - Unsigned installers keep SmartScreen's warning on every `v0` release.
 
 ## Alternatives considered
