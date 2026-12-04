@@ -1673,10 +1673,22 @@ After Phase 5 closes.
   back into `ci.yml`, the test failed with
   `.github/workflows/ci.yml:216 names a make target of the NSGo client:
   run: make nsgo-build-windows`; with the file as it is, it passes.
-- **On main:** still to see. The Windows job's new steps had run on no
-  runner when this record was written.
+- **On main:** still to see. On the pull request's first run
+  (frostyard/frostmail#520), "Windows app (native window)" passed on a
+  hosted runner (Windows Server 2025): its window step printed
+  `frostmail.exe opened a window titled 'Frostmail'`, and its live
+  tests' 55 tests passed, none skipped and none failed. "Desktop app
+  (Linux e2e, cross-builds)" passed too, with the Windows cross-build.
 
-**The gates:** `make verify` exit 0. In the nsl machine, `make
+**What the first run found.** 3 jobs of that run failed on 1 test,
+`TestWeightsNameThisModulesPackages`: `tools/testshard/weights.txt`
+still named `internal/desktop/live`. `make verify` had exited 0 on the
+same tree here: Go kept that test's earlier pass, since the test reads
+the packages from `go list` and no file it opens had changed. The row is
+gone, and `go test -count=1 ./...` then passed here.
+
+**The gates:** `make verify` exit 0, and `go test -count=1 ./...` exit
+0 after the fix above. In the nsl machine, `make
 wails-ui-check wails-test wails-live wails-build-windows` exit 0: Biome
 on 531 files, Vitest's 1905 tests passed and 1 skipped in 331 files, the
 shell's tests, the live tests in a GTK 4 window, and the Windows build
@@ -1704,8 +1716,6 @@ with its 2 vets. `make flatpak-sources` changed nothing.
   `org.kde.StatusNotifierWatcher`, which the release's may, so whether
   its tray shows is not known either.
 - **`make app-dev` on a desktop:** the run above was under Xvfb.
-- **The Windows job's window step** on a runner, until the pull
-  request's run.
 
 ADR-0063's status line is as it was: it already says the ADR is
 superseded for the Linux desktop, for Lodge and for Windows.
