@@ -1112,12 +1112,39 @@ The host has no GTK headers, so the targets run in the nsl machine
   with the live ones in a real WebView2 window, in folders of its own
   under `build\wails-live`. With `-Exe` it runs a test program built on
   another machine (`GOOS=windows CGO_ENABLED=0 go test -c -tags
-  integration`), and with `-Skip` it leaves a part of the policy off, to
-  see that part's test fail. CI's job "Windows app (native window)"
+  integration,production`), with `-Skip` it leaves a part of the policy
+  off, to see that part's test fail, and with `-Tags integration` it
+  builds without the production tag (below). CI's job "Windows app (native window)"
   builds the UI and runs it on its runner (plan 0022, Phase 1).
 - `make ci` runs all of these but the Windows desktop's, which CI's
   Windows job runs.
 - `make wails-shot` takes pictures of the client on made-up mail.
 
-`FROSTMAIL_DEVTOOLS=1` enables WebKit's inspector (Ctrl+Shift+I), and
-`FROSTMAIL_WEBKIT_SAFE=1` selects WebKitGTK's CPU paths.
+**The production tag.** Every program a person runs is built with
+`-tags production`, which is Wails' own tag: `scripts/build-wails-native.sh`
+(the Flatpak's build), `make wails-build` and `make wails-build-windows`.
+Without it Wails runs in its debug mode, where:
+
+- every web view has the engine's developer tools (WebKit's
+  `enable-developer-extras`, WebView2's `AreDevToolsEnabled`), so the
+  engine's own menus have "Inspect Element" or "Inspect";
+- Wails tells the page that it is a debug build, and its runtime then
+  lets the engine's own menu show on every element, where a production
+  build shows it in a text field and on selected text alone;
+- the app's pages come from the server that the environment's
+  `FRONTEND_DEVSERVER_URL` names, when it is set, fetched by the Go
+  program, which the web views' sink does not stand before.
+
+The live tests are built with the tag too (`scripts/wails-live.sh`,
+`scripts\wails-live.ps1`), so they run what a person runs, and
+`TestNoDeveloperTools` reads the engine's setting from the main window's
+web view and Wails' mode from the page. `WAILS_LIVE_TAGS=integration`
+(Linux) and `-Tags integration` (Windows) build without the tag: the run
+in which that test fails. `internal/workflowcheck` holds the tag on the
+build commands and in the live scripts' defaults
+(`TestTheWailsClientIsBuiltForProduction`). `go run` and `go test`, and
+`make wails-test`, build without the tag.
+
+`FROSTMAIL_DEVTOOLS=1` enables the engine's inspector (Ctrl+Shift+I) in a
+build without the production tag. In a production build Wails' calls
+for the developer tools are empty, so it does nothing. `FROSTMAIL_WEBKIT_SAFE=1` selects WebKitGTK's CPU paths.

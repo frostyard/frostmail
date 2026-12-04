@@ -16,8 +16,12 @@ done
 [[ -f cmd/frostmail-wails/frontend/dist/index.html ]] || { echo "wails-live: no built UI; run make wails-ui first" >&2; exit 1; }
 
 cd cmd/frostmail-wails
+# The tests run the build a person runs: with Wails' production tag
+# (plan 0022, Phase 3, row 16). WAILS_LIVE_TAGS=integration leaves it off,
+# the run that shows TestNoDeveloperTools fail.
+export WAILS_LIVE_TAGS=${WAILS_LIVE_TAGS:-integration,production}
 export FROSTMAIL_WEBKIT_SAFE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 LIBGL_ALWAYS_SOFTWARE=1
 export GDK_BACKEND=x11 XDG_SESSION_TYPE=x11
 unset WAYLAND_DISPLAY
 exec xvfb-run -a -s "-screen 0 1280x860x24" dbus-run-session -- \
-	sh -c 'openbox >/dev/null 2>&1 & exec go test -tags integration -count=1 "$@" .' wails-live "$@"
+	sh -c 'openbox >/dev/null 2>&1 & exec go test -tags "$WAILS_LIVE_TAGS" -count=1 "$@" .' wails-live "$@"

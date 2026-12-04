@@ -162,6 +162,16 @@ The test program wraps the asset server's middleware and takes the
 policy's header off every answer, so the frame inherits none. No code of
 the app's has a switch for it.
 
+**The production tag left off** (`WAILS_LIVE_TAGS=integration` on Linux,
+`-Tags integration` on Windows). The live tests are built with Wails'
+production tag, as the program a person runs is
+([design/desktop.md](desktop.md#building-and-testing)).
+`TestNoDeveloperTools` reads the engine's developer tools setting from
+the main window's web view (WebKit's `enable-developer-extras`, by cgo in
+`live_native_linux.go`, a file of the tests' own; WebView2's
+`AreDevToolsEnabled`, by COM) and Wails' debug mode from the page. Built
+without the tag, it fails on both.
+
 **What the observer does not see:**
 
 - a connection past the proxy to an address that is not the canary's.

@@ -56,6 +56,40 @@ func browserOf(w application.Window) (view unsafe.Pointer, pid uint32, err error
 	return view, pid, err
 }
 
+// The methods that give a web view's settings, and of ICoreWebView2Settings
+// the one that tells whether the developer tools are on (WebView2.h).
+const (
+	wvGetSettings                 = 3
+	settingsGetAreDevToolsEnabled = 11
+)
+
+// developerTools reads from a window's web view whether the engine's
+// developer tools are on: WebView2's AreDevToolsEnabled, which puts
+// "Inspect" in every menu of the web view's own and opens the tools on
+// F12.
+func developerTools(w application.Window) (on bool, what string, err error) {
+	application.InvokeSync(func() {
+		var view unsafe.Pointer
+		view, err = webViewOf(w)
+		if err != nil {
+			return
+		}
+		settings := new(unsafe.Pointer)
+		err = comCall(view, wvGetSettings, uintptr(unsafe.Pointer(settings)))
+		runtime.KeepAlive(settings)
+		if err != nil || *settings == nil {
+			err = errors.Join(err, errors.New("the web view gave no settings"))
+			return
+		}
+		defer func() { _ = comCall(*settings, comReleaseMethod) }()
+		enabled := new(int32)
+		err = comCall(*settings, settingsGetAreDevToolsEnabled, uintptr(unsafe.Pointer(enabled)))
+		runtime.KeepAlive(enabled)
+		on = *enabled != 0
+	})
+	return on, "WebView2's AreDevToolsEnabled", err
+}
+
 // press clicks the middle of the main window's page through WebView2's
 // own input (the DevTools protocol's Input.dispatchMouseEvent, called on
 // the web view): a press the web view takes as the user's. It needs no

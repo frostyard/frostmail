@@ -352,17 +352,22 @@ wails-ui-fmt: ## Format the Wails client's UI sources with Biome (nsl)
 
 # FROSTMAIL_VERSION is the release's version, which the client's problem
 # records carry (internal/problemrec); any other build is "dev".
+#
+# A program a person runs is built with Wails' production tag: without it
+# Wails runs in its debug mode, with the engine's developer tools in every
+# web view (plan 0022, Phase 3, row 16; internal/workflowcheck holds the
+# tag). The live tests run the same build (scripts/wails-live.sh).
 wails-build: wails-ui ## Build the Wails client into build/frostmail-wails (nsl: GTK 4, WebKitGTK 6.0)
-	$(IN_NSL) 'cd $(WAILS) && go build -trimpath -ldflags "-s -w -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/frostmail-wails .'
+	$(IN_NSL) 'cd $(WAILS) && go build -tags production -trimpath -ldflags "-s -w -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/frostmail-wails .'
 
 # Windows' build needs no cgo: WebView2 is called from Go (ADR-0070). The
 # live tests there run on a Windows desktop (scripts/wails-live.ps1).
 WAILS_WINDOWS := GOOS=windows GOARCH=amd64 CGO_ENABLED=0
 wails-build-windows: wails-ui ## Cross-compile the Wails client into build/windows/frostmail-wails.exe (a GUI program, no cgo)
-	$(IN_NSL) 'cd $(WAILS) && $(WAILS_WINDOWS) go vet . && $(WAILS_WINDOWS) go vet -tags integration . && $(WAILS_WINDOWS) go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/windows/frostmail-wails.exe .'
+	$(IN_NSL) 'cd $(WAILS) && $(WAILS_WINDOWS) go vet . && $(WAILS_WINDOWS) go vet -tags integration,production . && $(WAILS_WINDOWS) go build -tags production -trimpath -ldflags "-s -w -H windowsgui -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/windows/frostmail-wails.exe .'
 
 wails-test: ## Vet and test the Wails client's Go shell (nsl)
-	$(IN_NSL) 'cd $(WAILS) && go vet . && go vet -tags integration . && go test .'
+	$(IN_NSL) 'cd $(WAILS) && go vet . && go vet -tags integration,production . && go test .'
 
 # The live tests show the built UI, which the Go program embeds, so the UI
 # is built first: the target works from a clean checkout.
