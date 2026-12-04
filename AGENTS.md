@@ -236,7 +236,7 @@ and [ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)
 the Wails client the Windows desktop app, in place of the NSGo client,
 which stays Windows' app in the repository until the plan's Phase 6
 removes it. Phase 1 is done (2026-12-03; plan 0022, Phase 1, Done), and
-Phase 2 is in progress: its first step, an observer of what a web view
+Phase 2 is done (below): its first step, an observer of what a web view
 starts, found that a web view connects to a link's host on the press and
 on a hint of the page's, on both engines, and
 [ADR-0071](docs/adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
@@ -244,10 +244,11 @@ on a hint of the page's, on both engines, and
 that sends nothing on, the shell's sink (`cmd/frostmail-wails/sink.go`;
 plan 0022, Phase 2, The first step). The reader's proof in 2 forms, the
 link test's additions and the 4 checks are built and run on Linux and on
-the Windows VM (plan 0022, Phase 2, The reader's proof, which names 2
-differences from "Done when" that the owner has not accepted, and what
-no run shows); they are merged (#503), and CI's Windows job ran them on
-main (plan 0022, Phase 2, On main). Wails v3.0.0 has no public place
+the Windows VM (plan 0022, Phase 2, The reader's proof, which names
+what no run shows); they are merged (#503), and CI's Windows job ran
+them on main (plan 0022, Phase 2, On main). Phase 2 is done
+(2026-12-03): Brian accepted its 2 differences from "Done when" (plan
+0022, Phase 2, Done, which names each). Wails v3.0.0 has no public place
 for the page's policy on WebView2, so the shell reads a window's web
 view out of Wails' window by reflection and sets the policy with
 WebView2's own COM calls, from Go with no cgo
@@ -260,10 +261,7 @@ request. The live tests pass in a real WebView2 window on the Windows
 VM, and each property's failure case fails (2026-12-03; plan 0022,
 Phase 1, The record, which names what the runs do not show). CI's job
 "Windows app (native window)" runs them in a WebView2 window on its
-runner, on main too (plan 0022, Phase 1, On CI). The reader's proof on
-a Windows desktop (Phase 2) is merged, and the phase stays open on those
-2 differences and on the picture of the VM's screen, which is not in the
-record. The frame, the menus, the
+runner, on main too (plan 0022, Phase 1, On CI). The frame, the menus, the
 accent and the installer are not built. Windows' code goes in `*_windows.go` files that export
 nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
 goes first on Windows and that the kit's Phase 6 takes this code (plan
