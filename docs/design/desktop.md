@@ -1251,7 +1251,9 @@ The host has no GTK headers, so the targets run in the nsl machine
   builds the UI and runs it on its runner (plan 0022, Phase 1).
 - `make ci` runs all of these but the Windows desktop's, which CI's
   Windows job runs.
-- `make wails-shot` takes pictures of the client on made-up mail.
+- `make wails-shot` takes pictures of the client on made-up mail, and
+  `make readme-pictures` the README's
+  ([testing](testing.md#readme-screenshots)).
 
 **The production tag.** Every program a person runs is built with
 `-tags production`, which is Wails' own tag: `scripts/build-wails-native.sh`

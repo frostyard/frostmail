@@ -97,7 +97,8 @@ setting them beside `main.png` (plan 0016, Phase 3). Phase 4, the client's
 other surfaces, was built in part (4a to 4d, and of 4e the narrow layout,
 the style test and the README's pictures); recipients on NSGo's tag input
 were left. The client the plan styled is gone from the repository (plan
-0022, Phase 6, below), and the README's pictures still show it.
+0022, Phase 6, below). The README's pictures show the Wails client
+since 2026-12-04 (`make readme-pictures`).
 
 Plan 0017 ([NSGo as the only client](docs/plans/0017-nsgo-as-the-only-client.md))
 and [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)

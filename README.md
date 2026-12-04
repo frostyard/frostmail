@@ -47,21 +47,20 @@ also serve a phone or a browser on your tailnet through
   `.deb` installs. [The app in Lodge](docs/design/app.md),
   [M8](docs/plans/0011-m8-mail-in-lodge.md)
 
-![The main window in the Frostyard theme: unified inboxes for two accounts,
+![The main window in the dark theme: unified inboxes for two accounts,
 flags, threads and an HTML itinerary in the reader](docs/images/main.png)
 
 | | |
 | --- | --- |
-| ![Frostyard light, reading a message](docs/images/main-light.png) | ![Several messages chosen, for the toolbar to act on](docs/images/search.png) |
-| ![Writing a message](docs/images/compose.png) | ![Settings](docs/images/settings.png) |
+| ![The light theme, reading a message with an attachment](docs/images/main-light.png) | ![Several messages chosen, for the toolbar to act on](docs/images/selected.png) |
+| ![Writing a message, in a window of its own](docs/images/compose.png) | ![Settings, in a window of its own](docs/images/settings.png) |
 | ![People](docs/images/people.png) | ![The Calendar's week, laid out by time](docs/images/calendar.png) |
 | ![Tasks](docs/images/tasks.png) | ![Mail with the To-Do Bar](docs/images/todo-bar.png) |
 | ![An invitation in the reader](docs/images/invitation.png) | ![The Calendar's month](docs/images/calendar-month.png) |
 
-<sub>The screenshots show the NSGo client, the desktop app on Linux before
-the Wails client, in Frostyard light and once in the Frostyard theme, on
-made-up mail (`tools/uifixture/showcase`). Pictures of the Wails client
-are still to take
+<sub>The screenshots show the desktop app on Linux, in the light theme
+and once in the dark one, on made-up mail (`tools/uifixture/showcase`).
+`make readme-pictures` takes them
 ([testing](docs/design/testing.md#readme-screenshots)).</sub>
 
 ## Install

@@ -341,7 +341,7 @@ clean: ## Remove build output
 # machine (dev/nsl/provision.sh), as the loader's do, and CI runs them with
 # IN_NSL='sh -c'. The UI builds into frontend/dist, which the Go program
 # embeds.
-.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-build-windows wails-syso wails-test wails-live wails-shot lodge-ui-app lodge-ui-smoke
+.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-build-windows wails-syso wails-test wails-live wails-shot readme-pictures lodge-ui-app lodge-ui-smoke
 WAILS := cmd/frostmail-wails
 WAILS_UI = cd $(WAILS)/frontend && pnpm install --frozen-lockfile --silent
 wails-ui: ## Build the Wails client's UI into cmd/frostmail-wails/frontend/dist (nsl)
@@ -410,3 +410,14 @@ lodge-ui-smoke: ## Drive the web build in a disposable Lodge in headless Firefox
 wails-shot: build wails-build ## Take pictures of the Wails client on made-up mail, under Xvfb (nsl)
 	go build -o build/uifixture ./tools/uifixture
 	$(IN_NSL) 'APP_BINARY=build/frostmail-wails COMPOSITOR=$(COMPOSITOR) scripts/wails-shot.sh build/wails-shots $(STEPS)'
+
+# The README's pictures (docs/images), into build/readme-pictures: a run in
+# GTK's dark theme for main.png, and a run in the light one for the others
+# (scripts/readme-pictures.steps). A person looks at each picture before it
+# replaces the one in docs/images (docs/design/testing.md, README screenshots).
+README_SHOT := APP_BINARY=build/frostmail-wails COMPOSITOR=1 SIZE=1280x820 scripts/wails-shot.sh build/readme-pictures scripts/readme-pictures.steps
+readme-pictures: build wails-build ## Take the README's pictures of the Wails client into build/readme-pictures (nsl)
+	go build -o build/uifixture ./tools/uifixture
+	rm -rf build/readme-pictures
+	$(IN_NSL) 'DARK=1 $(README_SHOT)'
+	$(IN_NSL) '$(README_SHOT)'
