@@ -37,9 +37,13 @@
   earlier installs: "let the installs stand" (Phase 4, On main, and
   closed on the owner's word, which names each missing piece). Phase
   5, on the owner's Windows desktop, is in progress (2026-12-04): he
-  chose the VM's install, and a named build of the installer under the
-  real names is on the VM, which nobody has run (Phase 5, The first
-  step). The phase waits for his install and his words.
+  chose the VM's install (Phase 5, The first step), ran the named build
+  of the installer there himself, and said that it worked and that the
+  8 things of "Done when" were confirmed. His words do not say that he
+  read and sent mail, and a reading of the VM does not show the
+  sign-out (Phase 5, The owner's install, and his words, which names
+  what the words and the reading leave open). The phase stays open: he
+  was asked.
   Brian set the
   order Lodge, then Windows, and on 2026-12-03, told that the first step
   would be this plan and its ADR, said: "Start Windows". The suite kit's
@@ -1457,6 +1461,83 @@ toast and the stamp, which the check above shows.
 
 The phase stays open until the owner's words of "Done when".
 
+### The owner's install, and his words (2026-12-04)
+
+Brian ran the installer on the VM himself. His words, of the named
+build above (2026-12-04):
+
+> installer worked really well. accounts kept, notification, attachment
+> opened, link clicked, compose, print, tray, and app after signing out
+> all confirmed.
+
+**His words beside "Done when":**
+
+| "Done when" asks for | His words | What they do not say |
+|---|---|---|
+| that he read and sent mail with it | none | that he read a message, or that he sent one |
+| the install over the earlier app, with his accounts kept | "installer worked really well", "accounts kept" | |
+| a notification and its click | "notification" | the click |
+| an attachment opened and saved | "attachment opened" | the save |
+| a link in a message | "link clicked" | |
+| compose in a window of its own | "compose" | |
+| print | "print" | |
+| the tray | "tray" | |
+| the app started again after signing out of Windows and in | "app after signing out" | |
+
+**What the VM held after his install,** read over SSH at
+2026-12-04T10:42:02 UTC (every time here is UTC). The reading started,
+stopped and connected to nothing: no agent ran the installer, the app or
+`mailctl`, so nothing in it shows his accounts or his mail.
+
+- **The entry** `org.frostyard.Frostmail` reads "Frostmail", 0.0.0,
+  publisher "Frostyard", in the earlier install's folder
+  (`…\Programs\FrostMail`, in NSGo's spelling). Before the install it
+  read "FrostMail" 0.9.0.
+- **The files:** the folder holds the 5 files and `Uninstall.exe`, and
+  no other file: no `.mygo-files`, no `THIRD_PARTY_NOTICES.txt`, no
+  `frostmail-nsgo.exe`. The SHA-256 of each of the 4 programs is that
+  of the file the build packed (the app, listed as `FrostMail.exe` in
+  the earlier file's spelling, `63afc0e5…`, `maild.exe`
+  `3185f189…`, `mailctl.exe` `9e697c38…`, `frostmail-notify.exe`
+  `aafa8ab8…`). `Uninstall.exe` was written at 10:38:57.
+- **The registrations:** the app id `org.frostyard.Frostmail` with the
+  name and the icon; the `frostmail-toast` scheme, whose command is the
+  installed notifier; the Run value `Frostmail`, which names the
+  installed `maild.exe`; a Start Menu shortcut written at 10:38:58, and
+  no desktop shortcut. Wails' key `…\AppUserModelId\Frostmail` is there
+  with an activator whose program is the installed `Frostmail.exe`. No
+  key under `…\Classes\CLSID` with a Frostmail program is NSGo's
+  activator.
+- **The programs:** a maild of the install's folder, started at
+  10:38:58. No client ran at the reading.
+- **The mail's folder:** `Data` is there, last written at 10:38:59, and
+  `Cache`, last written on 2026-10-16. A folder `WebView2`, the web
+  view's data folder (Phase 3, The built rows), was made at 10:39:00,
+  and the client's `window.json` was written at 10:39:01.
+- **The session:** the desktop's session began at 2026-12-03T18:49:36,
+  and its Explorer started then; Windows started at
+  2026-12-03T13:24:19. Both are before 10:38:57: the reading holds no
+  sign-in after the uninstaller's write.
+
+**What the words and the reading leave open.** The reading shows 1
+write of the uninstaller, 3 minutes before it, and a session that
+began the day before. It does not show an earlier run of the installer,
+and it does not show when he did each thing he names. His words say
+the app ran after he signed out; the session's start shows no sign-out
+after 10:38:57. The record does not settle the two, and he was asked.
+
+**Of Phase 4's "What no run shows":** the installer under the real
+names has now run once, by a person, over what NSGo's installer wrote,
+and the reading above is what it left. Still not shown: its silent
+run, its uninstaller, and an install over what the Tauri and MyGo
+installers wrote.
+
+**The phase stays open.** "Done when" asks for his words that he read
+and sent mail with the build, and these words do not say it; of the 8
+things, they leave out the notification's click and the attachment's
+save. He was asked whether the phase closes on these words or he says
+more.
+
 ## Phase 6 — The NSGo client goes (M)
 
 After Phase 5 closes.
@@ -1579,6 +1660,11 @@ After Phase 5 closes.
   it is the VM's NSGo trial install with his accounts or another
   machine of his, Brian chose "The VM's install" (2026-12-03; Phase 5,
   The first step).
+- **Whether Phase 5 closes on the owner's words of 2026-12-04.** They
+  confirm the 8 things in a word each and do not say that he read and
+  sent mail; they leave out the notification's click and the
+  attachment's save; and the VM's session began before the install he
+  ran (Phase 5, The owner's install, and his words). He was asked.
 
 ## References
 
