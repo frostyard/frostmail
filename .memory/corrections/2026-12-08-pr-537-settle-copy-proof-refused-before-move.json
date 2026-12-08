@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "Draft copy cleanup for account moves",
+  "correction": "An account move must include uncertain APPEND cleanup that reconnect already took out of the draft row. If ownership was refused before the move, retain the source copy, report it in Activity and release the folder guard without another ownership lookup. Do not treat refusals of proven deletion as ownership refusals.",
+  "evidence": "PR #537 at 99367e71975e25997e4ee3ed8313656a0ceabad7 left the already-deferred source cleanup queued. TestDraftMoveAfterProofRefusalReleasesSourceFolders observes the refusal and folder guard before the move, then checks moved content, retained source bytes, Activity, and server-side rename and delete.",
+  "promoted_to": "internal/mailsync/mailboxes_test.go"
+}

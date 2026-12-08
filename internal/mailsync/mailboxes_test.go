@@ -253,6 +253,102 @@ func TestMovedDraftProofRefusalDoesNotHoldMailboxChanges(t *testing.T) {
 	checkUnprovenDraftAppend(t, "move", (*imapxtest.Hold).DropAppend, true)
 }
 
+func TestDraftMoveAfterProofRefusalReleasesSourceFolders(t *testing.T) {
+	mem, gates := imapxtest.StartMemFullGated(t)
+	h := newSendHarnessMem(t, 0, mem)
+	ctx := t.Context()
+	folder, err := h.c.Mailbox().Create(ctx, &api.MailboxCreateParams{AccountID: h.acct, Name: "Before"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.waitReplayed()
+
+	o := imapxtest.StartMemFull(t).DialOptions()
+	dest, err := h.c.Account().Create(ctx, &api.AccountCreateParams{
+		Kind: api.AccountKindIMAP, Email: "other@x.test", Auth: api.AuthKindPassword,
+		IMAP: &api.ServerConfig{Host: o.Host, Port: int64(o.Port), TLS: o.TLS, Username: o.Username},
+		SMTP: h.smtp.Config("other@x.test"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := h.c.Identity().List(ctx, &api.IdentityListParams{AccountID: &dest.ID})
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("destination identities: %+v, %v", ids, err)
+	}
+
+	first := gates.HoldAppend()
+	t.Cleanup(first.Release)
+	d := h.draft("Source draft", []api.Address{bob}, nil, nil)
+	waitHold(t, first)
+	_, _, _, path, tag := draftCopyFields(t, h, d.ID)
+	if path != "Drafts" || tag == "" {
+		t.Fatalf("pending APPEND = %q, %q", path, tag)
+	}
+	// Model a server that stored the APPEND before the connection dropped.
+	source, err := h.srv.DB.GetDraft(ctx, d.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := copyRaw(source.MessageID, tag, "Source draft")
+	if _, err := mem.User.Append(path, bytes.NewReader(raw), &imap.AppendOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	gates.RefuseCopySearch()
+	// Pause the reconnect's mailbox refresh after cleanup replay and
+	// before any replacement APPEND can queue a second cleanup.
+	refresh := gates.HoldFetch()
+	t.Cleanup(refresh.Release)
+	first.DropAppend()
+	waitHold(t, refresh)
+	ops, err := h.srv.DB.QueuedOps(ctx, h.acct, "delete")
+	if err != nil || len(ops) != 1 || ops[0].Attempts != 1 {
+		t.Fatalf("expected one deferred cleanup before From changed: %+v, %v", ops, err)
+	}
+	wantCopyOp(t, waitCopyOp(t, h, "reconnect cleanup"), path, 0, source.MessageID, tag)
+	if _, err := h.c.Mailbox().Rename(ctx, &api.MailboxRenameParams{ID: folder.ID, Name: "After"}); !isCode(err, api.CodeConflict) {
+		t.Fatalf("rename before move = %v, want conflict", err)
+	}
+	if err := h.c.Mailbox().Delete(ctx, &api.MailboxDeleteParams{ID: folder.ID}); !isCode(err, api.CodeConflict) {
+		t.Fatalf("delete before move = %v, want conflict", err)
+	}
+
+	content := d.Content
+	content.IdentityID = ids[0].ID
+	moved, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: dest.ID, Content: content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.ID == d.ID || moved.AccountID != dest.ID || moved.Content.IdentityID != content.IdentityID ||
+		moved.Content.Subject != content.Subject || moved.Content.HTML != content.HTML || !slices.Equal(moved.Content.To, content.To) {
+		t.Fatalf("moved draft lost its content or destination: %+v", moved)
+	}
+	refresh.Release()
+	waitNoCopyOps(t, h)
+	if e := h.waitActivity(api.ActivityKindDraftcopykept, nil); e.Reason == nil ||
+		*e.Reason != api.DraftCopyKeptReasonNotproven || e.AccountID == nil || *e.AccountID != h.acct ||
+		e.Path == nil || *e.Path != path {
+		t.Fatalf("kept-copy Activity: %+v", e)
+	}
+	if raws := h.serverMessages(path); len(raws) != 1 || !bytes.Equal(raws[0], raw) {
+		t.Fatalf("expected the original source copy unchanged, got %q", raws)
+	}
+	if _, err := h.c.Mailbox().Rename(ctx, &api.MailboxRenameParams{ID: folder.ID, Name: "After"}); err != nil {
+		t.Fatalf("rename after move: %v", err)
+	}
+	h.waitReplayed()
+	if paths := serverMailboxes(t, mem); !slices.Contains(paths, "After") || slices.Contains(paths, "Before") {
+		t.Fatalf("rename did not reach the source server: %v", paths)
+	}
+	if err := h.c.Mailbox().Delete(ctx, &api.MailboxDeleteParams{ID: folder.ID}); err != nil {
+		t.Fatalf("delete after move: %v", err)
+	}
+	h.waitReplayed()
+	if paths := serverMailboxes(t, mem); slices.Contains(paths, "After") {
+		t.Fatalf("delete did not reach the source server: %v", paths)
+	}
+}
+
 func checkUnprovenDraftAppend(t *testing.T, action string, release func(*imapxtest.Hold), refuseProof bool) {
 	t.Helper()
 	t.Run(action, func(t *testing.T) {

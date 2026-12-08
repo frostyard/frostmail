@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -18,17 +19,21 @@ import (
 // ADR-0065). It names the copy by the path it was saved at, its UID, its
 // Message-ID and its per-save tag. It has no mailbox ID.
 type deleteCopyOp struct {
-	Path      string `json:"path"`
-	UID       uint32 `json:"uid"`
-	MessageID string `json:"messageId"`
-	Tag       string `json:"tag"`
-	Moved     bool   `json:"moved,omitzero"`
+	Path         string `json:"path"`
+	UID          uint32 `json:"uid"`
+	MessageID    string `json:"messageId"`
+	Tag          string `json:"tag"`
+	Moved        bool   `json:"moved,omitzero"`
+	ProofRefused bool   `json:"proofRefused,omitzero"`
 }
 
 // errDraftCopyDeferred keeps a proven-copy op queued after a refusal in a
 // healthy session. The replay loop moves next_try_at and continues with the
 // account's other ops; it never reaches the generic undo.
 var errDraftCopyDeferred = errors.New("mailsync: draft copy op deferred")
+
+// Distinguish a refused lookup from a refusal of a destructive command.
+var errDraftCopyProofRefused = fmt.Errorf("%w: ownership lookup refused", errDraftCopyDeferred)
 
 // QueueRemoveDraftCopy queues, in tx, the proven deletion of copy. The
 // dispatcher tells it from the legacy removeCopyOp by the payload's path.
@@ -54,6 +59,19 @@ func QueueDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d s
 // QueueMovedDraftDeletions marks copy cleanup from an account move so an
 // ownership lookup the original server refuses can settle as unproven.
 func QueueMovedDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+	// Recovery may already have taken the pending tag out of the draft row.
+	// Its queued copy still carries the old draft's Message-ID. Carry the
+	// move over to that cleanup and wake it if ownership was already refused.
+	if _, err := tx.ExecContext(ctx, `UPDATE pending_ops
+		SET payload_json = json_set(payload_json, '$.moved', json('true')),
+		    next_try_at = CASE WHEN json_extract(payload_json, '$.proofRefused') THEN ? ELSE next_try_at END
+		WHERE account_id = ? AND kind = ? AND state = 'queued'
+		AND json_extract(payload_json, '$.messageId') = ?
+		AND json_extract(payload_json, '$.uid') = 0
+		AND json_extract(payload_json, '$.path') <> '' AND json_extract(payload_json, '$.tag') <> ''`,
+		store.FormatTime(tx.Now()), accountID, opRemoveCopy, d.MessageID); err != nil {
+		return err
+	}
 	return queueDraftDeletions(ctx, tx, accountID, d, true)
 }
 
@@ -106,7 +124,7 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonUntagged)
 		return nil
 	}
-	if !op.CreatedAt.IsZero() && time.Since(op.CreatedAt) >= 7*24*time.Hour {
+	if p.Moved && p.ProofRefused || !op.CreatedAt.IsZero() && time.Since(op.CreatedAt) >= 7*24*time.Hour {
 		a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
 		return nil
 	}
@@ -158,7 +176,7 @@ func (a *actor) copyProofRefused(ctx context.Context, p deleteCopyOp, path strin
 		a.keptCopy(ctx, path, api.DraftCopyKeptReasonNotproven)
 		return nil
 	}
-	return errDraftCopyDeferred
+	return errDraftCopyProofRefused
 }
 
 func (a *actor) finishCopyProof(ctx context.Context, p deleteCopyOp, path string, err error) error {
@@ -459,12 +477,28 @@ func (a *actor) replayLegacyRemoveCopy(ctx context.Context, op store.Op) error {
 
 // deferDraftCopy moves a deferred op's next try on a doubling backoff, from
 // 1 minute to 1 hour, and counts the attempt.
-func (a *actor) deferDraftCopy(ctx context.Context, op store.Op) error {
+func (a *actor) deferDraftCopy(ctx context.Context, op store.Op, proofRefused bool) error {
 	wait := time.Minute << min(op.Attempts, 6)
 	if wait > time.Hour {
 		wait = time.Hour
 	}
 	return a.m.db.Tx(ctx, func(tx *store.Tx) error {
-		return tx.DeferOp(ctx, op.ID, time.Now().Add(wait))
+		if err := tx.DeferOp(ctx, op.ID, time.Now().Add(wait)); err != nil {
+			return err
+		}
+		if !proofRefused {
+			// A later attempt may have proven ownership and been refused a
+			// destructive command. Do not settle it on an earlier refusal.
+			_, err := tx.ExecContext(ctx, `UPDATE pending_ops SET payload_json = json_remove(payload_json, '$.proofRefused')
+				WHERE id = ? AND json_extract(payload_json, '$.proofRefused')`, op.ID)
+			return err
+		}
+		// A move can commit while the lookup is in flight. Read the move
+		// flag from the row, not the payload snapshot this replay used.
+		_, err := tx.ExecContext(ctx, `UPDATE pending_ops
+			SET payload_json = json_set(payload_json, '$.proofRefused', json('true')),
+			    next_try_at = CASE WHEN json_extract(payload_json, '$.moved') THEN ? ELSE next_try_at END
+			WHERE id = ? AND json_extract(payload_json, '$.uid') = 0`, store.FormatTime(tx.Now()), op.ID)
+		return err
 	})
 }

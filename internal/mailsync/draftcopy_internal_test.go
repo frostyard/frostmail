@@ -658,7 +658,7 @@ func TestDeferBackoffDoublesAndCapsAtAnHour(t *testing.T) {
 	} {
 		op := store.Op{ID: 1, Attempts: tc.attempts}
 		before := time.Now()
-		if err := env.a.deferDraftCopy(ctx, op); err != nil {
+		if err := env.a.deferDraftCopy(ctx, op, false); err != nil {
 			t.Fatal(err)
 		}
 		var next string
@@ -672,7 +672,7 @@ func TestDeferBackoffDoublesAndCapsAtAnHour(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := env.a.deferDraftCopy(ctx, op); err != nil {
+			if err := env.a.deferDraftCopy(ctx, op, false); err != nil {
 				t.Fatal(err)
 			}
 			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
