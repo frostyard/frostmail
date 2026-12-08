@@ -1,6 +1,7 @@
 package imapxtest
 
 import (
+	"io"
 	"sync"
 	"testing"
 
@@ -24,10 +25,19 @@ type Hold struct {
 	release chan struct{}
 	once    sync.Once // closes release
 	reached sync.Once // closes Reached
+	refused bool      // read after release closes
 }
 
 // Release lets the held command run.
 func (h *Hold) Release() { h.once.Do(func() { close(h.release) }) }
+
+// RefuseAppend releases a held APPEND with a tagged NO.
+func (h *Hold) RefuseAppend() {
+	h.once.Do(func() {
+		h.refused = true
+		close(h.release)
+	})
+}
 
 // HoldAppend holds the next APPEND at the server, after it has read the
 // command and before it runs it.
@@ -84,6 +94,12 @@ func (s *holdSession) Append(mailbox string, r imap.LiteralReader, options *imap
 	if hold != nil {
 		close(hold.Reached)
 		<-hold.release
+		if hold.refused {
+			if _, err := io.Copy(io.Discard, r); err != nil {
+				return nil, err
+			}
+			return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "test APPEND refusal"}
+		}
 	}
 	return s.Session.Append(mailbox, r, options)
 }

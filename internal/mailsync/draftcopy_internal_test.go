@@ -853,11 +853,11 @@ func TestProvenCleanupKeepsALocalRowOfAnUnselectedMailbox(t *testing.T) {
 	}
 }
 
-func TestPendingCopyReplayWaitsForLateAppend(t *testing.T) {
+func TestMovedDraftCopyReplayWaitsForLateAppend(t *testing.T) {
 	ctx := t.Context()
 	a, hub := copyActor(t)
 	if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
-		return queuePendingCopyOf(ctx, tx, a.acct.ID, store.Draft{
+		return QueueMovedDraftDeletions(ctx, tx, a.acct.ID, store.Draft{
 			MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
 		})
 	}); err != nil {
@@ -882,5 +882,44 @@ func TestPendingCopyReplayWaitsForLateAppend(t *testing.T) {
 	}
 	if len(cmd.expunged) != 1 || cmd.expunged[0] != 9 {
 		t.Fatalf("expunged %v, want only the late APPEND at 9", cmd.expunged)
+	}
+}
+
+func TestMissingDraftCopySettles(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		move  bool
+		gmail bool
+	}{
+		{name: "ordinary empty search"},
+		{name: "moved draft, missing folder", move: true},
+		{name: "moved Gmail draft, missing folder and empty Trash", move: true, gmail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			env := newGmailEnv(t)
+			env.a.gmail = tc.gmail
+			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+				return queuePendingCopyOf(ctx, tx, env.a.acct.ID, store.Draft{
+					MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
+				}, tc.move)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			cmd := newCopyConn()
+			if tc.move {
+				cmd.selectErr = &imap.Error{Type: imap.StatusResponseTypeNo, Code: "NONEXISTENT"}
+				cmd.selectFailures = 1
+			}
+			if err := env.a.replay(ctx, cmd); err != nil {
+				t.Fatal(err)
+			}
+			if busy, err := env.db.HasQueuedOps(ctx, env.a.acct.ID); err != nil || busy {
+				t.Fatalf("missing copy still holds the mailbox guard: busy=%t, err=%v", busy, err)
+			}
+			if cmd.stores != 0 {
+				t.Fatalf("missing copy issued %d STOREs", cmd.stores)
+			}
+		})
 	}
 }

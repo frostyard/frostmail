@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "internal/mailsync/drafts.go and internal/mailsync/draftcopy.go",
+  "correction": "Limit deferred cleanup to an account move whose source APPEND outcome is unknown. A definite refusal must allow mailbox operations to proceed.",
+  "evidence": "The cross-review of PR #537 at 30433284 found that a refused APPEND could hold folder rename and delete for up to seven days. TestRefusedDraftAppendDoesNotHoldMailboxChanges exercises a refusal during both a discard and a move, then renames and deletes a fixture mailbox.",
+  "promoted_to": "internal/mailsync/mailboxes_test.go"
+}

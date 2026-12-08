@@ -24,7 +24,6 @@ type DraftCopy struct {
 	UID       uint32
 	MessageID string
 	Tag       string
-	Pending   bool // the APPEND could still be completing on the server
 }
 
 // DraftAttachment is a file attached to a draft, kept in the blob store.

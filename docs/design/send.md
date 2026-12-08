@@ -34,8 +34,12 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   the submitted content under the destination identity, creates a destination
   Message-ID, transfers attachment references and retires the old ID. The
   old account's saved and pending copies go through the same proof as discard.
-  An empty search for a pending APPEND retries on the cleanup backoff because
-  an APPEND from a disconnected session may still become visible.
+  When the source APPEND outcome is unknown, an empty search in an existing
+  folder retries on the cleanup backoff because the disconnected session may
+  still finish the APPEND. This can defer source-account folder rename and
+  delete until cleanup settles or reaches its seven-day expiry. A recorded
+  APPEND refusal or a definitively missing source folder ends the wait for
+  a late APPEND. Gmail still checks Trash for a copy moved there.
   A draft with an active outbox submission cannot move. As with a new send,
   failed rows are removed when the move succeeds. A retry with the original
   ID and destination returns the replacement without saving the submitted
@@ -90,9 +94,10 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
     it looks for the tag in Trash, where a MOVE with a lost reply left it.
   - A connection error ends the session as for any op. A refusal defers the
     op on a backoff and the replay goes on with the next op. Only a deletion,
-    no match, a nonexistent mailbox or a failed proof settles it, except that
-    the replay waits for a pending APPEND that may still appear. An op still
-    queued after 7 days settles as kept.
+    no match, a nonexistent mailbox or a failed proof settles it. Pending
+    copies from ordinary saves and discards settle on an empty search.
+    Move cleanup can retry an empty search while the source APPEND outcome
+    is unknown. An op still queued after 7 days settles as kept.
   - Every Gmail cleanup ends with a search of Trash for the tag, so a partial
     MOVE leaves no copy behind.
   - Without UIDPLUS the save searches for its tag and binds only a UID it

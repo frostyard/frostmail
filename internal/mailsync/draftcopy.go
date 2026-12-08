@@ -18,11 +18,11 @@ import (
 // ADR-0065). It names the copy by the path it was saved at, its UID, its
 // Message-ID and its per-save tag. It has no mailbox ID.
 type deleteCopyOp struct {
-	Path      string `json:"path"`
-	UID       uint32 `json:"uid"`
-	MessageID string `json:"messageId"`
-	Tag       string `json:"tag"`
-	Pending   bool   `json:"pending,omitzero"`
+	Path        string `json:"path"`
+	UID         uint32 `json:"uid"`
+	MessageID   string `json:"messageId"`
+	Tag         string `json:"tag"`
+	AwaitAppend bool   `json:"awaitAppend,omitzero"`
 }
 
 // errDraftCopyDeferred keeps a proven-copy op queued after a refusal in a
@@ -34,7 +34,7 @@ var errDraftCopyDeferred = errors.New("mailsync: draft copy op deferred")
 // dispatcher tells it from the legacy removeCopyOp by the payload's path.
 func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, copy store.DraftCopy) error {
 	_, err := tx.QueueOp(ctx, accountID, opRemoveCopy, deleteCopyOp{
-		Path: copy.Path, UID: copy.UID, MessageID: copy.MessageID, Tag: copy.Tag, Pending: copy.Pending,
+		Path: copy.Path, UID: copy.UID, MessageID: copy.MessageID, Tag: copy.Tag,
 	}, nil)
 	return err
 }
@@ -44,6 +44,15 @@ func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, co
 // left behind (plan 0019 P2-S4, ADR-0065). The pending copy is named by its tag
 // alone, with UID 0, because maild never learned whether its APPEND happened.
 func QueueDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+	return queueDraftDeletions(ctx, tx, accountID, d, false)
+}
+
+// QueueMovedDraftDeletions also watches for a late APPEND on the source account.
+func QueueMovedDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+	return queueDraftDeletions(ctx, tx, accountID, d, true)
+}
+
+func queueDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft, awaitAppend bool) error {
 	if d.ServerPath != "" || d.ServerTag != "" || d.ServerUID != 0 {
 		if err := QueueRemoveDraftCopy(ctx, tx, accountID, store.DraftCopy{
 			Path: d.ServerPath, UID: d.ServerUID, MessageID: d.MessageID, Tag: d.ServerTag,
@@ -51,19 +60,20 @@ func QueueDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d s
 			return err
 		}
 	}
-	return queuePendingCopyOf(ctx, tx, accountID, d)
+	return queuePendingCopyOf(ctx, tx, accountID, d, awaitAppend)
 }
 
 // queuePendingCopyOf queues the deletion of the pending copy a draft's row
 // holds, when it holds one. The recorded path and tag find it, so it needs no
 // UID.
-func queuePendingCopyOf(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+func queuePendingCopyOf(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft, awaitAppend bool) error {
 	if d.PendingTag == "" || d.PendingPath == "" {
 		return nil
 	}
-	return QueueRemoveDraftCopy(ctx, tx, accountID, store.DraftCopy{
-		Path: d.PendingPath, MessageID: d.MessageID, Tag: d.PendingTag, Pending: true,
-	})
+	_, err := tx.QueueOp(ctx, accountID, opRemoveCopy, deleteCopyOp{
+		Path: d.PendingPath, MessageID: d.MessageID, Tag: d.PendingTag, AwaitAppend: awaitAppend,
+	}, nil)
+	return err
 }
 
 // hasDraftCopyPath reports whether a delete op is the proven payload.
@@ -109,7 +119,8 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		}
 		if imapx.IsNo(err) {
 			if code, ok := imapx.ResponseCode(err); ok && strings.EqualFold(code, "NONEXISTENT") {
-				return a.missingDraftCopy(ctx, p)
+				a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
+				return nil
 			}
 		}
 		return errDraftCopyDeferred
@@ -138,12 +149,10 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 	return a.forgetProvenCopies(ctx, p.Path, sel.UIDValidity, deleteUIDs)
 }
 
-// missingDraftCopy defers a pending APPEND whose previous connection
-// ended before the server replied. An empty search on this connection
-// might happen before the APPEND becomes visible. The normal replay
-// backoff and expiry bound those retries.
+// missingDraftCopy retries an empty search only for a move whose source
+// APPEND outcome is unknown. A disconnected session may still finish it.
 func (a *actor) missingDraftCopy(ctx context.Context, p deleteCopyOp) error {
-	if p.Pending {
+	if p.AwaitAppend {
 		return errDraftCopyDeferred
 	}
 	a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
@@ -227,6 +236,7 @@ func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCop
 		if imapx.IsNo(err) {
 			if code, ok := imapx.ResponseCode(err); ok && strings.EqualFold(code, "NONEXISTENT") {
 				sourceGone = true
+				p.AwaitAppend = false
 			}
 		}
 		if !sourceGone {
@@ -240,7 +250,7 @@ func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCop
 			return err
 		}
 		if len(matches) > 0 {
-			p.Pending = false // this replay found the APPEND before moving it
+			p.AwaitAppend = false // this replay found the APPEND before moving it
 			moved, err := cmd.Move(ctx, matches, trash.Path)
 			if err != nil {
 				if imapx.IsServerError(err) {

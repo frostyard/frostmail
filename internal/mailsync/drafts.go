@@ -87,7 +87,7 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 			}
 			// A pending copy an earlier save left is replaced by this one's,
 			// so its deletion is queued in the same transaction (ADR-0065).
-			return queuePendingCopyOf(ctx, tx, a.acct.ID, prevPending)
+			return queuePendingCopyOf(ctx, tx, a.acct.ID, prevPending, false)
 		}); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				continue // discarded while saving
@@ -98,6 +98,9 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		if imapx.IsServerError(err) {
 			a.m.log.Warn("server refused a draft copy", "account", a.acct.ID, "draft", d.ID, "err", err)
 			a.unsaved[d.ID] = d.UpdatedAt
+			if err := a.recordRefusedDraftAppend(ctx, d, mb.Path, tag); err != nil {
+				return err
+			}
 			continue
 		}
 		if err != nil {
@@ -122,15 +125,9 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
 			prev, err := tx.RecordDraftServerCopy(ctx, d.ID, mb.Path, uid, tag, d.UpdatedAt)
 			if errors.Is(err, store.ErrNotFound) { // discarded or moved while saving
-				// The move/discard may already have queued cleanup by the
-				// pending tag. This actor has not replayed it during APPEND.
-				var queued bool
-				err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pending_ops
-					WHERE account_id = ? AND kind = ? AND state = 'queued'
-					AND json_extract(payload_json, '$.path') = ?
-					AND json_extract(payload_json, '$.messageId') = ?
-					AND json_extract(payload_json, '$.tag') = ?)`,
-					a.acct.ID, opRemoveCopy, mb.Path, d.MessageID, tag).Scan(&queued)
+				// The move/discard may have queued the pending tag. Record
+				// the APPEND result on that op before it can replay.
+				queued, err := a.resolveQueuedDraftAppend(ctx, tx, mb.Path, d.MessageID, tag, uid)
 				if err != nil || queued {
 					return err
 				}
@@ -159,6 +156,42 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 	return a.refresh(ctx, cmd, mb)
 }
 
+// resolveQueuedDraftAppend records a definitive APPEND result on cleanup
+// queued while the command was in flight. Any UID remains subject to proof.
+func (a *actor) resolveQueuedDraftAppend(ctx context.Context, tx *store.Tx, path, messageID, tag string, uid uint32) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE pending_ops
+		SET payload_json = json_set(json_remove(payload_json, '$.awaitAppend'), '$.uid', ?)
+		WHERE account_id = ? AND kind = ? AND state = 'queued'
+		AND json_extract(payload_json, '$.path') = ?
+		AND json_extract(payload_json, '$.messageId') = ?
+		AND json_extract(payload_json, '$.tag') = ?`,
+		uid, a.acct.ID, opRemoveCopy, path, messageID, tag)
+	if err != nil {
+		return false, err
+	}
+	count, err := res.RowsAffected()
+	return count > 0, err
+}
+
+// recordRefusedDraftAppend clears evidence of an APPEND that the server
+// definitively refused, so a later move cannot queue a wait for it.
+func (a *actor) recordRefusedDraftAppend(ctx context.Context, d store.Draft, path, tag string) error {
+	var queued bool
+	err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE drafts SET pending_path = '', pending_tag = ''
+			WHERE id = ? AND pending_path = ? AND pending_tag = ?`, d.ID, path, tag); err != nil {
+			return err
+		}
+		var err error
+		queued, err = a.resolveQueuedDraftAppend(ctx, tx, path, d.MessageID, tag, 0)
+		return err
+	})
+	if err == nil && !queued {
+		a.keptCopy(ctx, path, api.DraftCopyKeptReasonNotproven)
+	}
+	return err
+}
+
 // queuePendingCopies queues, before any save of a session, the deletion of
 // every copy a stopped save may have APPENDed without recording: the row's
 // pending path and tag name it, so the proof finds it by tag alone (plan 0019
@@ -174,7 +207,7 @@ func (a *actor) queuePendingCopies(ctx context.Context) error {
 			return err
 		}
 		for _, d := range drafts {
-			if err := queuePendingCopyOf(ctx, tx, a.acct.ID, d); err != nil {
+			if err := queuePendingCopyOf(ctx, tx, a.acct.ID, d, false); err != nil {
 				return err
 			}
 		}

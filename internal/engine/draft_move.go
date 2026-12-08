@@ -51,7 +51,7 @@ func (d drafts) Move(ctx context.Context, p *api.DraftMoveParams) (*api.Draft, e
 			return err
 		}
 		source = old.AccountID
-		if err := mailsync.QueueDraftDeletions(ctx, tx, source, old); err != nil {
+		if err := mailsync.QueueMovedDraftDeletions(ctx, tx, source, old); err != nil {
 			return err
 		}
 		if err := tx.Emit(ctx, api.DraftChanged{ID: old.ID, AccountID: source, Deleted: true}); err != nil {
