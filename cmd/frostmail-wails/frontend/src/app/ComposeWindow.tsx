@@ -5,6 +5,7 @@
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";
+import { useMail } from "../data/stores";
 import { AttachmentReminderSheet } from "../features/compose/AttachmentReminderSheet";
 import { needsAttachmentReminder } from "../features/compose/attachmentReminder";
 import { ComposeAttachments, type PendingAttachment } from "../features/compose/ComposeAttachments";
@@ -15,8 +16,9 @@ import { isValidAddress } from "../lib/addressParse";
 import { appLocale } from "../lib/calendarDates";
 import { sendChoices } from "../lib/later";
 import { uploadFile } from "../lib/upload";
-import { closeFrameWindow } from "../lodge/frameWindow";
-import type { Client, Draft, DraftAttachment, DraftContent, Identity } from "../rpc/gen/api";
+import { closeFrameWindow, moveFrameDraft } from "../lodge/frameWindow";
+import type { Client, Draft, DraftAttachment, DraftContent, DraftMoveParams, Identity } from "../rpc/gen/api";
+import { CodeNotConnected, RPCError } from "../rpc/transport";
 import { filesAsBytes, remoteMaild } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 import { ask, open as openFiles } from "../shell/dialog";
@@ -45,10 +47,12 @@ const ATTACHMENT_LIMIT = 25_000_000;
 /** ComposeWindow loads a draft and edits it. */
 export function ComposeWindow(props: { draftId: number; fresh: boolean }) {
   const client = useClient();
+  const [fresh] = useState(props.fresh);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failure, setFailure] = useState("");
 
   useEffect(() => {
+    if (draft) return;
     let live = true;
     client.draft
       .get({ id: props.draftId })
@@ -57,7 +61,7 @@ export function ComposeWindow(props: { draftId: number; fresh: boolean }) {
     return () => {
       live = false;
     };
-  }, [client, props.draftId]);
+  }, [client, draft, props.draftId]);
 
   if (!draft) {
     return (
@@ -66,7 +70,7 @@ export function ComposeWindow(props: { draftId: number; fresh: boolean }) {
       </div>
     );
   }
-  return <Composer client={client} initial={draft} fresh={props.fresh} />;
+  return <Composer client={client} initial={draft} fresh={fresh} />;
 }
 
 function message(err: unknown): string {
@@ -87,7 +91,10 @@ function basename(path: string): string {
 function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const { client, initial } = props;
   const snippets = useSnippets();
-  const id = initial.id;
+  const currentDraft = useRef({ id: initial.id, accountId: initial.accountId });
+  const attemptedMove = useRef<DraftMoveParams | null>(null);
+  const canMove = props.fresh && initial.kind === "new";
+  const accounts = useMail((s) => s.accounts);
   const [content, setContent] = useState<DraftContent>(initial.content);
   const [attachments, setAttachments] = useState<DraftAttachment[]>(initial.attachments);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
@@ -114,6 +121,24 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const imageInput = useRef<HTMLInputElement>(null);
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
 
+  // A transport failure can lose a committed move's reply. Recover its ID
+  // with the original request before applying any newer edits.
+  const move = useCallback(
+    async (params: DraftMoveParams) => {
+      attemptedMove.current = params;
+      try {
+        const { id, accountId } = await client.draft.move(params);
+        currentDraft.current = { id, accountId };
+        moveFrameDraft(params.id, id);
+        attemptedMove.current = null;
+      } catch (err) {
+        if (err instanceof RPCError && err.code !== CodeNotConnected) attemptedMove.current = null;
+        throw err;
+      }
+    },
+    [client],
+  );
+
   // flush saves what was edited since the last save, after any save in
   // flight, and resolves to whether maild took it. A save that failed
   // leaves the draft dirty, so the next flush sends it again.
@@ -121,19 +146,31 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     clearTimeout(timer.current);
     if (!dirty.current) return saving.current;
     dirty.current = false;
-    const next = saving.current.then(() =>
-      client.draft.update({ id, content: latest.current }).then(
-        () => true,
-        (err: unknown) => {
-          dirty.current = true;
-          setError(`The draft was not saved: ${message(err)}`);
-          return false;
-        },
-      ),
-    );
+    const next = saving.current.then(async () => {
+      const content = latest.current;
+      try {
+        const retry = attemptedMove.current;
+        if (retry) {
+          await move(retry);
+          if (retry.content === content) return true;
+        }
+        const { id, accountId } = currentDraft.current;
+        const target = identities.find((i) => i.id === content.identityId)?.accountId ?? accountId;
+        if (canMove && target !== accountId) {
+          await move({ id, accountId: target, content });
+        } else {
+          await client.draft.update({ id, content });
+        }
+        return true;
+      } catch (err) {
+        dirty.current = true;
+        setError(`The draft was not saved: ${message(err)}`);
+        return false;
+      }
+    });
     saving.current = next;
     return next;
-  }, [client, id]);
+  }, [client, canMove, identities, move]);
 
   // saved saves until maild holds what the window shows, and resolves false
   // as soon as a save fails. Whoever acts on the stored draft waits for it:
@@ -162,20 +199,38 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   // maild holds what the window shows (cmd/frostmail-wails, quit.go). On a
   // failed save the shell does not quit, and the window stays with its
   // edits and the error.
+  const flushOnExit = useRef(flush);
+  const savedOnQuit = useRef(saved);
   useEffect(() => {
-    const onHide = () => void flush();
+    flushOnExit.current = flush;
+    savedOnQuit.current = saved;
+  }, [flush, saved]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry only when the connection is replaced
+  useEffect(() => {
+    let live = true;
+    void saving.current.then(() => {
+      if (live && dirty.current) void flushOnExit.current();
+    });
+    return () => {
+      live = false;
+    };
+  }, [client]);
+  useEffect(() => () => void flushOnExit.current(), []);
+  useEffect(() => {
+    const onHide = () => void flushOnExit.current();
     window.addEventListener("pagehide", onHide);
     const quitting = isDesktop()
       ? listen<unknown>(QUITTING, () => {
-          void saved().then((ok) => invoke("quit_saved", { ok }).catch((err: unknown) => console.warn("quit", err)));
+          void savedOnQuit
+            .current()
+            .then((ok) => invoke("quit_saved", { ok }).catch((err: unknown) => console.warn("quit", err)));
         })
       : null;
     return () => {
       window.removeEventListener("pagehide", onHide);
       void quitting?.then((off) => off());
-      void flush();
     };
-  }, [flush, saved]);
+  }, []);
 
   const editor = useEditor({
     extensions: composeExtensions(),
@@ -193,11 +248,11 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     // A failed list keeps identities empty: the signature is "", and a reminder
     // too many is safe, a missed one is not.
     void client.identity
-      .list({ accountId: initial.accountId })
+      .list(canMove ? {} : { accountId: initial.accountId })
       .then(setIdentities)
       .catch(() => {})
       .finally(() => setIdentitiesSettled(true));
-  }, [client, initial.accountId]);
+  }, [client, canMove, initial.accountId]);
 
   useEffect(() => {
     const title = content.subject.trim() === "" ? "New Message" : content.subject;
@@ -216,13 +271,34 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
 
   // The sending identity's signature, for the Snippets menu's Signature.
   const signatureHtml = identities.find((i) => i.id === content.identityId)?.signatureHtml ?? "";
+  const fromOptions = canMove
+    ? identities.filter((i) => i.id === content.identityId || accounts.some((a) => a.id === i.accountId && !a.readOnly))
+    : identities;
+  const selectedAccount =
+    identities.find((i) => i.id === content.identityId)?.accountId ?? currentDraft.current.accountId;
   const recipients = [...content.to, ...content.cc, ...content.bcc];
   const canSend =
     identitiesSettled &&
     !busy &&
+    !accounts.find((a) => a.id === selectedAccount)?.readOnly &&
     pending.length === 0 &&
     recipients.length > 0 &&
     recipients.every((a) => isValidAddress(a.address));
+
+  const withDraft = useCallback(
+    <T,>(operation: (id: number) => Promise<T>): Promise<T> => {
+      const task = saving.current.then(async () => {
+        if (attemptedMove.current) await move(attemptedMove.current);
+        return operation(currentDraft.current.id);
+      });
+      saving.current = task.then(
+        () => true,
+        () => true,
+      );
+      return task;
+    },
+    [move],
+  );
 
   const attachPaths = useCallback(
     (paths: string[]) => {
@@ -230,8 +306,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         const key = `${Date.now()}-${Math.random()}`;
         touched.current = true;
         setPending((p) => [...p, { key, filename: basename(path) }]);
-        client.draft
-          .attach({ id, path })
+        withDraft((id) => client.draft.attach({ id, path }))
           .then((a) => setAttachments((list) => [...list, a]))
           .catch((err: unknown) =>
             setError(
@@ -243,7 +318,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
           .finally(() => setPending((p) => p.filter((x) => x.key !== key)));
       }
     },
-    [client, id],
+    [client, withDraft],
   );
 
   // The webview sends the file's bytes when maild cannot read a path this
@@ -255,13 +330,13 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         const key = `${Date.now()}-${Math.random()}`;
         touched.current = true;
         setPending((p) => [...p, { key, filename: file.name }]);
-        uploadFile(client, id, file)
+        withDraft((id) => uploadFile(client, id, file))
           .then((a) => setAttachments((list) => [...list, a]))
           .catch((err: unknown) => setError(`${file.name} was not attached: ${message(err)}`))
           .finally(() => setPending((p) => p.filter((x) => x.key !== key)));
       }
     },
-    [client, id],
+    [client, withDraft],
   );
 
   // Files dropped anywhere on the window are attached: as paths in the app
@@ -315,6 +390,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
           setBusy(false);
           return;
         }
+        const { id } = currentDraft.current;
         await client.draft.send(at ? { id, sendAt: at.toISOString() } : { id });
         closeWindow();
       } catch (err) {
@@ -322,7 +398,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         setBusy(false);
       }
     },
-    [canSend, saved, client, id],
+    [canSend, saved, client],
   );
 
   // send checks the attachment reminder first; Send Anyway calls sendNow.
@@ -359,17 +435,17 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     clearTimeout(timer.current);
     dirty.current = false;
     try {
-      await client.draft.delete({ id });
+      await withDraft((id) => client.draft.delete({ id }));
       closeWindow();
     } catch (err) {
       setError(message(err));
     }
-  }, [isEmpty, client, id]);
+  }, [isEmpty, client, withDraft]);
 
   const close = useCallback(async () => {
     if (props.fresh && !touched.current) {
       clearTimeout(timer.current);
-      await client.draft.delete({ id }).catch(() => {});
+      await client.draft.delete({ id: currentDraft.current.id }).catch(() => {});
     } else if (!(await saved())) {
       // Closing would lose what maild did not take: the user says so first.
       const text = "The latest changes to this draft were not saved. Close the window and lose them?";
@@ -379,7 +455,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
       if (!lose) return;
     }
     closeWindow();
-  }, [props.fresh, client, id, saved]);
+  }, [props.fresh, client, saved]);
 
   const onCommand = useCallback(
     (cmd: ComposeCommand) => {
@@ -502,7 +578,15 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
       )}
       <ComposeHeader
         content={content}
-        identities={identities}
+        identities={fromOptions}
+        fromDisabled={busy}
+        fromLabel={(identity) => {
+          const sameAddress = fromOptions.some(
+            (i) => i.accountId !== identity.accountId && i.email.toLowerCase() === identity.email.toLowerCase(),
+          );
+          const account = accounts.find((a) => a.id === identity.accountId);
+          return sameAddress && account ? `${account.kind}, ${account.email}` : undefined;
+        }}
         showBcc={showBcc}
         onChange={change}
         suggest={suggest}
@@ -573,8 +657,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         limit={ATTACHMENT_LIMIT}
         onRemove={(attachmentId) => {
           touched.current = true;
-          client.draft
-            .detach({ id, attachmentId })
+          withDraft((id) => client.draft.detach({ id, attachmentId }))
             .then(() => setAttachments((list) => list.filter((a) => a.id !== attachmentId)))
             .catch((err: unknown) => setError(message(err)));
         }}

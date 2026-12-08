@@ -43,6 +43,7 @@ const VALID = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 
 /** MockCompose serves drafts and the outbox for MockTransport. */
 export class MockCompose {
+  private readonly moves = new Map<number, number>();
   private readonly drafts = new Map<number, Draft>();
   /** Drafts opened from a stored message, which holds them: never unsaved. */
   private readonly opened = new Set<number>();
@@ -121,6 +122,30 @@ export class MockCompose {
       case "draft.update": {
         const d = this.draft(num(p.id));
         d.content = structuredClone(p.content as DraftContent);
+        this.touch(d);
+        return structuredClone(d);
+      }
+      case "draft.move": {
+        const id = num(p.id);
+        const accountId = num(p.accountId);
+        const replacement = this.moves.get(id);
+        if (replacement !== undefined) {
+          const current = this.draft(replacement);
+          if (current.accountId !== accountId) throw notFound(`draft ${id}`);
+          return structuredClone(current);
+        }
+        const original = this.draft(id);
+        const content = structuredClone(p.content as DraftContent);
+        if (!this.identityList.some((i) => i.id === content.identityId && i.accountId === accountId)) {
+          throw new RPCError(ErrorCode.invalidParams, "identity is outside the destination account");
+        }
+        const account = this.accounts.find((a) => a.id === accountId);
+        if (!account || account.readOnly) throw new RPCError(ErrorCode.conflict, "account cannot send");
+        const d = { ...original, id: this.nextDraft++, accountId, content };
+        this.drafts.delete(id);
+        this.emit({ event: "draft.changed", data: { id, accountId: original.accountId, deleted: true } });
+        this.moves.set(id, d.id);
+        this.drafts.set(d.id, d);
         this.touch(d);
         return structuredClone(d);
       }

@@ -37,6 +37,8 @@ export interface SessionProps {
   connect: Connect;
   children: ReactNode;
   fallback: ReactNode;
+  /** Keep the editor mounted while reconnecting to the same maild. */
+  keepOnDisconnect?: boolean;
   /**
    * onOtherMaild runs when a new connection reaches another maild than the
    * last one, after the window forgot that maild's ids. When it returns
@@ -57,7 +59,7 @@ export interface SessionProps {
 }
 
 export function Session(props: SessionProps) {
-  const { connect, onOtherMaild, owner } = props;
+  const { connect, onOtherMaild, owner, keepOnDisconnect } = props;
   const [client, setClient] = useState<Client | null>(null);
   // leftMaild is set when this window must not take the new maild, so it
   // shows `left` instead of its children, even for one render.
@@ -86,6 +88,7 @@ export function Session(props: SessionProps) {
         // retry on another one is not mistaken for the same maild.
         const maild = transport.maild;
         if (lastMaild !== undefined && maild !== undefined && maild !== lastMaild) {
+          setClient(null);
           useUI.getState().forgetMaild();
           if (onOtherMaild?.() === false) {
             gone = true;
@@ -105,7 +108,7 @@ export function Session(props: SessionProps) {
         transport.onClose((reason) => {
           if (stopped) return;
           cleanup?.();
-          setClient(null);
+          if (!keepOnDisconnect) setClient(null);
           useMail.setState({ connection: { state: "lost", reason } });
           retry = setTimeout(attempt, RETRY_MS);
         });
@@ -121,7 +124,7 @@ export function Session(props: SessionProps) {
       clearTimeout(retry);
       cleanup?.();
     };
-  }, [connect, onOtherMaild, owner]);
+  }, [connect, onOtherMaild, owner, keepOnDisconnect]);
 
   if (leftMaild) return <>{props.left ?? props.fallback}</>;
   if (!client) return <>{props.fallback}</>;

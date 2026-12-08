@@ -1146,6 +1146,19 @@ Errors: `notFound`, `invalidParams`.
 Callers of this method: `local`, `session`, `agent`.
 An agent's scope must grant `write`.
 
+### `draft.move`
+
+Save a new message's content and move it to a different writable account, retaining attachments. Returns a new draft ID. Retrying with the original ID and destination returns the result without applying content again. The caller can then save any further edits.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` |  |
+| `accountId` | `int` |  |
+| `content` | `DraftContent` |  |
+
+Result: `Draft`.
+Errors: `notFound`, `invalidParams`, `conflict`.
+
 ### `draft.attach`
 
 Attach a local file; maild copies it, so later changes to the file do not matter.

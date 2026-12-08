@@ -2155,6 +2155,13 @@ type DraftUpdateParams struct {
 	Content DraftContent `json:"content"`
 }
 
+// DraftMoveParams holds the params of draft.move.
+type DraftMoveParams struct {
+	ID        int64        `json:"id"`
+	AccountID int64        `json:"accountId"`
+	Content   DraftContent `json:"content"`
+}
+
 // DraftAttachParams holds the params of draft.attach.
 type DraftAttachParams struct {
 	ID int64 `json:"id"`
@@ -2226,6 +2233,11 @@ type DraftService interface {
 	// Update implements draft.update. Replace a draft's content; maild stores it
 	// at once and updates the server copy later.
 	Update(ctx context.Context, p *DraftUpdateParams) (*Draft, error)
+	// Move implements draft.move. Save a new message's content and move it to a
+	// different writable account, retaining attachments. Returns a new draft ID.
+	// Retrying with the original ID and destination returns the result without
+	// applying content again. The caller can then save any further edits.
+	Move(ctx context.Context, p *DraftMoveParams) (*Draft, error)
 	// Attach implements draft.attach. Attach a local file; maild copies it, so
 	// later changes to the file do not matter.
 	Attach(ctx context.Context, p *DraftAttachParams) (*DraftAttachment, error)
@@ -2298,6 +2310,13 @@ func registerDraft(r *Router, s DraftService) {
 			return nil, err
 		}
 		return s.Update(ctx, &p)
+	})
+	r.handle("draft.move", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p DraftMoveParams
+		if err := decodeParams(raw, &p, []string{"id", "accountId", "content"}); err != nil {
+			return nil, err
+		}
+		return s.Move(ctx, &p)
 	})
 	r.handle("draft.attach", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p DraftAttachParams
@@ -2402,6 +2421,16 @@ func (x DraftClient) Unsaved(ctx context.Context, p *DraftUnsavedParams) ([]Draf
 func (x DraftClient) Update(ctx context.Context, p *DraftUpdateParams) (*Draft, error) {
 	var r Draft
 	err := x.c.Call(ctx, "draft.update", p, &r)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// Move calls draft.move.
+func (x DraftClient) Move(ctx context.Context, p *DraftMoveParams) (*Draft, error) {
+	var r Draft
+	err := x.c.Call(ctx, "draft.move", p, &r)
 	if err != nil {
 		return nil, err
 	}
@@ -6321,6 +6350,7 @@ var methodCallers = map[string][]CallerKind{
 	"draft.list":              {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"draft.unsaved":           {CallerKindLocal, CallerKindSession},
 	"draft.update":            {CallerKindLocal, CallerKindSession, CallerKindAgent},
+	"draft.move":              {CallerKindLocal, CallerKindSession},
 	"draft.attach":            {CallerKindLocal},
 	"draft.attachData":        {CallerKindLocal, CallerKindSession},
 	"draft.detach":            {CallerKindLocal, CallerKindSession},
@@ -6473,6 +6503,7 @@ var Methods = []string{
 	"draft.list",
 	"draft.unsaved",
 	"draft.update",
+	"draft.move",
 	"draft.attach",
 	"draft.attachData",
 	"draft.detach",

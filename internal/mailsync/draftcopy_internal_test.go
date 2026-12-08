@@ -852,3 +852,35 @@ func TestProvenCleanupKeepsALocalRowOfAnUnselectedMailbox(t *testing.T) {
 		t.Fatalf("local row of an unselected mailbox = %v (%v); want it kept", uids, err)
 	}
 }
+
+func TestPendingCopyReplayWaitsForLateAppend(t *testing.T) {
+	ctx := t.Context()
+	a, hub := copyActor(t)
+	if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+		return queuePendingCopyOf(ctx, tx, a.acct.ID, store.Draft{
+			MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ops, err := a.m.db.QueuedOps(ctx, a.acct.ID, opRemoveCopy)
+	if err != nil || len(ops) != 1 {
+		t.Fatalf("pending copy op: %+v, %v", ops, err)
+	}
+	// A new connection can finish its first search before a dropped
+	// connection's APPEND becomes visible. An unrelated match is kept.
+	cmd := newCopyConn(exact(7, "other@x", "tag"))
+	if err := a.replayDeleteCopy(ctx, cmd, ops[0]); !errors.Is(err, errDraftCopyDeferred) {
+		t.Fatalf("replay before APPEND is visible: %v", err)
+	}
+	if cmd.stores != 0 || len(hub.Recent(1)) != 0 {
+		t.Fatalf("empty proof issued %d STOREs and recorded %+v", cmd.stores, hub.Recent(1))
+	}
+	cmd.msgs[9] = exact(9, "draft@x", "tag")
+	if err := a.replayDeleteCopy(ctx, cmd, ops[0]); err != nil {
+		t.Fatal(err)
+	}
+	if len(cmd.expunged) != 1 || cmd.expunged[0] != 9 {
+		t.Fatalf("expunged %v, want only the late APPEND at 9", cmd.expunged)
+	}
+}

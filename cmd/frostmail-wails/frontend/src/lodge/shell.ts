@@ -69,7 +69,12 @@ interface Place {
 function place(module: Module, source: Source, selected: readonly number[], w: FrameWindow | null): Place {
   if (w) {
     const route = windowRoute(w);
-    return { route, title: WINDOW_TITLES[w.kind], key: `window:${route}`, depth: 0 };
+    return {
+      route,
+      title: WINDOW_TITLES[w.kind],
+      key: w.kind === "compose" ? `compose:${w.openedAs ?? w.draftId}` : `window:${route}`,
+      depth: 0,
+    };
   }
   if (module !== "mail")
     return { route: moduleRoute(module), title: MODULE_LABEL[module], key: `module:${module}`, depth: 0 };

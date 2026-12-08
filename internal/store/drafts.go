@@ -24,6 +24,7 @@ type DraftCopy struct {
 	UID       uint32
 	MessageID string
 	Tag       string
+	Pending   bool // the APPEND could still be completing on the server
 }
 
 // DraftAttachment is a file attached to a draft, kept in the blob store.
@@ -458,4 +459,38 @@ func oneRow(res sql.Result, what string) error {
 		return fmt.Errorf("%s: %w", what, ErrNotFound)
 	}
 	return nil
+}
+
+// MoveDraft creates the replacement row and transfers its attachments,
+// preserving their IDs and blobs. The caller accounts for the old copies
+// and outbox rows in the same transaction.
+func (t *Tx) MoveDraft(ctx context.Context, oldID int64, replacement Draft) (Draft, error) {
+	next, err := t.CreateDraft(ctx, replacement)
+	if err != nil {
+		return Draft{}, err
+	}
+	if _, err := t.ExecContext(ctx, `UPDATE draft_attachments SET draft_id = ? WHERE draft_id = ?`, next.ID, oldID); err != nil {
+		return Draft{}, fmt.Errorf("move draft attachments: %w", err)
+	}
+	if _, err := t.ExecContext(ctx, `INSERT INTO draft_moves (old_id, new_id) VALUES (?, ?)`, oldID, next.ID); err != nil {
+		return Draft{}, fmt.Errorf("record draft move: %w", err)
+	}
+	if _, err := t.DeleteDraft(ctx, oldID); err != nil {
+		return Draft{}, err
+	}
+	return t.GetDraft(ctx, next.ID)
+}
+
+// MovedDraft recovers the result of a move whose reply might have been lost.
+func (t *Tx) MovedDraft(ctx context.Context, oldID, accountID int64) (Draft, error) {
+	var id int64
+	err := t.QueryRowContext(ctx, `SELECT d.id FROM draft_moves m JOIN drafts d ON d.id = m.new_id
+		WHERE m.old_id = ? AND d.account_id = ?`, oldID, accountID).Scan(&id)
+	if err == sql.ErrNoRows {
+		return Draft{}, ErrNotFound
+	}
+	if err != nil {
+		return Draft{}, fmt.Errorf("find moved draft: %w", err)
+	}
+	return t.GetDraft(ctx, id)
 }

@@ -118,7 +118,7 @@
       "why": "destructive operations: data loss: draft copies, ADR-0065"
     },
     {
-      "glob": "internal/engine/compose.go",
+      "glob": "internal/engine/{compose,draft_move}.go",
       "level": "L1",
       "why": "destructive operations: data loss: draft copies, ADR-0065"
     },

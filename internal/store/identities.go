@@ -165,3 +165,8 @@ func queryIdentities(ctx context.Context, q querier, query string, args ...any) 
 	}
 	return out, rows.Err()
 }
+
+// GetIdentity reads an identity in the current write transaction.
+func (t *Tx) GetIdentity(ctx context.Context, id int64) (Identity, error) {
+	return getIdentity(ctx, t, id)
+}

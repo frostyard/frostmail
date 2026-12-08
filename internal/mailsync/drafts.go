@@ -121,7 +121,19 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		saved++
 		err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
 			prev, err := tx.RecordDraftServerCopy(ctx, d.ID, mb.Path, uid, tag, d.UpdatedAt)
-			if errors.Is(err, store.ErrNotFound) { // discarded while saving
+			if errors.Is(err, store.ErrNotFound) { // discarded or moved while saving
+				// The move/discard may already have queued cleanup by the
+				// pending tag. This actor has not replayed it during APPEND.
+				var queued bool
+				err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pending_ops
+					WHERE account_id = ? AND kind = ? AND state = 'queued'
+					AND json_extract(payload_json, '$.path') = ?
+					AND json_extract(payload_json, '$.messageId') = ?
+					AND json_extract(payload_json, '$.tag') = ?)`,
+					a.acct.ID, opRemoveCopy, mb.Path, d.MessageID, tag).Scan(&queued)
+				if err != nil || queued {
+					return err
+				}
 				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, store.DraftCopy{
 					Path: mb.Path, UID: uid, MessageID: d.MessageID, Tag: tag,
 				})

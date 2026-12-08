@@ -70,7 +70,9 @@ function LodgeFrame() {
       <div className="h-full" hidden={open !== null}>
         <MainWindow />
       </div>
-      {open?.kind === "compose" && <ComposeWindow key={open.draftId} draftId={open.draftId} fresh={open.fresh} />}
+      {open?.kind === "compose" && (
+        <ComposeWindow key={open.openedAs ?? open.draftId} draftId={open.draftId} fresh={open.fresh} />
+      )}
       {open?.kind === "event" && <EventWindow key={JSON.stringify(open.target)} target={open.target} />}
       {open?.kind === "reminders" && <RemindersWindow />}
       {open?.kind === "settings" && <SettingsWindow />}
@@ -120,6 +122,7 @@ export function App(props: { connect: Connect }) {
     // maild, so a change of mode is always reachable (M6).
     <Session
       connect={props.connect}
+      keepOnDisconnect={IN_LODGE || target !== null}
       fallback={settings && !IN_LODGE ? <SettingsWindow offline /> : <Connecting />}
       onOtherMaild={ownMaild ? leave : undefined}
       owner={ownMaild ? window.__frostmailMaild : undefined}

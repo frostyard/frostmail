@@ -87,6 +87,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0069 — Make the Wails client the Windows desktop app](adr/0069-make-the-wails-client-the-windows-desktop-app.md) (Accepted)
 - [0070 — Read the web view out of Wails' window on Windows](adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) (Accepted)
 - [0071 — Give every web view a proxy that sends nothing on](adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md) (Accepted)
+- [0072 — Choose the sending account in new Compose](adr/0072-choose-the-sending-account-in-new-compose.md) (Accepted)
 
 ### Design
 

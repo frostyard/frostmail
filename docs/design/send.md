@@ -29,6 +29,18 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   old value when the clock has not moved on (times have millisecond
   resolution, and an edit must always be newer than the copy saved before
   it). Every change emits `draft.changed`.
+- **Changing accounts** ([ADR-0072](../adr/0072-choose-the-sending-account-in-new-compose.md)):
+  `draft.move` replaces a new message's draft in one transaction. It stores
+  the submitted content under the destination identity, creates a destination
+  Message-ID, transfers attachment references and retires the old ID. The
+  old account's saved and pending copies go through the same proof as discard.
+  An empty search for a pending APPEND retries on the cleanup backoff because
+  an APPEND from a disconnected session may still become visible.
+  A draft with an active outbox submission cannot move. As with a new send,
+  failed rows are removed when the move succeeds. A retry with the original
+  ID and destination returns the replacement without saving the submitted
+  content again. The destination account owns the new copy and authenticates
+  submission.
 - **Server copy:** the account's IMAP actor looks for drafts quiet for 5
   seconds whose server copy is older than their content (`saved_at <
   updated_at`). It builds the message with Bcc kept, half-typed recipients

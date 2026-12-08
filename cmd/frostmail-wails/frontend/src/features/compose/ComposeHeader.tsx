@@ -1,6 +1,6 @@
 // The compose window's header fields: To, Cc, Bcc, Subject and From
 // (docs/specs/compose-ui.md, Layout: Header). Bcc shows only while it is
-// shown and From only when the account has several identities. The header is
+// shown and From only when several identities are offered. The header is
 // controlled: it renders from `content` and reports each edit through
 // `onChange`; the compose container owns the draft.
 import type { ReactNode } from "react";
@@ -11,8 +11,10 @@ import { RecipientField } from "./RecipientField";
 /** ComposeHeaderProps are the header's inputs. */
 export interface ComposeHeaderProps {
   content: DraftContent;
-  /** The identities of the draft's account; From shows when there are several. */
+  /** From shows when there are several choices. */
   identities: Identity[];
+  fromDisabled?: boolean;
+  fromLabel?: (identity: Identity) => string | undefined;
   showBcc: boolean;
   /** Called with the fields that changed. */
   onChange: (patch: Partial<DraftContent>) => void;
@@ -79,6 +81,7 @@ export function ComposeHeader(props: ComposeHeaderProps) {
         <Row label="From">
           <select
             aria-label="From"
+            disabled={props.fromDisabled}
             value={String(content.identityId)}
             className="min-w-0 border-none bg-transparent text-[13px] leading-[18px] text-primary outline-none"
             onChange={(event) => onChange({ identityId: Number(event.target.value) })}
@@ -86,6 +89,7 @@ export function ComposeHeader(props: ComposeHeaderProps) {
             {identities.map((identity) => (
               <option key={identity.id} value={String(identity.id)}>
                 {identityText(identity)}
+                {props.fromLabel?.(identity) && ` (${props.fromLabel(identity)})`}
               </option>
             ))}
           </select>

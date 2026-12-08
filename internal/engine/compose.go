@@ -517,28 +517,19 @@ func (d drafts) Unsaved(ctx context.Context, p *api.DraftUnsavedParams) ([]api.D
 }
 
 func (d drafts) Update(ctx context.Context, p *api.DraftUpdateParams) (*api.Draft, error) {
-	cur, err := d.DB.GetDraft(ctx, p.ID)
-	if err != nil {
-		return nil, apiError(err, fmt.Sprintf("draft %d", p.ID))
-	}
-	if err := admitDraft(ctx, cur.ID, cur.AccountID); err != nil {
-		return nil, err
-	}
-	if err := d.checkContent(ctx, cur.AccountID, p.Content); err != nil {
-		return nil, err
-	}
-	content := store.DraftContent{
-		IdentityID: p.Content.IdentityID,
-		To:         fromAPIAddresses(p.Content.To),
-		Cc:         fromAPIAddresses(p.Content.Cc),
-		Bcc:        fromAPIAddresses(p.Content.Bcc),
-		Subject:    p.Content.Subject,
-		HTML:       p.Content.HTML,
-	}
 	var out store.Draft
-	err = d.DB.Tx(ctx, func(tx *store.Tx) error {
-		var err error
-		if out, err = tx.UpdateDraftContent(ctx, p.ID, content); err != nil {
+	err := d.DB.Tx(ctx, func(tx *store.Tx) error {
+		cur, err := tx.GetDraft(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		if err := admitDraft(ctx, cur.ID, cur.AccountID); err != nil {
+			return err
+		}
+		if _, err := checkDraftContent(ctx, tx, cur.AccountID, p.Content); err != nil {
+			return err
+		}
+		if out, err = tx.UpdateDraftContent(ctx, p.ID, draftContent(p.Content)); err != nil {
 			return err
 		}
 		return tx.Emit(ctx, api.DraftChanged{ID: out.ID, AccountID: out.AccountID})
@@ -551,28 +542,35 @@ func (d drafts) Update(ctx context.Context, p *api.DraftUpdateParams) (*api.Draf
 	return &r, nil
 }
 
-// checkContent refuses what a draft can never hold: another account's
-// identity, and line breaks in the subject or in an address or name (a
-// half-typed address is fine until sending).
-func (d drafts) checkContent(ctx context.Context, accountID int64, c api.DraftContent) error {
-	ident, err := d.DB.GetIdentity(ctx, c.IdentityID)
+func draftContent(c api.DraftContent) store.DraftContent {
+	return store.DraftContent{
+		IdentityID: c.IdentityID,
+		To:         fromAPIAddresses(c.To), Cc: fromAPIAddresses(c.Cc), Bcc: fromAPIAddresses(c.Bcc),
+		Subject: c.Subject, HTML: c.HTML,
+	}
+}
+
+// checkDraftContent returns the draft's identity after checking the account
+// and refusing line breaks in the subject or address fields.
+func checkDraftContent(ctx context.Context, tx *store.Tx, accountID int64, c api.DraftContent) (store.Identity, error) {
+	ident, err := tx.GetIdentity(ctx, c.IdentityID)
 	if errors.Is(err, store.ErrNotFound) || err == nil && ident.AccountID != accountID {
-		return api.InvalidParams("identity %d does not belong to account %d", c.IdentityID, accountID)
+		return store.Identity{}, api.InvalidParams("identity %d does not belong to account %d", c.IdentityID, accountID)
 	}
 	if err != nil {
-		return err
+		return store.Identity{}, err
 	}
 	if strings.ContainsAny(c.Subject, "\r\n") {
-		return api.InvalidParams("the subject contains a line break")
+		return store.Identity{}, api.InvalidParams("the subject contains a line break")
 	}
 	for _, list := range [][]api.Address{c.To, c.Cc, c.Bcc} {
 		for _, a := range list {
 			if strings.ContainsAny(a.Name+a.Address, "\r\n") {
-				return api.InvalidParams("address %q contains a line break", a.Address)
+				return store.Identity{}, api.InvalidParams("address %q contains a line break", a.Address)
 			}
 		}
 	}
-	return nil
+	return ident, nil
 }
 
 func (d drafts) Attach(ctx context.Context, p *api.DraftAttachParams) (*api.DraftAttachment, error) {
@@ -714,20 +712,15 @@ func (d drafts) Send(ctx context.Context, p *api.DraftSendParams) (*api.OutboxIt
 	}
 	var item store.OutboxItem
 	err = d.DB.Tx(ctx, func(tx *store.Tx) error {
-		prior, err := tx.OutboxOfDraft(ctx, dr.ID)
+		current, err := tx.GetDraft(ctx, dr.ID)
 		if err != nil {
-			return err
+			return apiError(err, fmt.Sprintf("draft %d", dr.ID))
 		}
-		for _, o := range prior {
-			if o.State != "failed" {
-				return api.Conflict("draft %d is already being sent", dr.ID)
-			}
-			if err := tx.DeleteOutbox(ctx, o.ID); err != nil {
-				return err
-			}
-			if err := tx.Emit(ctx, api.OutboxChanged{ID: o.ID, AccountID: o.AccountID, State: api.OutboxStateFailed, Deleted: true}); err != nil {
-				return err
-			}
+		if !current.UpdatedAt.Equal(dr.UpdatedAt) {
+			return api.Conflict("draft %d changed while preparing to send", dr.ID)
+		}
+		if err := clearFailedSends(ctx, tx, dr.ID); err != nil {
+			return err
 		}
 		item, err = tx.QueueOutbox(ctx, store.OutboxItem{
 			AccountID: dr.AccountID, DraftID: dr.ID, SendAt: when.at, BlobID: b.blobID,
@@ -750,6 +743,25 @@ func (d drafts) Send(ctx context.Context, p *api.DraftSendParams) (*api.OutboxIt
 	}
 	r := toAPIOutbox(item)
 	return &r, nil
+}
+
+func clearFailedSends(ctx context.Context, tx *store.Tx, draftID int64) error {
+	prior, err := tx.OutboxOfDraft(ctx, draftID)
+	if err != nil {
+		return err
+	}
+	for _, o := range prior {
+		if o.State != "failed" {
+			return api.Conflict("draft %d is already being sent", draftID)
+		}
+		if err := tx.DeleteOutbox(ctx, o.ID); err != nil {
+			return err
+		}
+		if err := tx.Emit(ctx, api.OutboxChanged{ID: o.ID, AccountID: o.AccountID, State: api.OutboxStateFailed, Deleted: true}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // sendWhen is when a message goes and the Date it is built with.

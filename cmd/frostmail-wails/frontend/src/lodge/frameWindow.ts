@@ -11,7 +11,7 @@ import { IN_LODGE } from "./lodge";
 
 /** FrameWindow is a window the frame shows in place of the main window. */
 export type FrameWindow =
-  | { kind: "compose"; draftId: number; fresh: boolean }
+  | { kind: "compose"; draftId: number; fresh: boolean; openedAs?: number }
   | { kind: "settings" }
   | { kind: "event"; target: EditorTarget }
   | { kind: "reminders" };
@@ -29,6 +29,14 @@ export function openFrameWindow(w: FrameWindow): boolean {
   if (!IN_LODGE) return false;
   useFrameWindow.setState({ open: w });
   return true;
+}
+
+/** moveFrameDraft changes the route while keeping the same editor mounted. */
+export function moveFrameDraft(oldId: number, draftId: number): void {
+  const { open } = useFrameWindow.getState();
+  if (open?.kind === "compose" && open.draftId === oldId) {
+    useFrameWindow.setState({ open: { ...open, draftId, fresh: false, openedAs: open.openedAs ?? oldId } });
+  }
 }
 
 /** closeFrameWindow goes back to the main window; false outside lodge. */
