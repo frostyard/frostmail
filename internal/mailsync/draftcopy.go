@@ -22,6 +22,7 @@ type deleteCopyOp struct {
 	UID       uint32 `json:"uid"`
 	MessageID string `json:"messageId"`
 	Tag       string `json:"tag"`
+	Moved     bool   `json:"moved,omitzero"`
 }
 
 // errDraftCopyDeferred keeps a proven-copy op queued after a refusal in a
@@ -32,8 +33,12 @@ var errDraftCopyDeferred = errors.New("mailsync: draft copy op deferred")
 // QueueRemoveDraftCopy queues, in tx, the proven deletion of copy. The
 // dispatcher tells it from the legacy removeCopyOp by the payload's path.
 func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, copy store.DraftCopy) error {
+	return queueDeleteCopy(ctx, tx, accountID, copy, false)
+}
+
+func queueDeleteCopy(ctx context.Context, tx *store.Tx, accountID int64, copy store.DraftCopy, moved bool) error {
 	_, err := tx.QueueOp(ctx, accountID, opRemoveCopy, deleteCopyOp{
-		Path: copy.Path, UID: copy.UID, MessageID: copy.MessageID, Tag: copy.Tag,
+		Path: copy.Path, UID: copy.UID, MessageID: copy.MessageID, Tag: copy.Tag, Moved: moved,
 	}, nil)
 	return err
 }
@@ -43,26 +48,34 @@ func QueueRemoveDraftCopy(ctx context.Context, tx *store.Tx, accountID int64, co
 // left behind (plan 0019 P2-S4, ADR-0065). The pending copy is named by its tag
 // alone, with UID 0, because maild never learned whether its APPEND happened.
 func QueueDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+	return queueDraftDeletions(ctx, tx, accountID, d, false)
+}
+
+// QueueMovedDraftDeletions marks copy cleanup from an account move so an
+// ownership lookup the original server refuses can settle as unproven.
+func QueueMovedDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+	return queueDraftDeletions(ctx, tx, accountID, d, true)
+}
+
+func queueDraftDeletions(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft, moved bool) error {
 	if d.ServerPath != "" || d.ServerTag != "" || d.ServerUID != 0 {
-		if err := QueueRemoveDraftCopy(ctx, tx, accountID, store.DraftCopy{
+		if err := queueDeleteCopy(ctx, tx, accountID, store.DraftCopy{
 			Path: d.ServerPath, UID: d.ServerUID, MessageID: d.MessageID, Tag: d.ServerTag,
-		}); err != nil {
+		}, moved); err != nil {
 			return err
 		}
 	}
-	return queuePendingCopyOf(ctx, tx, accountID, d)
+	return queuePendingCopyOf(ctx, tx, accountID, d, moved)
 }
 
-// queuePendingCopyOf queues the deletion of the pending copy a draft's row
-// holds, when it holds one. The recorded path and tag find it, so it needs no
-// UID.
-func queuePendingCopyOf(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft) error {
+// queuePendingCopyOf names a pending copy by its recorded path and tag.
+func queuePendingCopyOf(ctx context.Context, tx *store.Tx, accountID int64, d store.Draft, moved bool) error {
 	if d.PendingTag == "" || d.PendingPath == "" {
 		return nil
 	}
-	return QueueRemoveDraftCopy(ctx, tx, accountID, store.DraftCopy{
+	return queueDeleteCopy(ctx, tx, accountID, store.DraftCopy{
 		Path: d.PendingPath, MessageID: d.MessageID, Tag: d.PendingTag,
-	})
+	}, moved)
 }
 
 // hasDraftCopyPath reports whether a delete op is the proven payload.
@@ -81,10 +94,9 @@ type copyHeaders interface {
 	FetchCopyHeaders(ctx context.Context, uids []uint32) ([]imapx.CopyHeader, error)
 }
 
-// replayDeleteCopy proves and deletes a saved Drafts copy (ADR-0065). A NO or
-// BAD in a healthy session returns errDraftCopyDeferred; a transport error
-// returns as any op's does and ends the session. Untagged and unproven copies
-// are kept.
+// replayDeleteCopy proves and deletes a saved Drafts copy (ADR-0065).
+// Transport errors end the session. Healthy refusals defer deletion, except
+// that a moved draft's refused ownership check settles as kept.
 func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) error {
 	var p deleteCopyOp
 	if err := json.Unmarshal(op.Payload, &p); err != nil {
@@ -112,11 +124,11 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 				return nil // the mailbox is gone: nothing to delete
 			}
 		}
-		return errDraftCopyDeferred
+		return a.copyProofRefused(ctx, p, p.Path)
 	}
 	deleteUIDs, err := a.proveCopyIn(ctx, cmd, p)
 	if err != nil {
-		return err
+		return a.finishCopyProof(ctx, p, p.Path, err)
 	}
 	if len(deleteUIDs) == 0 {
 		a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
@@ -137,6 +149,23 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		}
 	}
 	return a.forgetProvenCopies(ctx, p.Path, sel.UIDValidity, deleteUIDs)
+}
+
+// A refused lookup cannot authorize deletion. For account moves, report
+// the uncertain copy and settle instead of holding folder changes.
+func (a *actor) copyProofRefused(ctx context.Context, p deleteCopyOp, path string) error {
+	if p.Moved {
+		a.keptCopy(ctx, path, api.DraftCopyKeptReasonNotproven)
+		return nil
+	}
+	return errDraftCopyDeferred
+}
+
+func (a *actor) finishCopyProof(ctx context.Context, p deleteCopyOp, path string, err error) error {
+	if errors.Is(err, errDraftCopyDeferred) {
+		return a.copyProofRefused(ctx, p, path)
+	}
+	return err
 }
 
 // proveCopyIn proves the copy in the selection cmd has, and returns every UID
@@ -219,14 +248,14 @@ func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCop
 			}
 		}
 		if !sourceGone {
-			return errDraftCopyDeferred
+			return a.copyProofRefused(ctx, p, p.Path)
 		}
 	}
 	var dests []uint32
 	if !sourceGone {
 		matches, err := a.proveCopyIn(ctx, cmd, p)
 		if err != nil {
-			return err
+			return a.finishCopyProof(ctx, p, p.Path, err)
 		}
 		if len(matches) > 0 {
 			moved, err := cmd.Move(ctx, matches, trash.Path)
@@ -270,7 +299,7 @@ func (a *actor) finishGmailTrash(ctx context.Context, cmd conn, p deleteCopyOp, 
 				return nil
 			}
 		}
-		return errDraftCopyDeferred
+		return a.copyProofRefused(ctx, p, trashPath)
 	}
 	fetch, ok := cmd.(copyHeaders)
 	if !ok {
@@ -287,7 +316,7 @@ func (a *actor) finishGmailTrash(ctx context.Context, cmd conn, p deleteCopyOp, 
 		headers, err := fetch.FetchCopyHeaders(ctx, sortedCopyUIDs(candidates))
 		if err != nil {
 			if imapx.IsServerError(err) {
-				return errDraftCopyDeferred
+				return a.copyProofRefused(ctx, p, trashPath)
 			}
 			return err
 		}
@@ -300,7 +329,7 @@ func (a *actor) finishGmailTrash(ctx context.Context, cmd conn, p deleteCopyOp, 
 	uids, err := cmd.SearchHeader(ctx, "X-Frostmail-Copy", p.Tag)
 	if err != nil {
 		if imapx.IsServerError(err) {
-			return errDraftCopyDeferred
+			return a.copyProofRefused(ctx, p, trashPath)
 		}
 		return err
 	}
@@ -308,7 +337,7 @@ func (a *actor) finishGmailTrash(ctx context.Context, cmd conn, p deleteCopyOp, 
 		headers, err := fetch.FetchCopyHeaders(ctx, uids)
 		if err != nil {
 			if imapx.IsServerError(err) {
-				return errDraftCopyDeferred
+				return a.copyProofRefused(ctx, p, trashPath)
 			}
 			return err
 		}

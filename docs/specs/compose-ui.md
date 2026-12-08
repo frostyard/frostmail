@@ -188,10 +188,12 @@ window.
   the server copy after 5 seconds of quiet. Closing the
   window keeps saved work, including after a reload of a fresh Compose URL.
   Only a draft maild still marks disposable is discarded automatically.
-  Delete Draft (Ctrl+Backspace) discards it, at
-  once when it is empty and after a confirmation otherwise. If deletion is
-  refused, Compose keeps the editor open with its unsaved changes and can
-  still recover an account move whose reply was lost.
+  Delete Draft (Ctrl+Backspace) asks for confirmation when the draft is
+  nonempty. Compose saves current edits before requesting deletion and
+  pauses editing while deletion is outstanding. If deletion is refused,
+  the saved draft remains available, even after closing the editor. If the
+  reply is lost, Compose reads the draft by ID and treats an absent draft
+  as successfully deleted.
 - The desktop app closes a window only once its last save has ended, and
   waits for a snippet still loading first. When that save fails, the
   window stays open and says "The draft was not saved", with a sheet

@@ -910,7 +910,7 @@ func TestMissingDraftCopySettles(t *testing.T) {
 			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
 				return queuePendingCopyOf(ctx, tx, env.a.acct.ID, store.Draft{
 					MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
-				})
+				}, tc.move)
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -929,5 +929,79 @@ func TestMissingDraftCopySettles(t *testing.T) {
 				t.Fatalf("missing copy issued %d STOREs", cmd.stores)
 			}
 		})
+	}
+}
+
+func TestMovedGmailCopyProofRefusalsSettleWithoutDeleting(t *testing.T) {
+	no := &imap.Error{Type: imap.StatusResponseTypeNo}
+	bad := &imap.Error{Type: imap.StatusResponseTypeBad}
+	for _, tc := range []struct {
+		name  string
+		setup func(*copyConn)
+	}{
+		{"SELECT NO", func(c *copyConn) { c.selectErr, c.selectFailures = no, 1 }},
+		{"SEARCH BAD", func(c *copyConn) { c.searchErr = bad }},
+		{"FETCH NO", func(c *copyConn) { c.fetchErr = no }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, moved := range []bool{false, true} {
+				env := newGmailEnv(t)
+				ctx := t.Context()
+				hub := activity.New(nil)
+				env.a.m.cfg.Activity = hub
+				const path = "[Gmail]/Drafts"
+				if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+					return queueDraftDeletions(ctx, tx, env.a.acct.ID, store.Draft{
+						MessageID: "draft@x", PendingPath: path, PendingTag: "tag",
+					}, moved)
+				}); err != nil {
+					t.Fatal(err)
+				}
+				cmd := newCopyConn(exact(7, "draft@x", "tag"))
+				tc.setup(cmd)
+				if err := env.a.replay(ctx, cmd); err != nil {
+					t.Fatal(err)
+				}
+				if cmd.moveDest != "" || cmd.stores != 0 || len(cmd.expunged) != 0 {
+					t.Fatal("a refusal to prove ownership issued a destructive command")
+				}
+				err := env.a.m.settledOps(ctx, env.a.acct.ID)
+				if moved && err != nil || !moved && !errors.Is(err, ErrConflict) {
+					t.Fatalf("folder guard with moved=%t: %v", moved, err)
+				}
+				kept := slices.ContainsFunc(hub.Recent(activity.MaxRecent), func(e api.ActivityEntry) bool {
+					return e.Kind == api.ActivityKindDraftcopykept && e.Path != nil && *e.Path == path &&
+						e.Reason != nil && *e.Reason == api.DraftCopyKeptReasonNotproven
+				})
+				if kept != moved {
+					t.Fatalf("kept-copy Activity=%t with moved=%t", kept, moved)
+				}
+			}
+		})
+	}
+}
+
+func TestGmailProvenCopyExpungeRefusalStillDefers(t *testing.T) {
+	for _, moved := range []bool{false, true} {
+		env := newGmailEnv(t)
+		ctx := t.Context()
+		if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+			return queueDraftDeletions(ctx, tx, env.a.acct.ID, store.Draft{
+				MessageID: "draft@x", PendingPath: "[Gmail]/Drafts", PendingTag: "tag",
+			}, moved)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		cmd := newCopyConn(exact(7, "draft@x", "tag"))
+		cmd.expungeErr = &imap.Error{Type: imap.StatusResponseTypeNo}
+		if err := env.a.replay(ctx, cmd); err != nil {
+			t.Fatal(err)
+		}
+		if cmd.stores != 1 {
+			t.Fatalf("copy did not reach proven Trash cleanup: %d STOREs", cmd.stores)
+		}
+		if err := env.a.m.settledOps(ctx, env.a.acct.ID); !errors.Is(err, ErrConflict) {
+			t.Fatalf("known Trash cleanup no longer retries with moved=%t: %v", moved, err)
+		}
 	}
 }

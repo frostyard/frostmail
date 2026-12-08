@@ -2243,7 +2243,11 @@ type DraftService interface {
 	// Move implements draft.move. Save a new message's content and move it to a
 	// different writable account, retaining attachments. Returns a new draft ID.
 	// Retrying with the original ID and destination returns the result without
-	// applying content again. The caller can then save any further edits.
+	// applying content again. The caller can then save any further edits. If the
+	// original server refuses an ownership lookup, maild keeps any uncertain
+	// copy, records it in Activity, and settles that cleanup without waiting for
+	// the seven-day retry limit. A refusal to delete an already proven copy still
+	// follows the usual retry policy.
 	Move(ctx context.Context, p *DraftMoveParams) (*Draft, error)
 	// Attach implements draft.attach. Attach a local file; maild copies it, so
 	// later changes to the file do not matter.

@@ -1,6 +1,7 @@
 package mailsync_test
 
 import (
+	"bytes"
 	"slices"
 	"testing"
 	"time"
@@ -240,15 +241,19 @@ func (h *harness) waitReplayed() {
 }
 
 func TestRefusedDraftAppendDoesNotHoldMailboxChanges(t *testing.T) {
-	checkUnprovenDraftAppend(t, "discard", (*imapxtest.Hold).RefuseAppend)
-	checkUnprovenDraftAppend(t, "move", (*imapxtest.Hold).RefuseAppend)
+	checkUnprovenDraftAppend(t, "discard", (*imapxtest.Hold).RefuseAppend, false)
+	checkUnprovenDraftAppend(t, "move", (*imapxtest.Hold).RefuseAppend, false)
 }
 
 func TestLostDraftAppendDoesNotHoldMailboxChanges(t *testing.T) {
-	checkUnprovenDraftAppend(t, "move", (*imapxtest.Hold).DropAppend)
+	checkUnprovenDraftAppend(t, "move", (*imapxtest.Hold).DropAppend, false)
 }
 
-func checkUnprovenDraftAppend(t *testing.T, action string, release func(*imapxtest.Hold)) {
+func TestMovedDraftProofRefusalDoesNotHoldMailboxChanges(t *testing.T) {
+	checkUnprovenDraftAppend(t, "move", (*imapxtest.Hold).DropAppend, true)
+}
+
+func checkUnprovenDraftAppend(t *testing.T, action string, release func(*imapxtest.Hold), refuseProof bool) {
 	t.Helper()
 	t.Run(action, func(t *testing.T) {
 		mem, gates := imapxtest.StartMemFullGated(t)
@@ -289,13 +294,24 @@ func checkUnprovenDraftAppend(t *testing.T, action string, release func(*imapxte
 				t.Fatal(err)
 			}
 		}
-		waitCopyOp(t, h, "pending APPEND cleanup") // the held APPEND cannot race ahead of cleanup being queued
+		op := waitCopyOp(t, h, "pending APPEND cleanup")
+		if refuseProof {
+			gates.RefuseCopySearch()
+			// Simulate the server having stored the APPEND before maild lost
+			// the reply. The reconnect reaches SEARCH with a copy to keep.
+			if _, err := mem.User.Append("Drafts", bytes.NewReader(copyRaw(op.MessageID, op.Tag, "Source copy")), &imap.AppendOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		release(hold)
 		waitNoCopyOps(t, h)
 		if e := h.waitActivity(api.ActivityKindDraftcopykept, nil); e.Reason == nil ||
 			*e.Reason != api.DraftCopyKeptReasonNotproven || e.AccountID == nil || *e.AccountID != h.acct ||
 			e.Path == nil || *e.Path != "Drafts" {
 			t.Fatalf("kept-copy Activity: %+v", e)
+		}
+		if refuseProof && serverCount(t, mem, "Drafts") != 1 {
+			t.Fatal("the source copy was removed after its ownership search was refused")
 		}
 		if _, err := h.c.Mailbox().Rename(ctx, &api.MailboxRenameParams{ID: folder.ID, Name: "After"}); err != nil {
 			t.Fatalf("rename after unproven APPEND: %v", err)

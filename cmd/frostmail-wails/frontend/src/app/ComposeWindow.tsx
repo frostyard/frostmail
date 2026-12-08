@@ -17,7 +17,15 @@ import { appLocale } from "../lib/calendarDates";
 import { sendChoices } from "../lib/later";
 import { uploadFile } from "../lib/upload";
 import { closeFrameWindow } from "../lodge/frameWindow";
-import type { Client, Draft, DraftAttachment, DraftContent, DraftMoveParams, Identity } from "../rpc/gen/api";
+import {
+  type Client,
+  type Draft,
+  type DraftAttachment,
+  type DraftContent,
+  type DraftMoveParams,
+  ErrorCode,
+  type Identity,
+} from "../rpc/gen/api";
 import { CodeNotConnected, RPCError } from "../rpc/transport";
 import { filesAsBytes, remoteMaild } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
@@ -119,6 +127,16 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dirty = useRef(false);
   const deleting = useRef(false);
+  const [discarding, setDiscarding] = useState(false);
+  const pendingDelete = useRef<{ id: number; error: unknown } | null>(null);
+  const mounted = useRef(false);
+  const deleteClient = useRef(client);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const touched = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -146,7 +164,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   // leaves the draft dirty, so the next flush sends it again.
   const flush = useCallback((): Promise<boolean> => {
     clearTimeout(timer.current);
-    if (deleting.current || !dirty.current) return saving.current;
+    if (!dirty.current) return saving.current;
     dirty.current = false;
     const attachmentsBeforeSave = attachmentWork.current;
     const next = saving.current.then(async () => {
@@ -186,7 +204,6 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
       if (!(await contentSave)) return false;
       const pendingAttachments = attachmentWork.current;
       await pendingAttachments;
-      if (deleting.current) return false;
       if (!dirty.current && contentSave === saving.current && pendingAttachments === attachmentWork.current)
         return true;
     }
@@ -194,6 +211,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
 
   const change = useCallback(
     (patch: Partial<DraftContent>) => {
+      if (deleting.current) return;
       touched.current = true;
       dirty.current = true;
       latest.current = { ...latest.current, ...patch };
@@ -313,6 +331,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
 
   const attachPaths = useCallback(
     (paths: string[]) => {
+      if (deleting.current) return;
       for (const path of paths) {
         const key = `${Date.now()}-${Math.random()}`;
         touched.current = true;
@@ -337,6 +356,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   // (docs/specs/compose-ui.md, Attachments).
   const attachFiles = useCallback(
     (files: File[]) => {
+      if (deleting.current) return;
       for (const file of files) {
         const key = `${Date.now()}-${Math.random()}`;
         touched.current = true;
@@ -390,7 +410,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
 
   const sendNow = useCallback(
     async (at?: Date) => {
-      if (!canSend) return;
+      if (!canSend || deleting.current) return;
       setBusy(true);
       setError("");
       try {
@@ -415,7 +435,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   // send checks the attachment reminder first; Send Anyway calls sendNow.
   const send = useCallback(
     async (at?: Date) => {
-      if (!canSend) return;
+      if (!canSend || deleting.current) return;
       const current = latest.current;
       const signature = identities.find((i) => i.id === current.identityId)?.signatureHtml ?? "";
       if (needsAttachmentReminder(current.html, signature, attachments.length)) {
@@ -436,32 +456,75 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     [recipients.length, content.subject, attachments.length, editor],
   );
 
+  const unlockDiscard = useCallback(() => {
+    pendingDelete.current = null;
+    deleting.current = false;
+    editor?.setEditable(true, false);
+    setDiscarding(false);
+  }, [editor]);
+
+  const reconcileDelete = useCallback(
+    async (connection: Client) => {
+      const pending = pendingDelete.current;
+      if (!pending) return;
+      try {
+        await connection.draft.get({ id: pending.id });
+      } catch (err) {
+        if (pendingDelete.current !== pending) return;
+        if (err instanceof RPCError && err.code === ErrorCode.notFound) {
+          pendingDelete.current = null;
+          if (mounted.current) closeWindow();
+        } else {
+          setError(`Could not confirm draft deletion: ${message(pending.error)}`);
+        }
+        return;
+      }
+      if (pendingDelete.current !== pending) return;
+      setError(message(pending.error));
+      unlockDiscard();
+    },
+    [unlockDiscard],
+  );
+
+  useEffect(() => {
+    if (client === deleteClient.current) return;
+    deleteClient.current = client;
+    void reconcileDelete(client);
+  }, [client, reconcileDelete]);
+
   const discard = useCallback(async () => {
+    if (deleting.current) return;
     if (!isEmpty()) {
       const sure = isDesktop()
         ? await ask("This draft will be deleted.", { title: "Delete Draft?", kind: "warning", okLabel: "Delete" })
         : window.confirm("Delete this draft?");
-      if (!sure) return;
+      if (!sure || deleting.current) return;
     }
-    if (deleting.current) return;
     deleting.current = true;
-    clearTimeout(timer.current);
-    try {
-      await withDraft((id) => client.draft.delete({ id }));
-      dirty.current = false;
-      closeWindow();
-    } catch (err) {
-      setError(message(err));
-      if (dirty.current) {
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => void flushOnExit.current(), SAVE_MS);
-      }
-    } finally {
-      deleting.current = false;
+    editor?.setEditable(false, false);
+    setDiscarding(true);
+    if (!(await saved())) {
+      if (attemptedMove.current) setError("The sending account change has not been confirmed");
+      unlockDiscard();
+      return;
     }
-  }, [isEmpty, client, withDraft]);
+    const { id } = currentDraft.current;
+    try {
+      await client.draft.delete({ id });
+      if (mounted.current) closeWindow();
+    } catch (err) {
+      // Delete may have committed before the reply was lost. Read the
+      // persisted draft to resolve the outcome, including after reconnect.
+      pendingDelete.current = { id, error: err };
+      await reconcileDelete(deleteClient.current);
+    }
+  }, [isEmpty, client, editor, saved, reconcileDelete, unlockDiscard]);
 
   const close = useCallback(async () => {
+    if (deleting.current) {
+      if ((await saved()) && mounted.current) closeWindow();
+      return;
+    }
     if (props.fresh && !touched.current) {
       clearTimeout(timer.current);
       await client.draft.delete({ id: currentDraft.current.id, ifUntouched: true }).catch(() => {});
@@ -478,6 +541,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
 
   const onCommand = useCallback(
     (cmd: ComposeCommand) => {
+      if (deleting.current && cmd !== "close" && cmd !== "minimize" && cmd !== "toggleMaximize") return;
       switch (cmd) {
         case "send":
           void send();
@@ -515,7 +579,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
 
   const onFormat = useCallback(
     (cmd: FormatCommand) => {
-      if (!editor) return;
+      if (!editor || deleting.current) return;
       if (cmd === "link") setLinkUrl((editor.getAttributes("link").href as string | undefined) ?? "");
       else runFormat(editor, cmd);
     },
@@ -556,13 +620,15 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
           ? {}
           : {
               onInsertSignature: () => {
-                if (editor) editor.chain().focus().insertContent(signatureHtml).run();
+                if (editor && !deleting.current) editor.chain().focus().insertContent(signatureHtml).run();
               },
             })}
-        onInsertImage={() => imageInput.current?.click()}
+        onInsertImage={() => {
+          if (!deleting.current) imageInput.current?.click();
+        }}
         onInsertSnippet={(snippetId) => {
           const snippet = snippets.find((item) => item.id === snippetId);
-          if (snippet && editor) editor.chain().focus().insertContent(snippet.html).run();
+          if (snippet && editor && !deleting.current) editor.chain().focus().insertContent(snippet.html).run();
         }}
         onSendAt={(at) => void send(at)}
         onCommand={onCommand}
@@ -595,42 +661,6 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
           }}
         />
       )}
-      <ComposeHeader
-        content={content}
-        identities={fromOptions}
-        fromDisabled={busy || (canMove && !editor)}
-        fromLabel={(identity) => {
-          const sameAddress = fromOptions.some(
-            (i) => i.accountId !== identity.accountId && i.email.toLowerCase() === identity.email.toLowerCase(),
-          );
-          const account = accounts.find((a) => a.id === identity.accountId);
-          return sameAddress && account ? `${account.kind}, ${account.email}` : undefined;
-        }}
-        showBcc={showBcc}
-        onChange={(patch) => {
-          if (editor && canMove && patch.identityId !== undefined && patch.identityId !== latest.current.identityId) {
-            const identity = identities.find((item) => item.id === patch.identityId);
-            if (identity) replaceGeneratedSignature(editor, identity.signatureHtml);
-          }
-          change(patch);
-        }}
-        suggest={suggest}
-        autoFocusTo={initial.content.to.length === 0}
-      />
-      {formatBar && <FormatBar active={active} onCommand={onFormat} />}
-      {linkUrl !== null && editor && (
-        <LinkBar
-          initial={linkUrl}
-          onDone={(url) => {
-            if (url !== null && !setLink(editor, url)) {
-              setError("Links must start with http://, https:// or mailto:");
-              return;
-            }
-            setLinkUrl(null);
-            editor.commands.focus();
-          }}
-        />
-      )}
       {error !== "" && (
         <div
           role="alert"
@@ -642,51 +672,93 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
           </button>
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <EditorContent editor={editor} className="h-full" />
+      <div className="contents" inert={discarding}>
+        <ComposeHeader
+          content={content}
+          identities={fromOptions}
+          fromDisabled={busy || (canMove && !editor)}
+          fromLabel={(identity) => {
+            const sameAddress = fromOptions.some(
+              (i) => i.accountId !== identity.accountId && i.email.toLowerCase() === identity.email.toLowerCase(),
+            );
+            const account = accounts.find((a) => a.id === identity.accountId);
+            return sameAddress && account ? `${account.kind}, ${account.email}` : undefined;
+          }}
+          showBcc={showBcc}
+          onChange={(patch) => {
+            if (deleting.current) return;
+            if (editor && canMove && patch.identityId !== undefined && patch.identityId !== latest.current.identityId) {
+              const identity = identities.find((item) => item.id === patch.identityId);
+              if (identity) replaceGeneratedSignature(editor, identity.signatureHtml);
+            }
+            change(patch);
+          }}
+          suggest={suggest}
+          autoFocusTo={initial.content.to.length === 0}
+        />
+        {formatBar && <FormatBar active={active} onCommand={onFormat} />}
+        {linkUrl !== null && editor && (
+          <LinkBar
+            initial={linkUrl}
+            onDone={(url) => {
+              if (deleting.current) return;
+              if (url !== null && !setLink(editor, url)) {
+                setError("Links must start with http://, https:// or mailto:");
+                return;
+              }
+              setLinkUrl(null);
+              editor.commands.focus();
+            }}
+          />
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <EditorContent editor={editor} className="h-full" />
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          aria-label="Files to attach"
+          onChange={(e) => {
+            attachFiles([...(e.currentTarget.files ?? [])]);
+            e.currentTarget.value = "";
+          }}
+        />
+        <input
+          ref={imageInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif"
+          hidden
+          aria-label="Image to insert"
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (!file || !editor) return;
+            // The image goes into the text as the draft holds it: a data: URL.
+            inlineImage(file)
+              .then((src) => {
+                // The draft is measured now, with the image in it: it may have
+                // changed, or taken another image, while this file was read.
+                if (deleting.current) return;
+                setError(insertImage(editor, src, file.name, MAX_DRAFT_BYTES) ? "" : TOO_LARGE_DRAFT);
+              })
+              .catch((err: unknown) => setError(message(err)));
+          }}
+        />
+        <ComposeAttachments
+          attachments={attachments}
+          pending={pending}
+          limit={ATTACHMENT_LIMIT}
+          onRemove={(attachmentId) => {
+            if (deleting.current) return;
+            touched.current = true;
+            withDraft((id) => client.draft.detach({ id, attachmentId }))
+              .then(() => setAttachments((list) => list.filter((a) => a.id !== attachmentId)))
+              .catch((err: unknown) => setError(message(err)));
+          }}
+        />
       </div>
-      <input
-        ref={fileInput}
-        type="file"
-        multiple
-        hidden
-        aria-label="Files to attach"
-        onChange={(e) => {
-          attachFiles([...(e.currentTarget.files ?? [])]);
-          e.currentTarget.value = "";
-        }}
-      />
-      <input
-        ref={imageInput}
-        type="file"
-        accept="image/png,image/jpeg,image/gif"
-        hidden
-        aria-label="Image to insert"
-        onChange={(e) => {
-          const file = e.currentTarget.files?.[0];
-          e.currentTarget.value = "";
-          if (!file || !editor) return;
-          // The image goes into the text as the draft holds it: a data: URL.
-          inlineImage(file)
-            .then((src) => {
-              // The draft is measured now, with the image in it: it may have
-              // changed, or taken another image, while this file was read.
-              setError(insertImage(editor, src, file.name, MAX_DRAFT_BYTES) ? "" : TOO_LARGE_DRAFT);
-            })
-            .catch((err: unknown) => setError(message(err)));
-        }}
-      />
-      <ComposeAttachments
-        attachments={attachments}
-        pending={pending}
-        limit={ATTACHMENT_LIMIT}
-        onRemove={(attachmentId) => {
-          touched.current = true;
-          withDraft((id) => client.draft.detach({ id, attachmentId }))
-            .then(() => setAttachments((list) => list.filter((a) => a.id !== attachmentId)))
-            .catch((err: unknown) => setError(message(err)));
-        }}
-      />
     </div>
   );
 }

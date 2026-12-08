@@ -2,6 +2,7 @@ package imapxtest
 
 import (
 	"io"
+	"strings"
 	"sync"
 	"testing"
 
@@ -13,9 +14,10 @@ import (
 // them. A test arms a hold just before the command it means to catch, and so
 // interleaves maild's work with a change on the server deterministically.
 type Gates struct {
-	mu         sync.Mutex
-	appendHold *Hold
-	fetchHold  *Hold
+	mu               sync.Mutex
+	appendHold       *Hold
+	fetchHold        *Hold
+	refuseCopySearch bool
 }
 
 // Hold is one held command: Reached is closed when the server has taken the
@@ -67,6 +69,13 @@ func (g *Gates) HoldFetch() *Hold {
 	return g.fetchHold
 }
 
+// RefuseCopySearch makes the next ownership-tag search return a tagged NO.
+func (g *Gates) RefuseCopySearch() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.refuseCopySearch = true
+}
+
 func (g *Gates) takeAppend() *Hold {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -116,6 +125,22 @@ func (s *holdSession) Append(mailbox string, r imap.LiteralReader, options *imap
 		}
 	}
 	return s.Session.Append(mailbox, r, options)
+}
+
+func (s *holdSession) Search(kind imapserver.NumKind, criteria *imap.SearchCriteria, options *imap.SearchOptions) (*imap.SearchData, error) {
+	for _, header := range criteria.Header {
+		if strings.EqualFold(header.Key, "X-Frostmail-Copy") {
+			s.gates.mu.Lock()
+			refuse := s.gates.refuseCopySearch
+			s.gates.refuseCopySearch = false
+			s.gates.mu.Unlock()
+			if refuse {
+				return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "test copy SEARCH refusal"}
+			}
+			break
+		}
+	}
+	return s.Session.Search(kind, criteria, options)
 }
 
 func (s *holdSession) Fetch(w *imapserver.FetchWriter, numSet imap.NumSet, options *imap.FetchOptions) error {

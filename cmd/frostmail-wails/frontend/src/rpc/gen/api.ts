@@ -1350,7 +1350,11 @@ export interface DraftClient {
    * Save a new message's content and move it to a different writable account,
    * retaining attachments. Returns a new draft ID. Retrying with the original
    * ID and destination returns the result without applying content again. The
-   * caller can then save any further edits.
+   * caller can then save any further edits. If the original server refuses an
+   * ownership lookup, maild keeps any uncertain copy, records it in Activity,
+   * and settles that cleanup without waiting for the seven-day retry limit. A
+   * refusal to delete an already proven copy still follows the usual retry
+   * policy.
    */
   move(params: DraftMoveParams): Promise<Draft>;
   /**

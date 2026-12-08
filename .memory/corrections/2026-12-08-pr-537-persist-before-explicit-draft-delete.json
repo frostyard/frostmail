@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "Explicit Compose draft deletion",
+  "correction": "Persist current edits before requesting deletion. Pause editing during the request. Resolve a lost reply by reading the same draft ID rather than sending Delete again.",
+  "evidence": "PR #537 at c632f4b5 could dispatch Delete before persisting edits. Compose tests cover delayed refusal across remount and a committed deletion whose reply is lost.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.test.tsx"
+}

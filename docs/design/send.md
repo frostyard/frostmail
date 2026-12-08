@@ -37,8 +37,13 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   After a source APPEND disconnect, cleanup deletes only a copy it can prove
   when it checks. It records an absent or unproven copy in Activity and
   settles, releasing the folder rename and delete guard. A copy that
-  becomes visible later can remain in the original account. Gmail still
-  checks Trash for a copy moved there.
+  becomes visible later can remain in the original account. A server refusal
+  during the move's ownership lookup also settles as unproven. Waiting for
+  the seven-day retry limit would hold folder changes for a copy maild
+  cannot safely delete. A transport failure still requires reconnecting.
+  Gmail still checks Trash after an empty source search or a successful
+  MOVE. Refusals during deletion of an already proven copy retain their
+  usual retry policy.
   A draft with an active outbox submission cannot move. As with a new send,
   failed rows are removed when the move succeeds. A retry with the original
   ID and destination returns the replacement without saving the submitted
@@ -94,10 +99,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   - On Gmail the proven copy moves to Trash and is proven again there before
     it is expunged. Before a Gmail op settles on an empty or missing source,
     it looks for the tag in Trash, where a MOVE with a lost reply left it.
-  - A connection error ends the session as for any op. A refusal defers the
-    op on a backoff and the replay goes on with the next op. Only a deletion,
-    no match, a nonexistent mailbox or a failed proof settles it. An op
-    still queued after 7 days settles as kept.
+  - A connection error ends the session as for any op. A refusal normally
+    defers the op on a backoff while replay continues. A refused ownership
+    lookup during account-move cleanup settles as kept. Deletion, no match,
+    a nonexistent mailbox or a failed proof also settles the op. An op still
+    queued after 7 days settles as kept.
   - Every Gmail cleanup ends with a search of Trash for the tag, so a partial
     MOVE leaves no copy behind.
   - Without UIDPLUS the save searches for its tag and binds only a UID it

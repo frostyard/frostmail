@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
-import { Client, type DraftContent } from "../rpc/gen/api";
+import { Client, type DraftContent, ErrorCode } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
+import { CodeNotConnected, RPCError, type Transport } from "../rpc/transport";
 import { ComposeWindow, SAVE_MS } from "./ComposeWindow";
 
 async function setup(opts: { fresh?: boolean; content?: Partial<DraftContent>; signature?: string } = {}) {
@@ -188,6 +189,99 @@ describe("ComposeWindow", () => {
     await user.click(button("Close"));
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(calls("draft.update").length).toBeGreaterThan(0);
+  });
+
+  it("persists edits before a delayed delete, including when the editor remounts before refusal", async () => {
+    vi.stubGlobal("confirm", () => true);
+    const { mock, client, draft, close, reload, calls } = await setup({ fresh: true });
+    const original = mock.call.bind(mock);
+    let refuse: ((error: Error) => void) | undefined;
+    const deleting = vi.fn(
+      () =>
+        new Promise<never>((_, reject) => {
+          refuse = reject;
+        }),
+    );
+    vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) =>
+      method === "draft.delete" ? deleting() : original(method, params),
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Subject" }), { target: { value: "Saved before delete" } });
+    fireEvent.click(button("Delete Draft"));
+    await waitFor(() => expect(deleting).toHaveBeenCalledOnce());
+    expect((await client.draft.get({ id: draft.id })).content.subject).toBe("Saved before delete");
+    expect(screen.getByLabelText("Message body").getAttribute("contenteditable")).toBe("false");
+
+    await reload();
+    expect(screen.getByRole("textbox", { name: "Subject" })).toHaveProperty("value", "Saved before delete");
+    const reads = calls("draft.get").length;
+    refuse?.(new RPCError(ErrorCode.conflict, "Delete refused"));
+    await waitFor(() => expect(calls("draft.get")).toHaveLength(reads + 1));
+    expect(close).not.toHaveBeenCalled();
+    expect(deleting).toHaveBeenCalledOnce();
+    expect((await client.draft.get({ id: draft.id })).disposable).toBe(false);
+  });
+
+  it("reconciles a lost applied delete by reading the original ID without repeating the delete", async () => {
+    vi.stubGlobal("confirm", () => true);
+    const { mock, client, draft, close, calls } = await setup({ fresh: true });
+    const original = mock.call.bind(mock);
+    const deleting = vi.fn(async () => {
+      await original("draft.delete", { id: draft.id });
+      throw new RPCError(CodeNotConnected, "Delete reply lost");
+    });
+    vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) =>
+      method === "draft.delete" ? deleting() : original(method, params),
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Subject" }), { target: { value: "Last edit" } });
+    fireEvent.click(button("Delete Draft"));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+    expect(calls("draft.update")).toHaveLength(1);
+    expect(calls("draft.delete")).toHaveLength(1);
+    expect(calls("draft.get")).toHaveLength(2);
+    expect(deleting).toHaveBeenCalledOnce();
+    expect(await client.draft.list({})).toEqual([]);
+  });
+
+  it("checks the same draft after reconnect when the applied delete lost its connection", async () => {
+    vi.stubGlobal("confirm", () => true);
+    const mock = new MockTransport(mockData({ inbox: 1 }));
+    const client = new Client(mock);
+    const draft = await client.draft.create({ kind: "new" });
+    const close = vi.spyOn(window, "close").mockImplementation(() => {});
+    let disconnect = (_reason: string) => {};
+    let offline = false;
+    const old: Transport = {
+      maild: "local",
+      onClose: (handler) => {
+        disconnect = handler;
+        return () => {};
+      },
+      onEvent: (handler) => mock.onEvent(handler),
+      call: async <T,>(method: string, params: unknown) => {
+        if (offline) throw new RPCError(CodeNotConnected, "connection closed");
+        const result = await mock.call<T>(method, params);
+        if (method === "draft.delete") {
+          offline = true;
+          disconnect("Delete reply lost");
+          throw new RPCError(CodeNotConnected, "Delete reply lost");
+        }
+        return result;
+      },
+    };
+    const connect = vi.fn<() => Promise<Transport>>().mockResolvedValueOnce(old).mockResolvedValue(mock);
+    render(
+      <Session connect={connect} keepOnDisconnect={() => true} fallback={<div>connecting</div>}>
+        <ComposeWindow draftId={draft.id} fresh />
+      </Session>,
+    );
+    fireEvent.change(await screen.findByRole("textbox", { name: "Subject" }), { target: { value: "Before delete" } });
+    fireEvent.click(button("Delete Draft"));
+    await waitFor(() => expect(close).toHaveBeenCalledOnce(), { timeout: 3500 });
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(mock.calls.filter((call) => call.method === "draft.delete")).toHaveLength(1);
+    expect(mock.calls.filter((call) => call.method === "draft.get").at(-1)?.params).toEqual({ id: draft.id });
+    expect(await client.draft.list({})).toEqual([]);
   });
 
   it("deletes an empty draft without asking", async () => {

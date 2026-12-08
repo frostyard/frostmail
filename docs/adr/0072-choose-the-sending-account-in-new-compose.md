@@ -31,8 +31,9 @@ that happens to match the original signature.
 maild replaces the local draft and queues cleanup on the original account
 using ADR-0065, including any pending APPEND. If a disconnect leaves the
 APPEND outcome uncertain, cleanup deletes a copy it can prove. It preserves
-any unproven copy and records it in Activity. An empty search settles
-cleanup so folder rename and delete can proceed. A copy that appears after
+any unproven copy and records it in Activity. An empty search or a server
+refusal to verify ownership settles cleanup so folder rename and delete
+can proceed. A copy that appears after
 cleanup can remain in the original account. The outbox and submission use the
 chosen account and its credentials.
 

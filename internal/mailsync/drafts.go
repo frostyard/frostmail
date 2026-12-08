@@ -87,7 +87,7 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 			}
 			// A pending copy an earlier save left is replaced by this one's,
 			// so its deletion is queued in the same transaction (ADR-0065).
-			return queuePendingCopyOf(ctx, tx, a.acct.ID, prevPending)
+			return queuePendingCopyOf(ctx, tx, a.acct.ID, prevPending, false)
 		}); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				continue // discarded while saving
@@ -185,7 +185,7 @@ func (a *actor) queuePendingCopies(ctx context.Context) error {
 			return err
 		}
 		for _, d := range drafts {
-			if err := queuePendingCopyOf(ctx, tx, a.acct.ID, d); err != nil {
+			if err := queuePendingCopyOf(ctx, tx, a.acct.ID, d, false); err != nil {
 				return err
 			}
 		}
