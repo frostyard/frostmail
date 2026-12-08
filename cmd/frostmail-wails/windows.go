@@ -288,12 +288,21 @@ func (h *host) openMain() {
 
 // composeWindow finds the editor that currently owns the draft, even if
 // its native window name was assigned to an earlier draft.
-func (h *host) composeWindow(draft int64) (application.Window, error) {
+func (h *host) composeWindow(draft int64, movedFrom *int64) (application.Window, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for name, id := range h.composeIDs {
 		if id == draft {
 			return h.open[name], nil
+		}
+	}
+	// The replacement can already be listed by maild while the original
+	// editor is still awaiting the move reply. Raise that editor.
+	if movedFrom != nil {
+		for name, id := range h.composeIDs {
+			if id == *movedFrom {
+				return h.open[name], nil
+			}
 		}
 	}
 	if _, occupied := h.composeIDs[fmt.Sprintf("compose-%d", draft)]; occupied {
@@ -329,11 +338,13 @@ func (h *host) moveCompose(name string, oldID, newID int64) error {
 // it is discarded when its window closes untouched. Dropped files reach the
 // page as paths only where maild can read them: a maild behind lodge, and
 // the Flatpak's, take bytes, which the page reads itself.
-func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
+func (h *host) openCompose(draft int64, fresh bool, maild *string, movedFrom *int64) error {
 	if draft <= 0 {
 		return fmt.Errorf("%d is not a draft", draft)
 	}
-	w, err := h.composeWindow(draft)
+	h.composeOpen.Lock()
+	defer h.composeOpen.Unlock()
+	w, err := h.composeWindow(draft, movedFrom)
 	if err != nil {
 		return err
 	}

@@ -4,6 +4,7 @@
 // browser (the dev gateway) it opens in a new tab at #/compose/<id>.
 
 import { moveFrameDraft, openFrameWindow } from "../lodge/frameWindow";
+import { IN_LODGE } from "../lodge/lodge";
 import { type Client, type DraftCreateParams, type DraftKind, ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 import { maildKey } from "../rpc/transport/wails";
@@ -39,12 +40,17 @@ export function composeTarget(): ComposeTarget | null {
 }
 
 /** openCompose shows a draft in its compose window, focusing it when it is already open. */
-export async function openCompose(draftId: number, fresh = false): Promise<void> {
+export async function openCompose(draftId: number, fresh = false, movedFrom?: number): Promise<void> {
   if (openFrameWindow({ kind: "compose", draftId, fresh })) return;
   if (isDesktop()) {
     // The window compares every connection with the maild that owns the
     // draft, so it closes rather than open the id on another one.
-    await invoke("open_compose", { draftId, fresh, maild: maildKey() ?? null });
+    await invoke("open_compose", {
+      draftId,
+      fresh,
+      maild: maildKey() ?? null,
+      ...(movedFrom === undefined ? {} : { movedFrom }),
+    });
     return;
   }
   window.open(`${window.location.pathname}#/compose/${draftId}${fresh ? "?fresh" : ""}`, `compose-${draftId}`);
@@ -53,10 +59,13 @@ export async function openCompose(draftId: number, fresh = false): Promise<void>
 /** Keep the mounted editor and give reloads the saved draft's address. */
 export async function moveCompose(oldId: number, draftId: number): Promise<void> {
   if (isDesktop()) {
-    replaceComposeRole(draftId);
     await invoke("move_compose", { oldId, draftId });
-  } else {
+    replaceComposeRole(draftId);
+  } else if (IN_LODGE) {
     moveFrameDraft(oldId, draftId);
+  } else if (composeTarget()?.draftId === oldId) {
+    window.history.replaceState(window.history.state, "", `#/compose/${draftId}`);
+    window.name = `compose-${draftId}`;
   }
 }
 
@@ -90,5 +99,5 @@ export async function composeTo(client: Client, address: string, name = ""): Pro
 /** openDraftMessage opens a message from a Drafts mailbox as a draft. */
 export async function openDraftMessage(client: Client, messageId: number): Promise<void> {
   const d = await client.draft.open({ messageId });
-  await openCompose(d.id);
+  await openCompose(d.id, false, d.movedFrom);
 }

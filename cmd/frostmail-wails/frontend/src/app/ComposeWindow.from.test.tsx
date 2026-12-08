@@ -3,13 +3,16 @@ import type { Editor } from "@tiptap/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
-import { Client, type DraftMoveParams } from "../rpc/gen/api";
+import { Client, type DraftMoveParams, ErrorCode } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { CodeNotConnected, RPCError, type Transport } from "../rpc/transport";
 import { ComposeWindow, SAVE_MS } from "./ComposeWindow";
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function accounts() {
   const data = mockData({ inbox: 1 });
@@ -28,6 +31,10 @@ it.each([2, 4])("recovers the committed move and saves later edits for sender %i
   const client = new Client(mock);
   const d = await client.draft.create({ kind: "new", to: [{ name: "", address: "recipient@mailtest.test" }] });
   const close = vi.spyOn(window, "close").mockImplementation(() => {});
+  vi.stubGlobal(
+    "confirm",
+    vi.fn(() => true),
+  );
   const call = mock.call.bind(mock);
   let disconnect = (_reason: string) => {};
   let releaseUpload: (() => void) | undefined;
@@ -66,6 +73,7 @@ it.each([2, 4])("recovers the committed move and saves later edits for sender %i
     onEvent: (handler) => mock.onEvent(handler),
     call: <T,>(method: string, params: unknown) => {
       if (method === "draft.move") moves.push(params as DraftMoveParams);
+      if (method === "draft.delete") throw new RPCError(ErrorCode.conflict, "Delete refused by maild");
       return call<T>(method, params);
     },
   };
@@ -93,6 +101,12 @@ it.each([2, 4])("recovers the committed move and saves later edits for sender %i
   expect(moves).toHaveLength(1);
   fireEvent.change(subject, { target: { value: "While disconnected" } });
   if (lastAccount !== 2) fireEvent.change(from, { target: { value: String(lastAccount) } });
+  fireEvent.click(screen.getByRole("button", { name: "Delete Draft" }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert").textContent).toContain("The sending account change has not been confirmed"),
+  );
+  expect(close).not.toHaveBeenCalled();
+  expect(subject).toHaveProperty("value", "While disconnected");
   await waitFor(() => expect(connect).toHaveBeenCalledTimes(2), { timeout: 3000 });
   await waitFor(() => expect(moves).toHaveLength(lastAccount === 2 ? 2 : 3));
   expect(moves[1]).toEqual(moves[0]);
@@ -106,10 +120,15 @@ it.each([2, 4])("recovers the committed move and saves later edits for sender %i
     });
   });
   expect(screen.getByRole("textbox", { name: "Subject" })).toBe(subject);
+  fireEvent.change(subject, { target: { value: "Still editing after recovery" } });
+  fireEvent.click(screen.getByRole("button", { name: "Delete Draft" }));
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Delete refused by maild"));
+  expect(close).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   await waitFor(() => expect(close).toHaveBeenCalled());
   const moved = (await client.draft.list({}))[0];
   expect(moved?.id).not.toBe(d.id);
+  expect(moved?.content.subject).toBe("Still editing after recovery");
   expect(mock.calls.find((c) => c.method === "draft.send")?.params).toEqual({ id: moved?.id });
 });
 

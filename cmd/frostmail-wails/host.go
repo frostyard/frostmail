@@ -43,6 +43,8 @@ type host struct {
 	mode       sync.RWMutex
 	generation atomic.Uint64
 
+	composeOpen sync.Mutex // serializes Compose lookup and window creation
+
 	mu         sync.Mutex
 	conns      map[uint64]func() // each open connection's end, by its number
 	nextID     uint64

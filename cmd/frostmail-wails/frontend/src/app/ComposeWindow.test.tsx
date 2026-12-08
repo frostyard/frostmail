@@ -8,20 +8,28 @@ import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { ComposeWindow, SAVE_MS } from "./ComposeWindow";
 
-async function setup(opts: { fresh?: boolean; content?: Partial<DraftContent> } = {}) {
+async function setup(opts: { fresh?: boolean; content?: Partial<DraftContent>; signature?: string } = {}) {
   const mock = new MockTransport(mockData({ inbox: 3, now: new Date("2026-10-07T12:00:00Z") }), { undoMs: 50 });
   const client = new Client(mock);
+  if (opts.signature) await client.identity.update({ id: 1, signatureHtml: opts.signature });
   const draft = await client.draft.create({ kind: "new" });
   if (opts.content) await client.draft.update({ id: draft.id, content: { ...draft.content, ...opts.content } });
   const close = vi.spyOn(window, "close").mockImplementation(() => {});
-  render(
-    <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
-      <ComposeWindow draftId={draft.id} fresh={opts.fresh ?? false} />
-    </Session>,
-  );
+  const mount = () =>
+    render(
+      <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
+        <ComposeWindow draftId={draft.id} fresh={opts.fresh ?? false} />
+      </Session>,
+    );
+  let view = mount();
   await screen.findByRole("toolbar", { name: "Compose" });
+  const reload = async () => {
+    view.unmount();
+    view = mount();
+    await screen.findByRole("toolbar", { name: "Compose" });
+  };
   const calls = (method: string) => mock.calls.filter((c) => c.method === method);
-  return { mock, client, draft, close, calls };
+  return { mock, client, draft, close, calls, reload };
 }
 
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -130,13 +138,43 @@ describe("ComposeWindow", () => {
     await waitFor(() => expect(close).toHaveBeenCalled());
   });
 
-  it("discards a fresh draft closed untouched", async () => {
+  it("discards a fresh draft closed with only its initial signature", async () => {
     const user = userEvent.setup();
-    const { calls, close } = await setup({ fresh: true });
+    const { calls, close, client, draft } = await setup({ fresh: true, signature: "<p>Initial signature</p>" });
+    expect(screen.getByRole("textbox", { name: "Message body" }).textContent).toContain("Initial signature");
     await user.click(button("Close"));
     await waitFor(() => expect(close).toHaveBeenCalled());
+    expect(calls("draft.update")).toHaveLength(0);
     expect(calls("draft.delete")).toHaveLength(1);
+    await expect(client.draft.get({ id: draft.id })).rejects.toThrow();
   });
+
+  it.each(["content", "attachment"])(
+    "keeps a same-account draft with saved %s after reload and close",
+    async (edit) => {
+      const user = userEvent.setup();
+      const { calls, close, client, draft, reload } = await setup({
+        fresh: true,
+        signature: "<p>Initial signature</p>",
+      });
+      if (edit === "content") {
+        await user.type(screen.getByRole("textbox", { name: "Subject" }), "Autosaved subject");
+      } else {
+        await client.draft.attach({ id: draft.id, path: "/fixture/fixture.txt" });
+      }
+      const read = () => client.draft.get({ id: draft.id });
+      await waitFor(async () => expect((await read()).disposable).toBe(false), { timeout: SAVE_MS * 4 });
+      await reload();
+      await user.click(button("Close"));
+      await waitFor(() => expect(close).toHaveBeenCalled());
+      expect(calls("draft.delete")).toHaveLength(0);
+      const saved = await read();
+      expect(saved.accountId).toBe(draft.accountId);
+      expect(saved.content.html).toContain("Initial signature");
+      if (edit === "content") expect(saved.content.subject).toBe("Autosaved subject");
+      else expect(saved.attachments).toMatchObject([{ filename: "fixture.txt" }]);
+    },
+  );
 
   it("keeps a reopened draft closed untouched, saving pending edits first", async () => {
     const user = userEvent.setup();

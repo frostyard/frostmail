@@ -26,6 +26,7 @@ type Hold struct {
 	once    sync.Once // closes release
 	reached sync.Once // closes Reached
 	refused bool      // read after release closes
+	dropped bool      // read after release closes
 }
 
 // Release lets the held command run.
@@ -35,6 +36,14 @@ func (h *Hold) Release() { h.once.Do(func() { close(h.release) }) }
 func (h *Hold) RefuseAppend() {
 	h.once.Do(func() {
 		h.refused = true
+		close(h.release)
+	})
+}
+
+// DropAppend disconnects a held APPEND without giving the client a reply.
+func (h *Hold) DropAppend() {
+	h.once.Do(func() {
+		h.dropped = true
 		close(h.release)
 	})
 }
@@ -77,9 +86,9 @@ func (g *Gates) currentFetch() *Hold {
 func StartMemFullGated(t testing.TB) (*Mem, *Gates) {
 	t.Helper()
 	gates := &Gates{}
-	m := startMemWith(t, imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}, imap.CapUIDPlus: {}, imap.CapESearch: {}},
-		func(s imapserver.Session) imapserver.Session {
-			return &holdSession{Session: s, gates: gates}
+	m := startMemConn(t, imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}, imap.CapUIDPlus: {}, imap.CapESearch: {}},
+		func(c *imapserver.Conn, s imapserver.Session) imapserver.Session {
+			return &holdSession{Session: s, gates: gates, conn: c}
 		})
 	return m, gates
 }
@@ -87,6 +96,7 @@ func StartMemFullGated(t testing.TB) (*Mem, *Gates) {
 type holdSession struct {
 	imapserver.Session
 	gates *Gates
+	conn  *imapserver.Conn
 }
 
 func (s *holdSession) Append(mailbox string, r imap.LiteralReader, options *imap.AppendOptions) (*imap.AppendData, error) {
@@ -94,6 +104,10 @@ func (s *holdSession) Append(mailbox string, r imap.LiteralReader, options *imap
 	if hold != nil {
 		close(hold.Reached)
 		<-hold.release
+		if hold.dropped {
+			_ = s.conn.NetConn().Close()
+			return nil, io.EOF
+		}
 		if hold.refused {
 			if _, err := io.Copy(io.Discard, r); err != nil {
 				return nil, err

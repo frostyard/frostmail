@@ -2110,6 +2110,8 @@ type Draft struct {
 	// True while an untouched newly created Compose may discard this draft on
 	// close.
 	Disposable *bool `json:"disposable,omitzero"`
+	// Previous draft ID when an account move created this draft.
+	MovedFrom *int64 `json:"movedFrom,omitzero"`
 }
 
 // DraftCreateParams holds the params of draft.create.

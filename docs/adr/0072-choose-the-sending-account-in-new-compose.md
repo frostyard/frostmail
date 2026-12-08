@@ -29,9 +29,11 @@ open editor. Body text written elsewhere stays as entered, including text
 that happens to match the original signature.
 
 maild replaces the local draft and queues cleanup on the original account
-using ADR-0065, including any pending APPEND. An empty search for a pending
-APPEND retries within the existing cleanup window because the server can
-finish the command after a disconnect. The outbox and submission use the
+using ADR-0065, including any pending APPEND. If a disconnect leaves the
+APPEND outcome uncertain, cleanup deletes a copy it can prove. It preserves
+any unproven copy and records it in Activity. An empty search settles
+cleanup so folder rename and delete can proceed. A copy that appears after
+cleanup can remain in the original account. The outbox and submission use the
 chosen account and its credentials.
 
 ## Consequences

@@ -142,7 +142,7 @@ export class MockCompose {
         }
         const account = this.accounts.find((a) => a.id === accountId);
         if (!account || account.readOnly) throw new RPCError(ErrorCode.conflict, "account cannot send");
-        const d = { ...original, id: this.nextDraft++, accountId, content };
+        const d = { ...original, id: this.nextDraft++, accountId, content, movedFrom: id };
         this.drafts.delete(id);
         this.emit({ event: "draft.changed", data: { id, accountId: original.accountId, deleted: true } });
         this.moves.set(id, d.id);

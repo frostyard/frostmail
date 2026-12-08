@@ -170,7 +170,8 @@ func TestMovedDraftAuthenticatesThroughGmail(t *testing.T) {
 		t.Fatal("destination copy has not synced")
 	}
 	reopened, err := c.Draft().Open(ctx, &api.DraftOpenParams{MessageID: destID})
-	if err != nil || reopened.ID != moved.ID || reopened.AccountID != a.ID {
+	if err != nil || reopened.ID != moved.ID || reopened.AccountID != a.ID ||
+		reopened.MovedFrom == nil || *reopened.MovedFrom != d.ID {
 		t.Fatalf("reopened: %+v, %v", reopened, err)
 	}
 

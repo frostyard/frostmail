@@ -512,7 +512,7 @@ func frame(t *testing.T, html, probe string, keep bool) string {
 func TestComposeAddressSurvivesNativeReload(t *testing.T) {
 	ready(t)
 	const name = "compose-810"
-	if err := live.host.openCompose(810, true, nil); err != nil {
+	if err := live.host.openCompose(810, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	w, ok := live.host.window(name)
@@ -543,7 +543,7 @@ func TestComposeAddressSurvivesNativeReload(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := live.host.openCompose(812, false, nil); err != nil {
+	if err := live.host.openCompose(812, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, duplicate := live.host.window("compose-812"); duplicate {

@@ -195,9 +195,13 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
       [search, listFilter, source, mailboxes],
     );
     const unsaved = useUnsavedDrafts(client, unsavedScope, count);
-    const openUnsaved = useCallback((id: number) => {
-      void openCompose(id).catch((err: unknown) => console.warn("open draft", err));
-    }, []);
+    const openUnsaved = useCallback(
+      (id: number) => {
+        const draft = unsaved.drafts.find((draft) => draft.id === id);
+        void openCompose(id, false, draft?.movedFrom).catch((err: unknown) => console.warn("open draft", err));
+      },
+      [unsaved.drafts],
+    );
     const unsavedShown = unsaved.drafts.length > 0 || unsaved.error !== null;
     // The toolbar's subtitle counts them; none once the list is gone.
     const unsavedCount = unsaved.drafts.length;

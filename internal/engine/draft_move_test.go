@@ -2,6 +2,8 @@ package engine_test
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/frostyard/frostmail/api"
@@ -71,7 +73,8 @@ func TestDraftMoveControlsAndRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	moved, err := c.Draft().Move(ctx, p)
-	if err != nil || moved.ID == d.ID || moved.AccountID != target.ID || moved.Content.HTML != content.HTML {
+	if err != nil || moved.ID == d.ID || moved.AccountID != target.ID || moved.Content.HTML != content.HTML ||
+		moved.MovedFrom == nil || *moved.MovedFrom != d.ID {
 		t.Fatalf("moved draft: %+v, %v", moved, err)
 	}
 	items, err := c.Outbox().List(ctx, &api.OutboxListParams{})
@@ -84,7 +87,8 @@ func TestDraftMoveControlsAndRetry(t *testing.T) {
 	if err := c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: moved.ID, IfUntouched: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}
-	if kept, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: moved.ID}); err != nil || kept.Content.HTML != content.HTML {
+	if kept, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: moved.ID}); err != nil || kept.Content.HTML != content.HTML ||
+		kept.MovedFrom == nil || *kept.MovedFrom != d.ID {
 		t.Fatalf("untouched-window cleanup changed the moved draft: %+v, %v", kept, err)
 	}
 	edit := moved.Content
@@ -106,33 +110,76 @@ func TestDraftMoveControlsAndRetry(t *testing.T) {
 }
 
 func TestUntouchedDraftCleanupKeepsEdits(t *testing.T) {
-	c := rpctest.Start(t).Dial(t)
+	srv := rpctest.Start(t)
+	c := srv.Dial(t)
 	ctx := t.Context()
-	if _, err := c.Account().Create(ctx, createParams("source@mailtest.test")); err != nil {
+	acct, err := c.Account().Create(ctx, createParams("source@mailtest.test"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, edit := range []bool{false, true} {
-		d, err := c.Draft().Create(ctx, &api.DraftCreateParams{Kind: api.DraftKindNew})
-		if err != nil || d.Disposable == nil || !*d.Disposable {
-			t.Fatalf("new draft: %+v, %v", d, err)
-		}
-		if edit {
-			content := d.Content
-			content.Subject = "Saved"
-			if _, err := c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: content}); err != nil {
+	ids, err := c.Identity().List(ctx, &api.IdentityListParams{AccountID: &acct.ID})
+	if err != nil || len(ids) != 1 {
+		t.Fatalf("identities: %+v, %v", ids, err)
+	}
+	signature := "<p>Fixture signature</p>"
+	if _, err := c.Identity().Update(ctx, &api.IdentityUpdateParams{ID: ids[0].ID, SignatureHTML: &signature}); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"unchanged signature", "content", "file", "upload"} {
+		t.Run(action, func(t *testing.T) {
+			d, err := c.Draft().Create(ctx, &api.DraftCreateParams{Kind: api.DraftKindNew})
+			if err != nil || d.Disposable == nil || !*d.Disposable || d.Content.HTML != "<p><br></p><p><br></p>"+signature {
+				t.Fatalf("new draft: %+v, %v", d, err)
+			}
+			wantContent := d.Content
+			var attachment *api.DraftAttachment
+			switch action {
+			case "content":
+				wantContent.Subject = "Saved"
+				wantContent.HTML = "<p>Typed body</p>" + signature
+				_, err = c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: wantContent})
+			case "file":
+				path := filepath.Join(t.TempDir(), "fixture.txt")
+				if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				attachment, err = c.Draft().Attach(ctx, &api.DraftAttachParams{ID: d.ID, Path: path})
+			case "upload":
+				var uploaded *api.DraftUpload
+				uploaded, err = c.Draft().AttachData(ctx, chunk(d.ID, "fixture.txt", 7, 0, []byte("fixture"), nil))
+				if err == nil {
+					attachment = uploaded.Attachment
+				}
+			}
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
-		if err := c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d.ID, IfUntouched: ptr(true)}); err != nil {
-			t.Fatal(err)
-		}
-		got, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: d.ID})
-		if edit {
-			if err != nil || got.Content.Subject != "Saved" {
+
+			// A reloaded fresh window reads persisted state. The conditional
+			// delete also protects against a window with stale state.
+			reloaded := srv.Dial(t)
+			p := &api.DraftGetParams{ID: d.ID}
+			before, err := reloaded.Draft().Get(t.Context(), p)
+			disposable := action == "unchanged signature"
+			if err != nil || before.Disposable == nil || *before.Disposable != disposable {
+				t.Fatalf("reloaded draft: %+v, %v, want disposable=%v", before, err, disposable)
+			}
+			if err := reloaded.Draft().Delete(t.Context(), &api.DraftDeleteParams{ID: d.ID, IfUntouched: ptr(true)}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := reloaded.Draft().Get(t.Context(), p)
+			if disposable {
+				if !errors.Is(err, api.ErrNotFound) {
+					t.Fatalf("untouched draft was not removed: %v", err)
+				}
+				return
+			}
+			if err != nil || got.Content.Subject != wantContent.Subject || got.Content.HTML != wantContent.HTML {
 				t.Fatalf("cleanup lost a saved draft: %+v, %v", got, err)
 			}
-		} else if !errors.Is(err, api.ErrNotFound) {
-			t.Fatalf("untouched draft was not removed: %v", err)
-		}
+			if attachment != nil && (len(got.Attachments) != 1 || got.Attachments[0].ID != attachment.ID) {
+				t.Fatalf("cleanup lost an attachment: %+v", got.Attachments)
+			}
+		})
 	}
 }

@@ -1082,6 +1082,9 @@ func toAPIDraft(d store.Draft) api.Draft {
 		UpdatedAt:   d.UpdatedAt,
 		Disposable:  &d.Disposable,
 	}
+	if d.MovedFrom != 0 {
+		out.MovedFrom = &d.MovedFrom
+	}
 	if d.SourceID != 0 {
 		out.SourceID = &d.SourceID
 	}

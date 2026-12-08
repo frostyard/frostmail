@@ -240,64 +240,76 @@ func (h *harness) waitReplayed() {
 }
 
 func TestRefusedDraftAppendDoesNotHoldMailboxChanges(t *testing.T) {
-	for _, action := range []string{"discard", "move"} {
-		t.Run(action, func(t *testing.T) {
-			mem, gates := imapxtest.StartMemFullGated(t)
-			h := newSendHarnessMem(t, 0, mem)
-			ctx := t.Context()
-			folder, err := h.c.Mailbox().Create(ctx, &api.MailboxCreateParams{AccountID: h.acct, Name: "Before"})
+	checkUnprovenDraftAppend(t, "discard", (*imapxtest.Hold).RefuseAppend)
+	checkUnprovenDraftAppend(t, "move", (*imapxtest.Hold).RefuseAppend)
+}
+
+func TestLostDraftAppendDoesNotHoldMailboxChanges(t *testing.T) {
+	checkUnprovenDraftAppend(t, "move", (*imapxtest.Hold).DropAppend)
+}
+
+func checkUnprovenDraftAppend(t *testing.T, action string, release func(*imapxtest.Hold)) {
+	t.Helper()
+	t.Run(action, func(t *testing.T) {
+		mem, gates := imapxtest.StartMemFullGated(t)
+		h := newSendHarnessMem(t, 0, mem)
+		ctx := t.Context()
+		folder, err := h.c.Mailbox().Create(ctx, &api.MailboxCreateParams{AccountID: h.acct, Name: "Before"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.waitReplayed()
+
+		hold := gates.HoldAppend()
+		t.Cleanup(hold.Release)
+		d := h.draft("Refused save", []api.Address{bob}, nil, nil)
+		waitHold(t, hold)
+		switch action {
+		case "discard":
+			if err := h.c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d.ID}); err != nil {
+				t.Fatal(err)
+			}
+		case "move":
+			o := mem.DialOptions()
+			dest, err := h.c.Account().Create(ctx, &api.AccountCreateParams{
+				Kind: api.AccountKindIMAP, Email: "other@x.test", Auth: api.AuthKindPassword,
+				IMAP: &api.ServerConfig{Host: o.Host, Port: int64(o.Port), TLS: o.TLS, Username: o.Username},
+				SMTP: h.smtp.Config("other@x.test"),
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			h.waitReplayed()
-
-			hold := gates.HoldAppend()
-			t.Cleanup(hold.Release)
-			d := h.draft("Refused save", []api.Address{bob}, nil, nil)
-			waitHold(t, hold)
-			switch action {
-			case "discard":
-				if err := h.c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d.ID}); err != nil {
-					t.Fatal(err)
-				}
-			case "move":
-				o := mem.DialOptions()
-				dest, err := h.c.Account().Create(ctx, &api.AccountCreateParams{
-					Kind: api.AccountKindIMAP, Email: "other@x.test", Auth: api.AuthKindPassword,
-					IMAP: &api.ServerConfig{Host: o.Host, Port: int64(o.Port), TLS: o.TLS, Username: o.Username},
-					SMTP: h.smtp.Config("other@x.test"),
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				ids, err := h.c.Identity().List(ctx, &api.IdentityListParams{AccountID: &dest.ID})
-				if err != nil || len(ids) != 1 {
-					t.Fatalf("destination identities: %+v, %v", ids, err)
-				}
-				content := d.Content
-				content.IdentityID = ids[0].ID
-				if _, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: dest.ID, Content: content}); err != nil {
-					t.Fatal(err)
-				}
+			ids, err := h.c.Identity().List(ctx, &api.IdentityListParams{AccountID: &dest.ID})
+			if err != nil || len(ids) != 1 {
+				t.Fatalf("destination identities: %+v, %v", ids, err)
 			}
-			waitCopyOp(t, h, "pending APPEND cleanup") // the held APPEND cannot race ahead of cleanup being queued
-			hold.RefuseAppend()
-			waitNoCopyOps(t, h)
-			if e := h.waitActivity(api.ActivityKindDraftcopykept, nil); e.Reason == nil ||
-				*e.Reason != api.DraftCopyKeptReasonNotproven {
-				t.Fatalf("kept-copy Activity: %+v", e)
+			content := d.Content
+			content.IdentityID = ids[0].ID
+			if _, err := h.c.Draft().Move(ctx, &api.DraftMoveParams{ID: d.ID, AccountID: dest.ID, Content: content}); err != nil {
+				t.Fatal(err)
 			}
-			if _, err := h.c.Mailbox().Rename(ctx, &api.MailboxRenameParams{ID: folder.ID, Name: "After"}); err != nil {
-				t.Fatalf("rename after refused APPEND: %v", err)
-			}
-			h.waitReplayed()
-			if err := h.c.Mailbox().Delete(ctx, &api.MailboxDeleteParams{ID: folder.ID}); err != nil {
-				t.Fatalf("delete after refused APPEND: %v", err)
-			}
-			h.waitReplayed()
-			if paths := serverMailboxes(t, mem); slices.Contains(paths, "Before") || slices.Contains(paths, "After") {
-				t.Fatalf("folder remained on the server: %v", paths)
-			}
-		})
-	}
+		}
+		waitCopyOp(t, h, "pending APPEND cleanup") // the held APPEND cannot race ahead of cleanup being queued
+		release(hold)
+		waitNoCopyOps(t, h)
+		if e := h.waitActivity(api.ActivityKindDraftcopykept, nil); e.Reason == nil ||
+			*e.Reason != api.DraftCopyKeptReasonNotproven || e.AccountID == nil || *e.AccountID != h.acct ||
+			e.Path == nil || *e.Path != "Drafts" {
+			t.Fatalf("kept-copy Activity: %+v", e)
+		}
+		if _, err := h.c.Mailbox().Rename(ctx, &api.MailboxRenameParams{ID: folder.ID, Name: "After"}); err != nil {
+			t.Fatalf("rename after unproven APPEND: %v", err)
+		}
+		h.waitReplayed()
+		if paths := serverMailboxes(t, mem); !slices.Contains(paths, "After") {
+			t.Fatalf("renamed folder is missing from the server: %v", paths)
+		}
+		if err := h.c.Mailbox().Delete(ctx, &api.MailboxDeleteParams{ID: folder.ID}); err != nil {
+			t.Fatalf("delete after unproven APPEND: %v", err)
+		}
+		h.waitReplayed()
+		if paths := serverMailboxes(t, mem); slices.Contains(paths, "Before") || slices.Contains(paths, "After") {
+			t.Fatalf("folder remained on the server: %v", paths)
+		}
+	})
 }

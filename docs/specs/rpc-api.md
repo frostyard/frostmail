@@ -1286,6 +1286,7 @@ A message being written.
 | `kind` | `DraftKind` |  |
 | `updatedAt` | `time` |  |
 | `disposable` | `bool` (optional) | True while an untouched newly created Compose may discard this draft on close. |
+| `movedFrom` | `int` (optional) | Previous draft ID when an account move created this draft. |
 
 ### Enum `DraftKind`
 

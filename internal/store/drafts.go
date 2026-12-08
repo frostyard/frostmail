@@ -54,13 +54,15 @@ type Draft struct {
 	SavedAt     time.Time // when that copy was written; zero before the first save
 	UpdatedAt   time.Time
 	CreatedAt   time.Time
-	Disposable  bool // the close of an untouched new Compose may discard it
+	MovedFrom   int64 // previous draft ID when an account move created this one
+	Disposable  bool  // the close of an untouched new Compose may discard it
 }
 
 // draftCols are the drafts columns scanDraft reads, in order.
 const draftCols = `id, account_id, kind, source_id, content_json, msgid_hdr, in_reply_to,
 	refs_json, server_uid, server_path, server_tag, pending_path, pending_tag,
-	saved_at, updated_at, created_at, disposable`
+	saved_at, updated_at, created_at, disposable,
+	COALESCE((SELECT old_id FROM draft_moves WHERE new_id = drafts.id), 0)`
 
 // draftSelect is the base SELECT for a full draft row.
 const draftSelect = `SELECT ` + draftCols + ` FROM drafts`
@@ -406,7 +408,7 @@ func scanDraft(row rowScanner) (Draft, error) {
 	)
 	if err := row.Scan(&dr.ID, &dr.AccountID, &dr.Kind, &sourceID, &contentJSON,
 		&dr.MessageID, &dr.InReplyTo, &refsJSON, &serverUID, &serverPath, &serverTag,
-		&pendingPath, &pendingTag, &savedAt, &updatedAt, &createdAt, &dr.Disposable); err != nil {
+		&pendingPath, &pendingTag, &savedAt, &updatedAt, &createdAt, &dr.Disposable, &dr.MovedFrom); err != nil {
 		return Draft{}, err
 	}
 	dr.SourceID = sourceID.Int64

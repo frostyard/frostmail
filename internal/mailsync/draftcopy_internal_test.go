@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -853,35 +854,42 @@ func TestProvenCleanupKeepsALocalRowOfAnUnselectedMailbox(t *testing.T) {
 	}
 }
 
-func TestMovedDraftCopyReplayWaitsForLateAppend(t *testing.T) {
-	ctx := t.Context()
-	a, hub := copyActor(t)
-	if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
-		return QueueMovedDraftDeletions(ctx, tx, a.acct.ID, store.Draft{
-			MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
+func TestPendingDraftCopyReplayRequiresProof(t *testing.T) {
+	for _, proved := range []bool{false, true} {
+		name := "unproven"
+		if proved {
+			name = "provable"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			a, hub := copyActor(t)
+			if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+				return QueueDraftDeletions(ctx, tx, a.acct.ID, store.Draft{
+					MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
+				})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			cmd := newCopyConn(exact(7, "other@x", "tag"))
+			if proved {
+				cmd.msgs[9] = exact(9, "draft@x", "tag")
+			}
+			if err := a.replay(ctx, cmd); err != nil {
+				t.Fatal(err)
+			}
+			if busy, err := a.m.db.HasQueuedOps(ctx, a.acct.ID); err != nil || busy {
+				t.Fatalf("cleanup still queued: %t, %v", busy, err)
+			}
+			if proved {
+				if !slices.Equal(cmd.expunged, []uint32{9}) {
+					t.Fatalf("expunged %v, want only the proven copy", cmd.expunged)
+				}
+			} else if entries := hub.Recent(activity.MaxRecent); cmd.stores != 0 || !slices.ContainsFunc(entries, func(e api.ActivityEntry) bool {
+				return e.Kind == api.ActivityKindDraftcopykept && e.Reason != nil && *e.Reason == api.DraftCopyKeptReasonNotproven
+			}) {
+				t.Fatalf("unproven copy issued %d STOREs and recorded %+v", cmd.stores, entries)
+			}
 		})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	ops, err := a.m.db.QueuedOps(ctx, a.acct.ID, opRemoveCopy)
-	if err != nil || len(ops) != 1 {
-		t.Fatalf("pending copy op: %+v, %v", ops, err)
-	}
-	// A new connection can finish its first search before a dropped
-	// connection's APPEND becomes visible. An unrelated match is kept.
-	cmd := newCopyConn(exact(7, "other@x", "tag"))
-	if err := a.replayDeleteCopy(ctx, cmd, ops[0]); !errors.Is(err, errDraftCopyDeferred) {
-		t.Fatalf("replay before APPEND is visible: %v", err)
-	}
-	if cmd.stores != 0 || len(hub.Recent(1)) != 0 {
-		t.Fatalf("empty proof issued %d STOREs and recorded %+v", cmd.stores, hub.Recent(1))
-	}
-	cmd.msgs[9] = exact(9, "draft@x", "tag")
-	if err := a.replayDeleteCopy(ctx, cmd, ops[0]); err != nil {
-		t.Fatal(err)
-	}
-	if len(cmd.expunged) != 1 || cmd.expunged[0] != 9 {
-		t.Fatalf("expunged %v, want only the late APPEND at 9", cmd.expunged)
 	}
 }
 
@@ -902,7 +910,7 @@ func TestMissingDraftCopySettles(t *testing.T) {
 			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
 				return queuePendingCopyOf(ctx, tx, env.a.acct.ID, store.Draft{
 					MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
-				}, tc.move)
+				})
 			}); err != nil {
 				t.Fatal(err)
 			}

@@ -118,6 +118,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const latest = useRef(content);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dirty = useRef(false);
+  const deleting = useRef(false);
   const touched = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -129,15 +130,13 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const move = useCallback(
     async (params: DraftMoveParams) => {
       attemptedMove.current = params;
-      try {
-        const { id, accountId } = await client.draft.move(params);
-        currentDraft.current = { id, accountId };
-        attemptedMove.current = null;
-        await moveCompose(params.id, id).catch((err: unknown) => setError(message(err)));
-      } catch (err) {
+      const { id, accountId } = await client.draft.move(params).catch((err: unknown) => {
         if (err instanceof RPCError && err.code !== CodeNotConnected) attemptedMove.current = null;
         throw err;
-      }
+      });
+      await moveCompose(params.id, id);
+      currentDraft.current = { id, accountId };
+      attemptedMove.current = null;
     },
     [client],
   );
@@ -147,7 +146,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   // leaves the draft dirty, so the next flush sends it again.
   const flush = useCallback((): Promise<boolean> => {
     clearTimeout(timer.current);
-    if (!dirty.current) return saving.current;
+    if (deleting.current || !dirty.current) return saving.current;
     dirty.current = false;
     const attachmentsBeforeSave = attachmentWork.current;
     const next = saving.current.then(async () => {
@@ -187,6 +186,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
       if (!(await contentSave)) return false;
       const pendingAttachments = attachmentWork.current;
       await pendingAttachments;
+      if (deleting.current) return false;
       if (!dirty.current && contentSave === saving.current && pendingAttachments === attachmentWork.current)
         return true;
     }
@@ -443,13 +443,21 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         : window.confirm("Delete this draft?");
       if (!sure) return;
     }
+    if (deleting.current) return;
+    deleting.current = true;
     clearTimeout(timer.current);
-    dirty.current = false;
     try {
       await withDraft((id) => client.draft.delete({ id }));
+      dirty.current = false;
       closeWindow();
     } catch (err) {
       setError(message(err));
+      if (dirty.current) {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => void flushOnExit.current(), SAVE_MS);
+      }
+    } finally {
+      deleting.current = false;
     }
   }, [isEmpty, client, withDraft]);
 

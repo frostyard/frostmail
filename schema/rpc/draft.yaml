@@ -46,6 +46,7 @@ types:
       - {name: kind, type: DraftKind}
       - {name: updatedAt, type: time}
       - {name: disposable, type: bool, optional: true, doc: "True while an untouched newly created Compose may discard this draft on close."}
+      - {name: movedFrom, type: int, optional: true, doc: "Previous draft ID when an account move created this draft."}
 methods:
   - name: create
     doc: >-

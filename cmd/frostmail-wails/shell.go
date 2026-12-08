@@ -159,8 +159,8 @@ func (s *Shell) NotifyMail(accountID int64, notes []Note) error {
 }
 
 // OpenCompose opens a draft in its compose window.
-func (s *Shell) OpenCompose(draftID int64, fresh bool, maild *string) error {
-	return s.h.openCompose(draftID, fresh, maild)
+func (s *Shell) OpenCompose(draftID int64, fresh bool, maild *string, movedFrom *int64) error {
+	return s.h.openCompose(draftID, fresh, maild, movedFrom)
 }
 
 // ComposeDraft returns the draft currently associated with the calling window,

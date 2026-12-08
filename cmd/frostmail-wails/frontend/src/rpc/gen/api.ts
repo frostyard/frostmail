@@ -1190,6 +1190,8 @@ export interface Draft {
    * close.
    */
   disposable?: boolean;
+  /** Previous draft ID when an account move created this draft. */
+  movedFrom?: number;
 }
 
 /** Params of draft.create. */

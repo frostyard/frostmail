@@ -189,7 +189,9 @@ window.
   window keeps saved work, including after a reload of a fresh Compose URL.
   Only a draft maild still marks disposable is discarded automatically.
   Delete Draft (Ctrl+Backspace) discards it, at
-  once when it is empty and after a confirmation otherwise.
+  once when it is empty and after a confirmation otherwise. If deletion is
+  refused, Compose keeps the editor open with its unsaved changes and can
+  still recover an account move whose reply was lost.
 - The desktop app closes a window only once its last save has ended, and
   waits for a snippet still loading first. When that save fails, the
   window stays open and says "The draft was not saved", with a sheet
@@ -345,7 +347,9 @@ Named pieces of text kept by maild
   written elsewhere in the body stays as entered. All later operations in that
   editor use the destination draft. In Lodge, Back returns to the view
   before Compose, and reload opens the moved draft. On the desktop,
-  opening the destination draft again raises its existing window.
+  opening the destination draft again raises the original editor, even while
+  it is still waiting for the move reply. A standalone popup updates its
+  address and window name when the move succeeds.
   Replies and forwards take their source's account. Replies, forwards and
   drafts reopened from storage offer that
   draft's own account's identities.

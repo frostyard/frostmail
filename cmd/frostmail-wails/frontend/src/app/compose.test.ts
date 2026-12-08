@@ -19,7 +19,7 @@ vi.mock("../shell/core", async (importOriginal) => ({
 }));
 vi.mock("../rpc/transport/wails", () => ({ maildKey: () => env.maild }));
 
-const { moveCompose, openCompose, startDraft } = await import("./compose");
+const { composeTarget, moveCompose, openCompose, openDraftMessage, startDraft } = await import("./compose");
 
 beforeEach(() => {
   env.tauri = true;
@@ -114,5 +114,27 @@ it("recovers the latest desktop draft when the webview restarts at its opener UR
     delete window.__frostmailCompose;
     delete window.__frostmailComposeFresh;
     window.history.replaceState(null, "", before);
+  }
+});
+
+it("passes the previous draft ID when opening a moved copy from Drafts", async () => {
+  const open = vi.fn().mockResolvedValue({ id: 8, movedFrom: 7 });
+  await openDraftMessage({ draft: { open } } as unknown as Client, 42);
+  expect(env.invoke).toHaveBeenCalledWith("open_compose", { draftId: 8, fresh: false, maild: "local", movedFrom: 7 });
+});
+
+it("rekeys the standalone popup without navigating the mounted editor", async () => {
+  env.tauri = false;
+  const before = window.location.href;
+  const name = window.name;
+  try {
+    window.history.replaceState(null, "", "#/compose/7?fresh");
+    window.name = "compose-7";
+    await moveCompose(7, 8);
+    expect(composeTarget()).toEqual({ draftId: 8, fresh: false });
+    expect(window.name).toBe("compose-8");
+  } finally {
+    window.history.replaceState(null, "", before);
+    window.name = name;
   }
 });
