@@ -2,7 +2,7 @@
 // asks each compose window before the app quits, and the window answers
 // once maild holds what it shows, or that it does not. The app quits only
 // on the first answer from every window.
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -116,6 +116,16 @@ describe("Quit with an open compose window", () => {
     await waitFor(() => expect(answers()).toEqual([{ ok: false }]));
     expect((await screen.findByRole("alert")).textContent).toContain("The draft was not saved: maild is away");
     expect(subject.value).toBe("Keep me");
+  });
+
+  it("can Quit after a failed attachment without another edit", async () => {
+    const { quit, answers } = await setup();
+    fireEvent.change(screen.getByLabelText("Files to attach"), {
+      target: { files: [new File([], "empty.txt")] },
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain("empty.txt was not attached");
+    quit();
+    await waitFor(() => expect(answers()).toEqual([{ ok: true }]));
   });
 
   it("answers at once when nothing is unsaved", async () => {

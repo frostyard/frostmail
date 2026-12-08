@@ -8,6 +8,7 @@ import { App } from "./app/App";
 import type { Connect } from "./data/session";
 import { IN_LODGE } from "./lodge/lodge";
 import { startChrome } from "./shell/chrome";
+import { recoverComposeRole } from "./shell/role";
 
 // VITE_MOCK=1 serves the UI from MockTransport and VITE_MAILD_WS from maild's
 // dev gateway (docs/design/app.md, Dev and test); the lodge build reaches
@@ -43,10 +44,13 @@ startChrome();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("missing #root");
-void connector().then((connect) =>
-  createRoot(root).render(
-    <StrictMode>
-      <App connect={connect} />
-    </StrictMode>,
-  ),
-);
+void recoverComposeRole()
+  .catch((err: unknown) => console.warn("recover compose", err))
+  .then(connector)
+  .then((connect) =>
+    createRoot(root).render(
+      <StrictMode>
+        <App connect={connect} />
+      </StrictMode>,
+    ),
+  );

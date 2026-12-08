@@ -1185,6 +1185,11 @@ export interface Draft {
   sourceId?: number;
   kind: DraftKind;
   updatedAt: string /* RFC 3339 */;
+  /**
+   * True while an untouched newly created Compose may discard this draft on
+   * close.
+   */
+  disposable?: boolean;
 }
 
 /** Params of draft.create. */
@@ -1278,6 +1283,8 @@ export interface DraftDetachParams {
 /** Params of draft.delete. */
 export interface DraftDeleteParams {
   id: number;
+  /** Discard only a disposable draft. A saved draft is kept. */
+  ifUntouched?: boolean;
 }
 
 /** Params of draft.send. */

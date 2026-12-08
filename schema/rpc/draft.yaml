@@ -45,6 +45,7 @@ types:
       - {name: sourceId, type: int, optional: true, doc: "The message this draft replies to or forwards."}
       - {name: kind, type: DraftKind}
       - {name: updatedAt, type: time}
+      - {name: disposable, type: bool, optional: true, doc: "True while an untouched newly created Compose may discard this draft on close."}
 methods:
   - name: create
     doc: >-
@@ -163,6 +164,7 @@ methods:
     doc: Discard a draft, and its server copy.
     params:
       - {name: id, type: int}
+      - {name: ifUntouched, type: bool, optional: true, doc: "Discard only a disposable draft. A saved draft is kept."}
     errors: [notFound]
     callers: [local, session, agent]
     scope: write

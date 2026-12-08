@@ -1207,6 +1207,7 @@ Discard a draft, and its server copy.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | `int` |  |
+| `ifUntouched` | `bool` (optional) | Discard only a disposable draft. A saved draft is kept. |
 
 Result: none (`null`).
 Errors: `notFound`.
@@ -1284,6 +1285,7 @@ A message being written.
 | `sourceId` | `int` (optional) | The message this draft replies to or forwards. |
 | `kind` | `DraftKind` |  |
 | `updatedAt` | `time` |  |
+| `disposable` | `bool` (optional) | True while an untouched newly created Compose may discard this draft on close. |
 
 ### Enum `DraftKind`
 

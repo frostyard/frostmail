@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.tsx",
+  "correction": "Keep the original request through an ambiguous transport failure. Recover the committed result before saving newer content or starting another move.",
+  "evidence": "Review of d9176c77, B1. Losing the reply to a committed move made later edits disappear or stranded a second sender selection. The guard disconnects on the committed reply, edits the subject, and exercises both keeping the destination and selecting a third account before sending.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.from.test.tsx"
+}

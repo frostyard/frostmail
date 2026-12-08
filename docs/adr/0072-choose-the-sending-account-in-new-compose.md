@@ -22,6 +22,12 @@ old server copy only when Frostmail can prove it owns it; otherwise keep that
 copy and report it in Activity.” The same rule applies to every writable
 account.
 
+On 2026-12-08 Brian said “Use the new sender’s
+signature if the original signature is still untouched. Preserve any
+signature I’ve edited.” Compose tracks the generated signature in the
+open editor. Body text written elsewhere stays as entered, including text
+that happens to match the original signature.
+
 maild replaces the local draft and queues cleanup on the original account
 using ADR-0065, including any pending APPEND. An empty search for a pending
 APPEND retries within the existing cleanup window because the server can

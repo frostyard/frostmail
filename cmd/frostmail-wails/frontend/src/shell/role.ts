@@ -4,6 +4,8 @@
 // role). The rest of the app reads the globals this sets, as it did when a
 // shell's script set them, so the role is applied before anything renders.
 
+import { invoke, isDesktop } from "./core";
+
 interface Role {
   compose?: number;
   fresh?: boolean;
@@ -43,4 +45,22 @@ export function applyRole(search: string = window.location.search): void {
   if (role.reminders === true) w.__frostmailReminders = true;
   if (role.activity === true) w.__frostmailActivity = true;
   if (typeof role.maild === "string") w.__frostmailMaild = role.maild;
+}
+
+/** Replace the native address without reloading the mounted editor. */
+export function replaceComposeRole(draftId: number): void {
+  const url = new URL(window.location.href);
+  const role = parseRole(url.search);
+  url.searchParams.set("role", JSON.stringify({ ...role, compose: draftId, fresh: false }));
+  window.history.replaceState(window.history.state, "", url.href);
+}
+
+/** Recover the current draft if Wails restarted at the original opener URL. */
+export async function recoverComposeRole(): Promise<void> {
+  if (!isDesktop() || typeof window.__frostmailCompose !== "number") return;
+  const current = await invoke<number>("compose_draft");
+  if (current > 0 && current !== window.__frostmailCompose) {
+    replaceComposeRole(current);
+    applyRole();
+  }
 }

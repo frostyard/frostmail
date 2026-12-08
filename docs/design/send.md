@@ -40,7 +40,25 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   failed rows are removed when the move succeeds. A retry with the original
   ID and destination returns the replacement without saving the submitted
   content again. The destination account owns the new copy and authenticates
-  submission.
+  submission. Lodge replaces the frame's route with the saved draft's ID
+  and keeps the editor mounted. The desktop keeps its native window name
+  for Quit and close handling, updates its reload address, and uses the
+  current draft ID to find and raise the existing editor. Compose follows the
+  original generated signature's position through editor transactions. It
+  replaces an untouched signature when From changes, and stops tracking it
+  after an edit or removal. The position is local to the open editor.
+  Each later move updates both addresses again. A restarted desktop webview
+  asks the shell for the current draft before rendering, even if it starts at
+  the original URL. Ordinary autosaves can proceed during an upload. A sender move waits
+  for earlier attachment operations, and attachment errors do not change
+  the content save result.
+- **Closing an untouched editor:** maild marks a newly created draft
+  disposable. The first saved edit or attachment change and any queued send
+  clear that marker. Adopted and moved drafts are durable from creation.
+  Automatic close sends `draft.delete` with `ifUntouched`; the delete
+  transaction checks the marker, so a stale fresh URL or another editor's
+  save cannot cause automatic discard. Explicit Delete Draft still discards
+  the draft after the usual confirmation.
 - **Server copy:** the account's IMAP actor looks for drafts quiet for 5
   seconds whose server copy is older than their content (`saved_at <
   updated_at`). It builds the message with Bcc kept, half-typed recipients
@@ -54,7 +72,7 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   copy the server refuses is retried after the draft changes again.
 - **Deleting a copy** ([ADR-0065](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md)):
   every deletion of a draft's copy (a replaced copy, a copy saved while its
-  draft was discarded, `draft.delete`, a sent draft) goes through 1 op that
+  draft was discarded or moved, `draft.delete`, a sent draft) goes through an op that
   records the copy's path, UID, the draft's Message-ID and the copy's tag.
   - The replay selects that path and fetches the UID's `Message-ID` and
     `X-Frostmail-Copy`. It deletes the message only when both equal the
@@ -72,8 +90,9 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
     it looks for the tag in Trash, where a MOVE with a lost reply left it.
   - A connection error ends the session as for any op. A refusal defers the
     op on a backoff and the replay goes on with the next op. Only a deletion,
-    no match, a nonexistent mailbox or a failed proof settles it, and an op
-    still queued after 7 days settles as kept.
+    no match, a nonexistent mailbox or a failed proof settles it, except that
+    the replay waits for a pending APPEND that may still appear. An op still
+    queued after 7 days settles as kept.
   - Every Gmail cleanup ends with a search of Trash for the tag, so a partial
     MOVE leaves no copy behind.
   - Without UIDPLUS the save searches for its tag and binds only a UID it
@@ -81,7 +100,7 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   - Before the APPEND the row records the pending copy's path and tag. A
     pending copy left by a stop between the APPEND and its record is deleted
     by its tag at the actor's start, at the next save, or when the draft is
-    deleted or sent.
+    deleted, moved or sent.
   - The sent message carries no tag.
 - **Before the copy:** `draft.unsaved` lists the drafts no stored message
   of their account holds (by Message-ID) and the Outbox does not hold.
@@ -307,9 +326,9 @@ methods and an event of their own, local to this machine.
   agents do not get them.
 - `mailctl` has no snippet commands, as it has none for VIPs or smart
   mailboxes.
-- A snippet is not a signature: it goes in at the cursor, and a draft's
-  signature is still the identity's
-  ([Drafts](#drafts)). A second signature is a snippet named for it.
+- Snippets and manually inserted signatures go in at the cursor. From
+  switches only track the signature generated for new Compose
+  ([Drafts](#drafts)).
 
 ## Operational notes
 

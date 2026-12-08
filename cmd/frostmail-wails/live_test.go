@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -191,6 +193,29 @@ func TestMain(m *testing.M) {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { with.ServeHTTP(noPolicy{w}, r) })
 			}
 		}
+		// go test gives the main package its import path, while the production
+		// binary binds the shell under "main". Route these calls to the same
+		// real methods in the live test binary.
+		policy := o.Assets.Middleware
+		bindingName := reflect.TypeFor[Shell]().PkgPath() + ".Shell."
+		o.Assets.Middleware = func(next http.Handler) http.Handler {
+			with := policy(next)
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost && r.URL.Path == "/wails/runtime" {
+					body, err := io.ReadAll(r.Body)
+					if err != nil {
+						http.Error(w, err.Error(), http.StatusBadRequest)
+						return
+					}
+					_ = r.Body.Close()
+					body = bytes.Replace(body, []byte(`"methodName":"main.Shell.ComposeDraft"`),
+						[]byte(`"methodName":"`+bindingName+`ComposeDraft"`), 1)
+					r.Body = io.NopCloser(bytes.NewReader(body))
+					r.ContentLength = int64(len(body))
+				}
+				with.ServeHTTP(w, r)
+			})
+		}
 		// What a page posts that is not Wails' own: the tests' answers.
 		o.RawMessageHandler = func(_ application.Window, message string, _ *application.OriginInfo) {
 			rest, ok := strings.CutPrefix(message, "live:")
@@ -246,6 +271,11 @@ func ask(t *testing.T, script string) string {
 	if !ok {
 		t.Fatal("no main window")
 	}
+	return askWindow(t, w, script)
+}
+
+func askWindow(t *testing.T, w application.Window, script string) string {
+	t.Helper()
 	live.mu.Lock()
 	live.next++
 	id := strconv.Itoa(live.next)
@@ -265,9 +295,14 @@ func ask(t *testing.T, script string) string {
 // ready waits for the app's page: its root has rendered.
 func ready(t *testing.T) {
 	t.Helper()
+	readyPage(t, mainWindow, "true")
+}
+
+func readyPage(t *testing.T, name, condition string) {
+	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
-		w, ok := live.host.window(mainWindow)
+		w, ok := live.host.window(name)
 		if ok && w.NativeWindow() != nil {
 			live.mu.Lock()
 			live.next++
@@ -275,7 +310,7 @@ func ready(t *testing.T) {
 			answer := make(chan string, 1)
 			live.answers[id] = answer
 			live.mu.Unlock()
-			w.ExecJS(fmt.Sprintf(`if(window._wails&&document.querySelector("#root")&&document.querySelector("#root").children.length>0)window._wails.invoke("live:%s:true");`, id))
+			w.ExecJS(fmt.Sprintf(`if(window._wails&&document.querySelector("#root")&&document.querySelector("#root").children.length>0&&(%s))window._wails.invoke("live:%s:true");`, condition, id))
 			select {
 			case <-answer:
 				return
@@ -472,6 +507,61 @@ func frame(t *testing.T, html, probe string, keep bool) string {
 		const v=%s;
 		%s
 		return v;`, doc, probe, remove))
+}
+
+func TestComposeAddressSurvivesNativeReload(t *testing.T) {
+	ready(t)
+	const name = "compose-810"
+	if err := live.host.openCompose(810, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	w, ok := live.host.window(name)
+	if !ok {
+		t.Fatal("Compose window did not open")
+	}
+	t.Cleanup(w.Close)
+	readyPage(t, name, "window.__frostmailCompose === 810")
+
+	got := askWindow(t, w, `
+		const url = new URL(window.location.href);
+		const original = JSON.parse(url.searchParams.get("role"));
+		const replace = (id) => {
+			url.searchParams.set("role", JSON.stringify({ ...original, compose: id, fresh: false }));
+			window.history.replaceState(window.history.state, "", url.href);
+		};
+		replace(811);
+		replace(812);
+		return JSON.parse(new URL(window.location.href).searchParams.get("role"));
+	`)
+	if got != `{"compose":812,"fresh":false}` {
+		t.Fatalf("a moved Compose's native address is %s", got)
+	}
+	ctx := context.WithValue(t.Context(), application.WindowKey, w)
+	shell := &Shell{h: live.host}
+	for _, pair := range [][2]int64{{810, 811}, {811, 812}} {
+		if err := shell.MoveCompose(ctx, pair[0], pair[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := live.host.openCompose(812, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, duplicate := live.host.window("compose-812"); duplicate {
+		t.Fatal("opening the destination draft created a second native editor")
+	}
+	// Simulate Wails restoring its original address on a webview restart.
+	askWindow(t, w, `
+		window.beforeComposeReload = true;
+		const url = new URL(window.location.href);
+		url.searchParams.set("role", JSON.stringify({ compose: 810, fresh: true }));
+		window.history.replaceState(window.history.state, "", url.href);
+		return true;
+	`)
+	w.ExecJS(`window.location.reload()`)
+	readyPage(t, name, "!window.beforeComposeReload")
+	if got := askWindow(t, w, "return [window.__frostmailCompose, window.__frostmailComposeFresh, location.href]"); !strings.HasPrefix(got, "[812,false,") {
+		t.Fatalf("the restarted editor role and URL: %s", got)
+	}
 }
 
 // The app's page carries the app's policy, and a message's frame inherits

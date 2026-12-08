@@ -23,7 +23,8 @@ export const RETRY_MS = 1000;
 /**
  * Session connects with connect, completes rpc.hello, subscribes to events,
  * loads the mail store, and renders children with the client. When the
- * connection ends it reconnects every RETRY_MS, rendering fallback meanwhile.
+ * connection ends it reconnects every RETRY_MS. A window with edits can
+ * stay mounted across the reconnect.
  *
  * When the new connection reaches another maild, the window forgets the old
  * maild's ids (useUI.forgetMaild) before the children mount again. The
@@ -38,7 +39,7 @@ export interface SessionProps {
   children: ReactNode;
   fallback: ReactNode;
   /** Keep the editor mounted while reconnecting to the same maild. */
-  keepOnDisconnect?: boolean;
+  keepOnDisconnect?: () => boolean;
   /**
    * onOtherMaild runs when a new connection reaches another maild than the
    * last one, after the window forgot that maild's ids. When it returns
@@ -108,7 +109,7 @@ export function Session(props: SessionProps) {
         transport.onClose((reason) => {
           if (stopped) return;
           cleanup?.();
-          if (!keepOnDisconnect) setClient(null);
+          if (!keepOnDisconnect?.()) setClient(null);
           useMail.setState({ connection: { state: "lost", reason } });
           retry = setTimeout(attempt, RETRY_MS);
         });

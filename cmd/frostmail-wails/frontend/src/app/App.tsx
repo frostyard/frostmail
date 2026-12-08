@@ -65,6 +65,8 @@ function useHash() {
  * (lodge/frameWindow.ts). */
 function LodgeFrame() {
   const open = useFrameWindow((s) => s.open);
+  const connection = useMail((s) => s.connection.state);
+  if (open?.kind !== "compose" && connection !== "ready") return <Connecting />;
   return (
     <>
       <div className="h-full" hidden={open !== null}>
@@ -108,6 +110,11 @@ export function App(props: { connect: Connect }) {
   // A compose window's draft and an event window's event belong to the maild
   // they opened on: on another maild their ids name other data, so the window
   // closes instead of loading them there.
+  const desktopCompose = target !== null;
+  const keepCompose = useCallback(
+    () => desktopCompose || (IN_LODGE && useFrameWindow.getState().open?.kind === "compose"),
+    [desktopCompose],
+  );
   const ownMaild = !IN_LODGE && (target !== null || event !== null);
   const leave = useCallback((): false => {
     if (isDesktop()) {
@@ -122,7 +129,7 @@ export function App(props: { connect: Connect }) {
     // maild, so a change of mode is always reachable (M6).
     <Session
       connect={props.connect}
-      keepOnDisconnect={IN_LODGE || target !== null}
+      keepOnDisconnect={keepCompose}
       fallback={settings && !IN_LODGE ? <SettingsWindow offline /> : <Connecting />}
       onOtherMaild={ownMaild ? leave : undefined}
       owner={ownMaild ? window.__frostmailMaild : undefined}

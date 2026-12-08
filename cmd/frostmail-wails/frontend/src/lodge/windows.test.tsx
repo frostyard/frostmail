@@ -85,6 +85,24 @@ describe("the lodge frame", () => {
     expect(within(list).getAllByRole("option").length).toBeGreaterThan(0);
   });
 
+  it("shows the reconnect screen when Lodge loses maild outside Compose", async () => {
+    const { mock } = await setup();
+    mock.close("network drop");
+    await screen.findByText(/Reconnecting to maild/);
+    expect(screen.queryByRole("listbox", { name: "Messages" })).toBeNull();
+  });
+
+  it("returns to the reconnect screen after closing Compose during a drop", async () => {
+    const { mock } = await setup();
+    fireEvent.keyDown(window, { key: "n", ctrlKey: true });
+    await screen.findByRole("toolbar", { name: "Compose" });
+    mock.close("network drop");
+    expect(screen.getByRole("toolbar", { name: "Compose" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await screen.findByText(/Reconnecting to maild/);
+    expect(screen.queryByRole("listbox", { name: "Messages" })).toBeNull();
+  });
+
   it("opens Settings in the frame and closes it back to the mail", async () => {
     const { close, open } = await setup();
     fireEvent.keyDown(window, { key: ",", ctrlKey: true });

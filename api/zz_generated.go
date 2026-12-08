@@ -2107,6 +2107,9 @@ type Draft struct {
 	SourceID  *int64    `json:"sourceId,omitzero"`
 	Kind      DraftKind `json:"kind"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// True while an untouched newly created Compose may discard this draft on
+	// close.
+	Disposable *bool `json:"disposable,omitzero"`
 }
 
 // DraftCreateParams holds the params of draft.create.
@@ -2194,6 +2197,8 @@ type DraftDetachParams struct {
 // DraftDeleteParams holds the params of draft.delete.
 type DraftDeleteParams struct {
 	ID int64 `json:"id"`
+	// Discard only a disposable draft. A saved draft is kept.
+	IfUntouched *bool `json:"ifUntouched,omitzero"`
 }
 
 // DraftSendParams holds the params of draft.send.

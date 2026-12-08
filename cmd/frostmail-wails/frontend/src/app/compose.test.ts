@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Client, type Draft, type DraftCreateParams, ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
+import { applyRole, parseRole, recoverComposeRole } from "../shell/role";
 
 const env = vi.hoisted(() => ({
-  invoke: vi.fn(async () => null),
+  invoke: vi.fn<(...args: unknown[]) => Promise<unknown>>().mockResolvedValue(null),
   maild: "local" as string | undefined,
   tauri: true,
 }));
@@ -18,7 +19,7 @@ vi.mock("../shell/core", async (importOriginal) => ({
 }));
 vi.mock("../rpc/transport/wails", () => ({ maildKey: () => env.maild }));
 
-const { openCompose, startDraft } = await import("./compose");
+const { moveCompose, openCompose, startDraft } = await import("./compose");
 
 beforeEach(() => {
   env.tauri = true;
@@ -80,4 +81,38 @@ describe("openCompose", () => {
     await openCompose(7);
     expect(env.invoke).toHaveBeenCalledWith("open_compose", { draftId: 7, fresh: false, maild: null });
   });
+});
+
+it("updates the desktop reload address and registry through repeated moves", async () => {
+  const before = window.location.href;
+  const role = { compose: 7, fresh: true, maild: "lodge:https://mail.test" };
+  try {
+    window.history.replaceState(null, "", `?role=${encodeURIComponent(JSON.stringify(role))}`);
+    await moveCompose(7, 8);
+    await moveCompose(8, 10);
+    expect(parseRole(window.location.search)).toEqual({ ...role, compose: 10, fresh: false });
+    expect(env.invoke.mock.calls).toEqual([
+      ["move_compose", { oldId: 7, draftId: 8 }],
+      ["move_compose", { oldId: 8, draftId: 10 }],
+    ]);
+  } finally {
+    window.history.replaceState(null, "", before);
+  }
+});
+
+it("recovers the latest desktop draft when the webview restarts at its opener URL", async () => {
+  const before = window.location.href;
+  try {
+    window.history.replaceState(null, "", `?role=${encodeURIComponent(JSON.stringify({ compose: 7, fresh: true }))}`);
+    applyRole();
+    env.invoke.mockResolvedValueOnce(10);
+    await recoverComposeRole();
+    expect(window.__frostmailCompose).toBe(10);
+    expect(window.__frostmailComposeFresh).toBe(false);
+    expect(parseRole(window.location.search)).toEqual({ compose: 10, fresh: false });
+  } finally {
+    delete window.__frostmailCompose;
+    delete window.__frostmailComposeFresh;
+    window.history.replaceState(null, "", before);
+  }
 });

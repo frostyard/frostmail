@@ -16,8 +16,9 @@ import (
 // bumpUpdatedAt sets a draft's updated_at to now (bound twice), or 1 ms
 // past its current value when now is not later: times have millisecond
 // resolution, and a change must always be newer than the server copy saved
-// before it (saved_at), even within the same millisecond.
-const bumpUpdatedAt = `updated_at = CASE WHEN ? > updated_at THEN ?
+// before it (saved_at), even within the same millisecond. Edits also make
+// the draft durable when its editor closes.
+const bumpUpdatedAt = `disposable = 0, updated_at = CASE WHEN ? > updated_at THEN ?
 	ELSE strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds') END`
 
 // TouchDraft sets a draft's updated_at to the transaction clock, so its

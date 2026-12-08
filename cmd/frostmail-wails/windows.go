@@ -140,6 +140,9 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 	})
 	h.mu.Lock()
 	h.open[s.name] = w
+	if s.role.Compose != nil {
+		h.composeIDs[s.name] = *s.role.Compose
+	}
 	h.mu.Unlock()
 
 	// The native side of a window (native_linux.go) is set before its first
@@ -230,6 +233,7 @@ func (h *host) keepInTray() bool {
 func (h *host) closed(name string) {
 	h.mu.Lock()
 	delete(h.open, name)
+	delete(h.composeIDs, name)
 	delete(h.ready, name)
 	var with []application.Window
 	for _, other := range closesWith(name) {
@@ -282,6 +286,44 @@ func (h *host) openMain() {
 	}
 }
 
+// composeWindow finds the editor that currently owns the draft, even if
+// its native window name was assigned to an earlier draft.
+func (h *host) composeWindow(draft int64) (application.Window, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for name, id := range h.composeIDs {
+		if id == draft {
+			return h.open[name], nil
+		}
+	}
+	if _, occupied := h.composeIDs[fmt.Sprintf("compose-%d", draft)]; occupied {
+		return nil, fmt.Errorf("draft %d moved to another account", draft)
+	}
+	return nil, nil
+}
+
+func (h *host) moveCompose(name string, oldID, newID int64) error {
+	if oldID <= 0 || newID <= 0 || oldID == newID {
+		return fmt.Errorf("invalid Compose draft IDs")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	current := h.composeIDs[name]
+	if current == newID {
+		return nil
+	}
+	if current != oldID {
+		return fmt.Errorf("this window does not show draft %d", oldID)
+	}
+	for other, id := range h.composeIDs {
+		if other != name && id == newID {
+			return fmt.Errorf("draft %d already has a Compose window", newID)
+		}
+	}
+	h.composeIDs[name] = newID
+	return nil
+}
+
 // openCompose opens a draft in its compose window, compose-<id>, or raises
 // the window that already shows it. fresh says the draft was just created:
 // it is discarded when its window closes untouched. Dropped files reach the
@@ -290,6 +332,14 @@ func (h *host) openMain() {
 func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
 	if draft <= 0 {
 		return fmt.Errorf("%d is not a draft", draft)
+	}
+	w, err := h.composeWindow(draft)
+	if err != nil {
+		return err
+	}
+	if w != nil {
+		raise(w)
+		return nil
 	}
 	g, err := h.connection()
 	if err != nil {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "cmd/frostmail-wails/frontend/src/app/App.tsx and cmd/frostmail-wails/frontend/src/data/session.tsx",
+  "correction": "Preserve the mounted editor through a temporary disconnection only while Compose is open. Other windows retain their reconnect screen.",
+  "evidence": "Review of d9176c77, I1. Applying Compose recovery to the entire Lodge app left its main window visible with a dead connection. A guard disconnects the main window and checks its fallback.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/lodge/windows.test.tsx"
+}

@@ -55,12 +55,13 @@ type Draft struct {
 	SavedAt     time.Time // when that copy was written; zero before the first save
 	UpdatedAt   time.Time
 	CreatedAt   time.Time
+	Disposable  bool // the close of an untouched new Compose may discard it
 }
 
 // draftCols are the drafts columns scanDraft reads, in order.
 const draftCols = `id, account_id, kind, source_id, content_json, msgid_hdr, in_reply_to,
 	refs_json, server_uid, server_path, server_tag, pending_path, pending_tag,
-	saved_at, updated_at, created_at`
+	saved_at, updated_at, created_at, disposable`
 
 // draftSelect is the base SELECT for a full draft row.
 const draftSelect = `SELECT ` + draftCols + ` FROM drafts`
@@ -81,10 +82,10 @@ func (t *Tx) CreateDraft(ctx context.Context, d Draft) (Draft, error) {
 	}
 	var id int64
 	err = t.QueryRowContext(ctx, `INSERT INTO drafts (account_id, kind, source_id, content_json,
-		msgid_hdr, in_reply_to, refs_json, updated_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		msgid_hdr, in_reply_to, refs_json, updated_at, created_at, disposable)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		d.AccountID, d.Kind, nullInt64(d.SourceID), string(content),
-		d.MessageID, d.InReplyTo, refs, now, now).Scan(&id)
+		d.MessageID, d.InReplyTo, refs, now, now, d.Disposable).Scan(&id)
 	if err != nil {
 		return Draft{}, fmt.Errorf("create draft: %w", err)
 	}
@@ -161,6 +162,13 @@ func (t *Tx) UpdateDraftContent(ctx context.Context, id int64, c DraftContent) (
 		return Draft{}, err
 	}
 	return getDraftRow(ctx, t, id)
+}
+
+// KeepDraft prevents untouched-window cleanup from removing a draft that
+// entered the outbox, even if the send is later cancelled.
+func (t *Tx) KeepDraft(ctx context.Context, id int64) error {
+	_, err := t.ExecContext(ctx, `UPDATE drafts SET disposable = 0 WHERE id = ?`, id)
+	return err
 }
 
 // DeleteDraft returns the draft as it was, attachments and server copy
@@ -399,7 +407,7 @@ func scanDraft(row rowScanner) (Draft, error) {
 	)
 	if err := row.Scan(&dr.ID, &dr.AccountID, &dr.Kind, &sourceID, &contentJSON,
 		&dr.MessageID, &dr.InReplyTo, &refsJSON, &serverUID, &serverPath, &serverTag,
-		&pendingPath, &pendingTag, &savedAt, &updatedAt, &createdAt); err != nil {
+		&pendingPath, &pendingTag, &savedAt, &updatedAt, &createdAt, &dr.Disposable); err != nil {
 		return Draft{}, err
 	}
 	dr.SourceID = sourceID.Int64

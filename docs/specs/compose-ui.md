@@ -183,9 +183,12 @@ window.
 
 ### Saving and sending
 
-- Each edit updates the draft (`draft.update`) at most every 500 ms and on
-  close; maild saves the server copy after 5 seconds of quiet. Closing the
-  window keeps the draft; Delete Draft (Ctrl+Backspace) discards it, at
+- Edits save after 500 ms of quiet and on close. A change of account saves
+  through `draft.move`; other edits save through `draft.update`. maild saves
+  the server copy after 5 seconds of quiet. Closing the
+  window keeps saved work, including after a reload of a fresh Compose URL.
+  Only a draft maild still marks disposable is discarded automatically.
+  Delete Draft (Ctrl+Backspace) discards it, at
   once when it is empty and after a confirmation otherwise.
 - The desktop app closes a window only once its last save has ended, and
   waits for a snippet still loading first. When that save fails, the
@@ -335,10 +338,16 @@ Named pieces of text kept by maild
 - **Choosing From** ([ADR-0072](../adr/0072-choose-the-sending-account-in-new-compose.md)):
   a new message offers identities from every writable account, including
   when Compose starts from All Inboxes. Selecting another account saves the
-  current recipients, subject and body as written, including signature edits,
-  and moves the attachments with the draft. All later operations in that
-  editor use the destination draft. Replies and forwards take their source's
-  account. Replies, forwards and drafts reopened from storage offer that
+  current recipients and subject and moves the attachments with the draft.
+  The editor keeps the body as written and replaces only the untouched
+  generated signature with the new sender's signature. Editing or removing
+  the signature leaves that change in place on subsequent switches. Text
+  written elsewhere in the body stays as entered. All later operations in that
+  editor use the destination draft. In Lodge, Back returns to the view
+  before Compose, and reload opens the moved draft. On the desktop,
+  opening the destination draft again raises its existing window.
+  Replies and forwards take their source's account. Replies, forwards and
+  drafts reopened from storage offer that
   draft's own account's identities.
 - Opening a message in a Drafts mailbox opens it in a compose window.
 

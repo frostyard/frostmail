@@ -80,6 +80,13 @@ func TestDraftMoveControlsAndRetry(t *testing.T) {
 	}
 	_, err = c.Draft().Send(ctx, &api.DraftSendParams{ID: d.ID})
 	expect(err, api.CodeNotFound)
+	// A stale fresh URL can still ask for untouched-window cleanup.
+	if err := c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: moved.ID, IfUntouched: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if kept, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: moved.ID}); err != nil || kept.Content.HTML != content.HTML {
+		t.Fatalf("untouched-window cleanup changed the moved draft: %+v, %v", kept, err)
+	}
 	edit := moved.Content
 	edit.Subject = "Edited after moving"
 	if _, err := c.Draft().Update(ctx, &api.DraftUpdateParams{ID: moved.ID, Content: edit}); err != nil {
@@ -96,4 +103,36 @@ func TestDraftMoveControlsAndRetry(t *testing.T) {
 	p.AccountID = source.ID
 	_, err = reconnected.Draft().Move(ctx, p)
 	expect(err, api.CodeNotFound)
+}
+
+func TestUntouchedDraftCleanupKeepsEdits(t *testing.T) {
+	c := rpctest.Start(t).Dial(t)
+	ctx := t.Context()
+	if _, err := c.Account().Create(ctx, createParams("source@mailtest.test")); err != nil {
+		t.Fatal(err)
+	}
+	for _, edit := range []bool{false, true} {
+		d, err := c.Draft().Create(ctx, &api.DraftCreateParams{Kind: api.DraftKindNew})
+		if err != nil || d.Disposable == nil || !*d.Disposable {
+			t.Fatalf("new draft: %+v, %v", d, err)
+		}
+		if edit {
+			content := d.Content
+			content.Subject = "Saved"
+			if _, err := c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: content}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := c.Draft().Delete(ctx, &api.DraftDeleteParams{ID: d.ID, IfUntouched: ptr(true)}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: d.ID})
+		if edit {
+			if err != nil || got.Content.Subject != "Saved" {
+				t.Fatalf("cleanup lost a saved draft: %+v, %v", got, err)
+			}
+		} else if !errors.Is(err, api.ErrNotFound) {
+			t.Fatalf("untouched draft was not removed: %v", err)
+		}
+	}
 }

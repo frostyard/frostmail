@@ -163,6 +163,27 @@ func (s *Shell) OpenCompose(draftID int64, fresh bool, maild *string) error {
 	return s.h.openCompose(draftID, fresh, maild)
 }
 
+// ComposeDraft returns the draft currently associated with the calling window,
+// including after the webview restarts at its original address.
+func (s *Shell) ComposeDraft(ctx context.Context) (int64, error) {
+	w, err := window(ctx)
+	if err != nil {
+		return 0, err
+	}
+	s.h.mu.Lock()
+	defer s.h.mu.Unlock()
+	return s.h.composeIDs[w.Name()], nil
+}
+
+// MoveCompose records the current draft of the calling Compose window.
+func (s *Shell) MoveCompose(ctx context.Context, oldID, newID int64) error {
+	w, err := window(ctx)
+	if err != nil {
+		return err
+	}
+	return s.h.moveCompose(w.Name(), oldID, newID)
+}
+
 // OpenEvent opens an event in its editor window.
 func (s *Shell) OpenEvent(label string, target json.RawMessage, title string, maild *string) error {
 	return s.h.openEvent(label, target, title, maild)

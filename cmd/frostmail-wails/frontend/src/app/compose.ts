@@ -3,11 +3,12 @@
 // compose-<id>, which learns its draft from an initialization script; in a
 // browser (the dev gateway) it opens in a new tab at #/compose/<id>.
 
-import { openFrameWindow } from "../lodge/frameWindow";
+import { moveFrameDraft, openFrameWindow } from "../lodge/frameWindow";
 import { type Client, type DraftCreateParams, type DraftKind, ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 import { maildKey } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
+import { replaceComposeRole } from "../shell/role";
 
 declare global {
   interface Window {
@@ -47,6 +48,16 @@ export async function openCompose(draftId: number, fresh = false): Promise<void>
     return;
   }
   window.open(`${window.location.pathname}#/compose/${draftId}${fresh ? "?fresh" : ""}`, `compose-${draftId}`);
+}
+
+/** Keep the mounted editor and give reloads the saved draft's address. */
+export async function moveCompose(oldId: number, draftId: number): Promise<void> {
+  if (isDesktop()) {
+    replaceComposeRole(draftId);
+    await invoke("move_compose", { oldId, draftId });
+  } else {
+    moveFrameDraft(oldId, draftId);
+  }
 }
 
 /** startDraft creates a draft (a new message, or a reply or forward of sourceId) and opens it. */

@@ -101,6 +101,7 @@ export class MockCompose {
         if (!src) throw notFound(`message ${num(p.messageId)}`);
         const d = this.draft(this.create("new", src.accountId, undefined).id);
         this.opened.add(d.id);
+        d.disposable = false;
         d.content.subject = src.subject;
         d.content.to = src.to;
         d.content.html = src.html !== "" ? src.html : `<p>${src.text}</p>`;
@@ -172,6 +173,7 @@ export class MockCompose {
       }
       case "draft.delete": {
         const d = this.draft(num(p.id));
+        if (p.ifUntouched === true && d.disposable !== true) return null;
         this.drafts.delete(d.id);
         this.emit({ event: "draft.changed", data: { id: d.id, accountId: d.accountId, deleted: true } });
         return null;
@@ -290,6 +292,7 @@ export class MockCompose {
   }
 
   private touch(d: Draft): void {
+    d.disposable = false;
     d.updatedAt = new Date().toISOString();
     this.emit({ event: "draft.changed", data: { id: d.id, accountId: d.accountId, deleted: false } });
   }
@@ -303,6 +306,10 @@ export class MockCompose {
     const acct = accountId ?? src?.accountId ?? this.accounts[0]?.id;
     if (acct === undefined) throw new RPCError(ErrorCode.invalidParams, "there is no account to write from");
     const content: DraftContent = { identityId: acct, to: [], cc: [], bcc: [], subject: "", html: "<p><br></p>" };
+    if (!src) {
+      const generated = this.identityList.find((i) => i.id === content.identityId)?.signatureHtml;
+      if (generated?.trim()) content.html += `<p><br></p>${generated}`;
+    }
     if (src) {
       const escaped = selected
         .replaceAll("&", "&amp;")
@@ -339,6 +346,7 @@ export class MockCompose {
           : [],
       // An attached forward is a forward once made, as in maild.
       kind: kind === "attached" ? "forward" : kind,
+      disposable: true,
       updatedAt: new Date().toISOString(),
     };
     if (typeof sourceId === "number") d.sourceId = sourceId;
@@ -367,6 +375,7 @@ export class MockCompose {
       scheduled: false,
       attempts: 0,
     };
+    d.disposable = false;
     this.outbox.set(o.id, o);
     this.place(o, sendAt);
     return structuredClone(o);

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -184,4 +184,43 @@ describe("ComposeWindow", () => {
     expect(screen.getByRole("toolbar", { name: "Format" })).toBeTruthy();
     expect(button("Show Format Bar").getAttribute("aria-pressed")).toBe("true");
   });
+});
+
+it.each(["Send", "Close"])("allows %s after a failed attachment without another edit", async (action) => {
+  const { close, calls } = await setup({ content: { to: [{ name: "", address: "bob@x.test" }] } });
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  fireEvent.change(screen.getByLabelText("Files to attach"), {
+    target: { files: [new File([], "empty.txt")] },
+  });
+  expect((await screen.findByRole("alert")).textContent).toContain("empty.txt was not attached");
+  await waitFor(() => expect(button("Send").disabled).toBe(false));
+  fireEvent.click(button(action));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(confirm).not.toHaveBeenCalled();
+  expect(calls("draft.send")).toHaveLength(action === "Send" ? 1 : 0);
+});
+
+it("autosaves text while an upload is still pending", async () => {
+  const { mock, calls } = await setup();
+  const original = mock.call.bind(mock);
+  let finish: (() => void) | undefined;
+  vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) => {
+    if (method !== "draft.attachData") return original(method, params);
+    return new Promise((_resolve, reject) => {
+      finish = () => reject(new Error("fixture upload refused"));
+    });
+  });
+  fireEvent.change(screen.getByLabelText("Files to attach"), {
+    target: { files: [new File(["hello"], "held.txt")] },
+  });
+  try {
+    await waitFor(() => expect(finish).toBeDefined());
+    fireEvent.change(screen.getByRole("textbox", { name: "Subject" }), { target: { value: "Saved while uploading" } });
+    await waitFor(() => {
+      expect(calls("draft.update").at(-1)?.params).toMatchObject({ content: { subject: "Saved while uploading" } });
+    });
+  } finally {
+    finish?.();
+  }
 });

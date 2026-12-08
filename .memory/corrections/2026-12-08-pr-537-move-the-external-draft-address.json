@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "Compose routes and the desktop shell",
+  "correction": "When a save replaces a draft ID, change the frame address and desktop lookup while keeping the editor mounted. On restart recover the current draft from the native window registry.",
+  "evidence": "Review of d9176c77, B3. The outer Lodge route and desktop window lookup kept the old draft ID. The guards replace the outer route across repeated moves, resolve the destination to the same native window, and recover when the webview starts at its original address.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/lodge/shell.test.ts; cmd/frostmail-wails/frontend/src/app/compose.test.ts; cmd/frostmail-wails/shell_test.go"
+}

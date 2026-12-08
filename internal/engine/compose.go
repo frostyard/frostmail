@@ -76,8 +76,9 @@ func (d drafts) Create(ctx context.Context, p *api.DraftCreateParams) (*api.Draf
 		return nil, apiError(err, fmt.Sprintf("an identity of account %d", acctID))
 	}
 	dr := store.Draft{
-		AccountID: acctID,
-		Kind:      storedKind(p.Kind),
+		AccountID:  acctID,
+		Kind:       storedKind(p.Kind),
+		Disposable: true,
 		Content: store.DraftContent{
 			IdentityID: ident.ID, To: []store.Address{}, Cc: []store.Address{}, Bcc: []store.Address{},
 		},
@@ -674,6 +675,12 @@ func (d drafts) Delete(ctx context.Context, p *api.DraftDeleteParams) error {
 	}
 	var acct int64
 	err := d.DB.Tx(ctx, func(tx *store.Tx) error {
+		if p.IfUntouched != nil && *p.IfUntouched {
+			current, err := tx.GetDraft(ctx, p.ID)
+			if err != nil || !current.Disposable {
+				return err
+			}
+		}
 		dr, err := tx.DeleteDraft(ctx, p.ID)
 		if err != nil {
 			return err
@@ -687,7 +694,7 @@ func (d drafts) Delete(ctx context.Context, p *api.DraftDeleteParams) error {
 	if err != nil {
 		return apiError(err, fmt.Sprintf("draft %d", p.ID))
 	}
-	if d.Sync != nil {
+	if acct != 0 && d.Sync != nil {
 		d.Sync.Kick(acct)
 	}
 	return nil
@@ -720,6 +727,9 @@ func (d drafts) Send(ctx context.Context, p *api.DraftSendParams) (*api.OutboxIt
 			return api.Conflict("draft %d changed while preparing to send", dr.ID)
 		}
 		if err := clearFailedSends(ctx, tx, dr.ID); err != nil {
+			return err
+		}
+		if err := tx.KeepDraft(ctx, dr.ID); err != nil {
 			return err
 		}
 		item, err = tx.QueueOutbox(ctx, store.OutboxItem{
@@ -1070,6 +1080,7 @@ func toAPIDraft(d store.Draft) api.Draft {
 		Attachments: make([]api.DraftAttachment, 0, len(d.Attachments)),
 		Kind:        api.DraftKind(d.Kind),
 		UpdatedAt:   d.UpdatedAt,
+		Disposable:  &d.Disposable,
 	}
 	if d.SourceID != 0 {
 		out.SourceID = &d.SourceID

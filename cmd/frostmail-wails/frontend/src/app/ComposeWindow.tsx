@@ -16,7 +16,7 @@ import { isValidAddress } from "../lib/addressParse";
 import { appLocale } from "../lib/calendarDates";
 import { sendChoices } from "../lib/later";
 import { uploadFile } from "../lib/upload";
-import { closeFrameWindow, moveFrameDraft } from "../lodge/frameWindow";
+import { closeFrameWindow } from "../lodge/frameWindow";
 import type { Client, Draft, DraftAttachment, DraftContent, DraftMoveParams, Identity } from "../rpc/gen/api";
 import { CodeNotConnected, RPCError } from "../rpc/transport";
 import { filesAsBytes, remoteMaild } from "../rpc/transport/wails";
@@ -24,6 +24,7 @@ import { invoke, isDesktop } from "../shell/core";
 import { ask, open as openFiles } from "../shell/dialog";
 import { FILES_DROPPED, listen, QUITTING } from "../shell/event";
 import { getCurrentWindow } from "../shell/window";
+import { moveCompose } from "./compose";
 import {
   activeFormats,
   composeExtensions,
@@ -34,6 +35,7 @@ import {
   toEditorHTML,
   toMailHTML,
 } from "./composeEditor";
+import { GeneratedSignature, replaceGeneratedSignature } from "./composeSignature";
 import { inlineImage, MAX_DRAFT_BYTES, TOO_LARGE_DRAFT } from "./inlineImage";
 import { openSettings } from "./settings";
 import { useSnippets } from "./useSnippets";
@@ -70,7 +72,7 @@ export function ComposeWindow(props: { draftId: number; fresh: boolean }) {
       </div>
     );
   }
-  return <Composer client={client} initial={draft} fresh={fresh} />;
+  return <Composer client={client} initial={draft} fresh={fresh && draft.disposable === true} />;
 }
 
 function message(err: unknown): string {
@@ -120,6 +122,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
+  const attachmentWork = useRef<Promise<void>>(Promise.resolve());
 
   // A transport failure can lose a committed move's reply. Recover its ID
   // with the original request before applying any newer edits.
@@ -129,8 +132,8 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
       try {
         const { id, accountId } = await client.draft.move(params);
         currentDraft.current = { id, accountId };
-        moveFrameDraft(params.id, id);
         attemptedMove.current = null;
+        await moveCompose(params.id, id).catch((err: unknown) => setError(message(err)));
       } catch (err) {
         if (err instanceof RPCError && err.code !== CodeNotConnected) attemptedMove.current = null;
         throw err;
@@ -146,21 +149,24 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     clearTimeout(timer.current);
     if (!dirty.current) return saving.current;
     dirty.current = false;
+    const attachmentsBeforeSave = attachmentWork.current;
     const next = saving.current.then(async () => {
       const content = latest.current;
       try {
         const retry = attemptedMove.current;
-        if (retry) {
-          await move(retry);
-          if (retry.content === content) return true;
+        if (retry) await move(retry);
+        if (retry?.content !== content) {
+          const { id, accountId } = currentDraft.current;
+          const target = identities.find((i) => i.id === content.identityId)?.accountId ?? accountId;
+          if (canMove && target !== accountId) {
+            // Only changing the draft ID must wait for earlier attachments.
+            await attachmentsBeforeSave;
+            await move({ id, accountId: target, content });
+          } else {
+            await client.draft.update({ id, content });
+          }
         }
-        const { id, accountId } = currentDraft.current;
-        const target = identities.find((i) => i.id === content.identityId)?.accountId ?? accountId;
-        if (canMove && target !== accountId) {
-          await move({ id, accountId: target, content });
-        } else {
-          await client.draft.update({ id, content });
-        }
+        setError((error) => (error.startsWith("The draft was not saved: ") ? "" : error));
         return true;
       } catch (err) {
         dirty.current = true;
@@ -177,8 +183,12 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   // maild sends, and keeps, the draft it holds, not the one on screen.
   const saved = useCallback(async (): Promise<boolean> => {
     for (;;) {
-      if (!(await flush())) return false;
-      if (!dirty.current) return true;
+      const contentSave = flush();
+      if (!(await contentSave)) return false;
+      const pendingAttachments = attachmentWork.current;
+      await pendingAttachments;
+      if (!dirty.current && contentSave === saving.current && pendingAttachments === attachmentWork.current)
+        return true;
     }
   }, [flush]);
 
@@ -205,8 +215,10 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     flushOnExit.current = flush;
     savedOnQuit.current = saved;
   }, [flush, saved]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry only when the connection is replaced
+  const previousClient = useRef(client);
   useEffect(() => {
+    if (client === previousClient.current) return;
+    previousClient.current = client;
     let live = true;
     void saving.current.then(() => {
       if (live && dirty.current) void flushOnExit.current();
@@ -233,7 +245,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   }, []);
 
   const editor = useEditor({
-    extensions: composeExtensions(),
+    extensions: [...composeExtensions(), ...(canMove ? [GeneratedSignature] : [])],
     content: toEditorHTML(initial.content.html),
     autofocus: initial.content.to.length > 0 ? "start" : false,
     editorProps: {
@@ -285,20 +297,19 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     recipients.length > 0 &&
     recipients.every((a) => isValidAddress(a.address));
 
-  const withDraft = useCallback(
-    <T,>(operation: (id: number) => Promise<T>): Promise<T> => {
-      const task = saving.current.then(async () => {
-        if (attemptedMove.current) await move(attemptedMove.current);
-        return operation(currentDraft.current.id);
-      });
-      saving.current = task.then(
-        () => true,
-        () => true,
-      );
-      return task;
-    },
-    [move],
-  );
+  const withDraft = useCallback(<T,>(operation: (id: number) => Promise<T>): Promise<T> => {
+    // Take the current save before queuing this attachment. A later move
+    // can wait for this operation without waiting on itself.
+    const task = Promise.all([saving.current, attachmentWork.current]).then(() => {
+      if (attemptedMove.current) throw new Error("The sending account change has not been confirmed");
+      return operation(currentDraft.current.id);
+    });
+    attachmentWork.current = task.then(
+      () => undefined,
+      () => undefined,
+    );
+    return task;
+  }, []);
 
   const attachPaths = useCallback(
     (paths: string[]) => {
@@ -445,7 +456,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const close = useCallback(async () => {
     if (props.fresh && !touched.current) {
       clearTimeout(timer.current);
-      await client.draft.delete({ id: currentDraft.current.id }).catch(() => {});
+      await client.draft.delete({ id: currentDraft.current.id, ifUntouched: true }).catch(() => {});
     } else if (!(await saved())) {
       // Closing would lose what maild did not take: the user says so first.
       const text = "The latest changes to this draft were not saved. Close the window and lose them?";
@@ -579,7 +590,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
       <ComposeHeader
         content={content}
         identities={fromOptions}
-        fromDisabled={busy}
+        fromDisabled={busy || (canMove && !editor)}
         fromLabel={(identity) => {
           const sameAddress = fromOptions.some(
             (i) => i.accountId !== identity.accountId && i.email.toLowerCase() === identity.email.toLowerCase(),
@@ -588,7 +599,13 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
           return sameAddress && account ? `${account.kind}, ${account.email}` : undefined;
         }}
         showBcc={showBcc}
-        onChange={change}
+        onChange={(patch) => {
+          if (editor && canMove && patch.identityId !== undefined && patch.identityId !== latest.current.identityId) {
+            const identity = identities.find((item) => item.id === patch.identityId);
+            if (identity) replaceGeneratedSignature(editor, identity.signatureHtml);
+          }
+          change(patch);
+        }}
         suggest={suggest}
         autoFocusTo={initial.content.to.length === 0}
       />

@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/frostyard/frostmail/internal/config"
 )
@@ -53,6 +54,54 @@ func TestShellMethods(t *testing.T) {
 	}
 	if !slices.Equal(called, bound) {
 		t.Errorf("the page calls %v\nShell has    %v", called, bound)
+	}
+}
+
+type namedComposeWindow struct {
+	application.Window
+	name string
+}
+
+func (w *namedComposeWindow) Name() string { return w.name }
+
+func TestComposeWindowFollowsRepeatedDraftMoves(t *testing.T) {
+	h := newHost(nil, nil)
+	w := &namedComposeWindow{name: "compose-1"}
+	h.open[w.name] = w
+	h.composeIDs[w.name] = 1
+	s := &Shell{h: h}
+	ctx := context.WithValue(t.Context(), application.WindowKey, w)
+
+	for _, pair := range [][2]int64{{1, 2}, {2, 3}} {
+		from, to := pair[0], pair[1]
+		if err := s.MoveCompose(ctx, from, to); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.MoveCompose(ctx, from, to); err != nil {
+			t.Fatalf("repeating the registration: %v", err)
+		}
+		if got, _ := h.composeWindow(from); got != nil {
+			t.Fatalf("draft %d still finds the editor", from)
+		}
+		if got, err := h.composeWindow(to); got != w || err != nil {
+			t.Fatalf("draft %d resolves to %v, %v", to, got, err)
+		}
+	}
+
+	if id, err := s.ComposeDraft(ctx); id != 3 || err != nil {
+		t.Fatalf("webview recovery got draft %d, %v; want 3", id, err)
+	}
+	if err := s.MoveCompose(ctx, 1, 4); err == nil {
+		t.Fatal("a stale move displaced the editor's current draft")
+	}
+	if got := h.composeWindows(); !slices.Equal(got, []string{w.name}) {
+		t.Fatalf("Quit no longer tracks the same native window: %v", got)
+	}
+	// Keep one other window so the fixture can close Compose without an app.
+	h.open[mainWindow] = &namedComposeWindow{name: mainWindow}
+	h.closed(w.name)
+	if got, err := h.composeWindow(3); got != nil || err != nil {
+		t.Fatalf("closed editor remains registered: %v, %v", got, err)
 	}
 }
 
