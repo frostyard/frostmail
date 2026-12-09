@@ -90,6 +90,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 
 ### Design
 
+- [Product vision](design/vision.md): intended users, experience and scope
 - [Overview](design/overview.md): the entry point
 - [Storage](design/storage.md)
 - [Sync engine](design/sync.md)
