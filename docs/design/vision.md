@@ -1,7 +1,6 @@
 # Product vision
 
-Status: Approved by the product owner on 2026-12-09. The merged pull request
-that adds this file is the approval record.
+Status: Approved 2026-12-09
 
 ## Who it serves
 
