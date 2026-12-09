@@ -135,8 +135,34 @@ func TestReconcileCountedUIDValidityResetAddsNoNewMail(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	var seq int64
+	for _, e := range h.hub.Recent(activity.MaxRecent) {
+		seq = max(seq, e.Seq)
+	}
 	if n := h.reconcile(t); n != 0 {
 		t.Fatalf("a UIDVALIDITY reset reported %d new messages, want 0", n)
+	}
+	// The reset must really resync the mailbox, not only report nothing:
+	// the two messages are back in the store, and the pass records its
+	// MailboxSynced with them.
+	uids, err := h.db.MailboxUIDs(t.Context(), h.mb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(uids) != 2 {
+		t.Fatalf("the reset left %d messages in the store, want 2", len(uids))
+	}
+	synced := false
+	for _, e := range h.hub.Recent(activity.MaxRecent) {
+		if e.Seq > seq && e.Kind == api.ActivityKindMailboxsynced {
+			if e.Added == nil || *e.Added != 2 {
+				t.Fatalf("the MailboxSynced after the reset reports %v added, want 2", e.Added)
+			}
+			synced = true
+		}
+	}
+	if !synced {
+		t.Fatal("no MailboxSynced entry after the UIDVALIDITY reset")
 	}
 }
 
@@ -146,11 +172,16 @@ func TestReconcileCountedSkipsAMissingFetchedUID(t *testing.T) {
 	mem, drop := imapxtest.StartMemDropHeaders(t)
 	appendMessage(t, mem, "One", "one")
 	h := newCountedHarness(t, mem)
-	h.reconcile(t) // the first sync is TestReconcileCountedCountsOnlyNewMail's
+	h.reconcile(t) // the first sync is TestReconcileCountedFirstSyncAddsNoNewMail's
 
 	appendMessage(t, mem, "Two", "two")
 	drop.Drop(1)
 	if n := h.reconcile(t); n != 0 {
 		t.Fatalf("a missing fetched UID counted %d new messages, want 0", n)
+	}
+	// The drop must have been used: the pass really asked the server for
+	// the new UID and got nothing, rather than never asking for it.
+	if got := drop.Dropped(); got != 1 {
+		t.Fatalf("the fixture dropped %d header fetches, want the one targeted fetch dropped", got)
 	}
 }
