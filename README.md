@@ -129,6 +129,8 @@ The authenticated Firefox test of Lodge's mail app (`dev/lodge/ui-smoke.py`) is 
 
 ## Where to go next
 
+- [docs/design/vision.md](docs/design/vision.md): who Frostmail is for and
+  the experience it should deliver.
 - [AGENTS.md](AGENTS.md): the rules for agents and contributors.
 - [docs/README.md](docs/README.md): the decisions, designs, specs and plans.
 - [SECURITY.md](SECURITY.md): report a vulnerability privately.
