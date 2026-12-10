@@ -1185,6 +1185,13 @@ export interface Draft {
   sourceId?: number;
   kind: DraftKind;
   updatedAt: string /* RFC 3339 */;
+  /**
+   * True while an untouched newly created Compose may discard this draft on
+   * close.
+   */
+  disposable?: boolean;
+  /** Previous draft ID when an account move created this draft. */
+  movedFrom?: number;
 }
 
 /** Params of draft.create. */
@@ -1237,6 +1244,13 @@ export interface DraftUpdateParams {
   content: DraftContent;
 }
 
+/** Params of draft.move. */
+export interface DraftMoveParams {
+  id: number;
+  accountId: number;
+  content: DraftContent;
+}
+
 /** Params of draft.attach. */
 export interface DraftAttachParams {
   id: number;
@@ -1271,6 +1285,8 @@ export interface DraftDetachParams {
 /** Params of draft.delete. */
 export interface DraftDeleteParams {
   id: number;
+  /** Discard only a disposable draft. A saved draft is kept. */
+  ifUntouched?: boolean;
 }
 
 /** Params of draft.send. */
@@ -1331,6 +1347,17 @@ export interface DraftClient {
    */
   update(params: DraftUpdateParams): Promise<Draft>;
   /**
+   * Save a new message's content and move it to a different writable account,
+   * retaining attachments. Returns a new draft ID. Retrying with the original
+   * ID and destination returns the result without applying content again. The
+   * caller can then save any further edits. If the original server refuses an
+   * ownership lookup, maild keeps any uncertain copy, records it in Activity,
+   * and settles that cleanup without waiting for the seven-day retry limit. A
+   * refusal to delete an already proven copy still follows the usual retry
+   * policy.
+   */
+  move(params: DraftMoveParams): Promise<Draft>;
+  /**
    * Attach a local file; maild copies it, so later changes to the file do not
    * matter.
    */
@@ -1368,6 +1395,7 @@ function draftClient(t: Transport): DraftClient {
     list: (params = {}) => t.call<Draft[]>("draft.list", params),
     unsaved: (params = {}) => t.call<Draft[]>("draft.unsaved", params),
     update: (params) => t.call<Draft>("draft.update", params),
+    move: (params) => t.call<Draft>("draft.move", params),
     attach: (params) => t.call<DraftAttachment>("draft.attach", params),
     attachData: (params) => t.call<DraftUpload>("draft.attachData", params),
     detach: (params) => t.call<null>("draft.detach", params).then(() => undefined),
@@ -3546,6 +3574,7 @@ export const METHODS = [
   "draft.list",
   "draft.unsaved",
   "draft.update",
+  "draft.move",
   "draft.attach",
   "draft.attachData",
   "draft.detach",

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "Desktop Compose window ownership",
+  "correction": "Use the moved draft’s previous ID to find its original editor while the move reply is in flight. Wait for editor registration before saving further edits to the replacement.",
+  "evidence": "PR #537 at 6c6a635d could open a second editor before the original registered the replacement. TestOpenMovedDraftBeforeEditorRegistersReplacement opens the published destination during that interval.",
+  "promoted_to": "cmd/frostmail-wails/shell_test.go"
+}

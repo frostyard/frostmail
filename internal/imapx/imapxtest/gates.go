@@ -1,6 +1,8 @@
 package imapxtest
 
 import (
+	"io"
+	"strings"
 	"sync"
 	"testing"
 
@@ -12,9 +14,10 @@ import (
 // them. A test arms a hold just before the command it means to catch, and so
 // interleaves maild's work with a change on the server deterministically.
 type Gates struct {
-	mu         sync.Mutex
-	appendHold *Hold
-	fetchHold  *Hold
+	mu               sync.Mutex
+	appendHold       *Hold
+	fetchHold        *Hold
+	refuseCopySearch bool
 }
 
 // Hold is one held command: Reached is closed when the server has taken the
@@ -24,10 +27,28 @@ type Hold struct {
 	release chan struct{}
 	once    sync.Once // closes release
 	reached sync.Once // closes Reached
+	refused bool      // read after release closes
+	dropped bool      // read after release closes
 }
 
 // Release lets the held command run.
 func (h *Hold) Release() { h.once.Do(func() { close(h.release) }) }
+
+// RefuseAppend releases a held APPEND with a tagged NO.
+func (h *Hold) RefuseAppend() {
+	h.once.Do(func() {
+		h.refused = true
+		close(h.release)
+	})
+}
+
+// DropAppend disconnects a held APPEND without giving the client a reply.
+func (h *Hold) DropAppend() {
+	h.once.Do(func() {
+		h.dropped = true
+		close(h.release)
+	})
+}
 
 // HoldAppend holds the next APPEND at the server, after it has read the
 // command and before it runs it.
@@ -46,6 +67,13 @@ func (g *Gates) HoldFetch() *Hold {
 	defer g.mu.Unlock()
 	g.fetchHold = &Hold{Reached: make(chan struct{}), release: make(chan struct{})}
 	return g.fetchHold
+}
+
+// RefuseCopySearch makes the next ownership-tag search return a tagged NO.
+func (g *Gates) RefuseCopySearch() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.refuseCopySearch = true
 }
 
 func (g *Gates) takeAppend() *Hold {
@@ -67,9 +95,9 @@ func (g *Gates) currentFetch() *Hold {
 func StartMemFullGated(t testing.TB) (*Mem, *Gates) {
 	t.Helper()
 	gates := &Gates{}
-	m := startMemWith(t, imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}, imap.CapUIDPlus: {}, imap.CapESearch: {}},
-		func(s imapserver.Session) imapserver.Session {
-			return &holdSession{Session: s, gates: gates}
+	m := startMemConn(t, imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}, imap.CapUIDPlus: {}, imap.CapESearch: {}},
+		func(c *imapserver.Conn, s imapserver.Session) imapserver.Session {
+			return &holdSession{Session: s, gates: gates, conn: c}
 		})
 	return m, gates
 }
@@ -77,6 +105,7 @@ func StartMemFullGated(t testing.TB) (*Mem, *Gates) {
 type holdSession struct {
 	imapserver.Session
 	gates *Gates
+	conn  *imapserver.Conn
 }
 
 func (s *holdSession) Append(mailbox string, r imap.LiteralReader, options *imap.AppendOptions) (*imap.AppendData, error) {
@@ -84,8 +113,34 @@ func (s *holdSession) Append(mailbox string, r imap.LiteralReader, options *imap
 	if hold != nil {
 		close(hold.Reached)
 		<-hold.release
+		if hold.dropped {
+			_ = s.conn.NetConn().Close()
+			return nil, io.EOF
+		}
+		if hold.refused {
+			if _, err := io.Copy(io.Discard, r); err != nil {
+				return nil, err
+			}
+			return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "test APPEND refusal"}
+		}
 	}
 	return s.Session.Append(mailbox, r, options)
+}
+
+func (s *holdSession) Search(kind imapserver.NumKind, criteria *imap.SearchCriteria, options *imap.SearchOptions) (*imap.SearchData, error) {
+	for _, header := range criteria.Header {
+		if strings.EqualFold(header.Key, "X-Frostmail-Copy") {
+			s.gates.mu.Lock()
+			refuse := s.gates.refuseCopySearch
+			s.gates.refuseCopySearch = false
+			s.gates.mu.Unlock()
+			if refuse {
+				return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "test copy SEARCH refusal"}
+			}
+			break
+		}
+	}
+	return s.Session.Search(kind, criteria, options)
 }
 
 func (s *holdSession) Fetch(w *imapserver.FetchWriter, numSet imap.NumSet, options *imap.FetchOptions) error {

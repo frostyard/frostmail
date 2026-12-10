@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "Draft copy cleanup during sender changes",
+  "correction": "Settle cleanup when a source APPEND disconnects and replay finds no owned copy. Keep uncertain copies, report them in Activity, and release the folder operation guard.",
+  "evidence": "PR #537 at 6c6a635d retained move cleanup after an empty search for up to seven days. TestLostDraftAppendDoesNotHoldMailboxChanges drops the IMAP connection during APPEND and checks Activity and server-side rename and delete.",
+  "promoted_to": "internal/mailsync/mailboxes_test.go"
+}

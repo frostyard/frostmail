@@ -638,7 +638,7 @@ func (a *actor) replay(ctx context.Context, cmd conn) error {
 		case errors.Is(err, errAfterListing):
 			continue // stays queued for the replay after the first full pass
 		case errors.Is(err, errDraftCopyDeferred):
-			if err := a.deferDraftCopy(ctx, op); err != nil {
+			if err := a.deferDraftCopy(ctx, op, errors.Is(err, errDraftCopyProofRefused)); err != nil {
 				return err
 			}
 			continue // healthy refusal: keep it and go on to the next op

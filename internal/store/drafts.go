@@ -54,12 +54,15 @@ type Draft struct {
 	SavedAt     time.Time // when that copy was written; zero before the first save
 	UpdatedAt   time.Time
 	CreatedAt   time.Time
+	MovedFrom   int64 // previous draft ID when an account move created this one
+	Disposable  bool  // the close of an untouched new Compose may discard it
 }
 
 // draftCols are the drafts columns scanDraft reads, in order.
 const draftCols = `id, account_id, kind, source_id, content_json, msgid_hdr, in_reply_to,
 	refs_json, server_uid, server_path, server_tag, pending_path, pending_tag,
-	saved_at, updated_at, created_at`
+	saved_at, updated_at, created_at, disposable,
+	COALESCE((SELECT old_id FROM draft_moves WHERE new_id = drafts.id), 0)`
 
 // draftSelect is the base SELECT for a full draft row.
 const draftSelect = `SELECT ` + draftCols + ` FROM drafts`
@@ -80,10 +83,10 @@ func (t *Tx) CreateDraft(ctx context.Context, d Draft) (Draft, error) {
 	}
 	var id int64
 	err = t.QueryRowContext(ctx, `INSERT INTO drafts (account_id, kind, source_id, content_json,
-		msgid_hdr, in_reply_to, refs_json, updated_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		msgid_hdr, in_reply_to, refs_json, updated_at, created_at, disposable)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 		d.AccountID, d.Kind, nullInt64(d.SourceID), string(content),
-		d.MessageID, d.InReplyTo, refs, now, now).Scan(&id)
+		d.MessageID, d.InReplyTo, refs, now, now, d.Disposable).Scan(&id)
 	if err != nil {
 		return Draft{}, fmt.Errorf("create draft: %w", err)
 	}
@@ -160,6 +163,13 @@ func (t *Tx) UpdateDraftContent(ctx context.Context, id int64, c DraftContent) (
 		return Draft{}, err
 	}
 	return getDraftRow(ctx, t, id)
+}
+
+// KeepDraft prevents untouched-window cleanup from removing a draft that
+// entered the outbox, even if the send is later cancelled.
+func (t *Tx) KeepDraft(ctx context.Context, id int64) error {
+	_, err := t.ExecContext(ctx, `UPDATE drafts SET disposable = 0 WHERE id = ?`, id)
+	return err
 }
 
 // DeleteDraft returns the draft as it was, attachments and server copy
@@ -398,7 +408,7 @@ func scanDraft(row rowScanner) (Draft, error) {
 	)
 	if err := row.Scan(&dr.ID, &dr.AccountID, &dr.Kind, &sourceID, &contentJSON,
 		&dr.MessageID, &dr.InReplyTo, &refsJSON, &serverUID, &serverPath, &serverTag,
-		&pendingPath, &pendingTag, &savedAt, &updatedAt, &createdAt); err != nil {
+		&pendingPath, &pendingTag, &savedAt, &updatedAt, &createdAt, &dr.Disposable, &dr.MovedFrom); err != nil {
 		return Draft{}, err
 	}
 	dr.SourceID = sourceID.Int64
@@ -458,4 +468,38 @@ func oneRow(res sql.Result, what string) error {
 		return fmt.Errorf("%s: %w", what, ErrNotFound)
 	}
 	return nil
+}
+
+// MoveDraft creates the replacement row and transfers its attachments,
+// preserving their IDs and blobs. The caller accounts for the old copies
+// and outbox rows in the same transaction.
+func (t *Tx) MoveDraft(ctx context.Context, oldID int64, replacement Draft) (Draft, error) {
+	next, err := t.CreateDraft(ctx, replacement)
+	if err != nil {
+		return Draft{}, err
+	}
+	if _, err := t.ExecContext(ctx, `UPDATE draft_attachments SET draft_id = ? WHERE draft_id = ?`, next.ID, oldID); err != nil {
+		return Draft{}, fmt.Errorf("move draft attachments: %w", err)
+	}
+	if _, err := t.ExecContext(ctx, `INSERT INTO draft_moves (old_id, new_id) VALUES (?, ?)`, oldID, next.ID); err != nil {
+		return Draft{}, fmt.Errorf("record draft move: %w", err)
+	}
+	if _, err := t.DeleteDraft(ctx, oldID); err != nil {
+		return Draft{}, err
+	}
+	return t.GetDraft(ctx, next.ID)
+}
+
+// MovedDraft recovers the result of a move whose reply might have been lost.
+func (t *Tx) MovedDraft(ctx context.Context, oldID, accountID int64) (Draft, error) {
+	var id int64
+	err := t.QueryRowContext(ctx, `SELECT d.id FROM draft_moves m JOIN drafts d ON d.id = m.new_id
+		WHERE m.old_id = ? AND d.account_id = ?`, oldID, accountID).Scan(&id)
+	if err == sql.ErrNoRows {
+		return Draft{}, ErrNotFound
+	}
+	if err != nil {
+		return Draft{}, fmt.Errorf("find moved draft: %w", err)
+	}
+	return t.GetDraft(ctx, id)
 }

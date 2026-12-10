@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "cmd/frostmail-wails/frontend/src/app/composeSignature.ts",
+  "correction": "On a new Compose sender switch, replace the untouched generated signature by editor position. Keep a signature the user edited or removed, and leave matching body text alone.",
+  "evidence": "Review of d9176c77, I2, and Brian's decision on 2026-12-08. Keeping every existing signature left the original account's signature on a new sender. The guard switches before edits, after body typing with identical text and an attachment, and after editing or removing the signature.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.from.test.tsx"
+}

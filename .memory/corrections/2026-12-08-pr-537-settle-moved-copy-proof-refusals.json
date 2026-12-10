@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "Draft copy cleanup for account moves",
+  "correction": "Treat a refused ownership lookup for a moved draft as an unproven copy. Record it in Activity and release the folder guard. Keep the usual retries after transport errors and refusals of proven deletion.",
+  "evidence": "PR #537 at c632f4b5 deferred moved-copy ownership refusals. TestMovedDraftProofRefusalDoesNotHoldMailboxChanges rejects SEARCH after reconnect and observes the preserved copy, Activity, rename, and delete. Gmail replay tests cover SELECT, SEARCH, FETCH, and EXPUNGE refusals.",
+  "promoted_to": "internal/mailsync/mailboxes_test.go"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "internal/engine/compose.go and cmd/frostmail-wails/frontend/src/app/ComposeWindow.tsx",
+  "correction": "Check persisted eligibility in the discard transaction when a window closes untouched. A fresh URL is not authority to delete saved work.",
+  "evidence": "Disposable Lodge Firefox fixture: reloading the moved draft at a fresh URL then closing without further edits deleted the stored body and attachment. The guards render that stale address and also call the conditional delete directly on a moved draft.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.from.test.tsx and internal/engine/draft_move_test.go"
+}

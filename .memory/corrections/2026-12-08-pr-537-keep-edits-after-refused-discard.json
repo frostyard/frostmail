@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "Compose deletion during sender changes",
+  "correction": "Clear dirty state only after a successful explicit draft deletion. Preserve newer edits and move recovery if deletion is refused.",
+  "evidence": "PR #537 at 6c6a635d cleared the dirty flag before deletion. The Compose sender recovery test refuses deletion while the original move reply is lost and checks that the newer subject is saved after reconnect.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.from.test.tsx"
+}

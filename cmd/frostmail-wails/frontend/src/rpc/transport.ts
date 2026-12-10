@@ -9,7 +9,7 @@ import type { Transport as RpcTransport } from "@frostyard/lodge-client/rpc";
 import type { Event } from "./gen/api";
 
 export type { EventEnvelope } from "@frostyard/lodge-client/rpc";
-export { JsonRpcSession, RPCError } from "@frostyard/lodge-client/rpc";
+export { CodeNotConnected, JsonRpcSession, RPCError } from "@frostyard/lodge-client/rpc";
 
 /** Transport is what the app's client calls, with maild's events typed. */
 export interface Transport {

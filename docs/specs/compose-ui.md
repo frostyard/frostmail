@@ -51,8 +51,7 @@ window.
     `--text-secondary`, hover `--selection-inactive`, a tooltip naming the
     action and its shortcut.
 - **Header (`ComposeHeader`):** rows in this order: To, Cc, Bcc (only while
-  Bcc is shown), Subject, From (only when the account has more than one
-  identity). Each row is at least 30 high with a 1px `--separator` bottom,
+  Bcc is shown), Subject, From (when several identities are offered). Each row is at least 30 high with a 1px `--separator` bottom,
   16px left padding and 16px right padding; a 64px label column holds the
   label ("To:", "Cc:", "Bcc:", "Subject:", "From:") right-aligned in 13/18
   `--text-secondary` with 8px space after it.
@@ -184,10 +183,17 @@ window.
 
 ### Saving and sending
 
-- Each edit updates the draft (`draft.update`) at most every 500 ms and on
-  close; maild saves the server copy after 5 seconds of quiet. Closing the
-  window keeps the draft; Delete Draft (Ctrl+Backspace) discards it, at
-  once when it is empty and after a confirmation otherwise.
+- Edits save after 500 ms of quiet and on close. A change of account saves
+  through `draft.move`; other edits save through `draft.update`. maild saves
+  the server copy after 5 seconds of quiet. Closing the
+  window keeps saved work, including after a reload of a fresh Compose URL.
+  Only a draft maild still marks disposable is discarded automatically.
+  Delete Draft (Ctrl+Backspace) asks for confirmation when the draft is
+  nonempty. Compose saves current edits before requesting deletion and
+  pauses editing while deletion is outstanding. If deletion is refused,
+  the saved draft remains available, even after closing the editor. If the
+  reply is lost, Compose reads the draft by ID and treats an absent draft
+  as successfully deleted.
 - The desktop app closes a window only once its last save has ended, and
   waits for a snippet still loading first. When that save fails, the
   window stays open and says "The draft was not saved", with a sheet
@@ -330,16 +336,25 @@ Named pieces of text kept by maild
   asks `draft.create` for that account, when the account can send. From
   All Inboxes, a smart mailbox, a role's mailboxes (All Sent), Flagged
   and the VIPs, which span accounts, it names none, and maild takes the
-  first account. A compose window offers only its draft's account's
-  identities in From, so this is how another account is chosen for a new
-  message; a reply or a forward takes its source's account.
-  **A read-only account is never chosen:** maild refuses to send its
-  draft (`account N is read-only`), and From could not leave it. From a
-  read-only account's mailbox the message is the first account's; when
-  the first account is read-only, from any source, it is the first
-  account's that can send. With no account that can send, Compose names
-  none, and the draft it opens cannot be sent. Whether From should list every account's
-  addresses, as Mail's does, is not decided (frostmail#495).
+  first writable account when one exists. From a read-only account's mailbox
+  the same fallback applies. With no writable accounts the draft stays local
+  and Send is disabled.
+- **Choosing From** ([ADR-0072](../adr/0072-choose-the-sending-account-in-new-compose.md)):
+  a new message offers identities from every writable account, including
+  when Compose starts from All Inboxes. Selecting another account saves the
+  current recipients and subject and moves the attachments with the draft.
+  The editor keeps the body as written and replaces only the untouched
+  generated signature with the new sender's signature. Editing or removing
+  the signature leaves that change in place on subsequent switches. Text
+  written elsewhere in the body stays as entered. All later operations in that
+  editor use the destination draft. In Lodge, Back returns to the view
+  before Compose, and reload opens the moved draft. On the desktop,
+  opening the destination draft again raises the original editor, even while
+  it is still waiting for the move reply. A standalone popup updates its
+  address and window name when the move succeeds.
+  Replies and forwards take their source's account. Replies, forwards and
+  drafts reopened from storage offer that
+  draft's own account's identities.
 - Opening a message in a Drafts mailbox opens it in a compose window.
 
 ### Keyboard (compose window)

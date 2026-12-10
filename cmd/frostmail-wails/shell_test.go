@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/frostyard/frostmail/internal/config"
 )
@@ -53,6 +54,91 @@ func TestShellMethods(t *testing.T) {
 	}
 	if !slices.Equal(called, bound) {
 		t.Errorf("the page calls %v\nShell has    %v", called, bound)
+	}
+}
+
+type namedComposeWindow struct {
+	application.Window
+	name string
+}
+
+func (w *namedComposeWindow) Name() string { return w.name }
+
+type focusComposeWindow struct {
+	namedComposeWindow
+	focused int
+}
+
+func (*focusComposeWindow) UnMinimise()                {}
+func (w *focusComposeWindow) Show() application.Window { return w }
+func (w *focusComposeWindow) Focus()                   { w.focused++ }
+
+func TestOpenMovedDraftBeforeEditorRegistersReplacement(t *testing.T) {
+	h := newHost(func(string) string { return "" }, nil)
+	w := &focusComposeWindow{namedComposeWindow: namedComposeWindow{name: "compose-1"}}
+	h.open[w.name] = w
+	h.composeIDs[w.name] = 1
+	s := &Shell{h: h}
+	ctx := context.WithValue(t.Context(), application.WindowKey, w)
+
+	// maild has published draft 2 while the original page still owns
+	// draft 1 and can have newer edits queued behind its move.
+	old := int64(1)
+	if err := s.OpenCompose(2, false, nil, &old); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.open) != 1 || w.focused != 1 {
+		t.Fatalf("opening the replacement did not focus the original editor: windows=%d, focused=%d", len(h.open), w.focused)
+	}
+	if err := s.MoveCompose(ctx, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.OpenCompose(2, false, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := s.ComposeDraft(ctx); id != 2 || err != nil || len(h.open) != 1 || w.focused != 2 {
+		t.Fatalf("original editor did not retain ownership: id=%d, err=%v, windows=%d, focused=%d", id, err, len(h.open), w.focused)
+	}
+}
+
+func TestComposeWindowFollowsRepeatedDraftMoves(t *testing.T) {
+	h := newHost(nil, nil)
+	w := &namedComposeWindow{name: "compose-1"}
+	h.open[w.name] = w
+	h.composeIDs[w.name] = 1
+	s := &Shell{h: h}
+	ctx := context.WithValue(t.Context(), application.WindowKey, w)
+
+	for _, pair := range [][2]int64{{1, 2}, {2, 3}} {
+		from, to := pair[0], pair[1]
+		if err := s.MoveCompose(ctx, from, to); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.MoveCompose(ctx, from, to); err != nil {
+			t.Fatalf("repeating the registration: %v", err)
+		}
+		if got, _ := h.composeWindow(from, nil); got != nil {
+			t.Fatalf("draft %d still finds the editor", from)
+		}
+		if got, err := h.composeWindow(to, nil); got != w || err != nil {
+			t.Fatalf("draft %d resolves to %v, %v", to, got, err)
+		}
+	}
+
+	if id, err := s.ComposeDraft(ctx); id != 3 || err != nil {
+		t.Fatalf("webview recovery got draft %d, %v; want 3", id, err)
+	}
+	if err := s.MoveCompose(ctx, 1, 4); err == nil {
+		t.Fatal("a stale move displaced the editor's current draft")
+	}
+	if got := h.composeWindows(); !slices.Equal(got, []string{w.name}) {
+		t.Fatalf("Quit no longer tracks the same native window: %v", got)
+	}
+	// Keep one other window so the fixture can close Compose without an app.
+	h.open[mainWindow] = &namedComposeWindow{name: mainWindow}
+	h.closed(w.name)
+	if got, err := h.composeWindow(3, nil); got != nil || err != nil {
+		t.Fatalf("closed editor remains registered: %v, %v", got, err)
 	}
 }
 

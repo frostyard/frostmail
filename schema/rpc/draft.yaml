@@ -45,6 +45,8 @@ types:
       - {name: sourceId, type: int, optional: true, doc: "The message this draft replies to or forwards."}
       - {name: kind, type: DraftKind}
       - {name: updatedAt, type: time}
+      - {name: disposable, type: bool, optional: true, doc: "True while an untouched newly created Compose may discard this draft on close."}
+      - {name: movedFrom, type: int, optional: true, doc: "Previous draft ID when an account move created this draft."}
 methods:
   - name: create
     doc: >-
@@ -112,6 +114,23 @@ methods:
     errors: [notFound, invalidParams]
     callers: [local, session, agent]
     scope: write
+  - name: move
+    doc: >-
+      Save a new message's content and move it to a different writable
+      account, retaining attachments. Returns a new draft ID. Retrying with
+      the original ID and destination returns the result without applying
+      content again. The caller can then save any further edits. If the
+      original server refuses an ownership lookup, maild keeps any uncertain
+      copy, records it in Activity, and settles that cleanup without waiting
+      for the seven-day retry limit. A refusal to delete an already proven
+      copy still follows the usual retry policy.
+    params:
+      - {name: id, type: int}
+      - {name: accountId, type: int}
+      - {name: content, type: DraftContent}
+    result: Draft
+    errors: [notFound, invalidParams, conflict]
+    callers: [local, session]
   - name: attach
     doc: Attach a local file; maild copies it, so later changes to the file do not matter.
     params:
@@ -150,6 +169,7 @@ methods:
     doc: Discard a draft, and its server copy.
     params:
       - {name: id, type: int}
+      - {name: ifUntouched, type: bool, optional: true, doc: "Discard only a disposable draft. A saved draft is kept."}
     errors: [notFound]
     callers: [local, session, agent]
     scope: write

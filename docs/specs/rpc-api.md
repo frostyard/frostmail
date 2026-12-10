@@ -1146,6 +1146,19 @@ Errors: `notFound`, `invalidParams`.
 Callers of this method: `local`, `session`, `agent`.
 An agent's scope must grant `write`.
 
+### `draft.move`
+
+Save a new message's content and move it to a different writable account, retaining attachments. Returns a new draft ID. Retrying with the original ID and destination returns the result without applying content again. The caller can then save any further edits. If the original server refuses an ownership lookup, maild keeps any uncertain copy, records it in Activity, and settles that cleanup without waiting for the seven-day retry limit. A refusal to delete an already proven copy still follows the usual retry policy.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` |  |
+| `accountId` | `int` |  |
+| `content` | `DraftContent` |  |
+
+Result: `Draft`.
+Errors: `notFound`, `invalidParams`, `conflict`.
+
 ### `draft.attach`
 
 Attach a local file; maild copies it, so later changes to the file do not matter.
@@ -1194,6 +1207,7 @@ Discard a draft, and its server copy.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | `int` |  |
+| `ifUntouched` | `bool` (optional) | Discard only a disposable draft. A saved draft is kept. |
 
 Result: none (`null`).
 Errors: `notFound`.
@@ -1271,6 +1285,8 @@ A message being written.
 | `sourceId` | `int` (optional) | The message this draft replies to or forwards. |
 | `kind` | `DraftKind` |  |
 | `updatedAt` | `time` |  |
+| `disposable` | `bool` (optional) | True while an untouched newly created Compose may discard this draft on close. |
+| `movedFrom` | `int` (optional) | Previous draft ID when an account move created this draft. |
 
 ### Enum `DraftKind`
 

@@ -20,9 +20,10 @@ import (
 
 // Message is one accepted message.
 type Message struct {
-	From string
-	To   []string
-	Data []byte
+	AuthUser string
+	From     string
+	To       []string
+	Data     []byte
 }
 
 // Server is a running test server. It accepts AUTH PLAIN with any user
@@ -34,6 +35,8 @@ type Server struct {
 	// Token, when set before mail is sent, is the access token XOAUTH2
 	// accepts (offered next to PLAIN).
 	Token string
+	// RequireUser requires submission to authenticate as this user when set.
+	RequireUser string
 
 	mu      sync.Mutex
 	changed chan struct{} // closed and replaced whenever state changes
@@ -168,23 +171,35 @@ type session struct {
 	s    *Server
 	from string
 	to   []string
+	user string
 }
 
 func (ss *session) AuthMechanisms() []string { return []string{sasl.Plain, "XOAUTH2"} }
 
 func (ss *session) Auth(mech string) (sasl.Server, error) {
 	if mech == "XOAUTH2" {
-		return &xoauth2{token: ss.s.Token}, nil
+		return &xoauth2{token: ss.s.Token, accept: ss.authenticate}, nil
 	}
-	return sasl.NewPlainServer(func(_, _, pass string) error {
-		if pass != ss.s.password {
+	return sasl.NewPlainServer(func(_, user, pass string) error {
+		if pass != ss.s.password || !ss.authenticate(user) {
 			return &smtp.SMTPError{Code: 535, EnhancedCode: smtp.EnhancedCode{5, 7, 8}, Message: "bad credentials"}
 		}
 		return nil
 	}), nil
 }
 
+func (ss *session) authenticate(user string) bool {
+	if ss.s.RequireUser != "" && ss.s.RequireUser != user {
+		return false
+	}
+	ss.user = user
+	return true
+}
+
 func (ss *session) Mail(from string, _ *smtp.MailOptions) error {
+	if ss.s.RequireUser != "" && ss.user != ss.s.RequireUser {
+		return &smtp.SMTPError{Code: 530, Message: "authentication required"}
+	}
 	ss.from = from
 	return nil
 }
@@ -221,7 +236,7 @@ func (ss *session) Data(r io.Reader) error {
 	}
 	ss.s.mu.Lock()
 	defer ss.s.mu.Unlock()
-	ss.s.msgs = append(ss.s.msgs, Message{From: ss.from, To: slices.Clone(ss.to), Data: data})
+	ss.s.msgs = append(ss.s.msgs, Message{AuthUser: ss.user, From: ss.from, To: slices.Clone(ss.to), Data: data})
 	ss.s.notify()
 	return nil
 }
@@ -235,6 +250,7 @@ func (ss *session) Logout() error { return nil }
 // xoauth2 accepts "user=…\x01auth=Bearer <Token>\x01\x01" for any user.
 type xoauth2 struct {
 	token   string
+	accept  func(string) bool
 	refused bool
 }
 
@@ -243,7 +259,9 @@ func (x *xoauth2) Next(response []byte) ([]byte, bool, error) {
 		return nil, true, &smtp.SMTPError{Code: 535, EnhancedCode: smtp.EnhancedCode{5, 7, 8}, Message: "bad token"}
 	}
 	r := string(response)
-	if x.token != "" && strings.HasPrefix(r, "user=") && strings.HasSuffix(r, "\x01auth=Bearer "+x.token+"\x01\x01") {
+	user, ok := strings.CutPrefix(r, "user=")
+	user, match := strings.CutSuffix(user, "\x01auth=Bearer "+x.token+"\x01\x01")
+	if x.token != "" && ok && match && x.accept(user) {
 		return nil, true, nil
 	}
 	x.refused = true

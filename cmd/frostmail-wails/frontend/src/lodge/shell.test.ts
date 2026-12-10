@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NARROW } from "../app/narrow";
 import { useUI } from "../data/stores";
-import { useFrameWindow } from "./frameWindow";
+import { moveFrameDraft, useFrameWindow } from "./frameWindow";
 import type { Lodge } from "./lodge";
 import { backToList, wireShell } from "./shell";
 
@@ -183,6 +183,24 @@ describe("wireShell", () => {
     ]);
     emit("navigate", { route: "/message/plan%40x.test" });
     expect(useUI.getState().module).toBe("mail");
+  });
+
+  it("replaces the outer address after each move and can open that saved draft again", () => {
+    const { l, routes } = fakeLodge();
+    const off = wireShell(l, "/compose/1?fresh");
+    moveFrameDraft(1, 2);
+    moveFrameDraft(2, 3);
+    expect(routes).toEqual([
+      { path: "/compose/1?fresh", replace: true },
+      { path: "/compose/2", replace: true },
+      { path: "/compose/3", replace: true },
+    ]);
+    expect(useFrameWindow.getState().open).toMatchObject({ draftId: 3, openedAs: 1 });
+    off();
+    const reload = fakeLodge();
+    const offReload = wireShell(reload.l, routes[2]?.path ?? "/");
+    expect(useFrameWindow.getState().open).toEqual({ kind: "compose", draftId: 3, fresh: false });
+    offReload();
   });
 
   it("opens the window a frame's route names", () => {

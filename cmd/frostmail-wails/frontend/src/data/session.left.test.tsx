@@ -154,8 +154,9 @@ describe("a compose window after a change of maild", () => {
     await screen.findByRole("toolbar", { name: "Compose" });
 
     a.close("network drop");
-    // C is the same maild, so the window opens the same draft again.
-    await waitFor(() => expect(callsOf(c, "draft.get")).toEqual([{ id: draft.id }]));
+    // C is the same maild, so the existing editor stays mounted.
+    await waitFor(() => expect(callsOf(c, "identity.list")).toHaveLength(1), { timeout: 2500 });
+    expect(callsOf(c, "draft.get")).toEqual([]);
     expect(screen.getByRole("toolbar", { name: "Compose" })).toBeTruthy();
     expect(env.close).not.toHaveBeenCalled();
   });

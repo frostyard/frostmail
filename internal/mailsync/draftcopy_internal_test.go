@@ -5,6 +5,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -657,7 +658,7 @@ func TestDeferBackoffDoublesAndCapsAtAnHour(t *testing.T) {
 	} {
 		op := store.Op{ID: 1, Attempts: tc.attempts}
 		before := time.Now()
-		if err := env.a.deferDraftCopy(ctx, op); err != nil {
+		if err := env.a.deferDraftCopy(ctx, op, false); err != nil {
 			t.Fatal(err)
 		}
 		var next string
@@ -671,7 +672,7 @@ func TestDeferBackoffDoublesAndCapsAtAnHour(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := env.a.deferDraftCopy(ctx, op); err != nil {
+			if err := env.a.deferDraftCopy(ctx, op, false); err != nil {
 				t.Fatal(err)
 			}
 			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
@@ -850,5 +851,157 @@ func TestProvenCleanupKeepsALocalRowOfAnUnselectedMailbox(t *testing.T) {
 	}
 	if uids, err := env.db.MailboxUIDs(ctx, mb); err != nil || len(uids) != 1 {
 		t.Fatalf("local row of an unselected mailbox = %v (%v); want it kept", uids, err)
+	}
+}
+
+func TestPendingDraftCopyReplayRequiresProof(t *testing.T) {
+	for _, proved := range []bool{false, true} {
+		name := "unproven"
+		if proved {
+			name = "provable"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			a, hub := copyActor(t)
+			if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+				return QueueDraftDeletions(ctx, tx, a.acct.ID, store.Draft{
+					MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
+				})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			cmd := newCopyConn(exact(7, "other@x", "tag"))
+			if proved {
+				cmd.msgs[9] = exact(9, "draft@x", "tag")
+			}
+			if err := a.replay(ctx, cmd); err != nil {
+				t.Fatal(err)
+			}
+			if busy, err := a.m.db.HasQueuedOps(ctx, a.acct.ID); err != nil || busy {
+				t.Fatalf("cleanup still queued: %t, %v", busy, err)
+			}
+			if proved {
+				if !slices.Equal(cmd.expunged, []uint32{9}) {
+					t.Fatalf("expunged %v, want only the proven copy", cmd.expunged)
+				}
+			} else if entries := hub.Recent(activity.MaxRecent); cmd.stores != 0 || !slices.ContainsFunc(entries, func(e api.ActivityEntry) bool {
+				return e.Kind == api.ActivityKindDraftcopykept && e.Reason != nil && *e.Reason == api.DraftCopyKeptReasonNotproven
+			}) {
+				t.Fatalf("unproven copy issued %d STOREs and recorded %+v", cmd.stores, entries)
+			}
+		})
+	}
+}
+
+func TestMissingDraftCopySettles(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		move  bool
+		gmail bool
+	}{
+		{name: "ordinary empty search"},
+		{name: "moved draft, missing folder", move: true},
+		{name: "moved Gmail draft, missing folder and empty Trash", move: true, gmail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			env := newGmailEnv(t)
+			env.a.gmail = tc.gmail
+			if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+				return queuePendingCopyOf(ctx, tx, env.a.acct.ID, store.Draft{
+					MessageID: "draft@x", PendingPath: "Drafts", PendingTag: "tag",
+				}, tc.move)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			cmd := newCopyConn()
+			if tc.move {
+				cmd.selectErr = &imap.Error{Type: imap.StatusResponseTypeNo, Code: "NONEXISTENT"}
+				cmd.selectFailures = 1
+			}
+			if err := env.a.replay(ctx, cmd); err != nil {
+				t.Fatal(err)
+			}
+			if busy, err := env.db.HasQueuedOps(ctx, env.a.acct.ID); err != nil || busy {
+				t.Fatalf("missing copy still holds the mailbox guard: busy=%t, err=%v", busy, err)
+			}
+			if cmd.stores != 0 {
+				t.Fatalf("missing copy issued %d STOREs", cmd.stores)
+			}
+		})
+	}
+}
+
+func TestMovedGmailCopyProofRefusalsSettleWithoutDeleting(t *testing.T) {
+	no := &imap.Error{Type: imap.StatusResponseTypeNo}
+	bad := &imap.Error{Type: imap.StatusResponseTypeBad}
+	for _, tc := range []struct {
+		name  string
+		setup func(*copyConn)
+	}{
+		{"SELECT NO", func(c *copyConn) { c.selectErr, c.selectFailures = no, 1 }},
+		{"SEARCH BAD", func(c *copyConn) { c.searchErr = bad }},
+		{"FETCH NO", func(c *copyConn) { c.fetchErr = no }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, moved := range []bool{false, true} {
+				env := newGmailEnv(t)
+				ctx := t.Context()
+				hub := activity.New(nil)
+				env.a.m.cfg.Activity = hub
+				const path = "[Gmail]/Drafts"
+				if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+					return queueDraftDeletions(ctx, tx, env.a.acct.ID, store.Draft{
+						MessageID: "draft@x", PendingPath: path, PendingTag: "tag",
+					}, moved)
+				}); err != nil {
+					t.Fatal(err)
+				}
+				cmd := newCopyConn(exact(7, "draft@x", "tag"))
+				tc.setup(cmd)
+				if err := env.a.replay(ctx, cmd); err != nil {
+					t.Fatal(err)
+				}
+				if cmd.moveDest != "" || cmd.stores != 0 || len(cmd.expunged) != 0 {
+					t.Fatal("a refusal to prove ownership issued a destructive command")
+				}
+				err := env.a.m.settledOps(ctx, env.a.acct.ID)
+				if moved && err != nil || !moved && !errors.Is(err, ErrConflict) {
+					t.Fatalf("folder guard with moved=%t: %v", moved, err)
+				}
+				kept := slices.ContainsFunc(hub.Recent(activity.MaxRecent), func(e api.ActivityEntry) bool {
+					return e.Kind == api.ActivityKindDraftcopykept && e.Path != nil && *e.Path == path &&
+						e.Reason != nil && *e.Reason == api.DraftCopyKeptReasonNotproven
+				})
+				if kept != moved {
+					t.Fatalf("kept-copy Activity=%t with moved=%t", kept, moved)
+				}
+			}
+		})
+	}
+}
+
+func TestGmailProvenCopyExpungeRefusalStillDefers(t *testing.T) {
+	for _, moved := range []bool{false, true} {
+		env := newGmailEnv(t)
+		ctx := t.Context()
+		if err := env.db.Tx(ctx, func(tx *store.Tx) error {
+			return queueDraftDeletions(ctx, tx, env.a.acct.ID, store.Draft{
+				MessageID: "draft@x", PendingPath: "[Gmail]/Drafts", PendingTag: "tag",
+			}, moved)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		cmd := newCopyConn(exact(7, "draft@x", "tag"))
+		cmd.expungeErr = &imap.Error{Type: imap.StatusResponseTypeNo}
+		if err := env.a.replay(ctx, cmd); err != nil {
+			t.Fatal(err)
+		}
+		if cmd.stores != 1 {
+			t.Fatalf("copy did not reach proven Trash cleanup: %d STOREs", cmd.stores)
+		}
+		if err := env.a.m.settledOps(ctx, env.a.acct.ID); !errors.Is(err, ErrConflict) {
+			t.Fatalf("known Trash cleanup no longer retries with moved=%t: %v", moved, err)
+		}
 	}
 }

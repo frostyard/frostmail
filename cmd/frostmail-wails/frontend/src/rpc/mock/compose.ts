@@ -43,6 +43,7 @@ const VALID = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 
 /** MockCompose serves drafts and the outbox for MockTransport. */
 export class MockCompose {
+  private readonly moves = new Map<number, number>();
   private readonly drafts = new Map<number, Draft>();
   /** Drafts opened from a stored message, which holds them: never unsaved. */
   private readonly opened = new Set<number>();
@@ -100,6 +101,7 @@ export class MockCompose {
         if (!src) throw notFound(`message ${num(p.messageId)}`);
         const d = this.draft(this.create("new", src.accountId, undefined).id);
         this.opened.add(d.id);
+        d.disposable = false;
         d.content.subject = src.subject;
         d.content.to = src.to;
         d.content.html = src.html !== "" ? src.html : `<p>${src.text}</p>`;
@@ -121,6 +123,30 @@ export class MockCompose {
       case "draft.update": {
         const d = this.draft(num(p.id));
         d.content = structuredClone(p.content as DraftContent);
+        this.touch(d);
+        return structuredClone(d);
+      }
+      case "draft.move": {
+        const id = num(p.id);
+        const accountId = num(p.accountId);
+        const replacement = this.moves.get(id);
+        if (replacement !== undefined) {
+          const current = this.draft(replacement);
+          if (current.accountId !== accountId) throw notFound(`draft ${id}`);
+          return structuredClone(current);
+        }
+        const original = this.draft(id);
+        const content = structuredClone(p.content as DraftContent);
+        if (!this.identityList.some((i) => i.id === content.identityId && i.accountId === accountId)) {
+          throw new RPCError(ErrorCode.invalidParams, "identity is outside the destination account");
+        }
+        const account = this.accounts.find((a) => a.id === accountId);
+        if (!account || account.readOnly) throw new RPCError(ErrorCode.conflict, "account cannot send");
+        const d = { ...original, id: this.nextDraft++, accountId, content, movedFrom: id };
+        this.drafts.delete(id);
+        this.emit({ event: "draft.changed", data: { id, accountId: original.accountId, deleted: true } });
+        this.moves.set(id, d.id);
+        this.drafts.set(d.id, d);
         this.touch(d);
         return structuredClone(d);
       }
@@ -147,6 +173,7 @@ export class MockCompose {
       }
       case "draft.delete": {
         const d = this.draft(num(p.id));
+        if (p.ifUntouched === true && d.disposable !== true) return null;
         this.drafts.delete(d.id);
         this.emit({ event: "draft.changed", data: { id: d.id, accountId: d.accountId, deleted: true } });
         return null;
@@ -265,6 +292,7 @@ export class MockCompose {
   }
 
   private touch(d: Draft): void {
+    d.disposable = false;
     d.updatedAt = new Date().toISOString();
     this.emit({ event: "draft.changed", data: { id: d.id, accountId: d.accountId, deleted: false } });
   }
@@ -278,6 +306,10 @@ export class MockCompose {
     const acct = accountId ?? src?.accountId ?? this.accounts[0]?.id;
     if (acct === undefined) throw new RPCError(ErrorCode.invalidParams, "there is no account to write from");
     const content: DraftContent = { identityId: acct, to: [], cc: [], bcc: [], subject: "", html: "<p><br></p>" };
+    if (!src) {
+      const generated = this.identityList.find((i) => i.id === content.identityId)?.signatureHtml;
+      if (generated?.trim()) content.html += `<p><br></p>${generated}`;
+    }
     if (src) {
       const escaped = selected
         .replaceAll("&", "&amp;")
@@ -314,6 +346,7 @@ export class MockCompose {
           : [],
       // An attached forward is a forward once made, as in maild.
       kind: kind === "attached" ? "forward" : kind,
+      disposable: true,
       updatedAt: new Date().toISOString(),
     };
     if (typeof sourceId === "number") d.sourceId = sourceId;
@@ -342,6 +375,7 @@ export class MockCompose {
       scheduled: false,
       attempts: 0,
     };
+    d.disposable = false;
     this.outbox.set(o.id, o);
     this.place(o, sendAt);
     return structuredClone(o);

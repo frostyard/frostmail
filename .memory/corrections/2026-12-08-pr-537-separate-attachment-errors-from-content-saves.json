@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.tsx",
+  "correction": "Track content saves separately from attachment work. Only draft ID changes wait for earlier attachment writes, and completion of attachment work does not change a content save result.",
+  "evidence": "Review of d9176c77, B2. An empty attachment blocked Send, Close and Quit without another edit. The guards exercise all three actions after attachment refusal and observe a content update during a held upload.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.test.tsx and cmd/frostmail-wails/frontend/src/app/ComposeWindow.quit.test.tsx"
+}

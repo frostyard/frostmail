@@ -32,7 +32,7 @@ function secondsLeft(item: OutboxItem, now: Date): number {
 /** undo cancels a queued message and reopens its draft, when it has one. */
 async function undo(client: Client, id: number): Promise<void> {
   const draft = await client.outbox.cancel({ id });
-  if (draft.id !== 0) await openCompose(draft.id);
+  if (draft.id !== 0) await openCompose(draft.id, false, draft.movedFrom);
 }
 
 /** UndoToasts stacks a toast for every message still in its undo delay, newest on top. */
@@ -118,7 +118,7 @@ export function OutboxSection() {
           item.state === "queued"
             ? undo(client, item.id)
             : item.draftId !== undefined
-              ? openCompose(item.draftId)
+              ? client.draft.get({ id: item.draftId }).then((draft) => openCompose(draft.id, false, draft.movedFrom))
               : Promise.resolve();
         void open.catch((err: unknown) => console.warn("edit", err));
       }}

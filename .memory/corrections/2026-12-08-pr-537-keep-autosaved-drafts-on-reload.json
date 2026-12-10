@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-08",
+  "scope": "Same-account Compose autosave and automatic discard",
+  "correction": "Keep same-account draft edits and attachments after reload and close. An untouched editor with only its initial signature still discards on close.",
+  "evidence": "Firefox verification on PR #537 confirmed the existing durable write path for text-only and text-with-attachment drafts. TestUntouchedDraftCleanupKeepsEdits guards content saves, path attachments, uploads, and untouched cleanup over RPC. The Compose tests guard reload and close.",
+  "promoted_to": "internal/engine/draft_move_test.go"
+}

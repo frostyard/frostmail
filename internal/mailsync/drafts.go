@@ -87,7 +87,7 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 			}
 			// A pending copy an earlier save left is replaced by this one's,
 			// so its deletion is queued in the same transaction (ADR-0065).
-			return queuePendingCopyOf(ctx, tx, a.acct.ID, prevPending)
+			return queuePendingCopyOf(ctx, tx, a.acct.ID, prevPending, false)
 		}); err != nil {
 			if errors.Is(err, store.ErrNotFound) {
 				continue // discarded while saving
@@ -121,7 +121,13 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 		saved++
 		err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
 			prev, err := tx.RecordDraftServerCopy(ctx, d.ID, mb.Path, uid, tag, d.UpdatedAt)
-			if errors.Is(err, store.ErrNotFound) { // discarded while saving
+			if errors.Is(err, store.ErrNotFound) { // discarded or moved while saving
+				// The move/discard may have queued the pending tag. Record
+				// the APPEND result on that op before it can replay.
+				queued, err := a.resolveQueuedDraftAppend(ctx, tx, mb.Path, d.MessageID, tag, uid)
+				if err != nil || queued {
+					return err
+				}
 				return QueueRemoveDraftCopy(ctx, tx, a.acct.ID, store.DraftCopy{
 					Path: mb.Path, UID: uid, MessageID: d.MessageID, Tag: tag,
 				})
@@ -147,6 +153,23 @@ func (a *actor) saveDrafts(ctx context.Context, cmd *imapx.Session) error {
 	return a.refresh(ctx, cmd, mb)
 }
 
+// resolveQueuedDraftAppend records a definitive APPEND result on cleanup
+// queued while the command was in flight. Any UID remains subject to proof.
+func (a *actor) resolveQueuedDraftAppend(ctx context.Context, tx *store.Tx, path, messageID, tag string, uid uint32) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE pending_ops
+		SET payload_json = json_set(payload_json, '$.uid', ?)
+		WHERE account_id = ? AND kind = ? AND state = 'queued'
+		AND json_extract(payload_json, '$.path') = ?
+		AND json_extract(payload_json, '$.messageId') = ?
+		AND json_extract(payload_json, '$.tag') = ?`,
+		uid, a.acct.ID, opRemoveCopy, path, messageID, tag)
+	if err != nil {
+		return false, err
+	}
+	count, err := res.RowsAffected()
+	return count > 0, err
+}
+
 // queuePendingCopies queues, before any save of a session, the deletion of
 // every copy a stopped save may have APPENDed without recording: the row's
 // pending path and tag name it, so the proof finds it by tag alone (plan 0019
@@ -162,7 +185,7 @@ func (a *actor) queuePendingCopies(ctx context.Context) error {
 			return err
 		}
 		for _, d := range drafts {
-			if err := queuePendingCopyOf(ctx, tx, a.acct.ID, d); err != nil {
+			if err := queuePendingCopyOf(ctx, tx, a.acct.ID, d, false); err != nil {
 				return err
 			}
 		}
