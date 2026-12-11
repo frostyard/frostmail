@@ -649,14 +649,14 @@
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.63.0.mod",
-    "sha256": "e1b8a8430820a5fec0f88a7c6894f12b13d97db28e0b7f29d03d6687bffc737a",
+    "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.64.0.mod",
+    "sha256": "c329a2874153bc269518b12a50b7c9deca0630f1cdd1cc97de3723fcf307cf7b",
     "dest": "goproxy/golang.org/x/net/@v"
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.63.0.zip",
-    "sha256": "e155ed7fbcd5c8b799daca68c0a7bdf31eb793bda052eda207d1faf25863fffc",
+    "url": "https://proxy.golang.org/golang.org/x/net/@v/v0.64.0.zip",
+    "sha256": "d6118fb0b4e314f520d73c7e3eed71f5442cdeeb49e6ef141b8826f95d5080d7",
     "dest": "goproxy/golang.org/x/net/@v"
   },
   {

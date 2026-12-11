@@ -18,8 +18,8 @@
 # together, with go.mod's toolchain.
 set -euo pipefail
 
-GO_VERSION=1.27.4
-GO_WINDOWS_SHA256=178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e
+GO_VERSION=1.27.5
+GO_WINDOWS_SHA256=d32fac0b088b92c35df5c230fd5e8a71f3b68c5196c5c53dd349cbcb989e1847
 
 VM=${FM_WIN_VM:-frostmail-win11}
 KEY=${FM_WIN_KEY:-$HOME/.ssh/frostmail-windows}
