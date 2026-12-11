@@ -45,6 +45,7 @@ import type {
   MessageSource,
   MessageSummary,
   Part,
+  RemoteImagePolicy,
   Rendering,
   Unsubscribe,
   UnsubscribeResult,
@@ -358,6 +359,7 @@ function ConversationMessage({
   const [rendering, setRendering] = useState<Rendering | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingRemote, setLoadingRemote] = useState(false);
+  const [remoteError, setRemoteError] = useState<string | null>(null);
   const [currentSummary, setCurrentSummary] = useState(summary);
   const senderAddress = currentSummary.from.address;
   const blocked = useMail((s) => s.blocked.some((sender) => sender.address === senderAddress.toLowerCase()));
@@ -408,13 +410,27 @@ function ConversationMessage({
     };
   }, [client, id]);
 
-  const loadRemote = useCallback(() => {
-    setLoadingRemote(true);
-    client.message
-      .render({ id, remote: true, content: IN_LODGE || undefined })
-      .then(setRendering, () => {})
-      .finally(() => setLoadingRemote(false));
-  }, [client, id]);
+  const updateRemote = useCallback(
+    async (policy?: RemoteImagePolicy) => {
+      setLoadingRemote(true);
+      setRemoteError(null);
+      try {
+        if (policy !== undefined) await client.message.setRemoteImagePolicy({ id, policy });
+        setRendering(
+          await client.message.render({
+            id,
+            remote: policy === undefined ? true : undefined,
+            content: IN_LODGE || undefined,
+          }),
+        );
+      } catch (err: unknown) {
+        setRemoteError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setLoadingRemote(false);
+      }
+    },
+    [client, id],
+  );
 
   const openPart = useCallback(
     (part: Part) => {
@@ -616,8 +632,15 @@ function ConversationMessage({
           remote={rendering.remote}
           trackers={rendering.trackers}
           loading={loadingRemote}
-          onLoad={loadRemote}
+          onLoad={() => void updateRemote()}
+          policy={rendering.remoteImagePolicy}
+          onPolicyChange={(policy) => void updateRemote(policy)}
         />
+      )}
+      {remoteError && (
+        <p role="alert" className="px-5 py-2 text-reader-meta text-secondary">
+          {remoteError}
+        </p>
       )}
       {error && <p className="px-5 py-4 text-reader-meta text-secondary">{error}</p>}
       {rendering &&

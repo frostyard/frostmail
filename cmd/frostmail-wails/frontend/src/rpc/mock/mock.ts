@@ -22,6 +22,7 @@ import {
   type Message,
   type MessageSummary,
   type Part,
+  type RemoteImagePolicy,
   type Rendering,
   type RuleApplied,
   type SenderCheck,
@@ -113,6 +114,7 @@ export class MockTransport implements Transport {
   private readonly organize: MockOrganize;
   /** Lists unsubscribed from, by name. */
   private readonly unsubscribed = new Set<string>();
+  private readonly remoteImagePolicies = new Map<string, RemoteImagePolicy>();
   /** One-click requests fail while this is set, as a sender's server can. */
   oneClickFails = false;
   /** The account whose OAuth sign-in the last authorize started. */
@@ -459,7 +461,15 @@ export class MockTransport implements Transport {
         return m.summary;
       }
       case "message.render":
-        return this.render(num(p.id), p.remote === true);
+        return this.render(num(p.id), typeof p.remote === "boolean" ? p.remote : undefined);
+      case "message.setRemoteImagePolicy": {
+        const address = this.find(num(p.id)).summary.from.address.trim().toLowerCase();
+        if (!address) throw new RPCError(ErrorCode.invalidParams, "message has no sender address");
+        if (p.policy === "default") this.remoteImagePolicies.delete(address);
+        else if (p.policy === "always" || p.policy === "never") this.remoteImagePolicies.set(address, p.policy);
+        else throw new RPCError(ErrorCode.invalidParams, "unknown remote image policy");
+        return null;
+      }
       case "message.part":
         return this.part(num(p.id), String(p.path));
       case "message.setFlags":
@@ -558,9 +568,18 @@ export class MockTransport implements Transport {
     };
   }
 
-  private render(id: number, remote: boolean): Rendering {
+  private render(id: number, remote?: boolean): Rendering {
     const m = this.find(id);
-    return { html: m.html, text: m.text, remote: remote ? 0 : m.remote, trackers: m.trackers };
+    const address = m.summary.from.address.trim().toLowerCase();
+    const policy = this.remoteImagePolicies.get(address) ?? "default";
+    const auto = policy === "always" && m.senderCheck !== "fail" && !this.organize.isBlocked(address);
+    return {
+      html: m.html,
+      text: m.text,
+      remote: policy !== "never" && (remote ?? auto) ? 0 : m.remote,
+      trackers: m.trackers,
+      ...(m.remote > 0 && address ? { remoteImagePolicy: policy } : {}),
+    };
   }
 
   private part(id: number, path: string) {

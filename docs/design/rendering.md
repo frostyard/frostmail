@@ -2,7 +2,7 @@
 
 Living document. Rationale: [ADR-0005](../adr/0005-html-mail-rendering.md).
 Contracts: [specs/rpc-api.md](../specs/rpc-api.md) (`message.render`,
-`message.part`), [specs/rpc-protocol.md](../specs/rpc-protocol.md)
+`message.setRemoteImagePolicy`, `message.part`), [specs/rpc-protocol.md](../specs/rpc-protocol.md)
 (`mailpart://`).
 
 ## Overview
@@ -73,13 +73,22 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   - `data:image/(png|gif|jpeg|webp);base64,…` is kept; other `data:` URLs
     are removed.
   - `http(s)://…`: if it is a **tracker**, it is removed and counted in
-    `trackers`. Otherwise, without `remote`, it is removed and counted in
-    `remote`; with `remote`, it is fetched into `parts/r/<sha256 of the
+    `trackers`. Otherwise, unless loading is allowed, it is removed and
+    counted in `remote`. When allowed, it is fetched into `parts/r/<sha256 of the
     URL>.<ext>` (or found there) and embedded as a `data:` URL, or removed
     and counted in `remote` when the fetch fails.
   - Embedding covers PNG, GIF, JPEG and WebP up to 16 MiB of image data
     per rendering; an image past that, or of another type, keeps its
     `mailpart://localhost/` URL, which the frame does not load.
+- **Remote image choices** live in the current profile, keyed by exact
+  sender address (trimmed and lowercased, like blocked addresses).
+  The reader's remote content banner offers **Always load**, **Never
+  load**, and **Use default**. Use default deletes the saved choice and
+  restores per-message opt-in. Never load also suppresses explicit loads.
+  Always load does not load automatically when the sender is blocked or
+  the provider's sender check failed; the existing explicit load remains
+  available on those messages. All loads still run through tracker
+  detection and the same remote fetcher.
 - **Trackers** are images with `width` and `height` of at most 2 (attributes
   or inline style), images hidden by inline style (`display: none`,
   `visibility: hidden`, `opacity: 0`), and images whose host is on the

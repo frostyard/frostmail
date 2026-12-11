@@ -7,7 +7,7 @@ import { Download, Ellipsis, File, Star } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 
 import { avatarTone, displayName, formatAddressList, formatHeaderDate, formatSize, initials } from "../../lib/format";
-import type { Address, Message, Part } from "../../rpc/gen/api";
+import type { Address, Message, Part, RemoteImagePolicy } from "../../rpc/gen/api";
 
 // Tailwind only generates a class it finds whole in the source, so the
 // eight avatar tones are listed rather than built from the tone number.
@@ -231,20 +231,22 @@ export interface RemoteBannerProps {
   remote: number;
   /** Tracking images removed. */
   trackers: number;
-  /** A load is in progress. */
+  /** A load or preference change is in progress. */
   loading: boolean;
   onLoad: () => void;
+  policy?: RemoteImagePolicy | undefined;
+  onPolicyChange?: (policy: RemoteImagePolicy) => void;
 }
 
 /** RemoteBanner offers to load remote content. */
 export function RemoteBanner(props: RemoteBannerProps) {
-  const { remote, trackers, loading, onLoad } = props;
-  if (remote === 0 && trackers === 0) {
+  const { remote, trackers, loading, onLoad, policy, onPolicyChange } = props;
+  if (remote === 0 && trackers === 0 && policy === undefined) {
     return null;
   }
 
   const sentences: string[] = [];
-  if (remote > 0) {
+  if (remote > 0 || policy !== undefined) {
     sentences.push("This message contains remote content.");
   }
   if (trackers > 0) {
@@ -252,18 +254,38 @@ export function RemoteBanner(props: RemoteBannerProps) {
   }
 
   return (
-    <div role="status" className="flex items-center gap-2 bg-banner px-5 py-2 text-[12px]">
-      <span>{sentences.join(" ")}</span>
-      {remote > 0 && (
-        <button
-          type="button"
-          className="ml-auto h-6 shrink-0 whitespace-nowrap rounded border border-separator bg-window px-2"
-          disabled={loading}
-          onClick={onLoad}
-        >
-          {loading ? "Loading…" : "Load Remote Content"}
-        </button>
-      )}
+    <div className="flex flex-wrap items-center gap-2 bg-banner px-5 py-2 text-[12px]">
+      <span role="status">{sentences.join(" ")}</span>
+      <div className="ml-auto flex flex-wrap items-center gap-2">
+        {remote > 0 && policy !== "never" && (
+          <button
+            type="button"
+            className="h-6 shrink-0 whitespace-nowrap rounded border border-separator bg-window px-2"
+            disabled={loading}
+            onClick={onLoad}
+          >
+            {loading ? "Loading…" : "Load Remote Content"}
+          </button>
+        )}
+        {policy !== undefined && onPolicyChange && (
+          <label className="flex items-center gap-1">
+            Images from this sender
+            <select
+              className="h-6 rounded border border-separator bg-window px-1"
+              value={policy}
+              disabled={loading}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (value === "always" || value === "never" || value === "default") onPolicyChange(value);
+              }}
+            >
+              <option value="default">Use default</option>
+              <option value="always">Always load</option>
+              <option value="never">Never load</option>
+            </select>
+          </label>
+        )}
+      </div>
     </div>
   );
 }

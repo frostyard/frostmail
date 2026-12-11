@@ -121,7 +121,7 @@ describe("RemoteBanner", () => {
     const onLoad = vi.fn();
     render(<RemoteBanner remote={3} trackers={2} loading={false} onLoad={onLoad} />);
     const status = screen.getByRole("status");
-    expect(status.className).toContain("bg-banner");
+    expect(status.parentElement?.className).toContain("bg-banner");
     expect(status.textContent).toContain("This message contains remote content. 2 trackers blocked.");
     fireEvent.click(screen.getByRole("button", { name: "Load Remote Content" }));
     expect(onLoad).toHaveBeenCalledTimes(1);
@@ -131,6 +131,29 @@ describe("RemoteBanner", () => {
     render(<RemoteBanner remote={0} trackers={1} loading={false} onLoad={() => {}} />);
     expect(screen.getByRole("status").textContent).toBe("1 tracker blocked.");
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("keeps sender choices available after loading and allows resetting them", () => {
+    const onPolicyChange = vi.fn();
+    const props = { trackers: 0, loading: false, onLoad: vi.fn(), onPolicyChange };
+    const { rerender } = render(<RemoteBanner {...props} remote={0} policy="always" />);
+    const select = screen.getByRole("combobox", { name: "Images from this sender" });
+    expect((select as HTMLSelectElement).value).toBe("always");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Use default",
+      "Always load",
+      "Never load",
+    ]);
+    fireEvent.change(select, { target: { value: "never" } });
+    expect(onPolicyChange).toHaveBeenLastCalledWith("never");
+    rerender(<RemoteBanner {...props} remote={1} policy="never" />);
+    expect(screen.queryByRole("button", { name: "Load Remote Content" })).toBeNull();
+    fireEvent.change(select, { target: { value: "default" } });
+    expect(onPolicyChange).toHaveBeenLastCalledWith("default");
+    rerender(<RemoteBanner {...props} remote={1} policy="default" />);
+    expect(screen.getByRole("button", { name: "Load Remote Content" })).toBeTruthy();
+    fireEvent.change(select, { target: { value: "always" } });
+    expect(onPolicyChange).toHaveBeenLastCalledWith("always");
   });
 
   it("disables the button while loading", () => {
