@@ -6,6 +6,11 @@ package mailsync_test
 // keeps the unrelated message now at its recorded UID after a server-side
 // Drafts role change, and a draft saved twice leaves exactly one copy and
 // records no kept entry. Run with make engine-it.
+//
+// The container is disposable and one test run uses it exclusively. Every
+// mailbox and message here is synthetic and carries this run's ID; a cleanup
+// that cannot prove an artifact is its own refuses instead of deleting, and
+// fails the test under the name of the step that refused.
 
 import (
 	"context"
@@ -22,6 +27,15 @@ import (
 	"github.com/frostyard/frostmail/internal/activity"
 	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/store"
+)
+
+// The cleanup steps of this file's fixtures, named in a failure so that the
+// step which refused is the one the test reports.
+const (
+	itStepRemoveCopy        = "remove the test's copy from the mailbox that left the Drafts name"
+	itStepDeleteReplacement = "delete the replacement Drafts"
+	itStepRestoreDrafts     = "restore the Drafts name"
+	itStepRemoveGuard       = "remove the guard mailbox"
 )
 
 // itRunID makes every synthetic Message-ID of one run unique.
@@ -158,8 +172,12 @@ func itExpungeExact(ctx context.Context, s *imapx.Session, path string, ids ...s
 
 // itCreateOwned creates path only when it does not exist, and returns its
 // UIDVALIDITY. imapx.Session.Create treats ALREADYEXISTS as success, so the
-// raw client is used: a path this test did not create is an error.
-func itCreateOwned(ctx context.Context, t *testing.T, path string) uint32 {
+// raw client is used: a path this test did not create is an error. onCreate,
+// when not nil, is called the moment the CREATE succeeded and before any
+// later step can fail, so a cleanup registered beforehand knows the mailbox
+// exists even when its UIDVALIDITY was never read. It is not called when the
+// create stops before the CREATE, so such a cleanup finds nothing to remove.
+func itCreateOwned(ctx context.Context, t *testing.T, path string, onCreate func()) uint32 {
 	t.Helper()
 	c, err := imapx.Dial(ctx, itDial4(t))
 	if err != nil {
@@ -168,6 +186,9 @@ func itCreateOwned(ctx context.Context, t *testing.T, path string) uint32 {
 	defer c.Close()
 	if err := c.Create(path, nil).Wait(); err != nil {
 		t.Fatalf("exclusive create %q: %v", path, err)
+	}
+	if onCreate != nil {
+		onCreate()
 	}
 	sel, err := c.Select(path, nil).Wait()
 	if err != nil {
@@ -182,6 +203,16 @@ func itCreateOwned(ctx context.Context, t *testing.T, path string) uint32 {
 // itDeleteOwnedMailbox deletes path only when it is still the created
 // instance (validity) and holds nothing but ids. It refuses otherwise, and
 // an error says why; nothing is deleted on refusal.
+//
+// The identity and emptiness checks are not atomic with the delete: IMAP
+// DELETE verifies neither UIDVALIDITY nor the mailbox being empty, and both
+// checks run client-side just before it. They hold only because the fixture
+// is disposable and used exclusively for one run; another client appending
+// to path between a check and the DELETE defeats them and leaves its mail in
+// the mailbox the delete removes. Keeping the checks as close to the DELETE
+// as possible is all this fixture can do about that, so the delete's own
+// connection is opened before the final check and the DELETE follows it at
+// once.
 func itDeleteOwnedMailbox(ctx context.Context, t *testing.T, s *imapx.Session, path string, validity uint32, ids ...string) error {
 	t.Helper()
 	want := map[string]bool{}
@@ -225,7 +256,17 @@ func itDeleteOwnedMailbox(ctx context.Context, t *testing.T, s *imapx.Session, p
 			return err
 		}
 	}
-	// Ownership and emptiness again, immediately before the delete.
+	// The delete runs on its own connection, prepared before the final
+	// ownership and emptiness check so that nothing but the DELETE follows
+	// that check.
+	d, err := imapx.Dial(ctx, itDial4(t))
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if _, err := s.Select(ctx, "INBOX"); err != nil {
+		return err
+	}
 	uids, err = check()
 	if err != nil {
 		return err
@@ -233,14 +274,6 @@ func itDeleteOwnedMailbox(ctx context.Context, t *testing.T, s *imapx.Session, p
 	if len(uids) != 0 {
 		return fmt.Errorf("%d messages remain before delete", len(uids))
 	}
-	if _, err := s.Select(ctx, "INBOX"); err != nil {
-		return err
-	}
-	d, err := imapx.Dial(ctx, itDial4(t))
-	if err != nil {
-		return err
-	}
-	defer d.Close()
 	return d.Delete(path).Wait()
 }
 
@@ -308,6 +341,10 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 	// test's own messages are removed; the renamed mailbox keeps all other
 	// mail, and the replacement Drafts is deleted only when it is still the
 	// instance this test created and holds nothing but its seeded messages.
+	// Each step that refuses fails the test under its own name and leaves the
+	// server as it is: on an ownership or content mismatch both mailbox
+	// instances stay, because neither can be told apart from mail this test
+	// did not seed.
 	var restoreOnce sync.Once
 	restore := func() {
 		restoreOnce.Do(func() {
@@ -316,27 +353,58 @@ func TestDraftCopyKeptAfterRoleChangeOnDovecot(t *testing.T) {
 			defer cancel()
 			c, err := imapx.Open(ctx, itDial4(t))
 			if err != nil {
-				t.Logf("cleanup: open a session: %v", err)
+				t.Errorf("cleanup step %q: open a session: %v", itStepRemoveCopy, err)
 				return
 			}
 			defer c.Close()
+			// The mailbox that left the name must still be the saved instance
+			// before anything is removed from it or renamed onto the Drafts
+			// name. On a mismatch neither instance can be told apart from mail
+			// this test did not seed, so both are preserved and nothing is
+			// deleted or renamed.
+			movedSel, err := c.Select(ctx, movedPath)
+			if err != nil {
+				t.Errorf("cleanup step %q: select %s: %v; both mailbox instances preserved", itStepRestoreDrafts, movedPath, err)
+				return
+			}
+			if movedSel.UIDValidity != oldValidity {
+				t.Errorf("cleanup step %q: %s UIDVALIDITY = %d, want the saved %d; both mailbox instances preserved", itStepRestoreDrafts, movedPath, movedSel.UIDValidity, oldValidity)
+				return
+			}
 			if err := itExpungeExact(ctx, c, movedPath, saved.MessageID); err != nil {
-				t.Logf("cleanup: remove the test's copy in %s: %v", movedPath, err)
+				t.Errorf("cleanup step %q in %s: %v", itStepRemoveCopy, movedPath, err)
 			}
 			if created {
+				if newValidity == 0 {
+					// The mailbox was created but its identity was never read,
+					// so no instance can be proven this test's own: nothing is
+					// deleted and both instances are preserved.
+					t.Errorf("cleanup step %q: %q exists without a recorded UIDVALIDITY", itStepDeleteReplacement, "Drafts")
+					return
+				}
 				if err := itDeleteOwnedMailbox(ctx, t, c, "Drafts", newValidity, seeded...); err != nil {
-					t.Logf("cleanup: refuse to delete the replacement Drafts: %v", err)
+					t.Errorf("cleanup step %q refused for %q, both instances preserved: %v", itStepDeleteReplacement, "Drafts", err)
 					return
 				}
 			}
 			if err := c.Rename(ctx, movedPath, "Drafts"); err != nil {
-				t.Logf("cleanup: restore Drafts from %s: %v", movedPath, err)
+				t.Errorf("cleanup step %q from %s: %v", itStepRestoreDrafts, movedPath, err)
+				return
+			}
+			// The name must hold the saved instance again: a rename that left
+			// another instance under the name is a failed restore too.
+			sel, err := c.Select(ctx, "Drafts")
+			if err != nil {
+				t.Errorf("cleanup step %q: select %q: %v", itStepRestoreDrafts, "Drafts", err)
+				return
+			}
+			if sel.UIDValidity != oldValidity {
+				t.Errorf("cleanup step %q: %q UIDVALIDITY = %d, want the saved %d", itStepRestoreDrafts, "Drafts", sel.UIDValidity, oldValidity)
 			}
 		})
 	}
 	t.Cleanup(restore)
-	newValidity = itCreateOwned(ctx, t, "Drafts")
-	created = true
+	newValidity = itCreateOwned(ctx, t, "Drafts", func() { created = true })
 	s := itRaw4(t)
 	newSel, err := s.Select(ctx, "Drafts")
 	if err != nil {
@@ -590,6 +658,94 @@ func TestDraftSavedTwiceLeavesOneCopyOnDovecot(t *testing.T) {
 		second.ServerPath, uids, len(uids), len(entries))
 }
 
+// itGuardMailbox is one refusal-case fixture mailbox: the instance this test
+// created at path, and the messages this test seeded into it. Its cleanup is
+// registered as soon as the mailbox exists, so a subtest that stops after
+// creation still removes exactly these artifacts and never another mailbox.
+// A recreated mailbox is recorded and guarded again. When the recorded
+// instance or its content can no longer be proven the test's own, the cleanup
+// deletes nothing and fails the test under the step's name.
+type itGuardMailbox struct {
+	mu       sync.Mutex
+	path     string
+	validity uint32
+	seeded   []string
+	removed  bool
+}
+
+// create creates path, registering its guarded cleanup first and again for
+// every recreation, and records the instance this test created. The path is
+// recorded only once the CREATE succeeded: a create that skips or fails
+// before it leaves the record empty, so the cleanup removes nothing, while a
+// created mailbox whose UIDVALIDITY was never read is known to exist and its
+// cleanup fails closed instead of guessing at an instance.
+func (g *itGuardMailbox) create(ctx context.Context, t *testing.T, path string) {
+	t.Helper()
+	g.mu.Lock()
+	g.path, g.validity, g.seeded, g.removed = "", 0, nil, false
+	g.mu.Unlock()
+	g.registerCleanup(t)
+	validity := itCreateOwned(ctx, t, path, func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		g.path = path
+	})
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.validity = validity
+}
+
+// registerCleanup registers the guarded removal of whatever instance the
+// mailbox record holds when the cleanup runs. The last registration runs
+// first and removes the current instance; the earlier ones then find it
+// already removed.
+func (g *itGuardMailbox) registerCleanup(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := g.remove(ctx, t); err != nil {
+			t.Errorf("cleanup step %q refused or failed: %v", itStepRemoveGuard, err)
+		}
+	})
+}
+
+// seed records a Message-ID this test appended to the mailbox.
+func (g *itGuardMailbox) seed(id string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.seeded = append(g.seeded, id)
+}
+
+// instance returns the UIDVALIDITY of the recorded instance.
+func (g *itGuardMailbox) instance() uint32 {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.validity
+}
+
+// remove takes the recorded instance and deletes it under the ownership and
+// emptiness guard. It is idempotent: only the first caller removes anything.
+func (g *itGuardMailbox) remove(ctx context.Context, t *testing.T) error {
+	t.Helper()
+	g.mu.Lock()
+	path, validity, seeded, done := g.path, g.validity, slices.Clone(g.seeded), g.removed
+	g.removed = true
+	g.mu.Unlock()
+	if done || path == "" {
+		return nil
+	}
+	if validity == 0 {
+		return fmt.Errorf("%q exists without a recorded UIDVALIDITY", path)
+	}
+	c, err := imapx.Open(ctx, itDial4(t))
+	if err != nil {
+		return fmt.Errorf("open a session: %w", err)
+	}
+	defer c.Close()
+	return itDeleteOwnedMailbox(ctx, t, c, path, validity, seeded...)
+}
+
 // TestRoleCleanupRefusesForeignDraftsOnDovecot is the negative of the
 // ownership guard: a replacement holding mail this test did not seed, or a
 // mailbox whose UIDVALIDITY is no longer the created instance's, is not
@@ -607,31 +763,36 @@ func TestRoleCleanupRefusesForeignDraftsOnDovecot(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := "DraftsGuard-" + tc.name + "-n1203-12"
-			validity := itCreateOwned(ctx, t, path)
+			var guard itGuardMailbox
+			guard.create(ctx, t, path)
 			s := itRaw4(t)
 			foreignID := itSyntheticID(run, "foreign-"+tc.name)
 			if _, err := s.Append(ctx, path, itSyntheticMessage(foreignID), nil); err != nil {
 				t.Fatal(err)
 			}
+			guard.seed(foreignID)
 
-			ownedValidity := validity
-			expected := validity
+			ownedValidity := guard.instance()
+			expected := ownedValidity
 			if tc.replace {
 				// Delete and recreate the path: the guard still expects the
-				// original instance, so this is an unowned replacement.
+				// original instance, so this is an unowned replacement. The
+				// recreated mailbox is guarded in turn, at once.
 				if _, err := s.Select(ctx, "INBOX"); err != nil {
 					t.Fatal(err)
 				}
 				if err := s.Delete(ctx, path); err != nil {
 					t.Fatal(err)
 				}
-				ownedValidity = itCreateOwned(ctx, t, path)
-				if ownedValidity == validity {
-					t.Fatalf("the replacement kept UIDVALIDITY %d", validity)
+				guard.create(ctx, t, path)
+				ownedValidity = guard.instance()
+				if ownedValidity == expected {
+					t.Fatalf("the replacement kept UIDVALIDITY %d", expected)
 				}
 				if _, err := s.Append(ctx, path, itSyntheticMessage(foreignID), nil); err != nil {
 					t.Fatal(err)
 				}
+				guard.seed(foreignID)
 			}
 
 			err := itDeleteOwnedMailbox(ctx, t, s, path, expected)
@@ -662,9 +823,9 @@ func TestRoleCleanupRefusesForeignDraftsOnDovecot(t *testing.T) {
 			}
 
 			// The mailbox is this test's own (its message is the seeded
-			// foreign one), so the positive path removes it.
-			if err := itDeleteOwnedMailbox(ctx, t, s, path, ownedValidity, foreignID); err != nil {
-				t.Fatalf("remove the test's own guard mailbox: %v", err)
+			// foreign one), so the guarded cleanup removes it and only it.
+			if err := guard.remove(ctx, t); err != nil {
+				t.Fatalf("cleanup step %q refused or failed for %s: %v", itStepRemoveGuard, path, err)
 			}
 		})
 	}
