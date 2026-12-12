@@ -8,7 +8,7 @@ lockfile = true
 
 [tools]
 # make lint, and so make verify, check and ci; the Makefile checks this release.
-golangci-lint = "2.15.0"
+golangci-lint = "2.16.0"
 # svu next names the version of the next candidate tag vX.Y.Z-rc.N (make bump takes it from the candidate; svu-version-check checks this release).
 svu = "3.4.1"
 # make deb: nFPM builds the .deb.
