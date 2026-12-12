@@ -1583,16 +1583,28 @@ Errors: `notFound`, `invalidParams`.
 
 ### `message.render`
 
-A message prepared for the reader, fetching it first if it is not stored locally. Remote images are loaded through maild only when remote is true; tracking images never are.
+A message prepared for the reader, fetching it first if it is not stored locally. Maild loads remote images according to the sender's choice; tracking images never load.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | `int` |  |
-| `remote` | `bool` (optional) |  |
+| `remote` | `bool` (optional) | True requests a one-time load unless the sender is set to never. False suppresses loading. When omitted, only always enables loading, subject to sender checks. |
 | `content` | `bool` (optional) | Also keep the reader's page for maild's lodge content route, and name it in contentPath. |
 
 Result: `Rendering`.
 Errors: `notFound`, `unavailable`.
+
+### `message.setRemoteImagePolicy`
+
+Save the current profile's choice for the sender of this message. Default clears the saved choice.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` |  |
+| `policy` | `RemoteImagePolicy` |  |
+
+Result: none (`null`).
+Errors: `notFound`, `invalidParams`.
 
 ### `message.part`
 
@@ -1908,6 +1920,7 @@ A message prepared for the reader.
 | `text` | `string` | The readable text, as message.body returns it. |
 | `remote` | `int` | Remote resources left out: not requested, or requested and failed. |
 | `trackers` | `int` | Tracking images removed; they are never loaded. |
+| `remoteImagePolicy` | `RemoteImagePolicy` (optional) | The sender's choice, including default, when the message has non-tracking remote images and a sender address. |
 | `contentPath` | `string` (optional) | With render's content, on a maild serving lodge: the reader's whole page on maild's content route, as r/<token>.html (docs/specs/lodge-app.md). Absent for a message without HTML. |
 
 ### Type `PartFile`
@@ -1951,6 +1964,16 @@ What the receiving provider's checks said about the sender (ADR-0050); absent wh
 | --- | --- |
 | `pass` | The provider's DMARC check passed, or its DKIM did when there was no DMARC result. |
 | `fail` | The provider's DMARC check failed, or its DKIM did when there was no DMARC result and no pass. |
+
+### Enum `RemoteImagePolicy`
+
+The current profile's remote-image choice for one exact sender address.
+
+| Value | Meaning |
+| --- | --- |
+| `default` | No saved choice; load only on request for this message. |
+| `always` | Automatically load eligible remote images, subject to safety checks. |
+| `never` | Do not load remote images, even on request for this message. |
 
 ## oauth
 

@@ -1,7 +1,7 @@
 // Package render prepares stored messages for the reader: sanitized HTML whose
 // images are embedded as data: URLs (WebKitGTK does not load the app's
 // mailpart:// scheme inside the reader's frame), inline parts decoded into
-// the parts cache, and remote images fetched only on request
+// the parts cache, and remote images fetched only when allowed
 // (docs/design/rendering.md, ADR-0005).
 package render
 
@@ -72,10 +72,11 @@ var ErrOmitted = errors.New("render: the part's content was left out")
 
 // Rendering is a message prepared for the reader (api.Rendering).
 type Rendering struct {
-	HTML     string
-	Text     string
-	Remote   int // remote resources left out
-	Trackers int // tracking images removed
+	HTML            string
+	Text            string
+	Remote          int  // remote resources left out
+	Trackers        int  // tracking images removed
+	HasRemoteImages bool // non-tracking remote images, including ones loaded
 }
 
 // PartFile is a part decoded into the parts cache (api.PartFile).
@@ -165,6 +166,7 @@ func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remo
 				out.Trackers++
 				return ""
 			}
+			out.HasRemoteImages = true
 			if !remote || r.Fetcher == nil {
 				out.Remote++
 				return ""

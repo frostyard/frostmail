@@ -14,6 +14,12 @@ enums:
     values:
       - {name: pass, doc: "The provider's DMARC check passed, or its DKIM did when there was no DMARC result."}
       - {name: fail, doc: "The provider's DMARC check failed, or its DKIM did when there was no DMARC result and no pass."}
+  - name: RemoteImagePolicy
+    doc: The current profile's remote-image choice for one exact sender address.
+    values:
+      - {name: default, doc: "No saved choice; load only on request for this message."}
+      - {name: always, doc: "Automatically load eligible remote images, subject to safety checks."}
+      - {name: never, doc: "Do not load remote images, even on request for this message."}
 types:
   - name: Address
     doc: One mailbox address.
@@ -109,6 +115,7 @@ types:
       - {name: text, type: string, doc: "The readable text, as message.body returns it."}
       - {name: remote, type: int, doc: "Remote resources left out: not requested, or requested and failed."}
       - {name: trackers, type: int, doc: "Tracking images removed; they are never loaded."}
+      - {name: remoteImagePolicy, type: RemoteImagePolicy, optional: true, doc: "The sender's choice, including default, when the message has non-tracking remote images and a sender address."}
       - {name: contentPath, type: string, optional: true, doc: "With render's content, on a maild serving lodge: the reader's whole page on maild's content route, as r/<token>.html (docs/specs/lodge-app.md). Absent for a message without HTML."}
   - name: PartFile
     doc: A message part or draft image in the parts cache.
@@ -169,14 +176,20 @@ methods:
   - name: render
     doc: >-
       A message prepared for the reader, fetching it first if it is not stored
-      locally. Remote images are loaded through maild only when remote is true;
-      tracking images never are.
+      locally. Maild loads remote images according to the sender's choice;
+      tracking images never load.
     params:
       - {name: id, type: int}
-      - {name: remote, type: bool, optional: true}
+      - {name: remote, type: bool, optional: true, doc: "True requests a one-time load unless the sender is set to never. False suppresses loading. When omitted, only always enables loading, subject to sender checks."}
       - {name: content, type: bool, optional: true, doc: "Also keep the reader's page for maild's lodge content route, and name it in contentPath."}
     result: Rendering
     errors: [notFound, unavailable]
+  - name: setRemoteImagePolicy
+    doc: Save the current profile's choice for the sender of this message. Default clears the saved choice.
+    params:
+      - {name: id, type: int}
+      - {name: policy, type: RemoteImagePolicy}
+    errors: [notFound, invalidParams]
   - name: part
     doc: Decode one part (an attachment or inline image) into the parts cache.
     params:

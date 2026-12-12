@@ -1642,6 +1642,10 @@ export const UnsubscribeMethodValues: readonly UnsubscribeMethod[] = ["oneclick"
 export type SenderCheck = "pass" | "fail";
 export const SenderCheckValues: readonly SenderCheck[] = ["pass", "fail"];
 
+/** The current profile's remote-image choice for one exact sender address. */
+export type RemoteImagePolicy = "default" | "always" | "never";
+export const RemoteImagePolicyValues: readonly RemoteImagePolicy[] = ["default", "always", "never"];
+
 /** One mailbox address. */
 export interface Address {
   /** Display name; may be empty. */
@@ -1812,6 +1816,11 @@ export interface Rendering {
   /** Tracking images removed; they are never loaded. */
   trackers: number;
   /**
+   * The sender's choice, including default, when the message has non-tracking
+   * remote images and a sender address.
+   */
+  remoteImagePolicy?: RemoteImagePolicy;
+  /**
    * With render's content, on a maild serving lodge: the reader's whole page
    * on maild's content route, as r/<token>.html (docs/specs/lodge-app.md).
    * Absent for a message without HTML.
@@ -1873,12 +1882,23 @@ export interface MessageByMessageIDParams {
 /** Params of message.render. */
 export interface MessageRenderParams {
   id: number;
+  /**
+   * True requests a one-time load unless the sender is set to never. False
+   * suppresses loading. When omitted, only always enables loading, subject to
+   * sender checks.
+   */
   remote?: boolean;
   /**
    * Also keep the reader's page for maild's lodge content route, and name it
    * in contentPath.
    */
   content?: boolean;
+}
+
+/** Params of message.setRemoteImagePolicy. */
+export interface MessageSetRemoteImagePolicyParams {
+  id: number;
+  policy: RemoteImagePolicy;
 }
 
 /** Params of message.part. */
@@ -2021,10 +2041,15 @@ export interface MessageClient {
   byMessageId(params: MessageByMessageIDParams): Promise<MessageSummary>;
   /**
    * A message prepared for the reader, fetching it first if it is not stored
-   * locally. Remote images are loaded through maild only when remote is true;
-   * tracking images never are.
+   * locally. Maild loads remote images according to the sender's choice;
+   * tracking images never load.
    */
   render(params: MessageRenderParams): Promise<Rendering>;
+  /**
+   * Save the current profile's choice for the sender of this message. Default
+   * clears the saved choice.
+   */
+  setRemoteImagePolicy(params: MessageSetRemoteImagePolicyParams): Promise<void>;
   /** Decode one part (an attachment or inline image) into the parts cache. */
   part(params: MessagePartParams): Promise<PartFile>;
   /** Change flags locally at once and on the server when it can be reached. */
@@ -2098,6 +2123,7 @@ function messageClient(t: Transport): MessageClient {
     getMany: (params) => t.call<Message[]>("message.getMany", params),
     byMessageId: (params) => t.call<MessageSummary>("message.byMessageId", params),
     render: (params) => t.call<Rendering>("message.render", params),
+    setRemoteImagePolicy: (params) => t.call<null>("message.setRemoteImagePolicy", params).then(() => undefined),
     part: (params) => t.call<PartFile>("message.part", params),
     setFlags: (params) => t.call<null>("message.setFlags", params).then(() => undefined),
     move: (params) => t.call<null>("message.move", params).then(() => undefined),
@@ -3570,6 +3596,7 @@ export const METHODS = [
   "message.getMany",
   "message.byMessageId",
   "message.render",
+  "message.setRemoteImagePolicy",
   "message.part",
   "message.setFlags",
   "message.move",
