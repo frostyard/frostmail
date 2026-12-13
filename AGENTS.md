@@ -223,7 +223,7 @@ the Windows VM (plan 0022, Phase 2, The reader's proof, which names
 what no run shows); they are merged (#503), and CI's Windows job ran
 them on main (plan 0022, Phase 2, On main). Phase 2 is done
 (2026-12-03): Brian accepted its 2 differences from "Done when" (plan
-0022, Phase 2, Done, which names each). Wails v3.0.0 has no public place
+0022, Phase 2, Done, which names each). Wails v3.1.0 has no public place
 for the page's policy on WebView2, so the shell reads a window's web
 view out of Wails' window by reflection and sets the policy with
 WebView2's own COM calls, from Go with no cgo
@@ -534,10 +534,10 @@ installer yet.
   (`github.com/frostyard/frostui/workspaceui`) since plan 0022's Phase 6
   (`internal/workflowcheck`, `TestNoModuleNeedsNSGo`).
 - The Wails client's own module (`cmd/frostmail-wails/go.mod`) requires
-  `github.com/wailsapp/wails/v3` v3.0.0, which frostyard does not own, and
+  `github.com/wailsapp/wails/v3` v3.1.0, which frostyard does not own, and
   needs cgo with GTK 4 and WebKitGTK 6.0. Its UI
   (`cmd/frostmail-wails/frontend/package.json`) takes `@wailsio/runtime`
-  3.0.0, `@frostyard/lodge-client` `client/v0.3.2` and
+  3.1.0, `@frostyard/lodge-client` `client/v0.3.2` and
   `@frostyard/lodge-ui` `ui/v0.7.0`.
 - `app/` has no npm package since plan 0021's Phase 3: the loader that
   took `@frostyard/lodge-client` is gone, and the UI's `package.json`
