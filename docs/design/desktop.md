@@ -997,7 +997,7 @@ arguments that give a web view the sink (above).
 
 **How the shell reaches the web view**
 ([ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md)).
-Wails v3.0.0 gives an app no place to refuse a navigation or a new
+Wails v3.1.0 gives an app no place to refuse a navigation or a new
 window on WebView2, and a window gives its window handle alone. So
 `webViewOf` reads the window's `ICoreWebView2` out of Wails'
 `WebviewWindow` by reflection, through 3 fields Wails does not export

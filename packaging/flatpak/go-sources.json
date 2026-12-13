@@ -781,15 +781,15 @@
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/adrg/xdg/@v/v0.5.3.mod",
-    "sha256": "a90821b125d2e3cb77c833f7b7e34e7e8ce7502f07fcb101b5cfea7f14dfeea1",
-    "dest": "goproxy/github.com/adrg/xdg/@v"
+    "url": "https://proxy.golang.org/github.com/ebitengine/purego/@v/v0.11.1.mod",
+    "sha256": "b63c9137b0c2608c4cd43a0234cbaeb777bc0d43a29744f2058c1da82b6d358e",
+    "dest": "goproxy/github.com/ebitengine/purego/@v"
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/adrg/xdg/@v/v0.5.3.zip",
-    "sha256": "52847b48afcd46cfd312bc857a8df08643cfffc4103d59a40c3ce648e0196c13",
-    "dest": "goproxy/github.com/adrg/xdg/@v"
+    "url": "https://proxy.golang.org/github.com/ebitengine/purego/@v/v0.11.1.zip",
+    "sha256": "f314003767757fd3c150029496aedbae2592b2d85b0e76db0f907f77f0170f26",
+    "dest": "goproxy/github.com/ebitengine/purego/@v"
   },
   {
     "type": "file",
@@ -805,26 +805,26 @@
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/mattn/go-colorable/@v/v0.1.14.mod",
-    "sha256": "c199aee551968c8290b917524e0b232a862790a4831b0ed4cb43687e8c08aa18",
-    "dest": "goproxy/github.com/mattn/go-colorable/@v"
-  },
-  {
-    "type": "file",
-    "url": "https://proxy.golang.org/github.com/mattn/go-colorable/@v/v0.1.14.zip",
-    "sha256": "5e0e7925a070bb5bd11b4097e1a7b608167f0217ee83901b44c135f6e5e85c78",
-    "dest": "goproxy/github.com/mattn/go-colorable/@v"
-  },
-  {
-    "type": "file",
-    "url": "https://proxy.golang.org/github.com/wailsapp/wails/v3/@v/v3.0.0.mod",
-    "sha256": "3ebbb0bb7aeea65ef7ec4d89271630fbacca46f9629c5b9dab42d34bffb59a24",
+    "url": "https://proxy.golang.org/github.com/wailsapp/wails/v3/@v/v3.1.0.mod",
+    "sha256": "823c389ae2206de10ac54eff9815f27f6cca3b46d949899580fead3977f3d78e",
     "dest": "goproxy/github.com/wailsapp/wails/v3/@v"
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/wailsapp/wails/v3/@v/v3.0.0.zip",
-    "sha256": "820538a17da033e9efcbf71bdd0a2d5399d152babf97cc4bcbab09a11f668c03",
+    "url": "https://proxy.golang.org/github.com/wailsapp/wails/v3/@v/v3.1.0.zip",
+    "sha256": "1b2217b78cc2288fe0feb0269857e27ba85599caee0bddd205ec33a51f492707",
     "dest": "goproxy/github.com/wailsapp/wails/v3/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/golang.org/x/term/@v/v0.48.0.mod",
+    "sha256": "318f24e4b41f082587d444e6b2053bd9ec2a6149f9b19772c3256d037123da6e",
+    "dest": "goproxy/golang.org/x/term/@v"
+  },
+  {
+    "type": "file",
+    "url": "https://proxy.golang.org/golang.org/x/term/@v/v0.48.0.zip",
+    "sha256": "3f6dfe1b6031005d556ad54027c191636299aa4496fd631d1b1dcd23ada8bec7",
+    "dest": "goproxy/golang.org/x/term/@v"
   }
 ]
