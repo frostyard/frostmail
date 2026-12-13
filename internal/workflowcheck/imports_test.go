@@ -14,6 +14,10 @@ import (
 func TestOnlyImapxImportsGoIMAP(t *testing.T) {
 	root := filepath.Join("..", "..")
 	parsed := 0
+	// walked holds the production files the guard actually checked, so that the
+	// test can prove it covered a known package instead of just parsing
+	// something (Refs #363, item 3).
+	var walked []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -42,6 +46,7 @@ func TestOnlyImapxImportsGoIMAP(t *testing.T) {
 			return err
 		}
 		parsed++
+		walked = append(walked, rel)
 		for _, imp := range file.Imports {
 			path, err := strconv.Unquote(imp.Path.Value)
 			if err != nil {
@@ -58,5 +63,17 @@ func TestOnlyImapxImportsGoIMAP(t *testing.T) {
 	}
 	if parsed == 0 {
 		t.Fatal("parsed 0 Go files: check the repository root")
+	}
+	// A guard that parses only test helpers or a stray file would pass on
+	// `parsed > 0`. Assert it walked a known production package.
+	const knownPkg = "internal/mailsync/"
+	known := 0
+	for _, rel := range walked {
+		if strings.HasPrefix(rel, knownPkg) {
+			known++
+		}
+	}
+	if known == 0 {
+		t.Fatalf("no file under %s was parsed (%d files parsed): the guard does not cover a known production package", knownPkg, parsed)
 	}
 }
