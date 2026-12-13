@@ -31,20 +31,91 @@ func TestWindowsInstallerStaysOutOfCI(t *testing.T) {
 	}
 	for i := 0; i+1 < len(jobs.Content); i += 2 {
 		id, job := jobs.Content[i].Value, jobs.Content[i+1]
-		if name := get(job, "name"); name != nil && strings.Contains(strings.ToLower(name.Value), "installer") {
-			t.Errorf("ci.yml: job %s is named %q; the installer build waits for plan 0018", id, name.Value)
+		for _, p := range installerCallerProblems(id, job) {
+			t.Errorf("ci.yml: %s", p)
 		}
-		walk(job, func(m *yaml.Node) {
-			for j := 0; j+1 < len(m.Content); j += 2 {
-				key, value := m.Content[j], m.Content[j+1]
-				switch {
-				case key.Value == "run" && strings.Contains(value.Value, "windows-installer"):
-					t.Errorf("ci.yml:%d: job %s runs the installer build; it waits for plan 0018", key.Line, id)
-				case key.Value == "FROSTMAIL_INSTALLER_CHECK":
-					t.Errorf("ci.yml:%d: job %s builds the installer's check; it waits for plan 0018", key.Line, id)
-				case key.Value == "path" && strings.Contains(value.Value, "-setup.exe"):
-					t.Errorf("ci.yml:%d: job %s uploads an installer; it waits for plan 0018", key.Line, id)
-				}
+	}
+}
+
+// installerCallerProblems says how a job would build the Windows installer:
+// by its name, by calling a local installer workflow with jobs.<id>.uses,
+// by a run step, by the installer's check environment, or by an upload
+// path. A neutral job name does not hide a call to the installer's
+// workflow; each problem names the job, "" when the job builds nothing.
+func installerCallerProblems(id string, job *yaml.Node) []string {
+	var problems []string
+	if name := get(job, "name"); name != nil && strings.Contains(strings.ToLower(name.Value), "installer") {
+		problems = append(problems, fmt.Sprintf("job %s is named %q; the installer build waits for plan 0018", id, name.Value))
+	}
+	if uses := get(job, "uses"); uses != nil && installerWorkflowCall(uses.Value) {
+		problems = append(problems, fmt.Sprintf("job %s calls the local workflow %s; the installer build waits for plan 0018", id, uses.Value))
+	}
+	walk(job, func(m *yaml.Node) {
+		for j := 0; j+1 < len(m.Content); j += 2 {
+			key, value := m.Content[j], m.Content[j+1]
+			switch {
+			case key.Value == "run" && strings.Contains(value.Value, "windows-installer"):
+				problems = append(problems, fmt.Sprintf("job %s runs the installer build; it waits for plan 0018", id))
+			case key.Value == "FROSTMAIL_INSTALLER_CHECK":
+				problems = append(problems, fmt.Sprintf("job %s builds the installer's check; it waits for plan 0018", id))
+			case key.Value == "path" && strings.Contains(value.Value, "-setup.exe"):
+				problems = append(problems, fmt.Sprintf("job %s uploads an installer; it waits for plan 0018", id))
+			}
+		}
+	})
+	return problems
+}
+
+// installerWorkflowCall reports whether a job's uses value calls a local
+// reusable workflow whose file name mentions the installer. Local calls
+// carry no @ref; a step's action reference (actions/checkout@...) is not
+// one, and an unrelated local workflow (lint.yml) is not one either.
+func installerWorkflowCall(uses string) bool {
+	if !strings.HasPrefix(uses, "./") || !strings.Contains(uses, "/.github/workflows/") {
+		return false
+	}
+	if ref, _, _ := strings.Cut(uses, "@"); ref != uses {
+		uses = ref // a local call has no ref; still read its name if somebody writes one
+	}
+	return strings.Contains(strings.ToLower(uses[strings.LastIndex(uses, "/")+1:]), "installer")
+}
+
+// The guard itself: a neutrally named job that calls the installer's local
+// workflow is found, and an unrelated local call or ordinary action step
+// is not. The cases are inline YAML; the real ci.yml is the job's own test
+// above.
+func TestInstallerCallerProblems(t *testing.T) {
+	job := func(body string) string {
+		return "on: push\njobs:\n  build:\n    runs-on: windows-latest\n" + body
+	}
+	for _, c := range []struct{ name, yml, want string }{
+		{"an ordinary job", job("    steps:\n      - run: go build ./...\n"), ""},
+		{"an ordinary action step", job("    steps:\n      - uses: actions/checkout@" + strings.Repeat("a", 40) + "\n"), ""},
+		{"an unrelated local workflow call", job("    uses: ./.github/workflows/lint.yml\n"), ""},
+		{"an unrelated local action", job("    steps:\n      - uses: ./.github/actions/install-docs\n"), ""},
+		{"a neutral name calling the installer workflow", job("    uses: ./.github/workflows/windows-installer.yml\n"), "calls the local workflow ./.github/workflows/windows-installer.yml"},
+		{"the same call with a ref written on it", job("    uses: ./.github/workflows/windows-installer.yml@v1\n"), "calls the local workflow"},
+		{"a job named for the installer", job("    name: Windows Installer\n"), `is named "Windows Installer"`},
+		{"a run step that builds it", job("    steps:\n      - run: scripts/windows-installer.sh\n"), "runs the installer build"},
+		{"the installer's check environment", job("    env:\n      FROSTMAIL_INSTALLER_CHECK: 1\n"), "builds the installer's check"},
+		{"an upload of the built installer", job("    steps:\n      - uses: actions/upload-artifact@" + strings.Repeat("b", 40) + "\n        with:\n          path: dist/frostmail-setup.exe\n"), "uploads an installer"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var doc yaml.Node
+			if err := yaml.Unmarshal([]byte(c.yml), &doc); err != nil {
+				t.Fatal(err)
+			}
+			jobs := get(doc.Content[0], "jobs")
+			var got []string
+			for i := 0; i+1 < len(jobs.Content); i += 2 {
+				got = append(got, installerCallerProblems(jobs.Content[i].Value, jobs.Content[i+1])...)
+			}
+			joined := strings.Join(got, "; ")
+			if c.want == "" && joined != "" {
+				t.Errorf("problems %q, want none", joined)
+			}
+			if c.want != "" && !strings.Contains(joined, c.want) {
+				t.Errorf("problems %q, want one with %q", joined, c.want)
 			}
 		})
 	}
