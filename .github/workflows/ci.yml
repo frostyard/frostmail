@@ -29,7 +29,7 @@ concurrency:
 
 env:
   # The app toolchain; dev/nsl/provision.sh pins the same versions.
-  NODE_VERSION: "24.21.0"
+  NODE_VERSION: "24.24.0"
   RUST_TOOLCHAIN: "1.99.0"
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
