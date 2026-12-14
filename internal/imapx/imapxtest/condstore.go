@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/emersion/go-imap/v2"
@@ -24,6 +25,7 @@ type PollCounts struct {
 	fetches     int
 	searches    int
 	statusInbox int
+	modSeq      atomic.Uint64
 }
 
 // Selects is how many SELECT or EXAMINE commands the client sent.
@@ -44,6 +46,11 @@ func (c *PollCounts) StatusInbox() int {
 	return c.statusInbox
 }
 
+// ModSeq is the modification sequence the proxy answers SELECT with: the
+// memory server keeps no modseqs, so the proxy counts the STORE commands
+// that passed through, as a CONDSTORE server counts flag changes.
+func (c *PollCounts) ModSeq() uint64 { return c.modSeq.Load() }
+
 func (c *PollCounts) count(command string) {
 	upper := commandName(command)
 	c.mu.Lock()
@@ -55,6 +62,8 @@ func (c *PollCounts) count(command string) {
 		c.fetches++
 	case strings.HasPrefix(upper, "UID SEARCH"), strings.HasPrefix(upper, "SEARCH "):
 		c.searches++
+	case strings.HasPrefix(upper, "UID STORE"), strings.HasPrefix(upper, "STORE "):
+		c.modSeq.Add(1)
 	}
 	if strings.HasPrefix(upper, "STATUS ") && strings.Contains(upper, "INBOX") {
 		c.statusInbox++
@@ -63,20 +72,60 @@ func (c *PollCounts) count(command string) {
 
 // commandName is a command line without its tag.
 func commandName(line string) string {
-	_, command, ok := strings.Cut(strings.TrimSpace(line), " ")
+	_, command := cutTag(line)
+	return command
+}
+
+// cutTag is a command line's tag and its command after the tag, uppercased.
+func cutTag(line string) (string, string) {
+	tag, command, ok := strings.Cut(strings.TrimSpace(line), " ")
 	if !ok {
-		return ""
+		return "", ""
 	}
-	return strings.ToUpper(command)
+	return tag, strings.ToUpper(command)
+}
+
+// selectTracker remembers the tag of the SELECT or EXAMINE whose tagged
+// response is due, so the proxy can answer it with a HIGHESTMODSEQ.
+type selectTracker struct {
+	mu  sync.Mutex
+	tag string
+}
+
+// began notes the tag of a SELECT or EXAMINE the client sent.
+func (t *selectTracker) began(tag string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.tag = tag
+}
+
+// answered is the line preceded by an untagged HIGHESTMODSEQ status when
+// it is the OK of the tracked SELECT; any tagged response ends the
+// tracking. A SELECT that failed keeps its answer as it is.
+func (t *selectTracker) answered(line string, modSeq uint64) string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.tag == "" || !strings.HasPrefix(line, t.tag+" ") {
+		return line
+	}
+	tag := t.tag
+	t.tag = ""
+	if !strings.HasPrefix(line, tag+" OK ") {
+		return line
+	}
+	return "* OK [HIGHESTMODSEQ " + strconv.FormatUint(modSeq, 10) + "] latest modification sequence\r\n" + line
 }
 
 // StartMemCondStore is StartMem that advertises CONDSTORE and IDLE but never
 // sends an IDLE update, so a test can prove the poll backstop syncs the
 // watched mailbox. SELECT's (CONDSTORE) option is dropped on the way to the
-// memory server, which has no CONDSTORE: the client still takes the fast
-// path, and the server's counts stand in for it. The returned counts see
-// the commands of the connection through Addr; DirectAddr is the memory
-// server itself, for a test that appends.
+// memory server, which has no CONDSTORE backend: the proxy supplies the
+// modification sequences instead, answering SELECT with a HIGHESTMODSEQ
+// that counts the STORE commands it has seen, so a flag-only change moves
+// the fast path's check as it would on a real CONDSTORE server. The
+// returned counts see the commands of the connection through Addr, and hold
+// that modseq; DirectAddr is the memory server itself, for a test that
+// appends.
 func StartMemCondStore(t testing.TB) (*Mem, *PollCounts) {
 	t.Helper()
 	m := startMemConn(t,
@@ -106,7 +155,8 @@ func StartMemCondStore(t testing.TB) (*Mem, *PollCounts) {
 }
 
 // condStoreProxy carries one client to the memory server, dropping SELECT's
-// CONDSTORE option and counting the commands a test watches.
+// CONDSTORE option, counting the commands a test watches, and answering a
+// SELECT that passed with the modseq the counts carry.
 func condStoreProxy(client net.Conn, upstream string, counts *PollCounts) {
 	defer func() { _ = client.Close() }()
 	server, err := net.Dial("tcp", upstream)
@@ -114,8 +164,9 @@ func condStoreProxy(client net.Conn, upstream string, counts *PollCounts) {
 		return
 	}
 	defer func() { _ = server.Close() }()
+	tracker := &selectTracker{}
 	go func() {
-		serverToClient(client, server)
+		serverToClient(client, server, counts, tracker)
 		_ = client.Close()
 	}()
 	reader := bufio.NewReader(client)
@@ -124,6 +175,9 @@ func condStoreProxy(client net.Conn, upstream string, counts *PollCounts) {
 		if len(line) > 0 {
 			command := strings.TrimSuffix(strings.TrimSuffix(line, "\n"), "\r")
 			counts.count(command)
+			if tag, name := cutTag(command); strings.HasPrefix(name, "SELECT ") || strings.HasPrefix(name, "EXAMINE ") {
+				tracker.began(tag)
+			}
 			if _, werr := io.WriteString(server, withoutCondStore(line)); werr != nil {
 				return
 			}
@@ -135,9 +189,10 @@ func condStoreProxy(client net.Conn, upstream string, counts *PollCounts) {
 }
 
 // serverToClient passes the server's bytes through, adding CONDSTORE to its
-// CAPABILITY response (the memory server has no backend for it) and leaving
-// literals untouched. It returns when either side closes.
-func serverToClient(client, server net.Conn) {
+// CAPABILITY response (the memory server has no backend for it), answering
+// the tracked SELECT with the modseq, and leaving literals untouched. It
+// returns when either side closes.
+func serverToClient(client, server net.Conn, counts *PollCounts, tracker *selectTracker) {
 	reader := bufio.NewReader(server)
 	for {
 		line, err := reader.ReadString('\n')
@@ -145,6 +200,7 @@ func serverToClient(client, server net.Conn) {
 			if withCaps := addCondStoreCap(line); withCaps != line {
 				line = withCaps
 			}
+			line = tracker.answered(line, counts.ModSeq())
 			if _, werr := io.WriteString(client, line); werr != nil {
 				return
 			}

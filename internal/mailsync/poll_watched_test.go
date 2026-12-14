@@ -10,6 +10,7 @@ import (
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/activity"
+	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 	"github.com/frostyard/frostmail/internal/mailsync"
 	"github.com/frostyard/frostmail/internal/store"
@@ -108,6 +109,79 @@ func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 	if got := len(h.subjects(inbox.ID)); got != 1 {
 		t.Fatalf("INBOX holds %d messages after the unchanged polls, want 1", got)
 	}
+}
+
+// TestPollStoresAFlagOnlyChangeInTheWatchedInbox covers a flag-only change
+// on a server that supplies modification sequences: another client marks
+// the message read on the server, and the next poll of the watched mailbox
+// must see SELECT's moved HIGHESTMODSEQ, fetch the flags and store them,
+// and record no catch: no new message arrived.
+func TestPollStoresAFlagOnlyChangeInTheWatchedInbox(t *testing.T) {
+	mem, _ := imapxtest.StartMemCondStore(t)
+	raw := "From: Sender <sender@x.test>\r\nTo: ann@x.test\r\nSubject: Flag backstop\r\n" +
+		"Message-ID: <flag-backstop@x.test>\r\nDate: Mon, 09 Nov 2026 09:41:00 +0000\r\n\r\nnew\r\n"
+	app, err := mem.User.Append("INBOX", &memLiteral{data: []byte(raw)}, &imap.AppendOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := testConfig
+	cfg.PollInterval = 200 * time.Millisecond
+	h := newHarnessWith(t, mem.DialOptions(), imapxtest.Password, cfg)
+	h.waitPhase(api.SyncPhaseIdle)
+	// The watch's first wake reconciles INBOX once; let it settle, so the
+	// flag change below is the poll's to find.
+	h.waitActivity(api.ActivityKindIdle, nil)
+	h.waitPhase(api.SyncPhaseIdle)
+	inbox := h.inbox()
+	if got := h.subjects(inbox.ID); !slices.Contains(got, "Flag backstop") {
+		t.Fatalf("INBOX = %q, want the appended message", got)
+	}
+
+	// Another client marks the message read on the server: a flag-only
+	// change, no new mail.
+	ctx := t.Context()
+	cmd, err := imapx.Open(ctx, mem.DialOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cmd.Close() }()
+	if _, err := cmd.Select(ctx, "INBOX"); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.StoreFlags(ctx, []uint32{uint32(app.UID)}, []string{`\Seen`}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	waitUntil(t, 10*time.Second, "the poll stored the flag change", func() bool {
+		return h.seen(inbox.ID, "Flag backstop")
+	})
+	for _, e := range h.srv.Activity.Recent(activity.MaxRecent) {
+		if e.Kind == api.ActivityKindPollcaught && e.MailboxID != nil && *e.MailboxID == inbox.ID {
+			t.Fatalf("a flag-only change recorded a catch: %+v", e)
+		}
+	}
+}
+
+// seen reports whether the stored message of this subject in the mailbox
+// carries \Seen.
+func (h *harness) seen(mailboxID int64, subject string) bool {
+	h.t.Helper()
+	ctx := h.t.Context()
+	v, err := h.c.View().Open(ctx, &api.ViewOpenParams{Query: api.ViewQuery{MailboxID: &mailboxID}})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer func() { _ = h.c.View().Close(ctx, &api.ViewCloseParams{ID: v.ID}) }()
+	rows, err := h.c.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, Start: 0, End: v.Count})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Subject == subject {
+			return r.Flags.Seen
+		}
+	}
+	return false
 }
 
 // TestPollContinuesWhileDraftCopyIsDeferred covers a Drafts copy whose
