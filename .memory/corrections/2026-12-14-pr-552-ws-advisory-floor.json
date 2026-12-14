@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-14",
+  "scope": "cmd/frostmail-wails/frontend (the ws dependency in the lockfile)",
+  "correction": "A security update takes a version that fixes every published advisory, including ones only on the upstream project's advisory page; a preference for older releases does not override that.",
+  "evidence": "frostmail#552 review of 9faa5f8: the lockfile moved ws to 8.23.1 for GHSA-37g9-w4hg-h9qr, while the ws project page lists GHSA-rx28-c24h-x234 and GHSA-w7p6-25gg-jppr (high, ws >=8.0.0 <8.23.2, published 2026-12-09); pnpm audit did not list them yet. Guard: overrides ws \">=8.23.2 <9\" in cmd/frostmail-wails/frontend/pnpm-workspace.yaml, and the lockfile locks ws 8.23.2.",
+  "promoted_to": "cmd/frostmail-wails/frontend/pnpm-workspace.yaml"
+}
