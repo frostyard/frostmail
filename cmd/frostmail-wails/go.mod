@@ -8,7 +8,7 @@ require (
 	github.com/frostyard/std v0.5.1
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/wailsapp/wails/v3 v3.1.0
-	golang.org/x/image v0.48.0
+	golang.org/x/image v0.49.0
 )
 
 require (
@@ -20,9 +20,9 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/tdewolff/parse/v2 v2.25.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 )
 
 replace github.com/frostyard/frostmail => ../..
