@@ -229,8 +229,10 @@ func TestLineWritesEachKind(t *testing.T) {
 }
 
 // TestLineDraftCopyKept is a kept draft copy's wording (plan 0019 Phase 2,
-// ADR-0065): the mailbox path, a plain reason, and the reason's own wire name
-// beside it, so a reader can match the line to schema/rpc/activity.yaml.
+// ADR-0065): the mailbox path, a plain reason, and a display label naming the
+// reason beside it. The labels are display text, not the JSON values: the
+// wire values in schema/rpc/activity.yaml are lowercase (notproven, untagged,
+// legacyop), while the line shows notProven and legacyOp.
 func TestLineDraftCopyKept(t *testing.T) {
 	tests := []struct {
 		name   string

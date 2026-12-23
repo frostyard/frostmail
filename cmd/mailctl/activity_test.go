@@ -53,8 +53,9 @@ func TestActivityCommand(t *testing.T) {
 // TestActivityCommandShowsAKeptDraftCopy drives the real default `mailctl
 // activity` command against one synthetic kept draft copy: plan 0019 Phase 2
 // (#449) asks Activity's default display to say what was kept and why, with
-// the reason's wire name. The fixture is one warning entry recorded on the
-// test server's hub; the command is the one a person runs, with no flags.
+// a display label naming the reason (notProven, not the lowercase JSON
+// value notproven). The fixture is one warning entry recorded on the test
+// server's hub; the command is the one a person runs, with no flags.
 func TestActivityCommandShowsAKeptDraftCopy(t *testing.T) {
 	srv := rpctest.Start(t)
 	ctx := t.Context()

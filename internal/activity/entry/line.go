@@ -115,9 +115,12 @@ func keptCopyPath(path *string) string {
 	return *path
 }
 
-// keptReason writes why a draft copy was kept, with the reason's name so a
-// reader can match it to the wire value. An entry with no reason, or one this
-// build does not know, says only that: it never invents a reason.
+// keptReason writes why a draft copy was kept, with a display label naming
+// the reason. The labels are display text, not the JSON values: the wire
+// values in schema/rpc/activity.yaml are lowercase (notproven, untagged,
+// legacyop), while the line shows notProven and legacyOp (untagged reads the
+// same either way). An entry with no reason, or one this build does not know,
+// says only that: it never invents a reason.
 func keptReason(reason *api.DraftCopyKeptReason) string {
 	if reason == nil {
 		return "no reason recorded"
