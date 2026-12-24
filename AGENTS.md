@@ -225,7 +225,7 @@ independent of the desktop platform.
   via `tools/rpcgen` (`make gen`), and so does the Wails client's
   TypeScript client (`cmd/frostmail-wails/frontend/src/rpc/gen/api.ts`);
   `api.go`, `client.go` and `conn.go` name
-  the runtime, which lodge's kit provides (`github.com/frostyard/lodge/kit/jsonrpc`).
+  the runtime in `internal/jsonrpc` (ADR-0074).
   Never edit generated files.
 - `internal/store`: SQLite (modernc, pure Go): migrations, the single-writer
   `Tx`, the durable `changes` log, queries.
@@ -233,7 +233,7 @@ independent of the desktop platform.
   the log. `internal/activity`: what maild does in the background, as
   typed entries with no text ([ADR-0055](docs/adr/0055-maild-streams-its-activity-as-typed-entries.md)):
   the only package that makes an `api.ActivityEntry`; `Classify` reads an
-  error's type, never its text; clients write lines with `Line`. `internal/rpcserver`: the socket server, on the kit's
+  error's type, never its text; clients write lines with `Line`. `internal/rpcserver`: the socket server, on the local
   JSON-RPC server, with its private Unix socket. `internal/engine`: the API
   domains over the store. `internal/rpctest`: a real server for tests.
 - `internal/lodge`: maild as lodge's `mail` app (`maild --lodge`, on

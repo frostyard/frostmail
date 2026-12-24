@@ -258,8 +258,7 @@ and limits.
 - **One-click** (`unsubscribe.Poster`): an `http.Client` with no cookie
   jar, no proxy, no redirects, 10 seconds, `User-Agent: Frostmail`; its
   dialer checks each address it is about to connect to, after DNS, with
-  lodge kit's `netguard` (`kit/netguard`, shared with frostread and
-  frostnotes; [ADR-0017](https://github.com/frostyard/lodge/blob/main/docs/adr/0017-the-kit-guards-outbound-fetches-against-inside-addresses.md)).
+  `internal/netguard` ([ADR-0074](../adr/0074-own-the-local-mail-runtime.md)).
   It refuses loopback, private, link-local, multicast, unspecified, shared
   (RFC 6598), the IETF protocol block, benchmarking, the reserved block,
   the documentation ranges, NAT64, Teredo, 6to4 and site-local, IPv4-mapped
