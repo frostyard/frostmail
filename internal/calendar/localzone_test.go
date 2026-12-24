@@ -13,8 +13,7 @@ func TestLocalZoneTakesTZ(t *testing.T) {
 	}
 }
 
-// The system's zone comes back under its IANA name: Linux's
-// /etc/localtime link, or Windows' registry name through the zone table.
+// The system's zone comes back under its IANA name from /etc/localtime.
 func TestLocalZoneNamesTheSystemZone(t *testing.T) {
 	t.Setenv("TZ", "")
 	name := systemZoneName()

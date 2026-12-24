@@ -1313,8 +1313,8 @@ func TestDependabotEntryGaps(t *testing.T) {
 
 // TestShippedBuildsLeaveOutAutomation: the automation build can press, scroll
 // and capture windows that show mail, so only the checks build it. Neither
-// the Flatpak, the Windows installer, the release workflows nor the release
-// make targets may name its tag.
+// the Flatpak, the release workflows nor the release make targets may name
+// its tag.
 func TestShippedBuildsLeaveOutAutomation(t *testing.T) {
 	for _, f := range []string{
 		"packaging/flatpak/org.frostyard.Frostmail.json",

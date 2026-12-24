@@ -476,8 +476,8 @@ func TestThePageHasTheAppsPolicy(t *testing.T) {
 }
 
 // The program a person runs has no developer tools: it is built with
-// Wails' production tag, and so are these tests (scripts/wails-live.sh,
-// scripts\wails-live.ps1). Without the tag Wails runs in its debug mode:
+// Wails' production tag, and so are these tests (scripts/wails-live.sh).
+// Without the tag Wails runs in its debug mode:
 // it turns the engine's developer tools on in every web view, and tells
 // the page so, whose runtime then lets the engine's own menu show on every
 // element (plan 0022, Phase 3, row 16). The engine's setting is read from

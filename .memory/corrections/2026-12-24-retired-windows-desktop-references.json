@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Linux desktop support claims",
+  "correction": "Remove active references and platform branches for the retired Windows desktop build. Keep historical records and Microsoft interoperability, including calendar time-zone IDs.",
+  "evidence": "Review of d4096b441635b0d193d4f2951cb54ab9ae484ac8 found obsolete Windows taskbar, toast, toolchain, live-script, named-pipe and installer references. TestActiveDesktopFilesDoNotReferenceRetiredWindowsFeatures checks the active surface.",
+  "promoted_to": "internal/workflowcheck/desktopplatform_test.go"
+}

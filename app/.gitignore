@@ -1,4 +1,0 @@
-node_modules/
-dist/
-# The Windows build's sidecars (maild, mailctl, frostmail-notify), made by CI.
-notify/target/

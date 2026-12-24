@@ -758,8 +758,7 @@ func TestImportRefusesAStorePathWithAQuery(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "contains ? or #") {
 		t.Fatalf("import = %v\n%s", err, out)
 	}
-	// Windows cannot name a file with ?, so Stat fails there with another
-	// error than ErrNotExist: only a Stat that succeeds finds a made file.
+	// The refused import must not create a data directory.
 	if _, err := os.Stat(data); err == nil {
 		t.Errorf("the refused import made %s", data)
 	}

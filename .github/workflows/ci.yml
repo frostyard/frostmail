@@ -24,9 +24,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # The app toolchain; dev/nsl/provision.sh pins the same versions.
+  # The app toolchain; dev/nsl/provision.sh pins the same Node version.
   NODE_VERSION: "24.24.0"
-  RUST_TOOLCHAIN: "1.99.0"
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
