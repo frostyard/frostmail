@@ -15,8 +15,7 @@
     </p>
     <p>
       This app carries its own maild, the Frostmail daemon, which syncs
-      and stores your mail on this computer. If you choose, it can connect
-      to the maild of a lodge server instead.
+      and stores your mail on this computer.
     </p>
   </description>
   <launchable type="desktop-id">org.frostyard.Frostmail.desktop</launchable>

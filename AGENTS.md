@@ -18,9 +18,13 @@ file only.
 
 ## Status
 
+The installed Linux desktop is local-only ([ADR-0075](docs/adr/0075-use-only-the-local-mail-daemon.md)).
+The separate browser and server package still build. The milestones and
+install dates below are historical records, not current desktop setup steps.
+
 Pre-release. The order of work is the [roadmap](docs/plans/0002-roadmap.md),
 and each milestone's plan carries its own status. M8, mail in lodge
-([plan 0011](docs/plans/0011-m8-mail-in-lodge.md)), is in progress:
+([plan 0011](docs/plans/0011-m8-mail-in-lodge.md)), recorded the rollout:
 - **Built and merged on 2026-10-19:**
   - maild's lodge socket;
   - the web build, with its narrow layout;
@@ -28,7 +32,7 @@ and each milestone's plan carries its own status. M8, mail in lodge
   - attachments, Save As by download and links by Message-ID;
   - notifications, in the browser and in the desktop app;
   - `/mcp/mail`, whose scope grants reading, writing and sending;
-  - the desktop app as a lodge client.
+  - former desktop server support (now removed).
 - **Still to see:** a few checks in a real browser and on real desktops
   (plan 0011's status).
 - **Phase 7,** moving the user's mail to lodge's host: its tools are
@@ -48,7 +52,7 @@ M6, the standalone desktop Flatpak
 ([plan 0013](docs/plans/0013-m6-the-standalone-desktop-flatpak.md)), is
 in progress: [ADR-0046](docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md)
 (accepted 2026-10-28) bundles maild and mailctl, runs them by default, and
-keeps lodge as a connection the user chooses. Phases 2 and 3 (maild and
+formerly offered another connection choice (since removed). Phases 2 and 3 (maild and
 mailctl in the build, the launcher, the data lock, one local maild) are
 merged (#126); Phase 4's secrets part (the Flatpak's keyring namespace, the
 store id, no plain-file fallback, the probe in `account.create`), Phase 5's
@@ -237,7 +241,7 @@ independent of the desktop platform.
   JSON-RPC server, with its private Unix socket. `internal/engine`: the API
   domains over the store. `internal/rpctest`: a real server for tests.
 - `internal/lodge`: maild as lodge's `mail` app (`maild --lodge`, on
-  lodge/kit): the app socket and its content route
+  lodge/kit; not used by the local desktop): the app socket and its content route
   ([specs/lodge-app.md](docs/specs/lodge-app.md)). `internal/mcpserver`:
   the MCP tools behind it, which the token's scope selects; it is the only
   package that imports the MCP SDK. `packaging/lodge`: the manifest, units and `stage.sh`
@@ -281,7 +285,7 @@ independent of the desktop platform.
   `src/shell/` is the only place that touches Wails' runtime,
   `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the
   Go program embeds (only `dist/.gitkeep` is committed). It uses
-  `internal/desktop/`'s packages, and connects over `api.DialConn`
+  `internal/desktop/`'s packages, and uses a line bridge over the local Unix socket
   ([design/desktop.md](docs/design/desktop.md#the-wails-client)).
 - Lodge's mail app, the web build: the Wails client's React UI built in
   its Lodge mode (ADR-0068). `make web-build` builds it with `vite build

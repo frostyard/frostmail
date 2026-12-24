@@ -9,9 +9,9 @@
 
 Frostmail is a desktop mail client for Linux, for people who
 want Mail.app's way of working without a GNOME or KDE look. It keeps your
-mail, contacts, calendars and tasks in a daemon on your machine, which can
-also serve a phone or a browser on your tailnet through
-[lodge](https://github.com/frostyard/lodge).
+mail, contacts, calendars and tasks in a daemon on your machine. The
+installed desktop app connects only to that daemon. A separate
+[lodge](https://github.com/frostyard/lodge) build serves browsers.
 
 **Status:** pre-release. The [roadmap](docs/plans/0002-roadmap.md) says what works and what comes next.
 

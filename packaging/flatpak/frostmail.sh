@@ -13,9 +13,7 @@
 #                            When app.json names lodge, it exits 0 and starts
 #                            nothing.
 #   frostmail --start-maild   Start maild as a normal start does, and nothing
-#                            else: no window, no exec of the app. The Server
-#                            pane runs it when the user returns to local mode
-#                            (docs/specs/settings-ui.md, Server pane). It asks
+#                            else: no window. Used after a local import. It asks
 #                            the Background portal for autostart too, as a
 #                            normal start does, and exits 0 once maild answers.
 #                            Without an answer it prints the launcher's last
@@ -24,7 +22,8 @@
 #                            nothing.
 #   frostmail [ARGS]         In local mode: make sure the latest maild runs, ask
 #                            the Background portal for autostart, and run the
-#                            app. In lodge mode: run the app only.
+#                            app. With a retired selection: open the window
+#                            to explain it without starting maild.
 #
 # The mode is the one that `maild -mode` prints, from app.json in the config
 # directory: "local" (no lodge key) or "lodge". maild checks it again under
@@ -57,8 +56,7 @@
 #
 # Before it runs the app, the launcher sets TMPDIR to the app's directory
 # under $XDG_RUNTIME_DIR, which Flatpak shares with the host at the same
-# path, so the app's temporary files (a download from lodge it opens, a
-# message it saves) are there. It was for the MyGo client's tray icon, a
+# path, so the app's temporary files are there. It was for the MyGo client's tray icon, a
 # file the host's panel read; the clients since give the panel its pixels
 # over D-Bus, and the app keeps the same TMPDIR. maild keeps the TMPDIR it
 # had.
@@ -261,8 +259,7 @@ if [ "${1:-}" = "--background" ]; then
 fi
 
 if [ "${1:-}" = "--start-maild" ]; then
-    # The Server pane's return to local mode: start maild and nothing else,
-    # and never exec the app.
+    # Start maild after a local import, without opening the app.
     if [ "$mode" = "lodge" ]; then
         exit 0
     fi
@@ -277,7 +274,7 @@ if [ "${1:-}" = "--start-maild" ]; then
 fi
 
 if [ "$mode" = "lodge" ]; then
-    # The window talks to the maild of lodge's host: nothing runs here.
+    # Let the window explain the retired setting; do not start maild.
     prepare_app
     exec "$app" "$@"
 fi

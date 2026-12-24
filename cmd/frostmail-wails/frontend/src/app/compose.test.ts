@@ -1,5 +1,5 @@
 // A compose window learns which maild owns its draft, so it never opens that
-// id on another one (docs/specs/settings-ui.md, Server pane).
+// id on another one.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Client, type Draft, type DraftCreateParams, ErrorCode } from "../rpc/gen/api";

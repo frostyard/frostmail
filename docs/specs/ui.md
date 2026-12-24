@@ -577,10 +577,8 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     path}`; nothing when the dialog is cancelled. In the Flatpak the file
     chooser portal's save dialog takes the dialog's place, with the same
     title, name and filter
-    ([desktop.md](../design/desktop.md#the-flatpaks-own-maild)). On a maild
-    behind lodge the app downloads the message there instead
-    ([design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge)),
-    and in lodge's web build the browser downloads it
+    ([desktop.md](../design/desktop.md#the-flatpaks-own-maild)). The separate
+    browser build downloads the message
     ([lodge-app.md](lodge-app.md#the-web-build)).
   - **Print:** GTK's print dialog via `window.print()` on the desktop,
     or the browser's print dialog in the web build. Print styles lay out only the reader
@@ -613,7 +611,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     SVG. The part's encoded size is at most 16 MiB, and a message gets at
     most 12 thumbnails, its first; the rest stay chips. The size is the
     message's word, so the app holds to it itself: it reads at most
-    16 MiB of a part, from maild's cache or from lodge's content node,
+    16 MiB of a part from maild's local cache
     and refuses a longer answer without reading it through.
   - **The thumbnail** fits 220 × 120, keeps the picture's shape, is never
     larger than the picture, and has the theme's radius. A JPEG shows
@@ -628,8 +626,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     picture whose header declares more than 40,000,000 pixels is not
     decoded. Until its thumbnail is made, and when the part cannot be
     read or decoded, the attachment is its chip. The bytes are the
-    message's own, from maild (over lodge's content node when the app is
-    a lodge client): nothing is fetched from anywhere else.
+    message's own, from the local maild: nothing is fetched from elsewhere.
   - The web build shows chips only.
 - **Links** open in the system browser; only `http`, `https` and `mailto`
   open. Others do nothing. `mailto` links keep only the address and the
@@ -768,7 +765,7 @@ A local store with no account opens on account setup
   - a "Dismiss" button (`BUTTON`, `mt-3`). It hides the note and keeps that
     choice in the window's `localStorage` (`frostmail.moveNote` =
     `"dismissed"`), so the note does not return on this computer.
-  Elsewhere (a browser, lodge mode, outside the Flatpak) the app does not
+  Outside the Flatpak the app does not
   ask, and shows no note. An error from the command shows no note.
 - In the desktop app, when the main window first renders on a connection
   and finds no account, it opens the settings window on Accounts itself.

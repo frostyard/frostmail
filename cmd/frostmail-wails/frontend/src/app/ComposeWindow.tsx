@@ -258,10 +258,8 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     [client, id],
   );
 
-  // Files dropped anywhere on the window are attached: as paths in the app
-  // on a maild of its own, as bytes in a browser, on a maild behind lodge and
-  // in the Flatpak, whose compose windows leave drops to the webview
-  // (open_compose).
+  // Host desktop drops attach by path. The Flatpak and the separate browser
+  // build attach by bytes and leave file drops to the webview.
   useEffect(() => {
     if (!isDesktop() || filesAsBytes()) return;
     const off = listen<string[]>(FILES_DROPPED, (e) => attachPaths(e.payload));

@@ -8,19 +8,6 @@ Living document. How Frostmail runs as the user's daily client before
 M6's release packaging: maild as a user service, the app as a local
 Flatpak, notifications, and one app instance. Rationale: [ADR-0002](../adr/0002-daemon-and-thin-clients.md).
 
-On lodge's host, maild runs instead as a system service under the user
-`frostmail`, with no session bus: no Secret Service and no notifications
-of its own. That still serves the separate browser build, not the desktop.
-
-[ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md)
-(accepted 2026-10-28) puts maild and mailctl inside the Flatpak, runs that maild by
-default. The released
-Flatpak then never uses a host maild.
-[Plan 0013](../plans/0013-m6-the-standalone-desktop-flatpak.md) builds it;
-this document changes with each of its phases. Built so far (Phases 2 to
-4, Phase 5's files, Phase 6's first run and modes, and Phase 7's move from a
-host maild): [The Flatpak's own maild](#the-flatpaks-own-maild).
-
 ## Installing for one user
 
 No root is needed. This is the development path, with maild and mailctl on
@@ -132,10 +119,7 @@ and its build holds it no longer.
 ## The Flatpak's own maild
 
 Rationale: [ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md).
-The Flatpak runs its own maild, in local mode; lodge is a mode the user
-chooses. Built so far: the layout, the launcher, the lock, the update rule,
-the secrets, the files, the first run, the change of mode, the notification
-click and the move from a host maild.
+The Flatpak runs its own maild.
 
 - **Layout.** `/app/bin/frostmail` is the launcher
   (`packaging/flatpak/frostmail.sh`, the manifest's `command`),
@@ -155,11 +139,14 @@ click and the move from a host maild.
   `FROSTMAIL_UI=mygo` started up to `v0.10.0`, is gone too. The launcher
   ignores each of the 2 values, says so on its error output, and
   starts the Wails client.
-- **Modes.** `maild -mode` prints `local` or `lodge`, from `app.json` in the
-  config directory: a non-empty `lodge` key is lodge mode, anything else
-  local. maild reads it (never writes it) under its data lock, only when
-  `FLATPAK_ID` is the app's, and in lodge mode exits 0 before it opens the
-  database. The launcher reads it too, to skip a needless start.
+- **Legacy server selection.** A nonempty `lodge` key in `app.json`
+  prevents the desktop from connecting, even when a local daemon already
+  answers. The window gives the file path and tells the user to move that
+  file aside and reopen Frostmail to opt into local mail. It does not edit
+  the file, connect to the old server or move any mail. In this staged
+  build, the Flatpak launcher and daemon still recognize the key using
+  `maild -mode`; a normal launch opens the window without starting maild,
+  and `--background` and `--start-maild` return without starting it.
 - **Paths.** The socket is
   `$XDG_RUNTIME_DIR/app/org.frostyard.Frostmail/frostmail/maild.sock`, the one
   directory Flatpak shares between the app's sandboxes (`FROSTMAIL_SOCKET`
@@ -171,10 +158,9 @@ click and the move from a host maild.
   from before it opens the database to its exit; a second maild exits with
   "another maild uses <dir>". `maild -log PATH` rotates PATH to `PATH.1`
   past 1 MiB once it holds the lock, then writes there.
-- **The launcher.** `frostmail --background` (local mode) runs maild and
+- **The launcher.** `frostmail --background` runs maild and
   nothing else, and names the click's helper (`/app/libexec/frostmail-open`)
-  in its `FROSTMAIL_APP` ([Notifications](#notifications)); in lodge mode it
-  exits 0. A normal start in local mode
+  in its `FROSTMAIL_APP` ([Notifications](#notifications)). A normal start
   starts maild when none answers, with `flatpak-spawn --latest-version
   frostmail --background`, waits about 10 s for `mailctl hello`, and ends
   `flatpak-spawn` with `SIGKILL`, so the maild of the new sandbox outlives
@@ -185,11 +171,9 @@ click and the move from a host maild.
   xdg-desktop-portal 1.20.3, within a second, with no "maild stopped" in
   its log; the cause was not traced): maild then runs only while a window is open, and the next
   window starts it again. This is the accepted behaviour (Brian, T491c,
-  2026-10-29; ADR-0046). In lodge mode it runs the app
-  only. `frostmail --start-maild` does the same start and the same request
+  2026-10-29; ADR-0046). `frostmail --start-maild` does the same start and the same request
   without the app, and exits 0 once maild answers (1, with a last line
-  that says why, when it does not); in lodge mode it starts nothing. The
-  Server pane runs it when the user returns to local mode. Without `flatpak-spawn` it starts no maild. Every call that waits on
+  that says why, when it does not). Without `flatpak-spawn` it starts no maild. Every call that waits on
   maild or the portal is bounded (`timeout`: 2 s for a probe, 10 s for the
   latest build, 35 s for `mailctl shutdown`, about 10 s in all for the
   start; `SIGKILL` 1 s after a `SIGTERM` that does not end the call), so a maild that never answers cannot keep the window from
@@ -202,30 +186,11 @@ click and the move from a host maild.
   when either is unknown, it keeps the maild that runs.
 - **First run.** A store with no account opens on account setup: the
   window shows a welcome in place of Mail, Calendar, People and Tasks, with
-  "Add Account…" and, on this computer's maild, "Connect to lodge…", which
-  opens Settings on Server; the first look at a connection with no account
+  "Add Account…"; the first look at a connection with no account
   opens the account's dialog over the welcome itself, once
   (`cmd/frostmail-wails/frontend/src/app/FirstRun.tsx`;
   [ui.md](../specs/ui.md#first-run-m6)).
-  Nothing about lodge, Tailscale or a host maild is asked. The app is 1
-  window, so its close ends the app (unless it closes to the tray).
-- **Changing the mode.** Only the Server pane writes `app.json`, and only
-  when the user saves; before that, the pane says what the change does,
-  from local facts only (whether `frostmail.db` exists), so it says the
-  same while lodge is unreachable
-  ([settings-ui.md](../specs/settings-ui.md#server-pane)). To lodge, the
-  shell writes `app.json`, then runs `mailctl shutdown` (which calls
-  `rpc.shutdown`, asks again while a maild answers, and waits for the data
-  lock, 30 s in all); when maild does not stop, it writes the previous
-  `app.json` back and the pane says "This computer's maild did not stop.
-  Frostmail still uses it." To local, it writes `app.json`, then runs
-  `frostmail --start-maild`. Either way it ends every window's connection,
-  and each reconnects to the maild now chosen. A change of mode never
-  copies, moves, merges or deletes data: the local data stays on disk,
-  unsynced, while lodge is the mode, and the same accounts return with
-  local mode. A window with no maild offers "Server Settings…", so the
-  pane is reachable while lodge is down, and Settings shows its Server
-  pane without a maild.
+  Closing the main window ends the app unless it closes to the tray.
 - **Secrets.** maild keeps them in the Secret Service
   (`--talk-name=org.freedesktop.secrets`), in a namespace of its own:
   `application=org.frostyard.Frostmail`, `store=<store id>`, the id kept in
@@ -238,10 +203,9 @@ click and the move from a host maild.
   before this moves into the namespace once, when a Secret Service answers.
   Details: [design/accounts.md](accounts.md#secrets).
 - **Files.** Save As uses GTK's native file chooser, which goes through the
-  file chooser portal in the Flatpak, in both modes; the path it answers is
+  file chooser portal in the Flatpak; the path it answers is
   under the document portal, which every instance of the app can write.
-  Local mode writes the message there with `message.save`, lodge mode
-  downloads it there. See
+  Maild writes the message there with `message.save`. See
   [ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md),
   Files in the sandbox.
 - **Moving from a host maild** (plan 0013, Phase 7). The app never reads,
@@ -276,10 +240,10 @@ click and the move from a host maild.
   runs `/app/bin/frostmail --start-maild` (60 s at most), so maild runs on
   the imported accounts and a window that was open reconnects by itself;
   when that start fails, import says why and keeps its line that asks the
-  user to open Frostmail, and it still exits 0. In lodge mode it starts
-  nothing, because the launcher does not there, and says that the imported
-  accounts wait on this computer until the user chooses "maild on this
-  computer" in Settings, Server; import never changes the mode. An import
+  user to open Frostmail, and it still exits 0. With a legacy server
+  selection, the import writes to the explicitly selected local store but
+  does not start maild or change `app.json`. It tells the user how to opt
+  into local use. An import
   that stops a maild and then fails, in the lock or after it, starts that
   maild again the same way, and returns its own error. The next maild
   migrates the database and moves the plain secrets into the Flatpak's
@@ -291,10 +255,10 @@ click and the move from a host maild.
 - **Tests.** `packaging/flatpak/smoke-test.sh` runs the launcher, maild and
   mailctl against a fake `flatpak-spawn`, with no portal, display or session
   bus: the socket, the lock, a write through mailctl, the replacement and
-  the keeping of a maild by build, lodge mode, the held launcher, the log's
+  the keeping of a maild by build, the retired configuration, the held launcher, the log's
   turnover, and a maild with no Secret Service that refuses to add an
   account and keeps no secrets file, and `frostmail --start-maild` (a start
-  without the app, a maild kept, lodge mode, a failed portal). The maild of
+  without the app, a maild kept, a retired configuration, a failed portal). The maild of
   `--background` names the click's helper in `FROSTMAIL_APP`, and the helper
   asks the portal for the latest `frostmail`, or runs `frostmail` here when
   it is not there.
@@ -356,8 +320,8 @@ desktop icon.
     where `message.delete` would erase it. Each of Archive and Trash is
     offered only when the account has its mailbox, and does nothing
     without it.
-  - Only maild's D-Bus notifications have the buttons. The notes a
-    client shows for a maild behind lodge (`message.announced`) have none.
+  - Only maild's D-Bus notifications have the buttons. Desktop fallback
+    notices only open the app.
 - In the Flatpak, `frostmail --background` names
   `/app/libexec/frostmail-open` in its maild's `FROSTMAIL_APP` (unless the
   user set one), so a click runs `flatpak-spawn --latest-version frostmail
@@ -367,19 +331,9 @@ desktop icon.
   maild's notification therefore never brings back an old build. Without
   `flatpak-spawn` (a host maild, a test) the helper runs `frostmail` in the
   same sandbox.
-- **Without a session bus** (behind lodge, or a session with none), maild
-  sends the same notes to every connected client instead, as the
-  transient event `message.announced {accountId, notes: [{title, body,
-  messageId?}]}`, and each client shows them itself: the web build with
-  the Notification API ([lodge-app.md](../specs/lodge-app.md#the-web-build)).
-  Nothing is replayed to a client that connects later.
-- Per account: notifications on or off (`account.update {notify}`); off
-  for read-only accounts.
-- Which new mail notifies is the `notifyScope` setting: Inbox only (the
-  default), VIPs, Contacts, All Mailboxes or a smart mailbox; a rule can
-  ask for a notification whatever the scope ([organize.md](organize.md#notifications)).
-- A Remind Me reminder notifies when it fires, with "Reminder" before the
-  subject ([organize.md](organize.md#remind-me)).
+- If maild cannot open the notification service, it sends `message.announced`
+  to connected clients. A desktop window relays the notes via `Shell.NotifyMail`.
+  The separate browser build uses its browser notification service.
 
 ## Launcher count
 
@@ -389,8 +343,7 @@ API: KDE Plasma's task manager, Ubuntu's dock, Dash to Dock and Plank.
 GNOME's own dash shows no count.
 
 - The count is the sidebar's All Inboxes count: the unread messages of
-  every inbox (`mail.InboxesUnread`). It is the count lodge's rail shows
-  from `/health`'s `badge`.
+  every inbox (`mail.InboxesUnread`).
 - `internal/desktop/launcher` sends it as the signal
   `com.canonical.Unity.LauncherEntry.Update` on the session bus (godbus):
   the app URI `application://org.frostyard.Frostmail.desktop` and the
@@ -401,8 +354,7 @@ GNOME's own dash shows no count.
   gives it (`setUnread` in `cmd/frostmail-wails/host.go`), so the count
   follows the same `mailbox.changed` and `account.changed` events as the
   sidebar. One goroutine reads the count
-  and sends only a count that differs from the last one sent. A move to
-  another maild empties the store, so the badge shows 0 until the new
+  and sends only a count that differs from the last one sent. An ended connection clears the badge; the next
   maild's mailboxes load.
 - When the app's scope ends at a quit, `Close` sends count 0 with
   `count-visible` false. A second instance, which hands its arguments to
@@ -487,6 +439,31 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
 
 The former Windows build and installer are retired ([ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)).
 
+## One app instance
+
+The app is single-instance (Wails', under `FROSTMAIL_INSTANCE` when it is
+set; in the Flatpak a click in another sandbox reaches it): a second launch
+passes its arguments to the running app, which shows and focuses its
+window, and exits. The client reads `--open-message` and `--reply-message`
+from them (`cmd/frostmail-wails/host.go`). `--open-message
+<id>` shows the window, selects the message's inbox (or All Inboxes)
+and the message, and focuses the window; with no running app it starts on
+that message. `--reply-message <id>`, a notification's Reply, starts a
+reply to the message in the compose dialog instead. It waits for a
+connection too, but only until its `draft.create` is sent: that call makes
+a draft each time, and one that ends with the connection may have made it,
+so the app never sends it again. A Reply lost that way starts nothing; the
+user replies from the app.
+
+A request waits for the connection to maild. The window drops its
+client while maild is away, but its `open-message` listener stays, so the
+window keeps the latest request until it is connected again. A request
+that fails because the connection broke is kept too; one that maild
+refuses is dropped. This matters after an update: a click on a
+notification of the old maild runs the new launcher, which replaces maild
+and runs the app while the window reconnects (issue #149). The message
+opens once the window has its new connection.
+
 ## The Wails client
 
 `cmd/frostmail-wails` is the desktop app on Wails v3
@@ -494,8 +471,7 @@ The former Windows build and installer are retired ([ADR-0072](../adr/0072-build
 accepted 2026-12-02; [plan 0020](../plans/0020-the-wails-client.md)). The
 Flatpak's build holds it as the app since plan 0020's Phase 4
 ([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)),
-and `v0.13.0` is the first release whose Flatpak holds it. Lodge's mail
-app is its UI ([ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)).
+and `v0.13.0` is the first release whose Flatpak holds it.
 The desktop build targets Linux only ([ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)). This section says how it works; the sections above describe what a desktop client does, and
 hold for it unless this section says otherwise.
 
@@ -506,10 +482,9 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
 
 - **The stream `maild`** (`bridge.go`, `frontend/src/rpc/transport/wails.ts`).
   A window opens it for its connection to maild. The shell dials the maild
-  that `app.json` names (`api.DialConn`): the local Unix socket;
-  `/app/mail/api`. The stream's first frame is the shell's greeting, which
-  says whether maild is behind lodge and whether the app is in its
-  Flatpak, or why no maild answered. Every later frame is one line of
+  over the local Unix socket, after `conn.Socket` checks the saved settings.
+  The greeting reports whether the window is in the Flatpak, or why the
+  connection failed. Every later frame is one line of
   maild's, and every frame the page sends is one line for maild. The shell
   parses none of them. Each window has a stream of its own, so each has
   its own connection and its own views. The stream's end is the
@@ -520,12 +495,12 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   methods the page calls by name, which open windows, open a link or an
   attachment after `opener`'s check, save an attachment and make its
   thumbnail, show notifications, read and change
-  the choice of maild and the close-to-tray choice, write the activity
+  the close-to-tray choice, write the activity
   entries' lines, and ask GTK for a menu or the window menu.
   `TestShellMethods` holds the page's list and the service's together.
   Every method is any page's to call, so each checks what it is given.
 
-Both the desktop and Lodge builds use the local primitives and theme under
+The desktop uses the local primitives and theme under
 [`frontend/src/ui`](../../cmd/frostmail-wails/frontend/src/ui/README.md)
 ([ADR-0073](../adr/0073-own-the-web-ui-primitives.md)).
 
@@ -595,8 +570,8 @@ path inside the cache (`resolvePart`).
 An attachment's Save is the shell's (`parts.go`, `Shell.SavePart`): the
 page names the part and a file name to suggest, the shell shows GTK's
 save dialog on the calling window, and writes the part to the place the
-user chose, from maild's parts cache or, behind lodge, from lodge's
-content route. The page never names a destination, so no page can write
+user chose, from maild's parts cache.
+The page never names a destination, so no page can write
 a file the user did not choose. The bytes go to a temporary file beside
 the choice, which takes the choice's place once it is whole
 (`conn.WriteFrom`): a copy that fails leaves the file that was there. An image attachment shows a thumbnail in
@@ -727,9 +702,8 @@ domain shows a line that says so.
   tray, `internal/desktop/launcher`, and Wails' notification service.
   Settings, General has the close-to-tray choice (ADR-0060), which the
   shell keeps beside `app.json` (`Shell.TrayChoice`); the row shows while
-  a panel hosts the tray icon. A
-  local maild notifies by itself; the app notifies for a maild behind
-  lodge.
+  a panel hosts the tray icon. Maild shows mail notifications, or sends `message.announced` for windows
+  to relay when the daemon cannot open the notification service.
 
 ### Building and testing
 

@@ -1,5 +1,5 @@
 // A compose window and an event window belong to the maild they opened on
-// (docs/specs/settings-ui.md, Server pane; frostmail#186). After a change of
+// (frostmail#186). After a change of
 // maild their window closes, and their draft or event is never loaded on the
 // maild the app switched to, where the id names other data.
 import { render, screen, waitFor } from "@testing-library/react";

@@ -44,7 +44,7 @@ this spec adds no tokens.
   `aria-pressed="true"`. Tabs: General (`Settings2`, M5), Accounts
   (`AtSign`), Signatures (`PenLine`), Snippets (`ScrollText`, plan 0014
   Phase 3), Rules (`ListFilter`, M5), Sign-In
-  (`KeyRound`), with no Server pane. The
+  (`KeyRound`). The
   window opens on Accounts, or on the pane its opener names (M6): the
   app's `openSettings(pane)`, which the desktop app passes to
   `open_settings {pane}`. When the window is already open, the shell sends
@@ -55,7 +55,8 @@ this spec adds no tokens.
 - **Without a maild (desktop app, M6):** while no maild answers (the
   first connection or a lost one), the window keeps its toolbar. Panes
   that need maild show the connecting or reconnecting text. A saved
-  server selection shows how to opt into local mail rather than retrying.
+  server selection shows how to opt into local mail. Reconnect attempts
+  continue, but each attempt refuses that selection before any dial.
 - **In a narrow window** ([ui.md](ui.md#narrow-windows-m8)), a pane with
   a list and a form (Accounts, Signatures, Snippets) stacks the list, the full width
   and at most 35% of the height, over its form; the labeled grids' label

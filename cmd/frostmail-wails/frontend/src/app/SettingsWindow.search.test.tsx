@@ -77,7 +77,7 @@ describe("the settings search, in the window", () => {
   it("does not list what this window does not show", async () => {
     await setup();
     const field = screen.getByRole("combobox", { name: "Search Settings" });
-    // A browser's window has no text size row, no tray row and no Server pane.
+    // A browser's window has no text size row, no tray row.
     for (const words of ["text size", "tray", "lodge"]) {
       fireEvent.change(field, { target: { value: words } });
       expect(screen.getByText("No setting matches"), words).toBeTruthy();

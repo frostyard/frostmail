@@ -9,7 +9,7 @@ import (
 )
 
 // Mode says which maild a desktop uses: the local one, or the one behind
-// lodge (docs/design/desktop.md, On a maild behind lodge).
+// a retired server (see docs/design/desktop.md, The Flatpak’s own maild).
 type Mode string
 
 // The two modes.
@@ -22,7 +22,7 @@ const (
 // has a non-empty "lodge" string, else local. A missing file is local;
 // unknown keys are ignored; a file that is not valid JSON, or whose "lodge"
 // is not a string, is an error that names the file. The app writes this
-// file (the Server pane); maild only reads it.
+// file; maild only reads it. The desktop no longer writes this selection.
 func ReadMode(path string) (Mode, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

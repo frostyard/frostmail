@@ -42,8 +42,7 @@ const showAfter = 1500 * time.Millisecond
 // role is what a window's page learns of itself from its URL
 // (frontend/src/shell/role.ts): which draft, event or pane it shows, and the
 // key of the maild that owns it, so the window compares every connection
-// with it and closes when a later one reaches another maild
-// (docs/specs/settings-ui.md, Server pane).
+// with it and closes if a later connection reports a different key.
 type role struct {
 	Compose   *int64          `json:"compose,omitzero"`
 	Fresh     bool            `json:"fresh,omitzero"`
@@ -56,7 +55,7 @@ type role struct {
 }
 
 // url is the app's page with the role in its query, as one JSON value: the
-// page reads it before it renders. A lodge address in the maild key is only
+// page reads it before it renders. The maild key is only
 // ever a query value here, never script.
 func (r role) url() (string, error) {
 	b, err := json.Marshal(r)

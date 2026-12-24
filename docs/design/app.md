@@ -90,7 +90,7 @@ runtime, or behind a Lodge path that comes first; the app's content
 policy in Lodge would refuse the request (plan 0021, Phase 1's record).
 What the Go shell does on the desktop is the browser's in Lodge: its own
 `window.confirm`, local React menus, a file input, a download, its
-spelling. There is no window frame, tray, launcher count, Server pane or
+spelling. There is no window frame, tray, launcher count or
 Activity window.
 
 ## Dev and test
