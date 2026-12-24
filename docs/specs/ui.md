@@ -2,7 +2,7 @@
 
 The look and behavior of Frostmail's main window: a Mail.app-style three-pane
 reader (sidebar, message list, reader) with its toolbar. It binds the app's
-CSS tokens (lodge-ui's `tokens.css`), the presentational components built
+local CSS tokens, the presentational components built
 from task cards, and the app tests. Measurements are CSS pixels at 100% zoom.
 Shortcuts use Ctrl where Mail.app uses ⌘ and Alt where it uses ⌥ or ⌃⌘.
 
@@ -20,19 +20,13 @@ drew the shared kit's Frostyard themes instead
 ([plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md)), is gone
 ([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6). [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md) defines the current desktop target.
 
-Defined by [lodge's UI package](https://github.com/frostyard/lodge/blob/main/docs/specs/ui-package.md)
-(`@frostyard/lodge-ui`) as CSS custom properties on `:root`, with dark
-values under `@media (prefers-color-scheme: dark)` and under
-`[data-theme="dark"]`. The values below are Frostmail's copy of
-that contract: the app imports the package's `tokens.css` and `accents.css`, and
-its own `styles/tokens.css` is gone. Components MUST use tokens, never
-literal colors.
-
-The package is the shared look of frostmail, frostnotes and frostread
-([lodge ADR-0018](https://github.com/frostyard/lodge/blob/main/docs/adr/0018-a-ui-package-beside-the-client.md)).
-[ADR-0009](../adr/0009-ui-architecture.md) adds a runtime dependency only
-through the planner: the planner approved `@frostyard/lodge-ui` on
-2026-10-21, and it is pinned in `app/pnpm-lock.yaml` to a lodge commit.
+`frontend/src/styles/app.css` imports `tokens.css`, `accents.css`, and
+`theme.css` from [`frontend/src/ui`](../../cmd/frostmail-wails/frontend/src/ui/README.md)
+([ADR-0073](../adr/0073-own-the-web-ui-primitives.md)). The stylesheets
+set CSS custom properties on `:root` and map them to Tailwind utilities.
+Dark values apply when the system prefers dark and `data-theme` is not
+`light`, or when `data-theme="dark"` is set explicitly. Components MUST
+use tokens, never literal colors.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -41,22 +35,22 @@ through the planner: the planner approved `@frostyard/lodge-ui` on
 | `--bg-toolbar` | `#f7f7f8` | `#2c2c2e` | toolbar and title bar |
 | `--bg-banner` | `#f5f5f7` | `#2c2c2e` | remote-content banner, attachment chips |
 | `--text-primary` | `#1d1d1f` | `#f5f5f7` | names, subjects, body |
-| `--text-secondary` | `#6e6e73` | `#a1a1a6` | dates, previews, counts, headers |
-| `--text-tertiary` | `#a1a1a6` | `#6e6e73` | placeholders, disabled |
+| `--text-secondary` | `#5b5b60` | `#aaaaaf` | dates, previews, counts, headers |
+| `--text-tertiary` | `#6c6c71` | `#95959a` | placeholders, disabled |
 | `--separator` | `#e3e3e6` | `#3a3a3c` | hairlines between rows and panes |
-| `--accent` | `#007aff` | `#0a84ff` | unread dot, icons, focused selection |
-| `--accent-contrast` | `#ffffff` | `#ffffff` | text on `--accent` |
+| `--accent` | `#2c6380` | `#47b8ef` | unread dot, icons, focused selection |
+| `--accent-contrast` | `#ffffff` | `#02131f` | text on `--accent` |
 | `--selection-inactive` | `#e4e4e7` | `#3a3a3c` | selection when its pane lacks focus |
 | `--selection-sidebar` | `#dcdce0` | `#3a3a3c` | selected sidebar row without focus |
 | `--badge-bg` | `#e5e5ea` | `#3a3a3c` | thread count badge |
 | `--badge-text` | `#6e6e73` | `#a1a1a6` | thread count text |
-| `--focus-ring` | `rgb(0 122 255 / 0.5)` | `rgb(10 132 255 / 0.6)` | keyboard focus outline |
+| `--focus-ring` | `rgb(44 99 128 / 0.75)` | `rgb(71 184 239 / 0.7)` | keyboard focus outline |
 | `--flag-1` … `--flag-7` | see flags | see flags | flag colors |
 | `--quote-1` … `--quote-3` | `#2e7bd6` `#2ea44f` `#c2410c` | `#5aa0f0` `#4cc76a` `#f0884a` | quote bars by level, cycling |
 | `--avatar-0` … `--avatar-7` | `#5e5ce6` `#0a84ff` `#30b0c7` `#34c759` `#ff9f0a` `#ff375f` `#bf5af2` `#8e8e93` | same | avatar circles, by `avatarTone` |
 
 The domain tokens (`--flag-*`, `--quote-*`, `--avatar-*`) come from the
-package's `accents.css`; an app that does not use them does not import it.
+local `accents.css`.
 
 **Text size (desktop app).** The user's choice in Settings' Text size
 (P-957, `settings.textSize`, kept by maild) is Smaller, Default, Larger
@@ -120,10 +114,8 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Panes:** sidebar default 220 (min 160, max 320); list default 360
   (min 280, max 560); reader takes the rest (min 360). Panes are separated by
   a 1px `--separator` line with a 6px invisible drag handle, which turns
-  `--accent` while it is dragged or focused. The splitter is `Splitter` from
-  `@frostyard/lodge-ui/react`
-  ([lodge ADR-0018](https://github.com/frostyard/lodge/blob/main/docs/adr/0018-a-ui-package-beside-the-client.md)):
-  a focusable `separator` that reports its pane's share of the window as
+  `--accent` while it is dragged or focused. The local `ui/Splitter.tsx`
+  draws a focusable `separator` that reports its pane's share of the window as
   `aria-valuenow`, and that the arrow keys move 16 pixels at a time. Widths
   persist per window in local storage. Ctrl+Alt+S hides and shows the
   sidebar.
@@ -1097,7 +1089,7 @@ finds a menu command by name (parity P-958).
   this map writes keys: Ctrl, then Alt, then Shift, then the key, a letter
   in capitals, the arrows as ← and →. A command with two keys shows both
   ("Delete, Backspace").
-- **The sheet:** lodge-ui's `Sheet` named "Commands" (480 wide, no heading
+- **The sheet:** the local `ui/Sheet.tsx`, named "Commands" (480 wide, no heading
   and no close button), with a field named "Command" (placeholder "Find a
   Command"), which has focus, and under it a listbox named "Commands" of at
   most 360 high, which scrolls. Each row is an option: the name on the
@@ -1193,8 +1185,8 @@ Shortcuts) lists each key of the module shown with its command's palette
 name, grouped as the palette groups them. The palette's own keys head the
 list, as Command Palette (Ctrl+K and Ctrl+Shift+P) in the App group.
 When the list is taller than the window (a 1280×800 screen), its body
-scrolls under the fixed title and Close button (frostui's `Info`, from
-v0.10.1). A move has no palette name; the dialog names it:
+scrolls under the fixed title and Close button. A move has no palette
+name; the dialog names it:
 
 | Command | Name in the dialog |
 | --- | --- |
