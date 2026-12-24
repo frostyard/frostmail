@@ -1,6 +1,9 @@
 package engine_test
 
 import (
+	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -85,5 +88,100 @@ func TestViewPublishesConversationUnreadChanges(t *testing.T) {
 	rows, err = c.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, Start: 0, End: 2, Live: ptr(true)})
 	if err != nil || len(rows) != 1 || rows[0].ID != ids[1] || rows[0].ViewIndex == nil || *rows[0].ViewIndex != 1 {
 		t.Fatalf("a short live range must keep the survivor's old index: %+v, %v", rows, err)
+	}
+}
+
+func TestViewDeltaDistinguishesExpungeFromMove(t *testing.T) {
+	for _, name := range []string{"expunge", "expunge_during_recompute", "move"} {
+		t.Run(name, func(t *testing.T) {
+			var hold atomic.Bool
+			atQuery, resume := make(chan struct{}), make(chan struct{})
+			release := sync.OnceFunc(func() { close(resume) })
+			defer release()
+			// A view with Conditions consults the store clock while building
+			// its SQL, after the manager drained its event batch. The rest of
+			// fixture setup and the event that starts the pass use it unarmed.
+			srv := rpctest.StartWith(t, rpctest.Options{Now: func() time.Time {
+				if hold.CompareAndSwap(true, false) {
+					close(atQuery)
+					<-resume
+				}
+				return time.Date(2026, 10, 5, 10, 0, 0, 0, time.UTC)
+			}})
+			c := srv.Dial(t)
+			ids := conversation(t, srv, c)
+			ctx := t.Context()
+			sums, err := c.Message().Summaries(ctx, &api.MessageSummariesParams{IDs: ids})
+			if err != nil || len(sums) != 4 || len(sums[3].MailboxIDs) != 1 {
+				t.Fatalf("fixture summaries: %v, %v", sums, err)
+			}
+			account, target := sums[0].AccountID, ids[2]
+			q := api.ViewQuery{Role: ptr(api.MailboxRoleInbox), Threads: ptr(true), Conditions: &api.Conditions{Match: api.ConditionMatchAll}}
+			v, err := c.View().Open(ctx, &api.ViewOpenParams{Query: q})
+			if err != nil || v.Count != 2 {
+				t.Fatalf("open: %v, %v", v, err)
+			}
+			rows, err := c.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, End: 2, Live: ptr(true)})
+			if err != nil || len(rows) != 2 || rows[0].ID != target {
+				t.Fatalf("initial rows: %v, %v", rows, err)
+			}
+			if name == "expunge_during_recompute" {
+				if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+					touched, err := tx.ChangeFlags(ctx, ids[1:2], store.FlagChange{Color: ptr(3)})
+					if err != nil {
+						return err
+					}
+					if err := tx.Emit(ctx, api.MessageChanged{AccountID: account, IDs: touched}); err != nil {
+						return err
+					}
+					hold.Store(true)
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case <-atQuery:
+				case <-time.After(5 * time.Second):
+					t.Fatal("recompute did not reach its view query")
+				}
+			}
+			if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+				if name == "move" {
+					if _, err := tx.ExecContext(ctx, `UPDATE message_mailbox SET mailbox_id = ?, uid = 2 WHERE message_id = ?`, sums[3].MailboxIDs[0], target); err != nil {
+						return err
+					}
+					return tx.Emit(ctx, api.MessageChanged{AccountID: account, IDs: []int64{target}})
+				}
+				if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, target); err != nil {
+					return err
+				}
+				return tx.Emit(ctx, api.MessageRemoved{AccountID: account, IDs: []int64{target}})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			release()
+			wantOps := []api.ViewOp{{Op: api.ViewOpKindRemove, At: 0, Count: 1}}
+			var wantExpunged []int64
+			if name != "move" {
+				wantExpunged = []int64{target}
+			}
+			timeout := time.After(5 * time.Second)
+			for {
+				select {
+				case env := <-c.Notifications():
+					ev, err := api.DecodeEvent(env.Event, env.Data)
+					d, ok := ev.(api.ViewDelta)
+					if err != nil || !ok || d.ID != v.ID || len(d.Ops) == 0 {
+						continue
+					}
+					if d.Count != 1 || !slices.Equal(d.Ops, wantOps) || !slices.Equal(d.Expunged, wantExpunged) {
+						t.Fatalf("structural delta: count %d, ops %v, expunged %v; want count 1, ops %v, expunged %v", d.Count, d.Ops, d.Expunged, wantOps, wantExpunged)
+					}
+					return
+				case <-timeout:
+					t.Fatal("no structural view delta")
+				}
+			}
+		})
 	}
 }

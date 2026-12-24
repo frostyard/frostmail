@@ -29,7 +29,9 @@ Maild keeps the unread count for the rows it has sent. `view.delta` moves
 and removes rows by index and replaces changed rows already in the cache
 by message ID; it does not trigger a read of a complete page. Live ranges
 include snapshot indices so an expunge between the query and the delta
-cannot shift a short page into the wrong positions.
+cannot shift a short page into the wrong positions. With an older maild
+that rejects the live option, the list uses ordinary ranges and refreshes
+changed cached messages by ID.
 
 ```
 lodge's shell ── frame /app/mail/ ── index.html, assets/index-*.js (the React UI)

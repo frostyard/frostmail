@@ -387,11 +387,14 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   The dot is named "Unread". Maild supplies `threadUnread` with each
   conversation row and sends changed rows in `view.delta`. The view's
   `unread` query field does not narrow that count. The client updates its
-  cached rows by ID and fetches ranges only to fill missing rows.
+  cached rows by ID and fetches ranges only to fill missing rows. With an
+  older maild that rejects live ranges, the dot follows the representative's
+  own read flag instead.
 - **Selection:** `--accent` background with every text, icon and dot in
   `--accent-contrast` while the list has focus; `--selection-inactive`
-  otherwise. Multiple selection uses the same colors. Expunged messages
-  leave the selection without opening or marking a neighbour read.
+  otherwise. Multiple selection uses the same colors. On a live view,
+  expunged messages leave the selection without opening or marking a
+  neighbour read.
 - **Dates:** today, the short time ("9:41 AM" in the locale); yesterday,
   "Yesterday"; within the last 6 days, the weekday ("Tuesday"); otherwise the
   locale's short date ("10/3/26").

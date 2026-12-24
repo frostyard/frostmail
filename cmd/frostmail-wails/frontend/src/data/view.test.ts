@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { Client, type Event, type MessageSummary } from "../rpc/gen/api";
+import { Client, ErrorCode, type Event, type MessageSummary, type ViewRangeParams } from "../rpc/gen/api";
 import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
-import type { Transport } from "../rpc/transport";
+import { RPCError, type Transport } from "../rpc/transport";
 import { ViewModel } from "./view";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -83,6 +83,47 @@ describe("ViewModel with MockTransport", () => {
     await settle();
     expect(mock.calls.some((c) => c.method === "view.close")).toBe(true);
   });
+});
+
+it("loads plain ranges and refreshes offscreen flags if older maild rejects live ranges", async () => {
+  const attempts: ViewRangeParams[] = [];
+  class OlderMaild extends MockTransport {
+    override call<T>(method: string, params: unknown): Promise<T> {
+      if (method === "view.range") {
+        const range = params as ViewRangeParams;
+        attempts.push(range);
+        if (range.live)
+          return Promise.reject(new RPCError(ErrorCode.invalidParams, 'unknown object member name "live"'));
+      }
+      return super.call(method, params);
+    }
+  }
+  const mock = new OlderMaild(mockData({ inbox: 250, now: new Date("2026-10-07T12:00:00Z") }));
+  const client = new Client(mock);
+  const vm = new ViewModel(client, { mailboxId: FIXTURE.inbox, threads: true });
+  vm.ensure(0, 20);
+  await settle();
+  const first = vm.row(0);
+  expect(first).toBeDefined();
+  if (!first) throw new Error("no fallback rows");
+  expect(first.threadUnread).toBeUndefined();
+  expect(attempts).toEqual([
+    { id: attempts[0]?.id, start: 0, end: 100, live: true },
+    { id: attempts[0]?.id, start: 0, end: 100 },
+  ]);
+  vm.ensure(130, 170);
+  await settle();
+  expect(vm.row(150)).toBeDefined();
+  expect(attempts.at(-1)).toEqual({ id: attempts[0]?.id, start: 100, end: 200 });
+  const before = mock.calls.length;
+  await client.message.setFlags({ ids: [first.id], changes: { flagColor: 4 } });
+  await settle();
+  expect(vm.row(0)?.flags.flagColor).toBe(4);
+  expect(mock.calls.slice(before)).toEqual([
+    { method: "message.setFlags", params: { ids: [first.id], changes: { flagColor: 4 } } },
+    { method: "message.summaries", params: { ids: [first.id] } },
+  ]);
+  vm.close();
 });
 
 // A transport whose replies the test releases by hand.

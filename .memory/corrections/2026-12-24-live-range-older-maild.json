@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Retry a live range without the new parameter if an older maild rejects it. Keep refreshing the representative’s flags in that mode.",
+  "evidence": "Review of 3c85388e found an empty message list against the prior maild. The fallback test rejects live ranges and checks loaded rows and cached flags.",
+  "promoted_to": "docs/specs/ui.md"
+}

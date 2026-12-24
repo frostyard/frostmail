@@ -33,7 +33,6 @@ type Manager struct {
 	views         map[int64]*view
 	dirty         map[int64]bool // account IDs changed since the last recompute; 0 = all
 	changed       map[int64]bool // changed representative IDs
-	expunged      map[int64]bool // removed message IDs
 	kick          chan struct{}
 }
 
@@ -49,7 +48,7 @@ type view struct {
 
 // NewManager returns a Manager; Run must be running for views to update.
 func NewManager(db *store.DB, log *slog.Logger) *Manager {
-	return &Manager{db: db, log: log, views: map[int64]*view{}, dirty: map[int64]bool{}, changed: map[int64]bool{}, expunged: map[int64]bool{}, kick: make(chan struct{}, 1)}
+	return &Manager{db: db, log: log, views: map[int64]*view{}, dirty: map[int64]bool{}, changed: map[int64]bool{}, kick: make(chan struct{}, 1)}
 }
 
 // Run recomputes dirty views until ctx ends.
@@ -223,9 +222,6 @@ func (m *Manager) OnCommit(evs []api.EventEnvelope) {
 			}
 		case api.MessageRemoved:
 			m.dirty[e.AccountID], changed = true, true
-			for _, id := range e.IDs {
-				m.expunged[id] = true
-			}
 		case api.AccountChanged:
 			if e.Deleted {
 				m.dirty[0], changed = true, true
@@ -253,8 +249,8 @@ func (m *Manager) schedule() {
 
 func (m *Manager) recompute(ctx context.Context) {
 	m.mu.Lock()
-	dirty, changed, expunged := m.dirty, m.changed, m.expunged
-	m.dirty, m.changed, m.expunged = map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
+	dirty, changed := m.dirty, m.changed
+	m.dirty, m.changed = map[int64]bool{}, map[int64]bool{}
 	var todo []*view
 	for _, v := range m.views {
 		if dirty[0] || dirty[v.filter.AccountID] || v.filter.AccountID == 0 && len(dirty) > 0 {
@@ -263,20 +259,19 @@ func (m *Manager) recompute(ctx context.Context) {
 	}
 	m.mu.Unlock()
 	for _, v := range todo {
-		if err := m.update(ctx, v, changed, expunged); err != nil {
+		if err := m.update(ctx, v, changed); err != nil {
 			m.log.Warn("recompute view", "view", v.id, "err", err)
 			// A transient read failure must not lose a batched flag update.
 			m.mu.Lock()
 			m.dirty[v.filter.AccountID] = true
 			maps.Copy(m.changed, changed)
-			maps.Copy(m.expunged, expunged)
 			m.mu.Unlock()
 			m.schedule()
 		}
 	}
 }
 
-func (m *Manager) update(ctx context.Context, v *view, changed, expunged map[int64]bool) error {
+func (m *Manager) update(ctx context.Context, v *view, changed map[int64]bool) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	f := v.filter
@@ -295,11 +290,23 @@ func (m *Manager) update(ctx context.Context, v *view, changed, expunged map[int
 		return nil
 	}
 	delta := api.ViewDelta{ID: v.id, Count: int64(len(ids)), Ops: Diff(v.ids, ids)}
-	if len(expunged) > 0 {
+	if len(delta.Ops) > 0 && delta.Ops[0].Op == api.ViewOpKindRemove {
+		// A deletion can commit after this pass drains the event batch but
+		// before ViewIDs reads it. Classify departures from storage, not the
+		// event batch, before publishing the structural delta.
+		present := make(map[int64]bool, len(ids))
+		for _, id := range ids {
+			present[id] = true
+		}
+		var departed []int64
 		for _, id := range v.ids {
-			if expunged[id] {
-				delta.Expunged = append(delta.Expunged, id)
+			if !present[id] {
+				departed = append(departed, id)
 			}
+		}
+		delta.Expunged, err = m.db.MissingMessageIDs(ctx, departed)
+		if err != nil {
+			return err
 		}
 	}
 	watched := make([]int64, 0, len(v.watched))

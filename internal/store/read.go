@@ -277,6 +277,20 @@ func (d *DB) FilterIDs(ctx context.Context, f ViewFilter, ids []int64) ([]int64,
 		where+` ORDER BY m.id`, append([]any{string(in)}, args...)...)
 }
 
+// MissingMessageIDs returns the IDs whose message rows no longer exist.
+// A message still stored outside a view is not missing.
+func (d *DB) MissingMessageIDs(ctx context.Context, ids []int64) ([]int64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	in, err := json.Marshal(ids)
+	if err != nil {
+		return nil, fmt.Errorf("missing message ids: %w", err)
+	}
+	return queryIDs(ctx, d.db, "missing message ids", `SELECT i.value FROM json_each(?) i
+		WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = i.value) ORDER BY i.key`, string(in))
+}
+
 // ThreadUnread counts unread messages in each row's conversation within f's
 // scope, ignoring its unread condition. Missing message IDs are omitted.
 func (d *DB) ThreadUnread(ctx context.Context, f ViewFilter, ids []int64) (map[int64]int64, error) {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Determine which departed rows no longer exist in storage when publishing the structural delta, even when the expunge missed the pending event batch.",
+  "evidence": "Review of 3c85388e reproduced a neighbouring conversation being selected and marked read after a racing expunge. TestViewDeltaDistinguishesExpungeFromMove holds a recompute before its query.",
+  "promoted_to": "docs/specs/ui.md"
+}
