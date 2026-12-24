@@ -19,17 +19,25 @@ import (
 // point and to run again: inserts are idempotent on (mailbox, uid), and the
 // sync state that arms the fast path is stored last.
 func (a *actor) reconcile(ctx context.Context, cmd *imapx.Session, mb store.Mailbox) error {
-	_, err := a.reconcileCounted(ctx, cmd, mb)
+	_, err := a.reconcileCounted(ctx, cmd, mb, false)
 	return err
 }
 
 // reconcileCounted is reconcile, reporting how many new messages it added.
-func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb store.Mailbox) (int, error) {
+// A watched Inbox poll sets quietFastPath to avoid reporting sync progress
+// for a SELECT that finds the mailbox unchanged. Other callers report
+// progress before SELECT as usual.
+func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb store.Mailbox, quietFastPath bool) (int, error) {
 	began := time.Now()
 	path := mb.Path
-	a.setStatus(func(s *api.SyncStatus) {
-		s.Phase, s.Mailbox, s.Done, s.Total, s.Error = api.SyncPhaseSyncing, &path, 0, 0, nil
-	})
+	startSync := func() {
+		a.setStatus(func(s *api.SyncStatus) {
+			s.Phase, s.Mailbox, s.Done, s.Total, s.Error = api.SyncPhaseSyncing, &path, 0, 0, nil
+		})
+	}
+	if !quietFastPath {
+		startSync()
+	}
 	sel, err := cmd.Select(ctx, mb.Path)
 	if err != nil {
 		return 0, err
@@ -37,6 +45,13 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 	st, ok, err := a.m.db.MailboxSyncState(ctx, mb.ID)
 	if err != nil {
 		return 0, err
+	}
+	if ok && cmd.Caps.CondStore && st.UIDValidity == sel.UIDValidity &&
+		st.UIDNext == sel.UIDNext && st.ServerCount == sel.Messages && st.HighestModSeq == sel.HighestModSeq {
+		return 0, nil // fast path: nothing moved
+	}
+	if quietFastPath {
+		startSync()
 	}
 	if ok && st.UIDValidity != sel.UIDValidity {
 		// Every UID is invalid: drop the local copies and resync. Bodies
@@ -50,9 +65,6 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 			return 0, err
 		}
 		ok = false
-	}
-	if ok && cmd.Caps.CondStore && st.UIDNext == sel.UIDNext && st.ServerCount == sel.Messages && st.HighestModSeq == sel.HighestModSeq {
-		return 0, nil // fast path: nothing moved
 	}
 
 	local, err := a.m.db.MailboxUIDs(ctx, mb.ID)
