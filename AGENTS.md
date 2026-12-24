@@ -195,8 +195,9 @@ which names each missing piece). The bug he found, a new message always
 from the first account, is #495, not fixed in the phase: its fix (#496)
 is merged and on his Lodge (`e99c3f53`, 2026-12-03; plan 0021, Phase 4,
 The fix on the owner's Lodge), and he has not said that he tried it.
-The plan's "Beside the suite kit"
-holds what it keeps to for frostui's kit of the Wails apps.
+The plan's "Beside the suite kit" records the original rollout. Both
+React builds now use local primitives and theme
+([ADR-0073](docs/adr/0073-own-the-web-ui-primitives.md)).
 
 [ADR-0072](docs/adr/0072-build-the-desktop-app-only-for-linux.md) retires the unreleased Windows
 client and installer and makes the desktop app Linux-only. Plans
@@ -276,7 +277,7 @@ independent of the desktop platform.
   `host.go` (tray, launcher count, notifications and maild changes),
   `chrome.go` and `native_linux.go` (navigation policy, spelling, frame
   and GTK menus), and `sink.go` (the no-forward web view proxy, ADR-0071).
-  `frontend/` is its React UI (Vite, Tailwind, `@frostyard/lodge-ui`):
+  `frontend/` is its React UI (Vite, Tailwind, local primitives and theme in `src/ui`):
   `src/shell/` is the only place that touches Wails' runtime,
   `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the
   Go program embeds (only `dist/.gitkeep` is committed). It uses
@@ -411,8 +412,8 @@ independent of the desktop platform.
   `github.com/wailsapp/wails/v3` v3.1.0, which frostyard does not own, and
   needs cgo with GTK 4 and WebKitGTK 6.0. Its UI
   (`cmd/frostmail-wails/frontend/package.json`) takes `@wailsio/runtime`
-  3.1.0, `@frostyard/lodge-client` `client/v0.3.2` and
-  `@frostyard/lodge-ui` `ui/v0.7.0`.
+  3.1.0 and `@frostyard/lodge-client` `client/v0.3.2`. The UI's primitives
+  and theme are local ([ADR-0073](docs/adr/0073-own-the-web-ui-primitives.md)).
 - The Wails UI is the only npm package.
 - The generated `packaging/flatpak/go-sources.json` (`make flatpak-sources`) mirrors
   the Go versions above; it changes with every bump. Run `make flatpak-sources`

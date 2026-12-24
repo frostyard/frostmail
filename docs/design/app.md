@@ -33,6 +33,9 @@ lodge's shell ── frame /app/mail/ ── index.html, assets/index-*.js (the 
 
 ## The build
 
+The web build uses the same local primitives and theme as the desktop build
+([ADR-0073](../adr/0073-own-the-web-ui-primitives.md)).
+
 `make web-build` writes `build/web/`, which `make deb` installs as
 `/usr/share/lodge/apps/mail/web/`:
 
@@ -77,7 +80,7 @@ What `IN_LODGE` changes, in `src/`:
 runtime, or behind a Lodge path that comes first; the app's content
 policy in Lodge would refuse the request (plan 0021, Phase 1's record).
 What the Go shell does on the desktop is the browser's in Lodge: its own
-`window.confirm`, lodge-ui's menus, a file input, a download, its
+`window.confirm`, local React menus, a file input, a download, its
 spelling. There is no window frame, tray, launcher count, Server pane or
 Activity window.
 

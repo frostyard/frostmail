@@ -56,12 +56,15 @@ changed.
 
 ## Beside the suite kit
 
-frostui plans a shared kit for frostyard's Wails apps
+This is the original rollout brief, from 2026-12-03. Both React builds now
+use Frostmail's local primitives and theme
+([ADR-0073](../adr/0073-own-the-web-ui-primitives.md)).
+
+At the time, frostui planned a shared kit for frostyard's Wails apps
 ([its plan](https://github.com/frostyard/frostui/blob/main/docs/plans/suite.md),
 frostui's ADR-0015 to ADR-0017 and lodge's ADR-0027; frostui #114 and
-lodge #127, both merged on 2026-12-03). This client is its first user.
-Its planner's brief, which Brian passed on on 2026-12-03, gives what this
-plan keeps to:
+lodge #127, both merged on 2026-12-03). This client was its first user.
+Its planner's brief, which Brian passed on on 2026-12-03, set these rules:
 
 - **The look** uses only what `@frostyard/lodge-ui` `ui/v0.7.0` has. This
   plan asks for no change of lodge's `ui/`; new look work belongs to
@@ -360,7 +363,7 @@ and what the desktop's shell does that a browser cannot.**
 | C | Verify an account (`account.verify`) | In an account's dialog (`accounts.go`) | Not called. On the desktop the owner left it out for good (plan 0020, Phase 3, row 7) | Read |
 | D | The palette lists mailboxes to go to | Yes (`palette.go`) | Commands only. On the desktop the owner left it out for good (plan 0020, Phase 3, row 13) | Read |
 | E | A confirmation (delete a mailbox, a contact, a draft, a rule, an account, a snippet, an address; close without saving) | NSGo's alert dialog (plan 0016, Phase 4a) | The browser's own `window.confirm`, with its OK and Cancel (8 places, each `isDesktop() ? ask(...) : window.confirm(...)`). The desktop has GTK's alert | Read |
-| F | Menus | NSGo's | lodge-ui's menu, where the desktop has GTK's (`shell/ContextMenu.tsx`, `nativeMenus`) | Read |
+| F | Menus | NSGo's | A React menu, where the desktop has GTK's (`shell/ContextMenu.tsx`, `nativeMenus`); originally from lodge-ui, now local ([ADR-0073](../adr/0073-own-the-web-ui-primitives.md)) | Read |
 | G | Save an attachment or a message | A download | A download from Lodge's content route (`?download=1`), where the desktop has GTK's save dialog | Read |
 | H | A thumbnail of an image attachment | None (`platform_web.go`, `partThumbnail`) | None: the desktop's shell draws it (`ReaderContainer.tsx`) | Read |
 | I | Spelling in Compose | Not read | The browser's own, in the browser's languages (the `spellcheck` attribute), where the desktop's shell sets the system's languages | Read |

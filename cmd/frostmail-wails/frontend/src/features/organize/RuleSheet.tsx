@@ -1,8 +1,8 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { useState } from "react";
 import { newCondition } from "../../lib/conditions";
 import { actionsComplete, newAction } from "../../lib/rules";
 import type { Account, Conditions, Mailbox, RuleAction } from "../../rpc/gen/api";
+import { Sheet } from "../../ui/Sheet";
 import { ALERT, BUTTON, FIELD, PRIMARY_BUTTON } from "../settings/labels";
 import { ActionEditor } from "./ActionEditor";
 import { ConditionEditor } from "./ConditionEditor";

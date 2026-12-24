@@ -1,6 +1,5 @@
 // The modular main window, shared pane resizing and keyboard dispatch.
 
-import { Splitter } from "@frostyard/frostui/react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useClient } from "../data/session";
 import { type Pane, useMail, useUI } from "../data/stores";
@@ -24,6 +23,7 @@ import { IN_LODGE } from "../lodge/lodge";
 import { backToList } from "../lodge/shell";
 import type { Client, InviteNotice } from "../rpc/gen/api";
 import { printPage } from "../shell/print";
+import { Splitter } from "../ui/Splitter";
 import { activityAvailable, openActivity } from "./activity";
 import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";

@@ -1,6 +1,5 @@
 // People panes share Mail's column widths and splitters.
 
-import { Splitter } from "@frostyard/frostui/react";
 import { defaultRangeExtractor, type Range, useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { forwardRef, type Ref, type RefObject, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";
@@ -19,6 +18,7 @@ import { type PhotoChange, photoURL, scalePhoto } from "../lib/photo";
 import type { PersonSummary } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
 import { ask } from "../shell/dialog";
+import { Splitter } from "../ui/Splitter";
 import { peoplePane, useNarrow } from "./narrow";
 import { revealMessage } from "./openMessage";
 import { rememberRestore } from "./pimUndo";

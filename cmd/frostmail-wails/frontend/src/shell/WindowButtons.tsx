@@ -1,8 +1,9 @@
 // A title bar's window buttons, as the desktop lays them out: GNOME's
 // default has Close alone, KDE's has all three, and the user may have
 // chosen otherwise (GTK's decoration layout, through shell/chrome.ts).
-import { IconButton, type WindowControlsProps } from "@frostyard/frostui/react";
+
 import { Copy, Minus, Square, X } from "lucide-react";
+import { IconButton } from "../ui/IconButton";
 
 import { useChrome, windowButtons } from "./chrome";
 
@@ -31,8 +32,14 @@ export function CloseButton(props: CloseButtonProps) {
   );
 }
 
+interface WindowButtonsProps {
+  maximized: boolean;
+  onWindow: (command: { kind: "minimize" } | { kind: "toggleMaximize" } | { kind: "close" }) => void;
+  className?: string;
+}
+
 /** WindowButtons draws the window buttons the desktop's layout names, in its order. */
-export function WindowButtons(props: Omit<WindowControlsProps, "platform">) {
+export function WindowButtons(props: WindowButtonsProps) {
   const left = useChrome((s) => s.left);
   const right = useChrome((s) => s.right);
   const { maximized, onWindow, className } = props;

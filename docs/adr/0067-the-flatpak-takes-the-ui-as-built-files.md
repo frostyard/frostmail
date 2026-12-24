@@ -126,6 +126,7 @@ the gate installed as before.
 
 ## References
 
+- Current frontend sources: [ADR-0073](0073-own-the-web-ui-primitives.md)
 - Shapes: [design/desktop.md](../design/desktop.md#the-flatpak-in-ci),
   [plan 0020](../plans/0020-the-wails-client.md) (Phase 4)
 - Builds on: [ADR-0045](0045-the-desktop-app-builds-as-a-flatpak-in-ci.md),

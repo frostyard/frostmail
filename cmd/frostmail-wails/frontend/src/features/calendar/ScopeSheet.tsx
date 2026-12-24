@@ -1,5 +1,5 @@
-import { Sheet } from "@frostyard/frostui/react";
 import type { EventScope } from "../../rpc/gen/api";
+import { Sheet } from "../../ui/Sheet";
 import { BUTTON, PRIMARY_BUTTON } from "../settings/labels";
 
 /** ScopeSheetProps supplies the action, occurrence and choice callbacks. */

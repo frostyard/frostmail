@@ -1,5 +1,5 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { useRef } from "react";
+import { Sheet } from "../../ui/Sheet";
 import { BUTTON } from "../settings/labels";
 
 /** RawSourceSheetProps supplies the source and the sheet's callbacks. */

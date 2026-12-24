@@ -1,7 +1,7 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { useCallback, useRef, useState } from "react";
 import { noticeText, noticeTitle } from "../../lib/notify";
 import type { InviteNotice } from "../../rpc/gen/api";
+import { Sheet } from "../../ui/Sheet";
 import { BUTTON, PRIMARY_BUTTON } from "../settings/labels";
 
 /** NotifySheetProps supplies the notice and the user's choice callbacks. */

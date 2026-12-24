@@ -1,7 +1,7 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { useState } from "react";
 import { newCondition } from "../../lib/conditions";
 import type { Account, Conditions, Mailbox } from "../../rpc/gen/api";
+import { Sheet } from "../../ui/Sheet";
 import { ALERT, BUTTON, FIELD, PRIMARY_BUTTON } from "../settings/labels";
 import { ConditionEditor } from "./ConditionEditor";
 

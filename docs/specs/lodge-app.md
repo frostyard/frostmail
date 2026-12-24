@@ -595,9 +595,11 @@ to WebAssembly under a loader; that build and its loader are gone.
   build --mode lodge --base /app/mail/`, from the frozen lockfile, into
   `build/web/`: `index.html`, `icon.svg`, and in `assets/` 1 stylesheet
   (`index-*.css`), the scripts (`index-*.js` and its chunks) and the fonts
-  (`*.woff2`). The UI depends on `@frostyard/lodge-client` and
-  `@frostyard/lodge-ui` as pnpm git dependencies pinned to published lodge
-  tags. `make deb-check` fails a package without the page, the icon, an
+  (`*.woff2`), plus the notices under `licenses/`. The UI depends on
+  `@frostyard/lodge-client`, a pnpm git dependency pinned to a published
+  Lodge tag. Both builds use Frostmail's local primitives and theme
+  ([ADR-0073](../adr/0073-own-the-web-ui-primitives.md)). `make deb-check`
+  fails a package without the page, the icon, an
   `index-*.js`, an `index-*.css` or a font, or with a file of the NSGo
   build: `nsgo.json`, a `.wasm` file, `nsgo.*.js` or `wasm_exec.*.js`.
   It also fails a package whose page loads a script or a style sheet
@@ -759,8 +761,8 @@ to WebAssembly under a loader; that build and its loader are gone.
   too, for the whole of a message longer than the sheet shows.
 - **Print** calls the browser's `window.print()` on the frame's page,
   whose print styles show the reader's message alone.
-- **Confirmations** are the browser's own `window.confirm`, and menus are
-  lodge-ui's, where the desktop has GTK's.
+- **Confirmations** use the browser's `window.confirm`. Menus use
+  Frostmail's local React `Menu` where the desktop uses GTK's native menu.
 
 ### Limits
 
