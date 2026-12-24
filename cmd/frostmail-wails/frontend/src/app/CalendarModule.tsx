@@ -1,6 +1,5 @@
 // Calendar panes share the main window's sidebar width.
 
-import { Splitter } from "@frostyard/frostui/react";
 import { forwardRef, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { type Pane, useUI } from "../data/stores";
@@ -24,6 +23,7 @@ import type {
   EventFields,
   Occurrence,
 } from "../rpc/gen/api";
+import { Splitter } from "../ui/Splitter";
 import { ContactCardContainer, type ContactCardContainerProps } from "./ContactCardContainer";
 import { calendarPane, useNarrow } from "./narrow";
 import { openEvent } from "./openEvent";

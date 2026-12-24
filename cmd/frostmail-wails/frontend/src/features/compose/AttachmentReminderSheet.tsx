@@ -1,5 +1,5 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { useRef } from "react";
+import { Sheet } from "../../ui/Sheet";
 import { BUTTON, PRIMARY_BUTTON } from "../settings/labels";
 
 /** AttachmentReminderSheetProps supplies the user's three choices. */

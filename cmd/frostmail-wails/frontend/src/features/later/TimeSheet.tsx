@@ -1,7 +1,7 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { useState } from "react";
 import { zoned } from "../../lib/calendarDates";
 import { atLocal } from "../../lib/later";
+import { Sheet } from "../../ui/Sheet";
 import { BUTTON, FIELD, PRIMARY_BUTTON } from "../settings/labels";
 
 /** TimeSheetProps supplies the starting time, zone and choice callbacks. */

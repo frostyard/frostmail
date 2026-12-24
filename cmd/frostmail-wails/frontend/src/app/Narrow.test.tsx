@@ -58,10 +58,11 @@ describe("narrowPane", () => {
     expect(narrowPane(false, [4, 5])).toBe("list");
   });
 
-  it("is the query app.css's narrow variant uses", () => {
-    // Tests run in app/.
-    const css = readFileSync("src/styles/app.css", "utf8");
-    expect(css).toContain(`@custom-variant narrow (@media ${NARROW});`);
+  it("is the query the imported narrow variant uses", () => {
+    const entry = readFileSync("src/styles/app.css", "utf8");
+    expect(entry).toContain('@import "../ui/theme.css";');
+    const theme = readFileSync("src/ui/theme.css", "utf8");
+    expect(theme).toContain(`@custom-variant narrow (@media ${NARROW});`);
   });
 });
 

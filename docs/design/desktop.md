@@ -618,6 +618,10 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   `TestShellMethods` holds the page's list and the service's together.
   Every method is any page's to call, so each checks what it is given.
 
+Both the desktop and Lodge builds use the local primitives and theme under
+[`frontend/src/ui`](../../cmd/frostmail-wails/frontend/src/ui/README.md)
+([ADR-0073](../adr/0073-own-the-web-ui-primitives.md)).
+
 ### App windows
 
 The main window, each compose window (`compose-<draft>`), each event

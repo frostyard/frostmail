@@ -86,6 +86,9 @@ plan keeps to:
   from the same `frontend/package.json`. Neither waits for the other; the
   second to land builds the web build and the Flatpak's UI again.
 
+The section above records the original rollout. [ADR-0073](../adr/0073-own-the-web-ui-primitives.md)
+moves the primitives and theme used by both builds into Frostmail.
+
 ## Phase 1 — The build runs in a disposable Lodge (M)
 
 - `make lodge-ui-app` builds the UI in its Lodge mode into a directory of

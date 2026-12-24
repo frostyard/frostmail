@@ -1,5 +1,5 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { useState } from "react";
+import { Sheet } from "../../ui/Sheet";
 import { ALERT, BUTTON, FIELD, PRIMARY_BUTTON } from "../settings/labels";
 
 /** MailboxSheetMode names the mailbox operation being edited. */

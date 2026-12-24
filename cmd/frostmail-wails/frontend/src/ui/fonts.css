@@ -1,0 +1,2 @@
+/* Inter is bundled from a local build dependency, not loaded remotely. */
+@import "@fontsource-variable/inter";

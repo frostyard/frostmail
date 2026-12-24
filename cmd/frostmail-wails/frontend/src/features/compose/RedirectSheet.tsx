@@ -1,7 +1,7 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { type KeyboardEvent, useState } from "react";
 import { isValidAddress } from "../../lib/addressParse";
 import type { Address } from "../../rpc/gen/api";
+import { Sheet } from "../../ui/Sheet";
 import { BUTTON, PRIMARY_BUTTON } from "../settings/labels";
 import { RecipientField } from "./RecipientField";
 

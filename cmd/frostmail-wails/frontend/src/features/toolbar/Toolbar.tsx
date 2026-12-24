@@ -8,7 +8,6 @@
 // each command does. Message actions that do not fit move into a "»" menu
 // from their end, as Mail.app does.
 
-import { IconButton } from "@frostyard/frostui/react";
 import {
   Archive,
   Bell,
@@ -48,6 +47,7 @@ import type { CalendarView } from "../../lib/calendarDates";
 import { FLAG_NAMES, flagLabel } from "../../lib/flags";
 import { ContextMenu, type MenuItem } from "../../shell/ContextMenu";
 import { WindowButtons } from "../../shell/WindowButtons";
+import { IconButton } from "../../ui/IconButton";
 import { fitItems } from "./fit";
 
 /** ToolbarCommand is what a toolbar control asks for. */

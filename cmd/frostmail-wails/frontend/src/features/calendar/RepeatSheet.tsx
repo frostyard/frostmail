@@ -1,7 +1,7 @@
-import { Sheet } from "@frostyard/frostui/react";
 import { type KeyboardEvent, useId, useState } from "react";
 import { localeWeekStart } from "../../lib/calendarDates";
 import { defaultRepeat, type Frequency, nthWeekday, type Repeat, WEEKDAYS, type Weekday } from "../../lib/repeat";
+import { Sheet } from "../../ui/Sheet";
 import { BUTTON, FIELD, PRIMARY_BUTTON } from "../settings/labels";
 
 /** RepeatSheetProps supplies the starting rule and the sheet's callbacks. */

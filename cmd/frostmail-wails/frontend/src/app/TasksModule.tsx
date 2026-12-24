@@ -1,6 +1,5 @@
 // Tasks panes and keyboard actions.
 
-import { Splitter } from "@frostyard/frostui/react";
 import { forwardRef, useImperativeHandle, useRef } from "react";
 import { type Pane, useUI } from "../data/stores";
 import { ModuleBar } from "../features/sidebar/ModuleBar";
@@ -10,6 +9,7 @@ import { TasksSidebar } from "../features/tasks/TasksSidebar";
 import type { Command } from "../lib/keymap";
 import { panePercent } from "../lib/panes";
 import { taskLines } from "../lib/taskText";
+import { Splitter } from "../ui/Splitter";
 import { tasksPane, useNarrow } from "./narrow";
 import type { TasksData } from "./useTasks";
 

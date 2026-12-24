@@ -1,9 +1,10 @@
 // Details and people for the selected event.
-import { IconButton } from "@frostyard/frostui/react";
+
 import { Check, CircleHelp, Pencil, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { alarmText, answerText, calendarColor, dateText, describeRecurrence, timeRange } from "../../lib/eventText";
 import type { Attendee, CalendarEvent } from "../../rpc/gen/api";
+import { IconButton } from "../../ui/IconButton";
 import { Avatar } from "../people/Avatar";
 
 /** EventCalendar is the calendar an event is in. */
