@@ -10,26 +10,11 @@
 #                            maild.log in the state directory, and moves a log
 #                            over 1 MiB to maild.log.1 itself, once it holds the
 #                            data directory's lock, so no live log ever moves.
-#                            When app.json names lodge, it exits 0 and starts
-#                            nothing.
-#   frostmail --start-maild   Start maild as a normal start does, and nothing
-#                            else: no window. Used after a local import. It asks
-#                            the Background portal for autostart too, as a
-#                            normal start does, and exits 0 once maild answers.
-#                            Without an answer it prints the launcher's last
-#                            line to the error output and exits 1. When
-#                            app.json names lodge, it exits 0 and starts
-#                            nothing.
-#   frostmail [ARGS]         In local mode: make sure the latest maild runs, ask
-#                            the Background portal for autostart, and run the
-#                            app. With a retired selection: open the window
-#                            to explain it without starting maild.
-#
-# The mode is the one that `maild -mode` prints, from app.json in the config
-# directory: "local" (no lodge key) or "lodge". maild checks it again under
-# its data lock, and that check is the one that counts: this launcher may
-# read "local" and be delayed past a change to the saved file, and the maild it then
-# starts exits at once.
+#   frostmail --start-maild  Start the daemon without a window, as used by
+#                            a local import. Exit nonzero if it cannot start.
+#   frostmail [ARGS]         Ensure maild runs and open the desktop app.
+#                            For an old server setting, open just the app
+#                            so it can display the configuration error.
 #
 # FROSTMAIL_LIBEXEC_DIR, when set, is the directory of frostmail-wails,
 # frostmail-request-background and frostmail-open:
@@ -56,7 +41,7 @@
 #
 # Before it runs the app, the launcher sets TMPDIR to the app's directory
 # under $XDG_RUNTIME_DIR, which Flatpak shares with the host at the same
-# path, so the app's temporary files are there. It was for the MyGo client's tray icon, a
+# path, so the app's temporary files (such as a message it saves) are there. It was for the MyGo client's tray icon, a
 # file the host's panel read; the clients since give the panel its pixels
 # over D-Bus, and the app keeps the same TMPDIR. maild keeps the TMPDIR it
 # had.
@@ -234,14 +219,8 @@ prepare_app() {
     fi
 }
 
-# The mode: local or lodge. When maild cannot say (a malformed app.json, no
-# maild), the launcher treats it as local; maild's own check decides.
-mode=$(maild -mode 2>/dev/null) || mode=local
-
 if [ "${1:-}" = "--background" ]; then
-    if [ "$mode" = "lodge" ]; then
-        exit 0
-    fi
+    bounded 2 maild -check-desktop-config || exit 1
     prepare_state
     # A click on a notification opens the window in a sandbox of its own,
     # through the portal: never here, where the window would be maild's child
@@ -259,10 +238,7 @@ if [ "${1:-}" = "--background" ]; then
 fi
 
 if [ "${1:-}" = "--start-maild" ]; then
-    # Start maild after a local import, without opening the app.
-    if [ "$mode" = "lodge" ]; then
-        exit 0
-    fi
+    bounded 2 maild -check-desktop-config || exit 1
     prepare_state
     start_local
     ask_background
@@ -273,8 +249,8 @@ if [ "${1:-}" = "--start-maild" ]; then
     exit 1
 fi
 
-if [ "$mode" = "lodge" ]; then
-    # Let the window explain the retired setting; do not start maild.
+if ! bounded 2 maild -check-desktop-config >&2; then
+    # The window explains the error; do not start or replace a daemon.
     prepare_app
     exec "$app" "$@"
 fi

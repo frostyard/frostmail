@@ -383,15 +383,12 @@ var governedPaths = []string{
 	".svu.yml",
 	"packaging/flatpak/org.frostyard.Frostmail.json",
 	"packaging/flatpak/frostmail",
-	"packaging/nfpm.yaml",
+
 	"internal/desktop/mail/page.go",
 	"internal/desktop/mail/reader.go",
 	"internal/desktop/opener/opener.go",
 	"internal/desktop/conn/socket.go",
-	"packaging/lodge/make-secrets-key.sh",
-	"packaging/lodge/frostmail.service",
-	"scripts/seal-mail-secrets.sh",
-	"scripts/move-mail-to-lodge.sh",
+	"internal/config/appconfig.go",
 	"internal/secrets/sealed.go",
 	"api/scope.go",
 }
@@ -1318,7 +1315,7 @@ func TestDependabotEntryGaps(t *testing.T) {
 func TestShippedBuildsLeaveOutAutomation(t *testing.T) {
 	for _, f := range []string{
 		"packaging/flatpak/org.frostyard.Frostmail.json",
-		"packaging/nfpm.yaml",
+
 		"scripts/build-wails-native.sh",
 		".github/workflows/flatpak.yml",
 		".github/workflows/release.yml",

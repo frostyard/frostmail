@@ -5,7 +5,6 @@ import (
 	"errors"
 	"image"
 	"image/png"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,7 +15,7 @@ import (
 )
 
 func TestDraftImageNamesOnlyReferencedCachedImages(t *testing.T) {
-	srv := rpctest.StartWith(t, rpctest.Options{Lodge: true})
+	srv := rpctest.Start(t)
 	c := srv.Dial(t)
 	ctx := t.Context()
 	if _, err := c.Account().Create(ctx, createParams("me@mailtest.test")); err != nil {
@@ -48,21 +47,8 @@ func TestDraftImageNamesOnlyReferencedCachedImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if f.ContentPath == nil || f.Path != rel || f.ContentType != "image/png" || f.Size != int64(b.Len()) {
+	if f.ContentPath != nil || f.Path != rel || f.ContentType != "image/png" || f.Size != int64(b.Len()) {
 		t.Fatalf("image=%+v", f)
-	}
-	session, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindSession, Login: "test"})
-	if _, err := session.Draft().Image(ctx, &api.DraftImageParams{ID: draft.ID, Path: rel}); err != nil {
-		t.Fatalf("session: %v", err)
-	}
-	agent, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindAgent, Token: "test", Scope: api.Scope{All: true, Write: true}})
-	if _, err := agent.Draft().Image(ctx, &api.DraftImageParams{ID: draft.ID, Path: rel}); !errors.Is(err, api.ErrMethodNotFound) {
-		t.Fatalf("agent: %v", err)
-	}
-	rec := httptest.NewRecorder()
-	srv.Content.ServeHTTP(rec, httptest.NewRequest("GET", "/content/"+*f.ContentPath, nil))
-	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), b.Bytes()) {
-		t.Fatalf("content=%d %q", rec.Code, rec.Body)
 	}
 	for _, body := range []string{"", `<a href="` + src + `">link</a>`, `<!-- <img src="` + src + `"> -->`, `<script>var x='<img src="` + src + `">';</script>`} {
 		setBody(body)

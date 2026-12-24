@@ -2212,8 +2212,7 @@ type DraftService interface {
 	// Image implements draft.image. Name an existing cached image referenced by
 	// an img src in the saved draft. Never fetches remote content. The path is
 	// relative to the parts cache; only regular image files within that cache and
-	// the renderer's size limit are admitted. On Lodge, contentPath names its
-	// signed route.
+	// the renderer's size limit are admitted.
 	Image(ctx context.Context, p *DraftImageParams) (*PartFile, error)
 	// List implements draft.list. Drafts, most recently changed first.
 	List(ctx context.Context, p *DraftListParams) ([]Draft, error)
@@ -2230,14 +2229,14 @@ type DraftService interface {
 	// later changes to the file do not matter.
 	Attach(ctx context.Context, p *DraftAttachParams) (*DraftAttachment, error)
 	// AttachData implements draft.attachData. Attach a file by its bytes, for a
-	// client that cannot name a path on maild's machine, such as a browser
-	// through lodge: in chunks, in order. The first chunk (offset 0, without
-	// uploadId) starts an upload of size bytes named filename; each later one
-	// names the upload and the offset it continues at. The chunk that completes
-	// size attaches the file as draft.attach does, and the result carries it.
-	// maild checks the name and the size, names the type from the name and the
-	// bytes, and discards an upload its connection leaves unfinished, or that
-	// sends nothing for 10 minutes.
+	// client that cannot name a path on maild's filesystem, such as in the
+	// Flatpak: in chunks, in order. The first chunk (offset 0, without uploadId)
+	// starts an upload of size bytes named filename; each later one names the
+	// upload and the offset it continues at. The chunk that completes size
+	// attaches the file as draft.attach does, and the result carries it. maild
+	// checks the name and the size, names the type from the name and the bytes,
+	// and discards an upload its connection leaves unfinished, or that sends
+	// nothing for 10 minutes.
 	AttachData(ctx context.Context, p *DraftAttachDataParams) (*DraftUpload, error)
 	// Detach implements draft.detach. Remove an attachment from a draft.
 	Detach(ctx context.Context, p *DraftDetachParams) error
@@ -3106,9 +3105,7 @@ type MessageSource struct {
 	Text string `json:"text"`
 	// The message is longer than text.
 	Truncated bool `json:"truncated"`
-	// With source's content, on a maild serving lodge: the whole message on
-	// maild's content route, as m/<mac>/<blob>/<name>.eml, which downloads with
-	// ?download=1 (docs/specs/lodge-app.md).
+	// Reserved; not returned by the local daemon.
 	ContentPath *string `json:"contentPath,omitzero"`
 }
 
@@ -3154,9 +3151,7 @@ type Rendering struct {
 	// The sender's choice, including default, when the message has non-tracking
 	// remote images and a sender address.
 	RemoteImagePolicy *RemoteImagePolicy `json:"remoteImagePolicy,omitzero"`
-	// With render's content, on a maild serving lodge: the reader's whole page on
-	// maild's content route, as r/<token>.html (docs/specs/lodge-app.md). Absent
-	// for a message without HTML.
+	// Reserved; not returned by the local daemon.
 	ContentPath *string `json:"contentPath,omitzero"`
 }
 
@@ -3170,8 +3165,7 @@ type PartFile struct {
 	Filename string `json:"filename"`
 	// Decoded size in bytes.
 	Size int64 `json:"size"`
-	// On a maild serving lodge: the part on maild's content route, as
-	// p/<mac>/<path> (docs/specs/lodge-app.md).
+	// Reserved; not returned by the local daemon.
 	ContentPath *string `json:"contentPath,omitzero"`
 }
 
@@ -3216,8 +3210,7 @@ type MessageRenderParams struct {
 	// suppresses loading. When omitted, only always enables loading, subject to
 	// sender checks.
 	Remote *bool `json:"remote,omitzero"`
-	// Also keep the reader's page for maild's lodge content route, and name it in
-	// contentPath.
+	// Reserved; the local daemon ignores it.
 	Content *bool `json:"content,omitzero"`
 }
 
@@ -3265,7 +3258,7 @@ type MessageDeleteParams struct {
 // MessageSourceParams holds the params of message.source.
 type MessageSourceParams struct {
 	ID int64 `json:"id"`
-	// Also name the whole message on maild's lodge content route, in contentPath.
+	// Reserved; the local daemon ignores it.
 	Content *bool `json:"content,omitzero"`
 }
 
@@ -3323,11 +3316,10 @@ type MessageService interface {
 	// as message.get gives them, in the order given; IDs that no longer exist, or
 	// that the caller may not read, are skipped.
 	GetMany(ctx context.Context, p *MessageGetManyParams) ([]Message, error)
-	// ByMessageID implements message.byMessageId. The message a Message-ID names,
-	// for lodge's permanent route /message/<Message-ID>
-	// (docs/specs/lodge-app.md): among the stored messages with that Message-ID,
-	// one in an inbox, else one in neither Trash nor Junk, else any; the earliest
-	// stored of those. notFound when none is.
+	// ByMessageID implements message.byMessageId. The message a Message-ID names:
+	// among the stored messages with that Message-ID, one in an inbox, else one
+	// in neither Trash nor Junk, else any; the earliest stored of those. notFound
+	// when none is.
 	ByMessageID(ctx context.Context, p *MessageByMessageIDParams) (*MessageSummary, error)
 	// Render implements message.render. A message prepared for the reader,
 	// fetching it first if it is not stored locally. Maild loads remote images
@@ -3357,8 +3349,7 @@ type MessageService interface {
 	Delete(ctx context.Context, p *MessageDeleteParams) error
 	// Source implements message.source. Raw Source and All Headers: the message
 	// as the server holds it, fetched first when it is not stored. Bytes that are
-	// not UTF-8 show as U+FFFD. With content, also the message's path on maild's
-	// lodge content route, for Save As by download.
+	// not UTF-8 show as U+FFFD.
 	Source(ctx context.Context, p *MessageSourceParams) (*MessageSource, error)
 	// Save implements message.save. Save As: write the message as the server
 	// holds it (an .eml file) to path, replacing a file there. invalidParams for
@@ -3680,8 +3671,7 @@ func (x MessageClient) Remind(ctx context.Context, p *MessageRemindParams) error
 
 // MessageAnnounced: New mail and fired Remind Me reminders to announce, sent
 // live to every connected client when maild has no desktop to notify on (no
-// session bus, as behind lodge, docs/specs/lodge-app.md); each client shows
-// the notes itself. Never replayed.
+// session bus); each client can show the notes itself. Never replayed.
 type MessageAnnounced struct {
 	AccountID int64          `json:"accountId"`
 	Notes     []Announcement `json:"notes"`
@@ -4442,16 +4432,16 @@ func (PeopleRefused) Durable() bool { return false }
 
 // ---- rpc ----
 
-// CallerKind: Who a connection serves (docs/specs/lodge-app.md). A method a
-// connection's caller may not use answers methodNotFound.
+// CallerKind: The local daemon serves only the local caller. The other values
+// are reserved.
 type CallerKind string
 
 const (
 	// maild's private socket: mailctl, and the app on the same machine.
 	CallerKindLocal CallerKind = "local"
-	// A browser session through lodge's /app/mail/api.
+	// Reserved (former browser caller).
 	CallerKindSession CallerKind = "session"
-	// An MCP session through lodge's /mcp/mail.
+	// Reserved (former agent caller).
 	CallerKindAgent CallerKind = "agent"
 )
 
@@ -4474,11 +4464,11 @@ type Hello struct {
 	// The connection's caller; absent from a maild older than callers, which
 	// serves local only.
 	Caller *CallerKind `json:"caller,omitzero"`
-	// A session's tailnet login, from lodge.
+	// Reserved; not returned by the local daemon.
 	Login *string `json:"login,omitzero"`
-	// A session's tailnet node name, from lodge.
+	// Reserved; not returned by the local daemon.
 	NodeName *string `json:"nodeName,omitzero"`
-	// A session's display name, when lodge has one.
+	// Reserved; not returned by the local daemon.
 	DisplayName *string `json:"displayName,omitzero"`
 	// The Flatpak build this maild runs from: the app-commit of its instance,
 	// which differs for every build, even of one version. Absent outside the
@@ -4507,13 +4497,12 @@ type RPCService interface {
 	// Hello implements rpc.hello. Negotiate the protocol major version. Changes
 	// within a major version are additive only.
 	Hello(ctx context.Context, p *RPCHelloParams) (*Hello, error)
-	// Ping implements rpc.ping. Do nothing; a web client calls it at least every
-	// 30 s while visible, so lodge keeps its session.
+	// Ping implements rpc.ping. Confirm the connection is still live without
+	// changing anything.
 	Ping(ctx context.Context, p *RPCPingParams) error
 	// Shutdown implements rpc.shutdown. Stop maild as SIGTERM does: it answers,
 	// finishes the work in hand, releases the data directory's lock and exits 0.
-	// The Flatpak's app and launcher call it to leave local mode and to replace
-	// an older build (ADR-0046).
+	// The Flatpak launcher calls it to replace an older build (ADR-0046).
 	Shutdown(ctx context.Context, p *RPCShutdownParams) error
 }
 
@@ -5669,11 +5658,10 @@ type ThreadService interface {
 	// mailbox, oldest first, without messages deleted locally.
 	Messages(ctx context.Context, p *ThreadMessagesParams) ([]MessageSummary, error)
 	// AwaitingReply implements thread.awaitingReply. Conversations waiting on the
-	// user (docs/specs/lodge-app.md, Calendar, tasks and contacts): those whose
-	// newest message, leaving out drafts and messages only in Drafts, Trash or
-	// Junk, is from someone else to one of its account's identities in To, from
-	// no list or no-reply sender, not answered, muted or blocked, in an inbox,
-	// and dated between withinDays and waitingDays ago.
+	// user: those whose newest message, leaving out drafts and messages only in
+	// Drafts, Trash or Junk, is from someone else to one of its account's
+	// identities in To, from no list or no-reply sender, not answered, muted or
+	// blocked, in an inbox, and dated between withinDays and waitingDays ago.
 	AwaitingReply(ctx context.Context, p *ThreadAwaitingReplyParams) (*Awaiting, error)
 	// AwaitingOthers implements thread.awaitingOthers. Conversations waiting on
 	// other people: those whose newest message, chosen as for awaitingReply, is

@@ -11,7 +11,7 @@ Decisions from [frostyard/core](https://github.com/frostyard/core/tree/main/docs
 - ADR-0023: downloads are version-pinned and checksum-verified (`dev/nsl/provision.sh`).
 - ADR-0025: one `docs/` tree in the four-category shape.
 - ADR-0043, ADR-0044: tools pinned in `mise.toml` with `mise.lock`; the `make verify` / `check` / `ci` gate triad.
-- ADR-0058: the desktop app ships as a Flatpak, maild for lodge as a package that stages under `usr/`.
+- ADR-0058: the desktop app ships as a Flatpak.
 - ADR-0070: a tool documentation site in `site/` on GitHub Pages (not built yet).
 - ADR-0076: every default branch requires status checks.
 - ADR-0077: `ready-for-human` is bound to the head commit; the triage workflow removes it when the head moves after the label, or when CI is not green at the label.

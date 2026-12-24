@@ -6,7 +6,6 @@
 
 import { create } from "zustand";
 import { withNotify } from "../lib/notify";
-import { IN_LODGE } from "../lodge/lodge";
 import type { Client, InviteNotice } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
 import { emitTo, listen } from "../shell/event";
@@ -60,11 +59,6 @@ export async function undoPim(
 
 /** announceRestore hands a write made in another window to the main window's undo list. */
 export async function announceRestore(restore: PimRestore): Promise<void> {
-  if (IN_LODGE) {
-    // lodge's event editor shares the main window's document.
-    rememberRestore(restore);
-    return;
-  }
   if (isDesktop()) {
     await emitTo("main", EVENT, restore);
     return;

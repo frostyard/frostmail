@@ -76,7 +76,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, r *api.Router) erro
 }
 
 // ServeConn serves one connection the caller has already authenticated, as
-// caller, until it ends or ctx does: lodge's /api as a session.
+// caller, until it ends or ctx does. This is used by in-process tests.
 func (s *Server) ServeConn(ctx context.Context, nc net.Conn, r *api.Router, caller api.Caller) {
 	if caller.Kind == "" {
 		caller.Kind = api.CallerKindLocal
@@ -190,7 +190,6 @@ func (s *Server) Attended() bool { return s.apps.Load() > 0 }
 
 func (s *Server) countApp(delta int64) {
 	n := s.apps.Add(delta)
-	// dev/lodge/ui-smoke.py reads this line to follow attendance.
 	s.opts.Logger.Debug("attended apps", "count", n)
 	if s.opts.OnAttended != nil && (n == 0 || n == delta) {
 		s.opts.OnAttended(n > 0)

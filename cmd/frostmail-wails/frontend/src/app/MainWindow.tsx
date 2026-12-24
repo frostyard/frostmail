@@ -18,9 +18,6 @@ import { flagLabel } from "../lib/flags";
 import { type Command, commandFor } from "../lib/keymap";
 import { vipGroups } from "../lib/mailboxTree";
 import { panePercent } from "../lib/panes";
-import { frameWindowOpen } from "../lodge/frameWindow";
-import { IN_LODGE } from "../lodge/lodge";
-import { backToList } from "../lodge/shell";
 import type { Client, InviteNotice } from "../rpc/gen/api";
 import { printPage } from "../shell/print";
 import { Splitter } from "../ui/Splitter";
@@ -37,7 +34,6 @@ import { newEventAt, openEvent } from "./openEvent";
 import { watchOpenRequests } from "./openMessage";
 import { PaletteContainer } from "./PaletteContainer";
 import { type PeopleHandle, PeopleModule, peopleCommand } from "./PeopleModule";
-import { watchPermalinks } from "./permalink";
 import { undoPim, watchRestores } from "./pimUndo";
 import { ReaderContainer, type ReaderHandle } from "./ReaderContainer";
 import { RefusedNotices } from "./RefusedNotices";
@@ -288,9 +284,6 @@ function runCommand(
     // whether it acted (ADR-0052). Without one, Ctrl+F has the search
     // field's meaning, below.
     if (handles.reader.current?.find()) return true;
-    // In lodge's web build the browser's own find reaches the reader's
-    // content-origin frame, which the app cannot; leave Ctrl+F to it.
-    if (IN_LODGE && ui.selected.length === 1) return false;
   }
   if (command === "focusSearch" || command === "find") {
     // Tasks has no search field: the key does nothing there.
@@ -354,7 +347,6 @@ function useWindowEvents(
   const client = useClient();
   useEffect(() => watchOpenRequests(client), [client]);
   useEffect(() => watchAnnouncements(client), [client]);
-  useEffect(() => watchPermalinks(client), [client]);
   useEffect(() => watchReminders(client), [client]);
   useEffect(() => watchRestores(), []);
   useEffect(() => watchBadge(), []);
@@ -383,9 +375,8 @@ function useWindowEvents(
       }
       if (runCommand(command, client, handles, model, people, calendar, tasks)) event.preventDefault();
     };
-    // In lodge, a window shown in the frame covers this one and takes its keys.
     const guarded = (event: KeyboardEvent) => {
-      if (!frameWindowOpen()) onKey(event);
+      onKey(event);
     };
     window.addEventListener("keydown", guarded);
     return () => window.removeEventListener("keydown", guarded);
@@ -578,7 +569,6 @@ function NarrowMailPanes(props: {
 
 /** closeMessage takes a narrow window from the message back to its list. */
 function closeMessage() {
-  if (IN_LODGE && backToList()) return;
   useUI.getState().select([], null);
 }
 

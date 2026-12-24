@@ -3,8 +3,6 @@
 // an initialization script; in a browser (the dev gateway) it opens in a new
 // tab at #/settings.
 
-import { openFrameWindow } from "../lodge/frameWindow";
-import { openOutside } from "../lodge/lodge";
 import { invoke, isDesktop } from "../shell/core";
 import { type SettingsPane, useSettingsPane } from "./settingsPane";
 
@@ -25,12 +23,10 @@ export function isSettingsWindow(): boolean {
 /**
  * openSettings shows the settings window, focusing it when it is open, on the
  * pane given (M6): the shell opens a new window on it or sends the open one
- * the settings-pane event, and lodge's frame reads it from the store, which is
- * the frame's own context. A browser tab keeps Accounts.
+ * the settings-pane event. A browser preview tab keeps Accounts.
  */
 export async function openSettings(pane?: SettingsPane): Promise<void> {
   if (pane !== undefined) useSettingsPane.getState().setPane(pane);
-  if (openFrameWindow({ kind: "settings" })) return;
   if (isDesktop()) {
     await invoke("open_settings", pane === undefined ? {} : { pane });
     return;
@@ -38,13 +34,13 @@ export async function openSettings(pane?: SettingsPane): Promise<void> {
   window.open(`${window.location.pathname}#/settings`, "settings");
 }
 
-/** openInBrowser opens an http or https URL in the system browser, or in lodge through the shell. */
+/** openInBrowser opens an http or https URL in the system browser, through the shell. */
 export async function openInBrowser(url: string): Promise<void> {
   if (isDesktop()) {
     await invoke("open_link", { url });
     return;
   }
-  if (!openOutside(url)) window.open(url, "_blank", "noopener");
+  window.open(url, "_blank", "noopener");
 }
 
 /**

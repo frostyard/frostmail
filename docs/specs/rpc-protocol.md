@@ -24,9 +24,6 @@ generated [rpc-api.md](rpc-api.md). Rationale: [ADR-0007](../adr/0007-rpc-contra
   socket no longer answers. `rpc.hello`'s optional `build` names the
   Flatpak build that maild runs from.
 - maild closes connections whose peer UID (`SO_PEERCRED`) is not its own.
-- Behind lodge, `maild --lodge` also serves the protocol on lodge's
-  `/api` WebSocket, one message per text frame, as caller `session`
-  ([lodge-app.md](lodge-app.md#api)).
 - Each message is one line: a JSON object followed by `\n`, at most 16 MiB
   (`api.MaxMessageSize`). JSON escapes newlines in strings, so a message is
   never split.
@@ -105,6 +102,4 @@ and normal components; anything else is 400. A path that resolves outside
   `Client.<Domain>()` returns the typed methods; `Client.Notifications()`
   delivers events (the client fails with `ErrEventsOverflow` if 1024
   undelivered events pile up).
-- The desktop window uses the Wails bridge to the local socket. The
-  separate browser build uses TypeScript over the server WebSocket
-  (`cmd/frostmail-wails/frontend/src/rpc`).
+- The desktop page uses JSON-RPC over its Wails line bridge (`cmd/frostmail-wails/frontend/src/rpc/`).

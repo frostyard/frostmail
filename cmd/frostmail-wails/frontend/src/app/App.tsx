@@ -5,8 +5,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Connect, Session } from "../data/session";
 import { useMail } from "../data/stores";
-import { useFrameWindow } from "../lodge/frameWindow";
-import { IN_LODGE } from "../lodge/lodge";
 import { isDesktop } from "../shell/core";
 import { getCurrentWindow } from "../shell/window";
 import { ActivityWindow } from "./ActivityWindow";
@@ -46,24 +44,6 @@ function useHash() {
   return hash;
 }
 
-/** LodgeFrame is the app in lodge's frame: the main window, covered by the
- * window a route names, which keeps the main window mounted underneath
- * (lodge/frameWindow.ts). */
-function LodgeFrame() {
-  const open = useFrameWindow((s) => s.open);
-  return (
-    <>
-      <div className="h-full" hidden={open !== null}>
-        <MainWindow />
-      </div>
-      {open?.kind === "compose" && <ComposeWindow key={open.draftId} draftId={open.draftId} fresh={open.fresh} />}
-      {open?.kind === "event" && <EventWindow key={JSON.stringify(open.target)} target={open.target} />}
-      {open?.kind === "reminders" && <RemindersWindow />}
-      {open?.kind === "settings" && <SettingsWindow />}
-    </>
-  );
-}
-
 /** LEFT_DRAFT and LEFT_EVENT fill a window that the app left its maild with. */
 const LEFT_DRAFT = "This draft is on the maild you left.";
 const LEFT_EVENT = "This event is on the maild you left.";
@@ -92,7 +72,7 @@ export function App(props: { connect: Connect }) {
   // A compose window's draft and an event window's event belong to the maild
   // they opened on: on another maild their ids name other data, so the window
   // closes instead of loading them there.
-  const ownMaild = !IN_LODGE && (target !== null || event !== null);
+  const ownMaild = target !== null || event !== null;
   const leave = useCallback((): false => {
     if (isDesktop()) {
       getCurrentWindow()
@@ -104,14 +84,12 @@ export function App(props: { connect: Connect }) {
   return (
     <Session
       connect={props.connect}
-      fallback={settings && !IN_LODGE ? <SettingsWindow offline /> : <Connecting />}
+      fallback={settings ? <SettingsWindow offline /> : <Connecting />}
       onOtherMaild={ownMaild ? leave : undefined}
       owner={ownMaild ? window.__frostmailMaild : undefined}
       left={<LeftMaild text={target !== null ? LEFT_DRAFT : LEFT_EVENT} />}
     >
-      {IN_LODGE ? (
-        <LodgeFrame />
-      ) : target !== null ? (
+      {target !== null ? (
         <ComposeWindow draftId={target.draftId} fresh={target.fresh} />
       ) : event !== null ? (
         <EventWindow target={event} />

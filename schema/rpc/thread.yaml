@@ -28,8 +28,7 @@ methods:
     callers: [local, session, agent]
   - name: awaitingReply
     doc: >-
-      Conversations waiting on the user (docs/specs/lodge-app.md, Calendar,
-      tasks and contacts): those whose newest message, leaving out drafts and
+      Conversations waiting on the user: those whose newest message, leaving out drafts and
       messages only in Drafts, Trash or Junk, is from someone else to one of
       its account's identities in To, from no list or no-reply sender, not
       answered, muted or blocked, in an inbox, and dated between withinDays

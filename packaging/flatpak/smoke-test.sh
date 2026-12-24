@@ -257,12 +257,11 @@ export FROSTMAIL_LIBEXEC_DIR="$work/libexec"
 PATH="$work/bin:$bin:$PATH"
 export PATH
 
-# A maild that held a launcher: it says "local" and flips app.json to lodge
-# before the launcher starts the real maild.
+# A launcher check passes, but the old setting appears before maild opens
+# its database. The real daemon must check the setting itself.
 cat >"$work/held/maild" <<FAKE
 #!/bin/sh
-if [ "\${1:-}" = "-mode" ]; then
-    echo local
+if [ "\${1:-}" = "-check-desktop-config" ]; then
     printf '{"lodge":"https://lodge.test"}\n' >"$config/app.json"
     exit 0
 fi
@@ -431,7 +430,7 @@ fi
 kill -KILL "$detached" 2>/dev/null || true
 
 # --- 6. `frostmail --start-maild` is the local start without the app, which
-# the import CLI runs after a local import: it starts maild through the
+# the Server pane runs to return to local mode: it starts maild through the
 # portal, asks the Background portal, leaves no flatpak-spawn behind, and runs
 # no app. With no maild, it starts one.
 mailctl shutdown >/dev/null || fail "mailctl shutdown failed before --start-maild"
@@ -462,15 +461,16 @@ timeout 40 "$bin/frostmail" --start-maild >"$work/start-maild.out" 2>"$work/star
 alive "$started" || fail "'frostmail --start-maild' stopped the maild $started that ran"
 mailctl hello >/dev/null || fail "the maild $started stopped answering after 'frostmail --start-maild'"
 
-# --- 7. In lodge mode, `frostmail --start-maild` exits 0 and starts nothing.
+# --- 7. In lodge mode, `frostmail --start-maild` exits 1 and starts nothing.
 mailctl shutdown >/dev/null || fail "mailctl shutdown failed before the lodge-mode start"
 wait_gone "$started" || fail "maild $started did not stop before the lodge-mode start"
 printf '{"lodge":"https://lodge.test"}\n' >"$config/app.json"
-[ "$(maild -mode)" = "lodge" ] || fail "maild -mode is not lodge with app.json naming lodge"
+
 rm -f "$SMOKE_SPAWN_PID" "$SMOKE_CHILD_PID" "$SMOKE_MARKS/app" "$SMOKE_MARKS/background"
 rc=0
 timeout 20 "$bin/frostmail" --start-maild >"$work/start-maild.out" 2>"$work/start-maild.err" || rc=$?
-[ "$rc" -eq 0 ] || fail "'frostmail --start-maild' in lodge mode exited with $rc"
+[ "$rc" -eq 1 ] || fail "'frostmail --start-maild' accepted the retired configuration"
+grep -q "server mode was removed" "$work/start-maild.err" || fail "legacy guidance was not shown"
 if mailctl hello >/dev/null 2>&1; then
     fail "'frostmail --start-maild' in lodge mode started a maild"
 fi
@@ -480,7 +480,7 @@ rm -f "$config/app.json"
 
 # --- 8. A flatpak-spawn that fails: `frostmail --start-maild` exits 1, and its
 # error output has the launcher's last line. It never runs the app.
-[ "$(maild -mode)" = "local" ] || fail "maild -mode is not local after app.json was removed"
+
 rm -f "$SMOKE_SPAWN_PID" "$SMOKE_MARKS/app" "$SMOKE_MARKS/background"
 rc=0
 SMOKE_SPAWN_FAIL=1 timeout 40 "$bin/frostmail" --start-maild >"$work/start-maild.out" 2>"$work/start-maild.err" || rc=$?
@@ -495,18 +495,16 @@ if [ -n "$spawned" ] && alive "$spawned"; then
     fail "flatpak-spawn $spawned outlived a failed 'frostmail --start-maild'"
 fi
 
-# --- 9. A legacy setting inhibits daemon startup. Stop the test daemon first.
-mailctl shutdown >/dev/null || fail "mailctl shutdown failed"
-wait_gone "$new" || fail "maild $new did not stop on mailctl shutdown"
+# --- 9. Lodge mode. Stop the maild first: a switch to lodge stops it.
 mailctl hello >/dev/null 2>&1 && fail "maild still answers after mailctl shutdown"
-[ "$(maild -mode)" = "local" ] || fail "maild -mode is not local without app.json"
-printf '{"lodge":"https://lodge.test"}\n' >"$config/app.json"
-[ "$(maild -mode)" = "lodge" ] || fail "maild -mode is not lodge with app.json naming lodge"
 
-# --background exits 0 and starts nothing.
+printf '{"lodge":"https://lodge.test"}\n' >"$config/app.json"
+
+
+# --background exits 1 and starts nothing.
 rc=0
 timeout 20 "$bin/frostmail" --background >"$work/background.out" 2>&1 || rc=$?
-[ "$rc" -eq 0 ] || fail "'frostmail --background' in lodge mode exited with $rc"
+[ "$rc" -eq 1 ] || fail "'frostmail --background' accepted the retired configuration"
 if mailctl hello >/dev/null 2>&1; then
     fail "'frostmail --background' in lodge mode started a maild"
 fi
@@ -566,18 +564,18 @@ grep -q 'FROSTMAIL_UI=mygo is ignored' "$work/launcher.log" ||
 # maild, run directly, exits 0 before it makes a database.
 rc=0
 XDG_DATA_HOME="$work/data2" timeout 20 maild >"$work/lodge.log" 2>&1 || rc=$?
-[ "$rc" -eq 0 ] || fail "maild in lodge mode exited with $rc: $(cat "$work/lodge.log")"
+[ "$rc" -eq 1 ] || fail "maild did not reject the retired configuration (exit $rc): $(cat "$work/lodge.log")"
 [ ! -e "$work/data2/frostmail/frostmail.db" ] || fail "maild in lodge mode made a database"
 
-# --- 10. A launcher that read "local" while app.json changed to lodge starts
-# a maild that exits 0 without opening the database.
+# --- 10. A setting appears after the successful preflight. The daemon
+# fails before opening its database.
 rm -f "$config/app.json"
 rc=0
 PATH="$work/held:$PATH" XDG_DATA_HOME="$work/data3" timeout 20 "$bin/frostmail" --background >"$work/held.out" 2>&1 || rc=$?
-[ "$rc" -eq 0 ] || fail "the held launcher's maild exited with $rc"
+[ "$rc" -eq 1 ] || fail "the held launcher's maild did not reject the retired configuration (exit $rc)"
 [ ! -e "$work/data3/frostmail/frostmail.db" ] || fail "the held launcher's maild made a database"
 if mailctl hello >/dev/null 2>&1; then
-    fail "the held launcher's maild answers in lodge mode"
+    fail "the held launcher's maild answers with a retired configuration"
 fi
 [ "$(grep -c lodge "$config/app.json")" -eq 1 ] || fail "app.json did not change to lodge"
 
@@ -585,7 +583,7 @@ fi
 # its probes, starts what it can, and still runs the app within a bound, with
 # no flatpak-spawn left behind.
 rm -f "$config/app.json"
-[ "$(maild -mode)" = "local" ] || fail "maild -mode is not local after app.json was removed"
+
 mkdir -p "$(dirname "$socket")"
 rm -f "$socket"
 python3 - "$socket" <<'PY' &

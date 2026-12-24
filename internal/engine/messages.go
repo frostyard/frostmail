@@ -109,10 +109,6 @@ func (m messages) Source(ctx context.Context, p *api.MessageSourceParams) (*api.
 		raw, out.Truncated = raw[:maxSource], true
 	}
 	out.Text = strings.ToValidUTF8(string(raw), "\uFFFD")
-	if p.Content != nil && *p.Content && m.Content != nil {
-		path := m.Content.SourcePath(body.blobID, emlName(body.subject))
-		out.ContentPath = &path
-	}
 	return out, nil
 }
 
@@ -261,7 +257,7 @@ func (m messages) Summaries(ctx context.Context, p *api.MessageSummariesParams) 
 	return scoped(ctx, out), nil
 }
 
-// ByMessageID implements message.byMessageId: lodge's permanent route
+// ByMessageID implements message.byMessageId: stable Message-ID lookup
 // names a message by its Message-ID, which maild resolves to the copy a
 // reader would want.
 func (m messages) ByMessageID(ctx context.Context, p *api.MessageByMessageIDParams) (*api.MessageSummary, error) {

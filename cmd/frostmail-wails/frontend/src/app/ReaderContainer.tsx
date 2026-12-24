@@ -3,7 +3,6 @@
 import {
   forwardRef,
   type MouseEvent as ReactMouseEvent,
-  type RefObject,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -15,7 +14,6 @@ import { useClient } from "../data/session";
 import { useMail, useUI } from "../data/stores";
 import { TimeSheet } from "../features/later/TimeSheet";
 import { CollapsedMessage } from "../features/reader/CollapsedMessage";
-import { ContentFrame } from "../features/reader/ContentFrame";
 import { FindBar } from "../features/reader/FindBar";
 import { type Answer, InvitationCard, invitationPart } from "../features/reader/InvitationCard";
 import { MessageFrame } from "../features/reader/MessageFrame";
@@ -35,11 +33,8 @@ import { zoned } from "../lib/calendarDates";
 import { whenText } from "../lib/later";
 import { filterMailto } from "../lib/mailto";
 import { isVip, vipSet } from "../lib/vips";
-import { IN_LODGE, lodge, openOutside } from "../lodge/lodge";
-import { permalink } from "../lodge/routes";
 import type {
   Address,
-  Client,
   Invitation,
   Message,
   MessageSource,
@@ -75,49 +70,18 @@ export interface ReaderHandle {
   focus: () => void;
   more: (action: "headers" | "source") => void;
   /** find opens the find bar, or focuses its field and selects its text when
-   *  it is open; false when no message shows, or in lodge's web build, whose
-   *  browser finds in the reader's frame itself (ADR-0052). */
+   *  it is open; false when no message shows. */
   find: () => boolean;
 }
 
 /**
- * openLink opens a URL in the system browser; in lodge, through the shell,
- * which opens a canonical lodge URL (another app's, or mail's own
- * permanent route) in place and anything else in a new tab.
+ * openLink opens a checked URL in the system browser.
  */
 export function openLink(url: string): void {
   const target = filterMailto(url);
   if (!target) return;
   if (isDesktop()) void invoke("open_link", { url: target }).catch((err: unknown) => console.warn("open link", err));
-  else if (!openOutside(target)) window.open(target, "_blank", "noopener,noreferrer");
-}
-
-/**
- * reportContext tells lodge's companion which message is shown, by its
- * permanent route when it has a Message-ID, so a link made from it lasts
- * (docs/specs/lodge-app.md, The web build).
- */
-async function reportContext(client: Client, id: number, title: string, stale: () => boolean): Promise<void> {
-  const l = lodge();
-  if (!l) return;
-  const m = await client.message.get({ id }).catch(() => null);
-  if (stale()) return;
-  const route = m?.messageId ? permalink(m.messageId) : `/message/${id}`;
-  l.context({ kind: "message", ref: `mail${route}`, title });
-}
-
-/** useReaderHeight sets --reader-height on el to its height: in lodge the
- * message frame fills the reader (ContentFrame). */
-function useReaderHeight(el: RefObject<HTMLElement | null>): void {
-  useEffect(() => {
-    const node = el.current;
-    if (!IN_LODGE || !node) return;
-    const set = () => node.style.setProperty("--reader-height", `${node.clientHeight}px`);
-    set();
-    const observer = new ResizeObserver(set);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [el]);
+  else window.open(target, "_blank", "noopener,noreferrer");
 }
 
 /** ReaderContainer shows the selection in the reader pane. */
@@ -134,7 +98,6 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
   // in the message).
   const [finding, setFinding] = useState(false);
   const findInput = useRef<HTMLInputElement>(null);
-  useReaderHeight(scroller);
   const [moreRequest, setMoreRequest] = useState<MoreRequest | null>(null);
   const id = selected.length === 1 ? selected[0] : undefined;
   const findKey = `${module}:${id ?? ""}`;
@@ -143,10 +106,6 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
     setFindShownFor(findKey);
     setFinding(false);
   }
-  useEffect(() => {
-    // lodge's companion learns what is on screen; Conversation names a message.
-    if (id === undefined) lodge()?.context({ kind: null, ref: "", title: "" });
-  }, [id]);
   useEffect(() => {
     if (!finding) return;
     findInput.current?.focus();
@@ -167,7 +126,7 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
       if (id !== undefined) setMoreRequest((previous) => ({ id, action, count: (previous?.count ?? 0) + 1 }));
     },
     find: () => {
-      if (IN_LODGE || id === undefined) return false;
+      if (id === undefined) return false;
       if (finding) {
         findInput.current?.focus();
         findInput.current?.select();
@@ -262,7 +221,6 @@ function Conversation({
     (async () => {
       const [s] = await client.message.summaries({ ids: [id] });
       if (!s || cancelled) return;
-      void reportContext(client, id, s.subject, () => cancelled);
       let rows = [s];
       if (s.threadId !== 0) rows = await client.thread.messages({ id: s.threadId });
       const trash = new Set(trashKey === "" ? [] : trashKey.split(",").map(Number));
@@ -373,7 +331,6 @@ function ConversationMessage({
   const { invitation, busy, onAnswer, onAdd } = useInvitation(id, part !== undefined);
   const unsubscribe = useUnsubscribe(id, !!message?.listUnsubscribe, readOnly);
   const { timeZone, locale, now } = useCalendarFrame();
-  const shell = lodge();
 
   useEffect(() => {
     let stopped = false;
@@ -404,7 +361,7 @@ function ConversationMessage({
       if (!cancelled) setError(err instanceof Error ? err.message : String(err));
     };
     client.message.get({ id }).then((m) => !cancelled && setMessage(m), fail);
-    client.message.render({ id, content: IN_LODGE || undefined }).then((r) => !cancelled && setRendering(r), fail);
+    client.message.render({ id }).then((r) => !cancelled && setRendering(r), fail);
     return () => {
       cancelled = true;
     };
@@ -420,7 +377,6 @@ function ConversationMessage({
           await client.message.render({
             id,
             remote: policy === undefined ? true : undefined,
-            content: IN_LODGE || undefined,
           }),
         );
       } catch (err: unknown) {
@@ -435,30 +391,21 @@ function ConversationMessage({
   const openPart = useCallback(
     (part: Part) => {
       void client.message.part({ id, path: part.path }).then((f) => {
-        const l = lodge();
         if (isDesktop())
-          void invoke("open_part", { path: f.path, contentPath: f.contentPath ?? null, filename: f.filename }).catch(
-            (err: unknown) => console.warn("open part", err),
-          );
-        else if (l && f.contentPath) l.open(l.contentURL(f.contentPath));
+          void invoke("open_part", { path: f.path }).catch((err: unknown) => console.warn("open part", err));
         else window.open(`/mailpart/${f.path}`, "_blank", "noopener,noreferrer");
       });
     },
     [client, id],
   );
 
-  // In lodge, a part saves as a download from the content origin
-  // (docs/specs/lodge-app.md, The web build). In the desktop app the shell
-  // asks where with the desktop's own dialog and writes the file there.
+  // The shell uses the desktop’s own dialog to choose where to save a part.
   const savePart = useCallback(
     (part: Part) => {
       void client.message
         .part({ id, path: part.path })
         .then((f) => {
-          if (isDesktop())
-            return invoke("save_part", { path: f.path, contentPath: f.contentPath ?? null, filename: f.filename });
-          const l = lodge();
-          if (l && f.contentPath) l.open(`${l.contentURL(f.contentPath)}?download=1`);
+          if (isDesktop()) return invoke("save_part", { path: f.path, filename: f.filename });
         })
         .catch((err: unknown) => console.warn("save part", err));
     },
@@ -468,7 +415,7 @@ function ConversationMessage({
   const thumbnail = useCallback(
     async (part: Part): Promise<string> => {
       const f = await client.message.part({ id, path: part.path });
-      return invoke<string>("part_thumbnail", { path: f.path, contentPath: f.contentPath ?? null });
+      return invoke<string>("part_thumbnail", { path: f.path });
     },
     [client, id],
   );
@@ -645,20 +592,7 @@ function ConversationMessage({
       {error && <p className="px-5 py-4 text-reader-meta text-secondary">{error}</p>}
       {rendering &&
         (rendering.html !== "" ? (
-          shell ? (
-            // In lodge, HTML shows only from lodge-content: a page too
-            // large for maild to keep (contentPath absent) is never put in
-            // a frame on lodge's own origin (docs/specs/lodge-app.md).
-            rendering.contentPath ? (
-              <ContentFrame src={shell.contentURL(rendering.contentPath)} />
-            ) : (
-              <p role="status" className="px-5 py-4 text-reader-meta text-secondary">
-                This message is too large to show here. Save As… in More Actions downloads it.
-              </p>
-            )
-          ) : (
-            <MessageFrame html={rendering.html} onOpenLink={openLink} quoteSource={summary.id} scale={scale} />
-          )
+          <MessageFrame html={rendering.html} onOpenLink={openLink} quoteSource={summary.id} scale={scale} />
         ) : (
           <div data-quote-source={summary.id}>
             <div className="text-scale">
@@ -670,7 +604,7 @@ function ConversationMessage({
         <AttachmentStrip
           parts={invitation ? message.parts.filter((p) => p !== part) : message.parts}
           onOpen={openPart}
-          {...(IN_LODGE || isDesktop() ? { onSave: savePart } : {})}
+          {...(isDesktop() ? { onSave: savePart } : {})}
           {...(isDesktop() ? { thumbnail } : {})}
         />
       )}

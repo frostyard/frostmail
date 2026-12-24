@@ -2,7 +2,6 @@
 
 These are the parts Frostmail used from the MIT-licensed FrostUI web kit:
 [`frostyard/frostui`, `suite/web` at `suite/v0.8.0`](https://github.com/frostyard/frostui/tree/0cef0967ce630533b53a4b92c36d702ae3149536/suite/web).
-That release moved the code and history from Lodge's `ui/v0.7.0` without
 changing its styles, API, or tokens. The applicable
 [MIT license](../../public/licenses/frostui-web/LICENSE) and
 [Inter font notice (OFL-1.1)](../../public/licenses/frostui-web/NOTICE) ship

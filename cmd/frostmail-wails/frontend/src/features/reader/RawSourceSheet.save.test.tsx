@@ -8,7 +8,7 @@ describe("RawSourceSheet's Save As", () => {
   it("saves, and Tab moves between it and Close", () => {
     const onSave = vi.fn();
     render(<RawSourceSheet text="x" truncated onClose={vi.fn()} onSave={onSave} />);
-    const dialog = screen.getByRole("dialog", { name: "Raw Source" });
+    expect(screen.getByRole("dialog", { name: "Raw Source" })).toBeTruthy();
     const close = screen.getByRole("button", { name: "Close" });
     const save = screen.getByRole("button", { name: "Save As…" });
     expect(document.activeElement).toBe(close);

@@ -2,13 +2,7 @@
 
 package scripts_test
 
-// The tests of release.yml's candidate job (ADR-0048) are a dry run of that
-// job, in the way of flatpak_promote_test.go: they parse the job's step, run
-// it in a temp work dir, and play gh with a stub that logs the command it is
-// given and answers the commits API and the matching-refs API from files. So
-// they check that release.yml builds the .deb of a tested candidate's commit
-// only, refuses a tag on any other commit, and hands the commit to the build
-// job, without a token and without a release.
+// Dry-run the candidate and notes publication steps with a local gh stub.
 
 import (
 	"os"
@@ -35,9 +29,7 @@ const (
 	releaseCommitLater = "3333333333333333333333333333333333333333"
 	// The names of the steps the cases check.
 	stepCandidateTag = "Check the tag is a candidate's commit"
-	stepCheckout     = "actions/checkout"
-	stepCheckoutHead = "The checkout is the candidate's commit"
-	releaseBuildJob  = "build"
+	releaseNotesJob  = "release"
 	releaseCheckJob  = "candidate"
 	releaseCheckName = "The tag is a tested candidate's commit"
 )
@@ -144,7 +136,7 @@ func releaseJobs(t *testing.T) map[string]releaseJob {
 	if err := yaml.Unmarshal(data, &wf); err != nil {
 		t.Fatalf("release.yml: %v", err)
 	}
-	for _, name := range []string{releaseCheckJob, releaseBuildJob} {
+	for _, name := range []string{releaseCheckJob, releaseNotesJob} {
 		if len(wf.Jobs[name].Steps) == 0 {
 			t.Fatalf("release.yml has no %s job with steps", name)
 		}
@@ -329,7 +321,7 @@ func TestReleaseCandidatePassesACandidatesCommit(t *testing.T) {
 }
 
 // TestReleaseCandidateRefusesATagOnAnotherCommit checks the refusals: a tag on
-// a commit that no candidate of its version names builds no .deb.
+// a commit that no candidate of its version names is refused.
 func TestReleaseCandidateRefusesATagOnAnotherCommit(t *testing.T) {
 	jobs := releaseJobs(t)
 	for _, tc := range []struct {
@@ -391,9 +383,9 @@ func TestReleaseCandidateRefusesATagThatIsNotARelease(t *testing.T) {
 	}
 }
 
-// TestReleaseBuildsTheCandidateCommit checks the shape of release.yml: the
-// candidate job's single check, its outputs, and the build job's use of them.
-func TestReleaseBuildsTheCandidateCommit(t *testing.T) {
+// TestReleaseNotesRequireCandidate checks the shape of release.yml: the
+// candidate job's single check, its outputs, and the publication job's use of them.
+func TestReleaseNotesRequireCandidate(t *testing.T) {
 	jobs := releaseJobs(t)
 	check := jobs[releaseCheckJob]
 	if check.Name != releaseCheckName {
@@ -429,98 +421,54 @@ func TestReleaseBuildsTheCandidateCommit(t *testing.T) {
 		t.Fatalf("the candidate job's commit output is %q, want %q", got, want)
 	}
 
-	build := jobs[releaseBuildJob]
-	if !slices.Contains(build.Needs, releaseCheckJob) {
-		t.Fatalf("the build job needs %v, want %s", build.Needs, releaseCheckJob)
+	notes := jobs[releaseNotesJob]
+	if len(jobs) != 2 || !slices.Equal(notes.Needs, []string{releaseCheckJob}) || len(notes.Steps) != 1 {
+		t.Fatalf("want two jobs: candidate gate, then one release step; got %+v", jobs)
 	}
-	index := func(name string) int {
-		t.Helper()
-		if i := slices.IndexFunc(build.Steps, func(s publishStep) bool { return s.label() == name }); i >= 0 {
-			return i
-		}
-		t.Fatalf("the build job has no step %q", name)
-		return -1
-	}
-	checkout := slices.IndexFunc(build.Steps, func(s publishStep) bool {
-		return strings.Contains(s.Uses, stepCheckout)
-	})
-	if checkout < 0 {
-		t.Fatal("the build job never checks the tag out")
-	}
-	if got := index(stepCheckoutHead); got != checkout+1 {
-		t.Fatalf("the checkout check is step %d, want %d, right after the checkout", got, checkout+1)
-	}
-	if got, want := build.Steps[index(stepCheckoutHead)].Env["COMMIT"], "${{ needs.candidate.outputs.commit }}"; got != want {
-		t.Fatalf("the checkout check compares against %q, want %q", got, want)
+	publish := notes.Steps[0]
+	if publish.Uses != "" || strings.Contains(publish.Run, "${{") || publish.Env["COMMIT"] != "${{ needs.candidate.outputs.commit }}" {
+		t.Fatalf("release must run only a script with the checked SHA in its environment: %+v", publish)
 	}
 }
 
-// TestReleasePublishesNoFlatpak checks that release.yml holds no Flatpak and
-// no registry: the .deb and the GitHub release are all it makes.
-func TestReleasePublishesNoFlatpak(t *testing.T) {
-	for name, job := range releaseJobs(t) {
-		for _, s := range job.Steps {
-			texts := []string{s.label(), s.If, s.Run}
-			for k, v := range s.With {
-				texts = append(texts, k+"="+v)
-			}
-			for k, v := range s.Env {
-				texts = append(texts, k+"="+v)
-			}
-			for _, text := range texts {
-				for _, banned := range []string{"flatpak", "skopeo", "ghcr.io"} {
-					if strings.Contains(strings.ToLower(text), banned) {
-						t.Fatalf("step %q of the %s job names %s", s.label(), name, banned)
-					}
-				}
-			}
-		}
-	}
-}
-
-// TestReleaseCheckoutCheckRefusesAnotherCommit runs the build job's checkout
-// check in a real git repository: it passes when HEAD is the candidate job's
-// commit, and fails when HEAD is any other commit.
-func TestReleaseCheckoutCheckRefusesAnotherCommit(t *testing.T) {
-	build := releaseJobs(t)[releaseBuildJob]
-	i := slices.IndexFunc(build.Steps, func(s publishStep) bool { return s.label() == stepCheckoutHead })
-	if i < 0 {
-		t.Fatalf("the build job has no step %q", stepCheckoutHead)
-	}
-	step := build.Steps[i]
-	repo := t.TempDir()
-	git := func(args ...string) string {
-		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "git", append([]string{"-C", repo}, args...)...)
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.test",
-			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.test",
-			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	git("init", "-q")
-	git("commit", "-q", "--allow-empty", "-m", "the candidate")
-	head := git("rev-parse", "HEAD")
+func TestReleasePublishesOnlyNotesForCheckedCommit(t *testing.T) {
+	step := releaseJobs(t)[releaseNotesJob].Steps[0]
 	for _, tc := range []struct {
-		name   string
-		commit string
-		pass   bool
+		name, sha string
+		ok        bool
 	}{
-		{name: "the candidate's commit", commit: head, pass: true},
-		{name: "another commit", commit: releaseCommitLater, pass: false},
-		{name: "no commit", commit: "", pass: false},
+		{"candidate", releaseCommitRC1, true}, {"moved", releaseCommitLater, false}, {"absent", "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), "bash", "-e", "-c", step.Run)
-			cmd.Dir = repo
-			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "COMMIT=" + tc.commit}
+			dir := t.TempDir()
+			calls := filepath.Join(dir, "calls")
+			const stub = `#!/bin/sh
+printf '%s\n' "$*" >> "$CALLS"
+if [ "$1" = api ]; then
+ [ -n "$CURRENT" ] || exit 1
+ printf '%s\n' "$CURRENT"
+fi
+`
+			if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(stub), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.CommandContext(t.Context(), "bash", "-c", step.Run)
+			cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "CALLS=" + calls, "CURRENT=" + tc.sha,
+				"GH_REPO=" + releaseRepository, "COMMIT=" + releaseCommitRC1, "TAG=" + releaseVersion}
 			out, code := runScript(t, cmd)
-			if got := code == 0; got != tc.pass {
-				t.Fatalf("the checkout check with COMMIT=%q passed=%v, want %v:\n%s", tc.commit, got, tc.pass, out)
+			if (code == 0) != tc.ok {
+				t.Fatalf("exit=%d: %s", code, out)
+			}
+			got, err := os.ReadFile(calls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "api repos/" + releaseRepository + "/commits/" + releaseVersion + " --jq .sha\n"
+			if tc.ok {
+				want += "release create " + releaseVersion + " --verify-tag --generate-notes --title " + releaseVersion + "\n"
+			}
+			if string(got) != want {
+				t.Fatalf("gh calls: %q; want %q", got, want)
 			}
 		})
 	}

@@ -106,7 +106,7 @@ and its build holds it no longer.
   clean-install gate (plan 0013, Phases 9 and 10). Brian runs
   `.github/workflows/promote.yml` by hand with the candidate's tag and the
   version, after `make bump CANDIDATE=vX.Y.Z-rc.N` tagged the candidate's
-  commit `vX.Y.Z`, so the `.deb` of the version holds the same code
+  commit `vX.Y.Z`, so the release notes and promoted Flatpak refer to the same code
   ([ADR-0048](../adr/0048-tag-each-release-on-its-tested-candidates-commit.md)).
   It checks that the release tag is the
   candidate's commit and that the candidate's digest has an attestation
@@ -139,14 +139,11 @@ The Flatpak runs its own maild.
   `FROSTMAIL_UI=mygo` started up to `v0.10.0`, is gone too. The launcher
   ignores each of the 2 values, says so on its error output, and
   starts the Wails client.
-- **Legacy server selection.** A nonempty `lodge` key in `app.json`
-  prevents the desktop from connecting, even when a local daemon already
-  answers. The window gives the file path and tells the user to move that
-  file aside and reopen Frostmail to opt into local mail. It does not edit
-  the file, connect to the old server or move any mail. In this staged
-  build, the Flatpak launcher and daemon still recognize the key using
-  `maild -mode`; a normal launch opens the window without starting maild,
-  and `--background` and `--start-maild` return without starting it.
+- **Legacy server selection.** `maild -check-desktop-config` checks `app.json`.
+  If it still selects a server, the launcher opens the window to explain how
+  to opt into local mail, without starting or replacing maild. A directly
+  started Flatpak maild also checks under its data lock before opening the
+  database. Neither the shell nor maild changes this file.
 - **Paths.** The socket is
   `$XDG_RUNTIME_DIR/app/org.frostyard.Frostmail/frostmail/maild.sock`, the one
   directory Flatpak shares between the app's sandboxes (`FROSTMAIL_SOCKET`
@@ -240,10 +237,7 @@ The Flatpak runs its own maild.
   runs `/app/bin/frostmail --start-maild` (60 s at most), so maild runs on
   the imported accounts and a window that was open reconnects by itself;
   when that start fails, import says why and keeps its line that asks the
-  user to open Frostmail, and it still exits 0. With a legacy server
-  selection, the import writes to the explicitly selected local store but
-  does not start maild or change `app.json`. It tells the user how to opt
-  into local use. An import
+  user to open Frostmail, and it still exits 0. An import
   that stops a maild and then fails, in the lock or after it, starts that
   maild again the same way, and returns its own error. The next maild
   migrates the database and moves the plain secrets into the Flatpak's
@@ -334,8 +328,7 @@ desktop icon.
   `flatpak-spawn` (a host maild, a test) the helper runs `frostmail` in the
   same sandbox.
 - If maild cannot open the notification service, it sends `message.announced`
-  to connected clients. A desktop window relays the notes via `Shell.NotifyMail`.
-  The separate browser build uses its browser notification service.
+  to connected windows. A desktop window relays the notes via `Shell.NotifyMail`.
 
 ## Launcher count
 
@@ -482,7 +475,7 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
 
 - **The stream `maild`** (`bridge.go`, `frontend/src/rpc/transport/wails.ts`).
   A window opens it for its connection to maild. The shell dials the maild
-  over the local Unix socket, after `conn.Socket` checks the saved settings.
+  over the local Unix socket after `conn.Socket` checks the saved settings.
   The greeting reports whether the window is in the Flatpak, or why the
   connection failed. Every later frame is one line of
   maild's, and every frame the page sends is one line for maild. The shell
@@ -503,6 +496,17 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
 The desktop uses the local primitives and theme under
 [`frontend/src/ui`](../../cmd/frostmail-wails/frontend/src/ui/README.md)
 ([ADR-0073](../adr/0073-own-the-web-ui-primitives.md)).
+
+### Live mail views
+
+The message list requests missing pages with `view.range` in live mode.
+Maild keeps the unread count for the rows it has sent. `view.delta` moves
+and removes rows by index and replaces changed rows already in the cache
+by message ID; it does not trigger a read of a complete page. Live ranges
+include snapshot indices so an expunge between the query and the delta
+cannot shift a short page into the wrong positions. With an older maild
+that rejects the live option, the list uses ordinary ranges and refreshes
+changed cached messages by ID.
 
 ### App windows
 
@@ -702,8 +706,7 @@ domain shows a line that says so.
   tray, `internal/desktop/launcher`, and Wails' notification service.
   Settings, General has the close-to-tray choice (ADR-0060), which the
   shell keeps beside `app.json` (`Shell.TrayChoice`); the row shows while
-  a panel hosts the tray icon. Maild shows mail notifications, or sends `message.announced` for windows
-  to relay when the daemon cannot open the notification service.
+  a panel hosts the tray icon. Maild shows mail notifications.
 
 ### Building and testing
 

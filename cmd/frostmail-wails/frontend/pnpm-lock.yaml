@@ -172,9 +172,6 @@ importers:
       '@fontsource-variable/inter':
         specifier: 5.3.1
         version: 5.3.1
-      '@frostyard/lodge-client':
-        specifier: github:frostyard/lodge#client/v0.3.2&path:client
-        version: https://codeload.github.com/frostyard/lodge/tar.gz/9a3aa0de68705b81a2d28c49a0aba73e78be2163#path:client
       '@tanstack/react-virtual':
         specifier: 3.14.33
         version: 3.14.33(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -346,10 +343,6 @@ packages:
 
   '@fontsource-variable/inter@5.3.1':
     resolution: {integrity: sha512-McJ04rv2/XRd98ijTMKdCTKTDn3DLEiKQ3ZwZ2/DZ+SZPLDVyBkmECYEOV322SwIljiiUzis+IZ6NxZ7+bUPQQ==}
-
-  '@frostyard/lodge-client@https://codeload.github.com/frostyard/lodge/tar.gz/9a3aa0de68705b81a2d28c49a0aba73e78be2163#path:client':
-    resolution: {gitHosted: true, integrity: sha512-wUS44G6ORpC4skd4Juk6lK+sckDaF/K/pB5N8a1cf1Et2wgA7/OZ2hNMsAqGO4uum4kFeFSrR6KxkFjkE4i+WA==, path: client, tarball: https://codeload.github.com/frostyard/lodge/tar.gz/9a3aa0de68705b81a2d28c49a0aba73e78be2163}
-    version: 0.3.2
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -1462,8 +1455,6 @@ snapshots:
     optional: true
 
   '@fontsource-variable/inter@5.3.1': {}
-
-  '@frostyard/lodge-client@https://codeload.github.com/frostyard/lodge/tar.gz/9a3aa0de68705b81a2d28c49a0aba73e78be2163#path:client': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

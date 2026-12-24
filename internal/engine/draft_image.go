@@ -55,10 +55,6 @@ func (d drafts) Image(ctx context.Context, p *api.DraftImageParams) (*api.PartFi
 		return nil, api.NotFound("cached file is not an image")
 	}
 	out := &api.PartFile{Path: p.Path, ContentType: kind, Filename: path.Base(p.Path), Size: info.Size()}
-	if d.Content != nil {
-		contentPath := d.Content.PartPath(p.Path)
-		out.ContentPath = &contentPath
-	}
 	return out, nil
 }
 

@@ -81,7 +81,6 @@ container calls maild.
 
 ```
  New message notifications:  [Inbox Only ▾]
-          In this browser:   [Allow Notifications…]     (the web build)
           Undo send delay:   [10 Seconds ▾]
              List preview:   [2 Lines ▾]
                Flag names:   ⚑ [Red          ]
@@ -92,12 +91,6 @@ container calls maild.
 ```
 
 - A `GRID` of labeled rows, 24px padding, `LABEL` right-aligned.
-- **In this browser** (M8), only where the page can show notifications (the
-  web build; [lodge-app.md](lodge-app.md#the-web-build)): while the
-  browser has not been asked, an Allow Notifications… button (`BUTTON`),
-  which asks it (`Notification.requestPermission`); then "Notifications
-  are on." or "Notifications are blocked in the browser's settings." in
-  13/18 `--text-secondary`.
 - **New message notifications:** a `select`: Inbox Only (`inbox`), VIPs
   (`vips`), Contacts (`contacts`), All Mailboxes (`all`), then, in an
   `optgroup` labeled "Smart Mailboxes", each smart mailbox by name
@@ -114,7 +107,7 @@ container calls maild.
   Smaller, Default, Larger, Largest. Choosing one calls
   `settings.set {textSize}`; every window of the desktop app draws its text
   at 0.9, 1, 1.15 or 1.3 times the usual size at once ([ui.md](ui.md),
-  Tokens). The web build has no such row. Like the others in the group it is
+  Tokens). Like the others in the group it is
   off while the window is not connected.
 - **Flag names:** seven rows, each a 12px filled `flag` in `--flag-<n>`
   and a `FIELD` text input (named "Flag <n> name", placeholder the
@@ -373,8 +366,7 @@ interface AccountFormProps {
   `button type="button"` (secondary style, `ml-3`) `Sign In Again…` when
   signed in, else `Sign In…`, calling `onSignIn`, disabled while `busy`.
 - **Finishing with a pasted address (edit mode):** when `signInWaiting`
-  is true and `onFinishSignIn` is set, and `pasteSignIn()` is true (the
-  server browser build, not the desktop app, which uses a loopback return), a `div`
+  is true and `onFinishSignIn` is set, and `pasteSignIn()` is true (only in a development browser preview; the desktop uses a loopback return), a `div`
   (`col-start-2 flex flex-col gap-2`) follows the provider row:
   - a `p` (`text-[12px] leading-4 text-secondary`): "If your browser
     cannot open the page after you sign in, copy that page's address and

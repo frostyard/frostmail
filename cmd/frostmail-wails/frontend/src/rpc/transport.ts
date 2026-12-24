@@ -1,15 +1,10 @@
-// The line-level contract between the generated Client (gen/api.ts) and a
-// connection to maild: the rpc subpath of @frostyard/lodge-client
-// (client/v0.3.2), whose JsonRpcSession multiplexes JSON-RPC in the
-// webview (docs/specs/rpc-protocol.md). The session hands events over in
-// the kit's envelope; the app types what they carry (gen/api.ts), and
-// asTransport is the one place the two meet.
-import type { Transport as RpcTransport } from "@frostyard/lodge-client/rpc";
+// Bind the generated Client’s typed events to the local JSON-RPC session.
 
 import type { Event } from "./gen/api";
+import type { Transport as RpcTransport } from "./session";
 
-export type { EventEnvelope } from "@frostyard/lodge-client/rpc";
-export { JsonRpcSession, RPCError } from "@frostyard/lodge-client/rpc";
+export type { EventEnvelope } from "./session";
+export { JsonRpcSession, RPCError } from "./session";
 
 /** Transport is what the app's client calls, with maild's events typed. */
 export interface Transport {
@@ -22,14 +17,12 @@ export interface Transport {
   blobURL?(hash: string, ext: string): string;
   /**
    * A key that names the maild this transport reaches, when it can tell:
-   * "local" for the desktop app's Unix socket. A different key identifies a
-   * different store, whose ids (messages,
-   * mailboxes, and the rest) are not this one's.
+   * "local" for the desktop app’s Unix socket.
    */
   maild?: string;
 }
 
-/** asTransport is the subpath's session with maild's events (gen/api.ts). */
+/** asTransport is the local session with maild's events (gen/api.ts). */
 export function asTransport(session: RpcTransport): Transport {
   const transport: Transport = {
     call: <T>(method: string, params: unknown) => session.call<T>(method, params),

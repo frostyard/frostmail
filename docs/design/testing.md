@@ -4,8 +4,6 @@
 | --- | --- | --- |
 | Unit | every `internal/` package; `tools/` | `make test` (in `make verify`) |
 | RPC wire | `internal/rpcserver/server_test.go` over real sockets via `internal/rpctest` | `make test` |
-| lodge's app socket | `internal/lodge/*_test.go`: lodge/kit's `kittest` plays lodge against `maild --lodge`'s handler on a real socket, checking each rule of [lodge-app.md](../specs/lodge-app.md): the peer check, each path's caller kinds and headers, `/health` with its badge (the inboxes' unread count, `TestHealthBadge`), an `/api` session, the content route's pages, parts and messages with their headers, and `/mcp` through the MCP SDK's client, its tools, limits and scopes. Linux only: they skip elsewhere, as lodge does | `make test` |
-| Web build | The React UI of the Wails client, built in its Lodge mode ([design/app.md](app.md); [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md); [plan 0021](../plans/0021-the-react-ui-in-lodge.md)). `make web-build` builds it for `/app/mail/`; `make deb-check` holds its files in the `.deb` and that none of the NSGo web build's are there; a test of `internal/workflowcheck` holds that no workflow and no make target calls that build (`webbuild_test.go`). `make lodge-ui-app` stages it as Lodge's app directory; `dev/lodge/ui-smoke.py TOOLS` drives it in a disposable Lodge in headless Firefox on fixture mail: the list's subjects, the reader frame's `sandbox` and `referrerpolicy` with its page's origin and scripts, routes in a wide and a narrow window, Compose as a route, no call of the desktop shell and no warning in the page, no window buttons. With `--attendance` it follows maild's count of attended apps (the debug line `attended apps`, which `TestAttended` holds) through a hidden tab, a return, a second app in front and the page's close; that takes minutes. With `--deb DEB` it runs on what the `.deb` installs, maild and the web build. The UI's own tests of its Lodge paths (`src/lodge`, `app/announce.reminders.test.ts`) are Vitest's, with no browser. In lodge's development build, `dev/lodge/run.sh ROOT fixture` serves generated mail to check it in a browser (plan 0011) | `make web-build` (nsl), `make deb`; `make lodge-ui-app` (nsl), `make lodge-ui-smoke LODGE_TOOLS=DIR` by hand (host), with `DEB=FILE` for a `.deb`; `make wails-ui-check` (nsl) |
 | IMAP, fast | `internal/imapx/imapxtest` (go-imap's in-memory server: no CONDSTORE, QRESYNC or Gmail extensions) | `make test` |
 | IMAP fork | `third_party/go-imap/imapclient/gmail_test.go` (scripted server) | `make test-fork` |
 | IMAP, recorded | `internal/mailsync/replay_test.go`: Gmail and iCloud sessions replayed (below) | `make test` |
@@ -109,22 +107,8 @@ wails-test wails-live`, the last under Xvfb;
 job's name, "Desktop app (Linux e2e, cross-builds)", is the required
 check that the NSGo client's job had, and that client's suites went with
 it, [plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6),
-**App UI** (`make wails-ui-check`, then `make lodge-ui-app`, the UI built
-for Lodge; the job's name, "App UI (make ui-check)", is the required
-check that the loader's job had, and `make ui-check` is gone),
-**Snapshot .deb** (`make web-build`, then `make deb`, whose `deb-check`
-runs inside).
-The MyGo client's real-window suite
-(`internal/desktop/e2e`) went with it (plan 0017, Phase 3).
-The app targets normally run in the nsl machine; CI installs the same
-Node, pnpm (corepack, from the UI's `package.json`), and system libraries
-as `dev/nsl/provision.sh` and runs them with `IN_NSL='sh -c'`. CI sets
-`FROSTMAIL_REQUIRE_DBUS`, so the notification tests fail rather than skip
-without `dbus-daemon`. Workflows follow frostyard/core ADR-0021 (actions
-pinned to full commit SHAs, `permissions: {}`, checkouts without
-persisted credentials), which `internal/workflowcheck` tests. Integration
-tests against the mail server and `make e2e` need incus or a display and
-stay local.
+**App UI** (`make wails-ui-check`) and the native build, Go shell tests,
+and GTK live test under Xvfb (`make wails-live`).
 
 ### The race gate
 

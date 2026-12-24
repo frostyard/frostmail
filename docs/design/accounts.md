@@ -64,7 +64,7 @@ caps responses at 64 KB, and never sends the password anywhere.
   fails. `invalid_grant` makes the account `unauthorized` with "Sign in
   again" in the sidebar and settings.
 - **A sign-in also finishes from a pasted address** when the browser
-  cannot reach maild's loopback, as behind lodge (ADR-0043).
+  cannot reach maild's loopback.
   `account.finishSignIn {url}` takes the address the provider sent the
   browser to. maild reads its `state` and finds the waiting sign-in by a
   constant-time comparison. The address's scheme, host, port and path
@@ -196,22 +196,12 @@ caps responses at 64 KB, and never sends the password anywhere.
   - **The key is not in a backup of the data directory.** A restore
     onto another host cannot open `secrets.sealed`: move it aside, and each
     account shows "Sign in again".
-  - The key is made at first start by `frostmail-secrets-key.service`, a
-    oneshot that `frostmail.service` requires
-    ([ADR-0047](../adr/0047-make-the-secrets-key-at-first-start.md)); it
-    skips when the key exists.
-  - `scripts/seal-mail-secrets.sh` (as root, on lodge's host) can make the
-    key earlier and lets maild seal an existing `secrets.json`: dry run by default,
-    a backup of the plain file and a manifest, `--rollback`. The move
-    script (`scripts/move-mail-to-lodge.sh`) accepts `file` and `sealed`.
   - `FROSTMAIL_SECRETS=file` stays for a server without systemd
     credentials, and for CI and development.
 - **Moving to another maild.** `mailctl export DIR`, with maild stopped,
   reads every account's keys and the OAuth clients' secrets from whichever
   store maild uses, without changing it, and writes them to
   `DIR/secrets.json` (0600) beside a copy of the database and the blobs.
-  `scripts/move-mail-to-lodge.sh` uses it to move the desktop's mail to
-  lodge's host ([plan 0011](../plans/0011-m8-mail-in-lodge.md), Phase 7).
   `mailctl import DIR` places such an export into an empty store, with a
   new store id, and places `secrets.json` as the store's plain file; the
   next maild moves it into its own store, as above. The Flatpak's move from

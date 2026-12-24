@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -69,35 +68,5 @@ func TestPrintBuildWritesNothingOnError(t *testing.T) {
 	t.Setenv("FROSTMAIL_FLATPAK_INFO", path)
 	if err := printBuild(&out); err != nil || out.String() != "abc\n" {
 		t.Fatalf("printBuild = %v, %q; want abc", err, out.String())
-	}
-}
-
-// -mode answers local or lodge, with or without FLATPAK_ID, and fails on a
-// malformed app.json naming the file.
-func TestPrintMode(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
-
-	app := filepath.Join(cfg, "frostmail", "app.json")
-	if err := os.MkdirAll(filepath.Dir(app), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for _, flatpakID := range []string{"", "org.frostyard.Frostmail"} {
-		t.Setenv("FLATPAK_ID", flatpakID)
-		for _, tc := range []struct{ file, want string }{
-			{`{}`, "local\n"},
-			{`{"lodge":"https://l.example"}`, "lodge\n"},
-		} {
-			writeFile(t, app, tc.file)
-			var out bytes.Buffer
-			if err := printMode(&out); err != nil || out.String() != tc.want {
-				t.Fatalf("printMode(%s, FLATPAK_ID=%q) = %q, %v; want %q", tc.file, flatpakID, out.String(), err, tc.want)
-			}
-		}
-		writeFile(t, app, `{"lodge":`)
-		var out bytes.Buffer
-		if err := printMode(&out); err == nil || !strings.Contains(err.Error(), "app.json") || out.Len() != 0 {
-			t.Fatalf("printMode(bad file) = %q, %v; want an error that names app.json", out.String(), err)
-		}
 	}
 }

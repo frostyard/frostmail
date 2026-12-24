@@ -7,22 +7,21 @@ import (
 	"testing"
 )
 
-func TestReadMode(t *testing.T) {
+func TestCheckLocalDesktop(t *testing.T) {
 	for _, tc := range []struct {
 		name, file string // file "" means no file
-		want       Mode
 		wantErr    bool
 	}{
-		{"no file", "", ModeLocal, false},
-		{"empty object", `{}`, ModeLocal, false},
-		{"no lodge key", `{"other": 1}`, ModeLocal, false},
-		{"empty lodge", `{"lodge": ""}`, ModeLocal, false},
-		{"null lodge", `{"lodge": null}`, ModeLocal, false},
-		{"lodge", `{"lodge": "https://lodge.example.ts.net"}`, ModeLodge, false},
-		{"lodge and unknown keys", `{"x": [1], "lodge": "http://127.0.0.1:8080", "y": {}}`, ModeLodge, false},
-		{"not JSON", `lodge`, "", true},
-		{"empty file", ``, "", true},
-		{"lodge is not a string", `{"lodge": 7}`, "", true},
+		{"no file", "", false},
+		{"empty object", `{}`, false},
+		{"no lodge key", `{"other": 1}`, false},
+		{"empty lodge", `{"lodge": ""}`, false},
+		{"null lodge", `{"lodge": null}`, false},
+		{"lodge", `{"lodge": "https://lodge.example.ts.net"}`, true},
+		{"lodge and unknown keys", `{"x": [1], "lodge": "http://127.0.0.1:8080", "y": {}}`, true},
+		{"not JSON", `lodge`, true},
+		{"empty file", ``, true},
+		{"lodge is not a string", `{"lodge": 7}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "app.json")
@@ -31,9 +30,9 @@ func TestReadMode(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			got, err := ReadMode(path)
-			if (err != nil) != tc.wantErr || got != tc.want {
-				t.Fatalf("ReadMode = %q, %v; want %q (error %v)", got, err, tc.want, tc.wantErr)
+			err := checkLocalDesktop(path)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("checkLocalDesktop: %v; want error %v", err, tc.wantErr)
 			}
 			if err != nil && !strings.Contains(err.Error(), path) {
 				t.Fatalf("error %q does not name the file", err)
@@ -42,12 +41,12 @@ func TestReadMode(t *testing.T) {
 	}
 }
 
-func TestReadModeNeverWrites(t *testing.T) {
+func TestCheckLocalDesktopNeverWrites(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := ReadMode(filepath.Join(dir, "app.json")); err != nil {
+	if err := checkLocalDesktop(filepath.Join(dir, "app.json")); err != nil {
 		t.Fatal(err)
 	}
 	if ents, _ := os.ReadDir(dir); len(ents) != 0 {
-		t.Fatalf("ReadMode made %v", ents)
+		t.Fatalf("checkLocalDesktop made %v", ents)
 	}
 }

@@ -5,9 +5,7 @@ looking like a GNOME or KDE app. A headless Go daemon, `maild`, owns sync,
 storage and the RPC socket. The desktop app (the Wails client,
 `cmd/frostmail-wails`, on Linux) and `mailctl`, a CLI, are
 clients of that socket.
-maild also runs as the `mail` app of
-[lodge](https://github.com/frostyard/lodge), frostyard's tailnet web shell,
-where the Wails client's React UI runs in a browser. Start at [docs/README.md](docs/README.md);
+Start at [docs/README.md](docs/README.md);
 the architecture entry point is
 [docs/design/overview.md](docs/design/overview.md).
 
@@ -18,198 +16,11 @@ file only.
 
 ## Status
 
-The installed Linux desktop is local-only ([ADR-0075](docs/adr/0075-use-only-the-local-mail-daemon.md)).
-The separate browser and server package still build. The milestones and
-install dates below are historical records, not current desktop setup steps.
-
-Pre-release. The order of work is the [roadmap](docs/plans/0002-roadmap.md),
-and each milestone's plan carries its own status. M8, mail in lodge
-([plan 0011](docs/plans/0011-m8-mail-in-lodge.md)), recorded the rollout:
-- **Built and merged on 2026-10-19:**
-  - maild's lodge socket;
-  - the web build, with its narrow layout;
-  - compose and the other windows as routes;
-  - attachments, Save As by download and links by Message-ID;
-  - notifications, in the browser and in the desktop app;
-  - `/mcp/mail`, whose scope grants reading, writing and sending;
-  - former desktop server support (now removed).
-- **Still to see:** a few checks in a real browser and on real desktops
-  (plan 0011's status).
-- **Phase 7,** moving the user's mail to lodge's host: its tools are
-  built (`mailctl export`, `scripts/move-mail-to-lodge.sh`), and so is the
-  sealed secrets store of [ADR-0044](docs/adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md)
-  (`FROSTMAIL_SECRETS=sealed`, a key from a systemd credential, made by
-  `frostmail-secrets-key.service` at first start, [ADR-0047](docs/adr/0047-make-the-secrets-key-at-first-start.md);
-  `scripts/seal-mail-secrets.sh` can make it earlier). Phase 7 is done,
-  accepted by the user on 2026-11-15 without its "Done when" evidence
-  (plan 0011's status names what is missing).
-
-M8.5 ([plan 0012](docs/plans/0012-calendar-tasks-and-contacts-for-agents.md)),
-calendar, task and contact tools on `/mcp/mail` for Porter, is built and
-checked live over lodge's agent socket (2026-10-21).
-
-M6, the standalone desktop Flatpak
-([plan 0013](docs/plans/0013-m6-the-standalone-desktop-flatpak.md)), is
-in progress: [ADR-0046](docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md)
-(accepted 2026-10-28) bundles maild and mailctl, runs them by default, and
-formerly offered another connection choice (since removed). Phases 2 and 3 (maild and
-mailctl in the build, the launcher, the data lock, one local maild) are
-merged (#126); Phase 4's secrets part (the Flatpak's keyring namespace, the
-store id, no plain-file fallback, the probe in `account.create`), Phase 5's
-files, Phase 6's first run and modes and Phase 7's move (`mailctl import`,
-the move note, #135) are merged, with the notification click (#136). Their
-desktop VM checks all pass (plan 0013, VM check 2026-10-28, and the OAuth
-check of 2026-10-29). Phase 10's promotion workflow (#145) and release tag (#147) are built.
-Phase 8 is done: Brian tagged `v0.4.0-rc.1` and `v0.4.0-rc.2`, and the clean
-VM installed rc.1 from flatpak-index's staged catalogue. Phase 9 is done on
-rc.2 (Brian's decisions T491a to T491c, 2026-10-29; plan 0013, Clean-install
-gate 2026-10-29): with the Background portal refused, maild runs only while a
-window is open (ADR-0046). Phase 10: Brian released `v0.4.0` from rc.2 (the
-`make bump` tag, then Promote), flatpak-index lists it, and a fresh VM
-installed it with the README's commands (plan 0013, Phase 10 check
-2026-10-29). Core's plan 0010 Mail row is left (Lucilla).
-
-Plan 0014 ([small features from the nexmail review](docs/plans/0014-small-features-from-the-nexmail-review.md),
-Brian's T929a, 2026-11-05) is specified, with ADRs 0050 and 0051
-(accepted). Phase 1, the sender check banner (#159), Phase 2, the
-attachment reminder (#160), Phase 3, snippets (#161), and Phase 4, erasing
-old Trash and Junk (#162), are built; #163 to #166 are its backlog. nexmail is AGPL-3.0:
-take its ideas only, never its code.
-
-Plan 0015 ([the desktop app in MyGo](docs/plans/0015-mygo-desktop.md)) and
-[ADR-0054](docs/adr/0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md)
-(Accepted, 2026-11-22; superseded by ADR-0063) replaced the old shell with a
-native Go app on MyGo and frostui (`cmd/frostmail`), which shipped up to
-`v0.10.0`; the React app was lodge's web app until plan 0017's Phase 3.5.
-Tauri's shell is gone.
-[ADR-0055](docs/adr/0055-maild-streams-its-activity-as-typed-entries.md)
-(Accepted) adds maild's activity stream for the app's console; its maild
-side is built (`mailctl activity`). Plan 0017's Phase 3 removes the MyGo
-client, and with it plan 0015's parity gate, which ADR-0063 says will not
-pass.
-
-Plan 0016 ([a shared look for the NSGo apps](docs/plans/0016-a-shared-look-for-the-nsgo-apps.md))
-and [ADR-0062](docs/adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md)
-(Accepted, 2026-11-24; superseded by ADR-0066, ADR-0068 and ADR-0069
-on 2026-12-04, as ADR-0061 is) gave the NSGo client
-([ADR-0061](docs/adr/0061-share-the-mail-client-with-nsgo.md)) Frostyard's
-look from a kit that FrostMail, Frostnotes and PocketGo shared,
-`github.com/frostyard/frostui/workspaceui`. Its Phases 0 to 3 are done
-(2026-11-24): Phase 1 on Brian's acceptance of a desktop picture of
-PocketGo's title row alone (plan 0016, Phase 1), and Phase 3, the client's
-main window, on his acceptance of the live suite's pictures, without
-setting them beside `main.png` (plan 0016, Phase 3). Phase 4, the client's
-other surfaces, was built in part (4a to 4d, and of 4e the narrow layout,
-the style test and the README's pictures); recipients on NSGo's tag input
-were left. The client the plan styled is gone from the repository (plan
-0022, Phase 6, below). The README's pictures show the Wails client
-since 2026-12-04 (`make readme-pictures`).
-
-Plan 0017 ([NSGo as the only client](docs/plans/0017-nsgo-as-the-only-client.md))
-and [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)
-(Accepted, 2026-11-24; superseded for the Linux desktop by ADR-0066 on
-2026-12-02, for Lodge by ADR-0068 on 2026-12-03, and for Windows by ADR-0069 on 2026-12-03) make the NSGo client the only client, in 3 steps:
-the default on the desktop, MyGo removed on Linux and Windows, then the
-React app's place in Lodge. The owner answered the plan's questions the
-same day. Of Phase 2, the NSGo client had the released app's id, and the
-Flatpak's launcher started it from `v0.10.0`:Its package has the released
-app's id, and **the Flatpak's launcher starts it**: `FROSTMAIL_UI=mygo`
-started the MyGo client, which the Flatpak held for that 1 release
-(2026-11-26). Phase 2 is done on Brian's report that the clean-install
-gate on `v0.10.0-rc.1` passed (plan 0017, Phase 2, The gate, which names
-what the report does not). Phase 3, MyGo's removal, is built and not
-released: `cmd/frostmail` and the MyGo-only packages are gone, the
-packages the NSGo client shares are split so that neither `go.mod` names
-MyGo or frostui's root module, the Flatpak holds no MyGo client
-(`FROSTMAIL_UI=mygo` is ignored, with a line on the launcher's error
-output; since plan 0020's Phase 4 its app is the Wails client). Phase 3.5,
-**the NSGo web build in Lodge,** was built on 2026-11-26 and is gone
-since plan 0021's Phase 3 (2026-12-03, below): Lodge's mail app is the
-React UI again. The NSGo client itself is gone since plan 0022's Phase 6
-(below).
-
-Plan 0020 ([the Wails client](docs/plans/0020-the-wails-client.md)) and
-[ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)
-(Accepted, Brian, 2026-12-02; it supersedes ADR-0063 for the Linux desktop,
-ADR-0068 supersedes it for Lodge, and ADR-0069 supersedes ADR-0063 for Windows) bring the desktop app to Wails
-v3: the React UI of the first desktop app, restored from the history,
-with a Go shell in place of Tauri's Rust (`cmd/frostmail-wails`). Phase
-1, the client on Linux, is built and merged (#473, 2026-12-02): it shows
-fixture mail in a GTK 4 window under Xvfb, and its live tests pass (plan
-0020, Phase 1, which names what was not observed). Phase 2, on the
-owner's desktop, is closed (2026-12-02): Brian accepted closing it on his
-word, without its "Done when" evidence, after he ran the client on a
-maild behind lodge and said his desktop testing succeeded and that Quit
-saved an open draft (plan 0020, Phase 2, Closed on the owner's word,
-which names each missing piece). Phase 3, what the NSGo client has that
-this one lacks, is done (2026-12-02): its comparison is in the plan, 12
-of its 15 rows are built, and Brian left rows 6, 7 and 13 out for good
-(the appearance choice, verify an account, mailboxes in the palette;
-plan 0020, Phase 3, Left out on the owner's word). Phase 4, the Flatpak,
-is closed (2026-12-03): the Flatpak's build holds the Wails client as the app,
-with the NSGo client behind `FROSTMAIL_UI=nsgo` for 1 release
-([ADR-0067](docs/adr/0067-the-flatpak-takes-the-ui-as-built-files.md),
-Accepted, Brian, 2026-12-03; #482). `v0.13.0` (2026-12-03) is the first
-release whose Flatpak holds it, promoted from `v0.13.0-rc.1`. The NSGo
-client's removal from the Flatpak, which ADR-0067 sets for the release
-after it, is built and not released: the manifest builds the Wails client
-alone, and the launcher ignores `FROSTMAIL_UI=nsgo` with a line on its
-error output. Brian
-reported that the clean-install gate passed in a fresh VM, and accepted
-closing the phase on his word, without its "Done when" evidence: no
-record holds what the gate observed (plan 0020, Phase 4, Closed on the
-owner's word, which names each missing piece).
-Lodge's build held the NSGo client until plan 0021's Phase 3.
-
-Plan 0021 ([the React UI in Lodge](docs/plans/0021-the-react-ui-in-lodge.md))
-and [ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
-(Accepted, Brian, 2026-12-03; it supersedes ADR-0063's step 3) make the
-Wails client's React UI Lodge's mail app again, in place of the NSGo web
-build. Phase
-1 is done (2026-12-03): `make lodge-ui-app` stages the UI built in its
-Lodge mode, and `dev/lodge/ui-smoke.py` (`make lodge-ui-smoke
-LODGE_TOOLS=DIR`, by hand, on the host) passed 2 times on it in a
-disposable Lodge in headless Firefox, with its 4 failure cases (plan
-0021, Phase 1, The record, which names what the runs do not show). It
-found that maild still counts mail attended while another Lodge app is
-in front. Phase 2, the comparison, is done (2026-12-03): Brian chose the
-rows built before the switch, "Row A only", a due reminder's
-notification while another Lodge app is in front (plan 0021, Phase 2,
-The owner's choice). Row M, found in review after his choice, he left as
-it is ("1 is fine", 2026-12-03): a tab hidden for more than about 90 s
-loses its socket, so a reminder due after that is not notified until the
-tab returns, where the NSGo build's is.
-Phase 3 is built and not released (2026-12-03):
-row A (`frontend/src/app/announce.ts`, `pageHidden`; plan 0021, Phase 3,
-Row A's record, which names what no browser showed), and the switch:
-`make web-build` builds the React UI in its Lodge mode, the `.deb` holds
-it, `make deb-check` refuses the NSGo build's files, and the loader, the
-NSGo client's `js/wasm` files, `dev/lodge/nsgo-smoke.py` and `make
-ui-check` are gone. `dev/lodge/ui-smoke.py --deb` passed 2 times on a
-snapshot `.deb` (plan 0021, Phase 3, The switch's record, which names
-what no person and no release have shown). CI's job "App UI (make ui-check)"
-keeps its name, a required check, and runs the React UI's checks and
-`make lodge-ui-app`. The switch is merged (#493, 2026-12-03). Phase 4,
-on the owner's Lodge, is closed (2026-12-03): main's snapshot `.deb`
-(`39ef19dc`) is installed there (plan 0021, Phase 4, The install's
-record), and Brian read and sent a message with it on a desktop and a
-phone and accepted closing the phase on his word, without some of its
-"Done when" evidence (plan 0021, Phase 4, Closed on the owner's word,
-which names each missing piece). The bug he found, a new message always
-from the first account, is #495, not fixed in the phase: its fix (#496)
-is merged and on his Lodge (`e99c3f53`, 2026-12-03; plan 0021, Phase 4,
-The fix on the owner's Lodge), and he has not said that he tried it.
-The plan's "Beside the suite kit" records the original rollout. Both
-React builds now use local primitives and theme
-([ADR-0073](docs/adr/0073-own-the-web-ui-primitives.md)).
-
-[ADR-0072](docs/adr/0072-build-the-desktop-app-only-for-linux.md) retires the unreleased Windows
-client and installer and makes the desktop app Linux-only. Plans
-[0018](docs/plans/0018-the-windows-installer-on-each-release.md) and
-[0022](docs/plans/0022-the-wails-client-on-windows.md) are historical.
-The no-forward sink of [ADR-0071](docs/adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md),
-GTK reader policies and live tests stay. Outlook and Exchange support is
-independent of the desktop platform.
+Frostmail is one local Linux desktop app. See the historical milestones in
+`docs/plans/` and the current architecture in [the overview](docs/design/overview.md).
+The no-forward WebKit proxy, GTK reader protections and live window tests
+remain in place. Outlook and Exchange are account providers, independent of
+the desktop platform.
 
 ## Two kinds of agent work
 
@@ -240,14 +51,6 @@ independent of the desktop platform.
   error's type, never its text; clients write lines with `Line`. `internal/rpcserver`: the socket server, on the local
   JSON-RPC server, with its private Unix socket. `internal/engine`: the API
   domains over the store. `internal/rpctest`: a real server for tests.
-- `internal/lodge`: maild as lodge's `mail` app (`maild --lodge`, on
-  lodge/kit; not used by the local desktop): the app socket and its content route
-  ([specs/lodge-app.md](docs/specs/lodge-app.md)). `internal/mcpserver`:
-  the MCP tools behind it, which the token's scope selects; it is the only
-  package that imports the MCP SDK. `packaging/lodge`: the manifest, units and `stage.sh`
-  (`make lodge-package`, which stages under `usr/` only:
-  core [ADR-0058](https://github.com/frostyard/core/blob/main/docs/adr/0058-ship-suite-desktop-apps-as-flatpaks-and-services-as-sysexts.md)); `dev/lodge/run.sh` runs maild behind lodge's
-  development build; `tools/lodgeprobe` checks a lodge socket.
 - `internal/imapx`: the only production package that imports go-imap
   (`third_party/` and the probe `tools/msprobe` aside;
   `internal/workflowcheck` holds the rule).
@@ -287,17 +90,8 @@ independent of the desktop platform.
   Go program embeds (only `dist/.gitkeep` is committed). It uses
   `internal/desktop/`'s packages, and uses a line bridge over the local Unix socket
   ([design/desktop.md](docs/design/desktop.md#the-wails-client)).
-- Lodge's mail app, the web build: the Wails client's React UI built in
-  its Lodge mode (ADR-0068). `make web-build` builds it with `vite build
-  --mode lodge --base /app/mail/` into `build/web`, which `make deb`
-  installs and `make deb-check` checks, refusing the NSGo build's files
-  ([docs/design/app.md](docs/design/app.md)). Its Lodge code is
-  `frontend/src/lodge` (the shell connection, routes, windows as routes),
-  `rpc/transport/lodge.ts` and the reader's `ContentFrame.tsx`. It runs
-  in lodge's development build, and `dev/lodge/ui-smoke.py` drives it in
-  headless Firefox, with `--deb` on what a `.deb` installs. maild has no
-  other gateway for it. `internal/workflowcheck`'s `webbuild_test.go`
-  holds that no workflow and no make target calls the NSGo web build.
+
+
 - `packaging/flatpak`: the app's Flatpak manifest, its metainfo and desktop
   entry, and the offline `go-sources.json` (`make flatpak-sources`;
   [ADR-0045](docs/adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md)).
@@ -359,15 +153,6 @@ independent of the desktop platform.
   A change under `cmd/frostmail-wails` runs all 3; a change of the page's
   calls of the shell changes `frontend/src/shell/core.ts` and `Shell`
   together (`TestShellMethods`).
-- `make web-build` (nsl) builds Lodge's mail app, the Wails client's UI in
-  its Lodge mode, into `build/web`; `make lodge-ui-app` stages it as
-  Lodge's app directory (`build/lodge-ui/apps/mail`), which CI's job
-  "App UI (make ui-check)" builds; `make lodge-ui-smoke LODGE_TOOLS=DIR` drives it in a disposable
-  Lodge in headless Firefox (`dev/lodge/ui-smoke.py`, plan 0021), and
-  with `DEB=FILE` drives what a `.deb` installs. The browser test runs
-  by hand, on the host: no CI job has Lodge's test tools. A change of the
-  UI's Lodge code (`frontend/src/lodge`, `rpc/transport/lodge.ts`, the
-  reader's `ContentFrame.tsx`) runs both.
 - `make vulncheck` runs govulncheck (pinned in the Makefile; needs the
   network). It is not part of `check`, `verify` or `ci`; the CI job
   "Vulnerabilities (make vulncheck)" runs it. Keep it at 0 reachable findings.
@@ -379,16 +164,13 @@ independent of the desktop platform.
   `svu next`, from Conventional Commits; on v0 a breaking change gives a minor. It names
   the candidate `vX.Y.Z-rc.N`; the release takes the candidate's version.
 - A pushed `v*` tag runs `.github/workflows/release.yml`: it checks the tag is
-  `vX.Y.Z` on the commit of a `vX.Y.Z-rc.N` tag, builds the web UI and
-  `frostyard-maild_X.Y.Z_amd64.deb` (`make deb`, nfpm) from that commit,
-  attests it, and makes the GitHub release with `gh release create` (generated notes).
+  `vX.Y.Z` on the commit of its named `vX.Y.Z-rc.N` candidate before
+  publishing the release notes.
 - The Flatpak releases by promotion (plan 0013, Phase 10). A `vX.Y.Z-rc.N` tag
   publishes and attests a candidate (`flatpak.yml`); a `vX.Y.Z` tag publishes no
   image, and `release.yml` ignores candidates. After the gate and `make bump`,
   Brian runs `.github/workflows/promote.yml` by hand: it copies the attested
   candidate's digest to `vX.Y.Z` and `latest`, and builds nothing.
-- The `.deb` and the Flatpak of `vX.Y.Z` hold the same code (ADR-0048): the git tag
-  `vX.Y.Z` is the candidate's commit, and `release.yml` and Promote refuse it on any other.
 - Who tags and releases: Brian tags and releases. Besides him, only the
   chief-of-staff agent may tag, push a tag or release, and only on Brian's
   explicit request for that specific tag or release. No other agent role may
@@ -405,7 +187,7 @@ independent of the desktop platform.
   It keeps every pre-release check of an Accepted ADR unless another ADR
   supersedes that check.
 - Internal Go modules (`go.mod`): `github.com/frostyard/clix` v0.5.0,
-  `github.com/frostyard/lodge/kit` v0.6.0, `github.com/frostyard/std` v0.5.0 (direct:
+  `github.com/frostyard/std` v0.5.0 (direct:
   `problems`; clix needs it too). Neither `go.mod` requires MyGo
   (`github.com/egoist/mygo`) or frostui's root module
   (`github.com/frostyard/frostui`) since plan 0017's Phase 3.
@@ -416,7 +198,7 @@ independent of the desktop platform.
   `github.com/wailsapp/wails/v3` v3.1.0, which frostyard does not own, and
   needs cgo with GTK 4 and WebKitGTK 6.0. Its UI
   (`cmd/frostmail-wails/frontend/package.json`) takes `@wailsio/runtime`
-  3.1.0 and `@frostyard/lodge-client` `client/v0.3.2`. The UI's primitives
+  3.1.0. The UI's primitives
   and theme are local ([ADR-0073](docs/adr/0073-own-the-web-ui-primitives.md)).
 - The Wails UI is the only npm package.
 - The generated `packaging/flatpak/go-sources.json` (`make flatpak-sources`) mirrors
@@ -426,9 +208,6 @@ independent of the desktop platform.
   stays unchanged when it still describes the recorded fact.
   `mise.toml`, the other `packaging/` files, the workflows and `scripts/` pin no
   frostyard or bketelsen module.
-- Users: lodge hosts maild as its `mail` app, and Porter calls `/mcp/mail`. Other users:
-  not stated.
-
 ## Conventions
 
 - Go: `ctx` first; errors are lowercase, wrapped with `%w`; `slog` for logs;
@@ -458,9 +237,6 @@ independent of the desktop platform.
   route to the network: its proxy for every address is the shell's sink,
   and no change takes a web view off it or adds a host it leaves out
   (ADR-0071).
-  In lodge's web build, the reader frame loads the page from lodge's content
-  origin instead, under its sandbox policy, which allows no script and no
-  same-origin access ([specs/lodge-app.md](docs/specs/lodge-app.md)).
 - SQLite databases never live on `/mnt/host` (WAL needs shared memory).
 - Downloads in scripts are version-pinned and checksum-verified
   (frostyard/core ADR-0023).

@@ -14,6 +14,9 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 
 ## Index
 
+ADRs and dated plans record the decisions made at the time. The design and
+spec sections describe the current app.
+
 ### Decisions (ADRs)
 
 - [0001 — Record architecture decisions](adr/0001-record-architecture-decisions.md)
@@ -36,7 +39,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0018 — Keep each contact, event and task as the server sent it](adr/0018-keep-contacts-events-and-tasks-as-sent.md)
 - [0019 — Answer invitations through the server's scheduling, else by mail](adr/0019-answer-invitations-through-the-server.md)
 - [0020 — One window for mail, calendar, people and tasks](adr/0020-one-window-for-mail-calendar-people-and-tasks.md)
-- [0021 — Run task cards with Codex](adr/0021-run-task-cards-with-codex.md)
+- [0021 — Historical web client rollout](plans/0021-the-react-ui-in-lodge.md)
 - [0022 — Mail the reply the server will not send](adr/0022-mail-the-reply-the-server-will-not-send.md)
 - [0023 — One condition language for smart mailboxes and rules](adr/0023-one-condition-language-for-smart-mailboxes-and-rules.md)
 - [0024 — Rules run in maild on new mail](adr/0024-rules-run-in-maild-on-new-mail.md)
@@ -91,6 +94,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0073 — Own the web UI primitives](adr/0073-own-the-web-ui-primitives.md) (Accepted)
 - [0074 — Own the local mail runtime](adr/0074-own-the-local-mail-runtime.md) (Accepted)
 - [0075 — Use only the local mail daemon](adr/0075-use-only-the-local-mail-daemon.md) (Accepted)
+- [0076 — Remove the server build](adr/0076-remove-the-server-build.md) (Accepted)
 
 ### Design
 
@@ -99,7 +103,6 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [Storage](design/storage.md)
 - [Sync engine](design/sync.md)
 - [Message rendering](design/rendering.md)
-- [The app in Lodge](design/app.md): the React UI's web build and its bridge to lodge's shell
 - [Drafts and sending](design/send.md)
 - [Accounts, sign-in and providers](design/accounts.md)
 - [Running on the desktop](design/desktop.md)
@@ -119,7 +122,6 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [People, calendar and tasks UI](specs/pim-ui.md): the module bar, the People module, the contact card (M4.5)
 - [Mail.app parity](specs/parity.md): every Mail feature, its status and its test (M5)
 - [Condition editor and smart mailboxes](specs/organize-ui.md): the editor rules share, the smart mailbox sheet (M5)
-- [maild as a lodge app](specs/lodge-app.md): what maild installs for lodge and serves on its app socket, the web build (M8), and agents' calendar, task and contact tools (M8.5)
 
 ### Plans
 
@@ -143,7 +145,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0018 — The Windows installer on each release](plans/0018-the-windows-installer-on-each-release.md): cancelled before implementation ([ADR-0072](adr/0072-build-the-desktop-app-only-for-linux.md)).
 - [0019 — Prove a draft copy before deleting it](plans/0019-prove-a-draft-copy-before-deleting-it.md): tag every Drafts copy, then delete a copy only when its Message-ID and tag match on the server ([ADR-0065](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md), Accepted, Brian, 2026-12-02; #449); done (2026-12-04): Phase 1 done (2026-12-02); Phase 2 closed (2026-12-04) without 1 piece of its "Done when" evidence, accepted by Brian's merge of #518 ([the plan's Phase 2 Dovecot check](plans/0019-prove-a-draft-copy-before-deleting-it.md#phase-2-dovecot-check-2026-12-04) names it); #449 stays open for its no-UIDPLUS discard control
 - [0020 — The Wails client](plans/0020-the-wails-client.md): the React UI restored, with a Go shell on Wails v3 beside the NSGo client ([ADR-0066](adr/0066-draw-the-desktop-app-in-a-wails-window.md)); its 4 phases are done or closed (2026-12-03): Phase 1 built and merged, Phase 2 closed on Brian's word without its evidence (2026-12-02; the plan's Phase 2 names what is missing), and Phase 3 done (2026-12-02): 12 of its comparison's 15 rows built, and rows 6, 7 and 13 left out on Brian's word; Phase 4 closed on Brian's word without its evidence (2026-12-03; the plan's Phase 4 names what is missing): `v0.13.0` is the first release whose Flatpak holds this client (ADR-0067, merged in #482), and Brian reported that its clean-install gate passed in a fresh VM
-- [0021 — The React UI in Lodge](plans/0021-the-react-ui-in-lodge.md): the Wails client's React UI as Lodge's mail app, in place of the NSGo web build ([ADR-0068](adr/0068-serve-the-react-ui-as-lodges-mail-app.md), Accepted, Brian, 2026-12-03); Phase 1, the build in a disposable Lodge, is done (2026-12-03, its browser test `dev/lodge/ui-smoke.py` passed 2 times); Phase 2, the comparison, is done (2026-12-03; Brian chose "Row A only" to be built before the switch); Phase 3 is built and not released (2026-12-03): row A, and the switch, after which `make web-build` and the `.deb` hold the React UI and the NSGo web build is gone; Phase 4, on the owner's Lodge, is closed (2026-12-03) on Brian's word, without some of its "Done when" evidence (the plan's Phase 4, Closed on the owner's word, names each missing piece)
+- [0021 — Historical web client rollout](plans/0021-the-react-ui-in-lodge.md)
 - [0022 — The Wails client on Windows](plans/0022-the-wails-client-on-windows.md): historical record of the retired Windows client and its tests ([ADR-0072](adr/0072-build-the-desktop-app-only-for-linux.md)).
 
 ## Conventions

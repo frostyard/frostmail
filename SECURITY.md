@@ -2,7 +2,7 @@
 
 Frostmail reads and sends the owner's mail, and keeps the passwords and
 OAuth tokens of their accounts. Treat any report that touches account
-secrets, the rendering of hostile mail, remote content, the lodge socket or
+secrets, the rendering of hostile mail, remote content, the local RPC socket or
 the scopes of `/mcp/mail` with care.
 
 ## Supported versions
@@ -24,7 +24,7 @@ passwords, tokens, the secrets file or logs that hold them.
 ## What to include
 
 - the version (`maild -version`, or the Flatpak's version) or the commit;
-- where it runs: the desktop Flatpak, maild as lodge's `mail` app, or a
+- where it runs: the desktop Flatpak or a
   development build;
 - the impact, and what you expected instead;
 - the steps to reproduce it, or a made-up message that shows it.

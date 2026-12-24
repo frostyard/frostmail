@@ -1312,7 +1312,7 @@ export interface DraftClient {
    * Name an existing cached image referenced by an img src in the saved
    * draft. Never fetches remote content. The path is relative to the parts
    * cache; only regular image files within that cache and the renderer's size
-   * limit are admitted. On Lodge, contentPath names its signed route.
+   * limit are admitted.
    */
   image(params: DraftImageParams): Promise<PartFile>;
   /** Drafts, most recently changed first. */
@@ -1337,9 +1337,9 @@ export interface DraftClient {
   attach(params: DraftAttachParams): Promise<DraftAttachment>;
   /**
    * Attach a file by its bytes, for a client that cannot name a path on
-   * maild's machine, such as a browser through lodge: in chunks, in order.
-   * The first chunk (offset 0, without uploadId) starts an upload of size
-   * bytes named filename; each later one names the upload and the offset it
+   * maild's filesystem, such as in the Flatpak: in chunks, in order. The
+   * first chunk (offset 0, without uploadId) starts an upload of size bytes
+   * named filename; each later one names the upload and the offset it
    * continues at. The chunk that completes size attaches the file as
    * draft.attach does, and the result carries it. maild checks the name and
    * the size, names the type from the name and the bytes, and discards an
@@ -1769,11 +1769,7 @@ export interface MessageSource {
   text: string;
   /** The message is longer than text. */
   truncated: boolean;
-  /**
-   * With source's content, on a maild serving lodge: the whole message on
-   * maild's content route, as m/<mac>/<blob>/<name>.eml, which downloads with
-   * ?download=1 (docs/specs/lodge-app.md).
-   */
+  /** Reserved; not returned by the local daemon. */
   contentPath?: string;
 }
 
@@ -1825,11 +1821,7 @@ export interface Rendering {
    * remote images and a sender address.
    */
   remoteImagePolicy?: RemoteImagePolicy;
-  /**
-   * With render's content, on a maild serving lodge: the reader's whole page
-   * on maild's content route, as r/<token>.html (docs/specs/lodge-app.md).
-   * Absent for a message without HTML.
-   */
+  /** Reserved; not returned by the local daemon. */
   contentPath?: string;
 }
 
@@ -1843,10 +1835,7 @@ export interface PartFile {
   filename: string;
   /** Decoded size in bytes. */
   size: number;
-  /**
-   * On a maild serving lodge: the part on maild's content route, as
-   * p/<mac>/<path> (docs/specs/lodge-app.md).
-   */
+  /** Reserved; not returned by the local daemon. */
   contentPath?: string;
 }
 
@@ -1893,10 +1882,7 @@ export interface MessageRenderParams {
    * sender checks.
    */
   remote?: boolean;
-  /**
-   * Also keep the reader's page for maild's lodge content route, and name it
-   * in contentPath.
-   */
+  /** Reserved; the local daemon ignores it. */
   content?: boolean;
 }
 
@@ -1945,10 +1931,7 @@ export interface MessageDeleteParams {
 /** Params of message.source. */
 export interface MessageSourceParams {
   id: number;
-  /**
-   * Also name the whole message on maild's lodge content route, in
-   * contentPath.
-   */
+  /** Reserved; the local daemon ignores it. */
   content?: boolean;
 }
 
@@ -1993,9 +1976,8 @@ export interface MessageRemindParams {
 
 /**
  * New mail and fired Remind Me reminders to announce, sent live to every
- * connected client when maild has no desktop to notify on (no session bus, as
- * behind lodge, docs/specs/lodge-app.md); each client shows the notes itself.
- * Never replayed.
+ * connected client when maild has no desktop to notify on (no session bus);
+ * each client can show the notes itself. Never replayed.
  */
 export interface MessageAnnounced {
   accountId: number;
@@ -2038,10 +2020,9 @@ export interface MessageClient {
    */
   getMany(params: MessageGetManyParams): Promise<Message[]>;
   /**
-   * The message a Message-ID names, for lodge's permanent route
-   * /message/<Message-ID> (docs/specs/lodge-app.md): among the stored
-   * messages with that Message-ID, one in an inbox, else one in neither Trash
-   * nor Junk, else any; the earliest stored of those. notFound when none is.
+   * The message a Message-ID names: among the stored messages with that
+   * Message-ID, one in an inbox, else one in neither Trash nor Junk, else
+   * any; the earliest stored of those. notFound when none is.
    */
   byMessageId(params: MessageByMessageIDParams): Promise<MessageSummary>;
   /**
@@ -2077,8 +2058,6 @@ export interface MessageClient {
   /**
    * Raw Source and All Headers: the message as the server holds it, fetched
    * first when it is not stored. Bytes that are not UTF-8 show as U+FFFD.
-   * With content, also the message's path on maild's lodge content route, for
-   * Save As by download.
    */
   source(params: MessageSourceParams): Promise<MessageSource>;
   /**
@@ -2582,8 +2561,8 @@ function peopleClient(t: Transport): PeopleClient {
 // ---- rpc ----
 
 /**
- * Who a connection serves (docs/specs/lodge-app.md). A method a connection's
- * caller may not use answers methodNotFound.
+ * The local daemon serves only the local caller. The other values are
+ * reserved.
  */
 export type CallerKind = "local" | "session" | "agent";
 export const CallerKindValues: readonly CallerKind[] = ["local", "session", "agent"];
@@ -2599,11 +2578,11 @@ export interface Hello {
    * serves local only.
    */
   caller?: CallerKind;
-  /** A session's tailnet login, from lodge. */
+  /** Reserved; not returned by the local daemon. */
   login?: string;
-  /** A session's tailnet node name, from lodge. */
+  /** Reserved; not returned by the local daemon. */
   nodeName?: string;
-  /** A session's display name, when lodge has one. */
+  /** Reserved; not returned by the local daemon. */
   displayName?: string;
   /**
    * The Flatpak build this maild runs from: the app-commit of its instance,
@@ -2637,16 +2616,12 @@ export interface RPCClient {
    * additive only.
    */
   hello(params: RPCHelloParams): Promise<Hello>;
-  /**
-   * Do nothing; a web client calls it at least every 30 s while visible, so
-   * lodge keeps its session.
-   */
+  /** Confirm the connection is still live without changing anything. */
   ping(params?: RPCPingParams): Promise<void>;
   /**
    * Stop maild as SIGTERM does: it answers, finishes the work in hand,
-   * releases the data directory's lock and exits 0. The Flatpak's app and
-   * launcher call it to leave local mode and to replace an older build
-   * (ADR-0046).
+   * releases the data directory's lock and exits 0. The Flatpak launcher
+   * calls it to replace an older build (ADR-0046).
    */
   shutdown(params?: RPCShutdownParams): Promise<void>;
 }
@@ -3245,12 +3220,11 @@ export interface ThreadClient {
    */
   messages(params: ThreadMessagesParams): Promise<MessageSummary[]>;
   /**
-   * Conversations waiting on the user (docs/specs/lodge-app.md, Calendar,
-   * tasks and contacts): those whose newest message, leaving out drafts and
-   * messages only in Drafts, Trash or Junk, is from someone else to one of
-   * its account's identities in To, from no list or no-reply sender, not
-   * answered, muted or blocked, in an inbox, and dated between withinDays and
-   * waitingDays ago.
+   * Conversations waiting on the user: those whose newest message, leaving
+   * out drafts and messages only in Drafts, Trash or Junk, is from someone
+   * else to one of its account's identities in To, from no list or no-reply
+   * sender, not answered, muted or blocked, in an inbox, and dated between
+   * withinDays and waitingDays ago.
    */
   awaitingReply(params?: ThreadAwaitingReplyParams): Promise<Awaiting>;
   /**

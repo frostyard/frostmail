@@ -10,15 +10,7 @@ Shortcuts use Ctrl where Mail.app uses ⌘ and Alt where it uses ⌥ or ⌃⌘.
 
 These tokens and the components named in this spec are the React UI's
 (`cmd/frostmail-wails/frontend`), which is the Linux desktop's client
-([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)) and,
-since [plan 0021](../plans/0021-the-react-ui-in-lodge.md)'s Phase 3,
-Lodge's mail app again
-([ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)).
-[Plan 0017](../plans/0017-nsgo-as-the-only-client.md)'s Phase 3.5 had put
-the NSGo client's web build in Lodge in its place. The NSGo client, which
-drew the shared kit's Frostyard themes instead
-([plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md)), is gone
-([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6). [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md) defines the current desktop target.
+([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)) . [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md) defines the desktop target.
 
 `frontend/src/styles/app.css` imports `tokens.css`, `accents.css`, and
 `theme.css` from [`frontend/src/ui`](../../cmd/frostmail-wails/frontend/src/ui/README.md)
@@ -60,7 +52,7 @@ take the scale (workspaceui's `SummaryRow.Scale`), and a change shows at
 once. The reader's page zooms by the scale on screen
 (`@layer text-size{@media screen{:root{zoom:…!important}}}`, none at Default;
 the layer keeps a message's own style from undoing it) and not on paper.
-The web build keeps its own text size. The font family, the fixed-width
+The font family, the fixed-width
 font and the colors are not chosen
 ([#204](https://github.com/frostyard/frostmail/issues/204)).
 
@@ -143,8 +135,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     maximize/restore, close). `WindowButtons` follows GTK's decoration
     layout. The buttons are 28 × 28 targets with 16px icons in
     `--text-secondary`, 4px apart. The segment keeps 8px padding at both
-    ends. The web build has no desktop window buttons: the browser or
-    Lodge's shell holds the window.
+    ends.
     In a window too narrow for
     the segment, the search field shrinks from 220 to 120. Then the message
     actions that do not fit move into a » menu from their end, Move first,
@@ -247,9 +238,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   the selection. From a pinned message that the list has not loaded, the
   arrow keys go to the first row. The user can also leave the pin by
   selecting a row or changing the source or filter. In a narrow window
-  the click closes Mailboxes. The section
-  asks maild the same in the desktop app and in lodge's web build, whose
-  caller is `session` instead of `local`. In the desktop app it is a
+  the click closes Mailboxes. This is a
   section of the sidebar's source list, after the accounts, with the
   mailboxes' rows, hover, selection, keys and collapse
   (frostyard/frostmail#271): a row is the subject after an `alarm` icon
@@ -405,8 +394,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     thread count's style;
   - lines 3–4 are the draft's own text, without its quote.
 
-  A click, Enter or Space opens the draft in its compose window, or its
-  `/compose/<id>` route in lodge. They are left out while searching or
+  A click, Enter or Space opens the draft in its compose window. They are left out while searching or
   filtering. They refresh on `draft.changed` and `outbox.changed`, and
   as the list's count changes, so a draft gives way to its copy when that
   arrives. A list shows its own scope's alone: from All Drafts to one
@@ -491,7 +479,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     message's header collapses it again, except a click on a button in it
     (an address, More Actions) or a click that ends a text selection. The
     collapse is for the pointer; from the keyboard, Tab reaches the next
-    message's row. The narrow layout and lodge's web build show the same
+    message's row. The narrow layout shows the same
     rows.
   - A More Actions request for the selected message by its keys
     (Ctrl+Shift+H, Ctrl+Alt+U) expands it first when it is collapsed.
@@ -577,11 +565,8 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     path}`; nothing when the dialog is cancelled. In the Flatpak the file
     chooser portal's save dialog takes the dialog's place, with the same
     title, name and filter
-    ([desktop.md](../design/desktop.md#the-flatpaks-own-maild)). The separate
-    browser build downloads the message
-    ([lodge-app.md](lodge-app.md#the-web-build)).
-  - **Print:** GTK's print dialog via `window.print()` on the desktop,
-    or the browser's print dialog in the web build. Print styles lay out only the reader
+    ([desktop.md](../design/desktop.md#the-flatpaks-own-maild)).
+  - **Print:** GTK's print dialog via `window.print()`. Print styles lay out only the reader
     pane, unscrolled and without toolbars or banners' buttons: what is
     not printed takes no room, so a short message is 1 sheet. The print
     dialog's Print to File is Export as PDF.
@@ -611,7 +596,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     SVG. The part's encoded size is at most 16 MiB, and a message gets at
     most 12 thumbnails, its first; the rest stay chips. The size is the
     message's word, so the app holds to it itself: it reads at most
-    16 MiB of a part from maild's local cache
+    16 MiB of a part from maild's cache
     and refuses a longer answer without reading it through.
   - **The thumbnail** fits 220 × 120, keeps the picture's shape, is never
     larger than the picture, and has the theme's radius. A JPEG shows
@@ -626,8 +611,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     picture whose header declares more than 40,000,000 pixels is not
     decoded. Until its thumbnail is made, and when the part cannot be
     read or decoded, the attachment is its chip. The bytes are the
-    message's own, from the local maild: nothing is fetched from elsewhere.
-  - The web build shows chips only.
+    message's own, from maild: nothing is fetched from anywhere else.
 - **Links** open in the system browser; only `http`, `https` and `mailto`
   open. Others do nothing. `mailto` links keep only the address and the
   `to`, `cc`, `bcc`, `subject` and `body` fields, in any ASCII case, without
@@ -681,10 +665,6 @@ Ctrl+F finds in the message shown, as Mail.app's ⌘F does (P-309,
 - **Closing:** Escape in the bar, or Done, closes it, removes the marks,
   and focuses the reader. The bar also closes when the selection changes
   or the module changes.
-- **lodge's web build:** no find bar. With a message shown, the window
-  leaves Ctrl+F to the browser, whose find reaches the reader's
-  content-origin frame (specs/lodge-app.md); the palette lists no Find in
-  Message.
 
 ### Reply with the selected text
 
@@ -720,9 +700,6 @@ the quote itself:
   only, or a selection that is not inside 1 message body (the headers, a
   banner, a selection across 2 messages), Reply and Reply All answer the
   selected message and quote it whole, as before.
-- **lodge's web build:** the reader's frame is on lodge's content origin
-  and the app cannot read into it (specs/lodge-app.md), so Reply and Reply
-  All always quote the whole message there, a plain-text body too.
 - **An older maild:** a maild without `quote` refuses the parameter
   (`invalidParams`); the app then creates the reply again without it, so
   the reply opens with the whole message quoted.
@@ -778,12 +755,8 @@ A local store with no account opens on account setup
 
 ### Narrow windows (M8)
 
-Below 600 CSS pixels wide (frostnotes' measure, a phone in lodge's frame;
-`NARROW` in the UI's `app/narrow.ts` and the `narrow:` variant in `app.css`), Mail
-shows one pane at a time, as Mail.app does on a phone
-([plan 0011](../plans/0011-m8-mail-in-lodge.md), Phase 4). The desktop
-app's window is never this narrow (its minimum is 800); a browser and
-lodge's frame are.
+Below 600 CSS pixels wide, the UI shows one pane at a time. The normal
+desktop window has a larger minimum width.
 
 ```
 ┌──────────────────────────┐  ┌──────────────────────────┐  ┌──────────────────────────┐
@@ -842,13 +815,6 @@ lodge's frame are.
   selection while another is shown.
 - **Choosing a source** in Mailboxes shows its list, even when it is the
   source already shown.
-- **History** in lodge ([lodge-app.md](lodge-app.md#the-web-build), and
-  lodge-client.md's Routes, which allows it): opening a message from its
-  list pushes its route, so the shell's Back returns to the list, and the
-  toolbar's Back is `history.back()` then, undoing the entry mail pushed.
-  A message opened by its route (a link, a reload) has no list under it:
-  Back replaces its route with the list's, and never calls
-  `history.back()`, whose entry may not be lodge's.
 - **Rows and targets:** the sidebar's rows are 44 high. Compose's
   toolbar buttons are 44 × 44 ([compose-ui.md](compose-ui.md)), and
   Settings stacks its lists over their forms
@@ -1041,8 +1007,7 @@ it as its key does. Mail.app's nearest is the Help menu's search, which
 finds a menu command by name (parity P-958).
 
 - **Where:** the main window, anywhere, a text field included (it is a
-  Ctrl+Shift key). It does not open while a sheet or a window in lodge's
-  frame has the keys, or while a contact is being edited. The compose
+  Ctrl+Shift key). It does not open while a sheet has the keys, or while a contact is being edited. The compose
   window has none: Ctrl+K stays Link there ([compose-ui.md](compose-ui.md)).
 - **The commands** are `PALETTE` in `cmd/frostmail-wails/frontend/src/lib/keymap.ts`, beside the
   `Command` union and typed `Record<Command, …>`, so a new command with no
@@ -1064,7 +1029,7 @@ finds a menu command by name (parity P-958).
   | selectAll | Select All | Mail | |
   | getMail | Get Mail | Mail | |
   | focusSearch | Search | Mail, Calendar, People | |
-  | find | Find in Message | Mail (not the web build) | — (focuses search without a message) |
+  | find | Find in Message | Mail | — (focuses search without a message) |
   | print | Print… | Mail | one message |
   | rawSource | Raw Source… | Mail | one message |
   | allHeaders | Show/Hide All Headers | Mail | one message |
@@ -1109,19 +1074,6 @@ finds a menu command by name (parity P-958).
   `cmd/frostmail-wails/frontend/src/app/MainWindow.tsx`), so a command does what its key does in the
   pane that had focus, and, as with its key, may do nothing there
   (Redirect… on a read-only account, Select All outside the list).
-- **The web build:** Firefox keeps Ctrl+Shift+P (a private window), and a
-  page cannot take it. So the web build's toolbar has a Commands button
-  (`keyboard`, named "Commands", its tooltip Ctrl+Shift+P) just before
-  Settings, which opens the palette. The desktop app's toolbar has none,
-  and neither has a narrow window's.
-- **lodge's keys:** lodge's shell answers its switcher shortcut (Ctrl+\`)
-  and its companion chord (Ctrl+Shift+\`). lodge-client catches them in the
-  app's frame and stops them, so the app never sees them (lodge's
-  `docs/specs/shell.md`, The switcher and The companion). Neither is
-  Ctrl+Shift+P, and the frame passes Ctrl+Shift+P to the app. A user may
-  set either to Ctrl+Shift+P, as lodge does not rule it out: then lodge's
-  wins, and the Commands button still opens the palette.
-
 ### Keyboard map
 
 In the native mail list, Delete holds each selected row until the list

@@ -3,7 +3,6 @@
 // compose-<id>, which learns its draft from an initialization script; in a
 // browser (the dev gateway) it opens in a new tab at #/compose/<id>.
 
-import { openFrameWindow } from "../lodge/frameWindow";
 import { type Client, type DraftCreateParams, type DraftKind, ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 import { maildKey } from "../rpc/transport/wails";
@@ -39,7 +38,6 @@ export function composeTarget(): ComposeTarget | null {
 
 /** openCompose shows a draft in its compose window, focusing it when it is already open. */
 export async function openCompose(draftId: number, fresh = false): Promise<void> {
-  if (openFrameWindow({ kind: "compose", draftId, fresh })) return;
   if (isDesktop()) {
     // The window compares every connection with the maild that owns the
     // draft, so it closes rather than open the id on another one.

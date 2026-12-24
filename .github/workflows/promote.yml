@@ -20,8 +20,7 @@
 #
 # The order for a release: push the candidate tag; pass plan 0013's Phase 9
 # gate on it; run `make bump CANDIDATE=vX.Y.Z-rc.N`, which tags vX.Y.Z on the
-# candidate's commit, so release.yml builds the .deb from the same code and
-# makes the GitHub release; then run this workflow with the candidate and the
+# candidate's commit before the attested Flatpak can be promoted.
 # version.
 name: Promote
 
@@ -105,8 +104,7 @@ jobs:
           echo "digest=$digest" >>"$GITHUB_OUTPUT"
 
       # The release tag is the candidate's very commit (make bump), never a
-      # later commit of main: the .deb release.yml builds and the Flatpak this
-      # workflow promotes must hold the same code. So only "identical" passes.
+      # later commit of main: the Flatpak this workflow promotes must hold the same code. So only "identical" passes.
       # A tag that does not exist fails the compare, and the step then still
       # says how to make it.
       - name: Check the release tag is the candidate's commit
