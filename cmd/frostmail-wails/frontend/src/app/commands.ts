@@ -1,6 +1,7 @@
 // Commands on the selection and the window, shared by the keyboard, the
 // toolbar and context menus (docs/specs/ui.md, Behavior).
 import { type Source, useMail, useUI } from "../data/stores";
+import { isUnread } from "../data/unread";
 import type { ViewModel } from "../data/view";
 import type { QuoteSelection } from "../features/reader/quoteSelection";
 import type { Client, Mailbox, MessageSummary } from "../rpc/gen/api";
@@ -41,12 +42,34 @@ export function sourceHolds(source: Source, summary: MessageSummary, mailboxes: 
   }
 }
 
-/** toggleRead marks the messages seen, or unseen when all already are. */
+/** toggleRead chooses the same action as the selection's unread dots. */
 export async function toggleRead(client: Client, model: ViewModel | null, ids: number[]): Promise<void> {
-  if (ids.length === 0) return;
   const rows = selectedSummaries(model, ids);
-  const allSeen = rows.length > 0 && rows.every((r) => r.flags.seen);
-  await undoableFlags(client, ids, { seen: !allSeen });
+  const seen = rows.length === 0 || rows.some(isUnread);
+  await markRead(client, ids, rows, seen, model?.query.threads === true);
+}
+
+/** markRead performs an explicit action, independent of later dot changes. */
+export async function markRead(
+  client: Client,
+  ids: number[],
+  rows: MessageSummary[],
+  seen: boolean,
+  conversations: boolean,
+): Promise<void> {
+  if (!seen || !conversations) {
+    await undoableFlags(client, ids, { seen });
+    return;
+  }
+  const threads = [...new Set(rows.map((row) => row.threadId).filter((id) => id !== 0))];
+  const threaded = new Set(rows.filter((row) => row.threadId !== 0).map((row) => row.id));
+  const unread = new Set(ids.filter((id) => !threaded.has(id)));
+  // Bound the parallel lookups when the user selects many conversations.
+  for (let i = 0; i < threads.length; i += 10) {
+    const members = await Promise.all(threads.slice(i, i + 10).map((id) => client.thread.messages({ id })));
+    for (const row of members.flat()) if (!row.flags.seen) unread.add(row.id);
+  }
+  await undoableFlags(client, [...unread], { seen: true });
 }
 
 /** toggleFlag clears the flag when the first message is flagged, else flags red. */

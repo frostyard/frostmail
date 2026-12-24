@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "If any selected message is expunged, clear the selection instead of collapsing a multi-selection into an open reader.",
+  "evidence": "Review of 8f56bd53 and the conversation unread window test showed the remaining conversation opening and its older unread message being marked read.",
+  "promoted_to": "docs/specs/ui.md"
+}

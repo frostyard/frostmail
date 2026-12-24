@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "A changed representative row in a conversation view must still include maild’s unread count.",
+  "evidence": "The shelved #378 dot disappeared after flagging a read representative. TestViewPublishesConversationUnreadChanges checks the count after reading and after flagging the representative.",
+  "promoted_to": "docs/specs/ui.md"
+}

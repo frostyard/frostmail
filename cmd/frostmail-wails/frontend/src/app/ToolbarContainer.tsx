@@ -3,6 +3,7 @@
 import { type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { listQuery, sourceTitle, useMail, useUI } from "../data/stores";
+import { isUnread } from "../data/unread";
 import type { ViewModel } from "../data/view";
 import { readQuoteSelection } from "../features/reader/quoteSelection";
 import { SearchField } from "../features/search/SearchField";
@@ -108,7 +109,7 @@ function useToolbarData(model: ViewModel | null, people?: PeopleData) {
   const rows = selectedSummaries(model, ui.selected);
   const selection = {
     count: ui.selected.length,
-    seen: rows.length > 0 && rows.every((row) => row.flags.seen),
+    seen: rows.length > 0 && !rows.some(isUnread),
     flagColor: rows[0]?.flags.flagColor ?? 0,
   };
   const archive = archiveMailbox(model, ui.selected, mailboxes);

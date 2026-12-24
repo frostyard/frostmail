@@ -218,7 +218,7 @@ func (p people) Card(ctx context.Context, params *api.PeopleCardParams) (*api.Co
 		return nil, err
 	}
 	for _, r := range rows {
-		out.Recent = append(out.Recent, toAPISummary(r))
+		out.Recent = append(out.Recent, r.API())
 	}
 	now := p.DB.Now()
 	to := now.AddDate(0, 0, 30)

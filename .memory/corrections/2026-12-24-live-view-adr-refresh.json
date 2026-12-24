@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Document changed rows in view.delta as the normal refresh path; message.changed summary reads are only for older maild.",
+  "evidence": "Review of 3c85388e found that ADR-0009 still named the legacy refresh path as normal.",
+  "promoted_to": "docs/adr/0009-ui-architecture.md"
+}

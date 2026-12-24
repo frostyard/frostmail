@@ -136,6 +136,7 @@ methods:
       - {name: id, type: int}
       - {name: start, type: int}
       - {name: end, type: int}
+      - {name: live, type: bool, optional: true, doc: "Give each returned row its snapshot index and send later changes to those rows in view.delta."}
     result: "[]MessageSummary"
     errors: [notFound, invalidParams]
     callers: [local, session, agent]
@@ -147,8 +148,10 @@ methods:
     callers: [local, session, agent]
 events:
   - name: delta
-    doc: A view's rows changed. Rows a client holds are moved by the ops; fetch inserted rows with view.range.
+    doc: A view's rows changed. Apply ops before updating cached rows by ID; fetch inserted rows with view.range.
     fields:
       - {name: id, type: int}
       - {name: count, type: int, doc: "The row count after the ops."}
       - {name: ops, type: "[]ViewOp"}
+      - {name: rows, type: "[]MessageSummary", optional: true, doc: "Updated rows previously fetched with live ranges."}
+      - {name: expunged, type: "[]int", optional: true, doc: "IDs removed from this view because the messages no longer exist."}

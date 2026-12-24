@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Keep row updates separate from range loads; retry a visible range whose answer a delta overtakes.",
+  "evidence": "The shelved #378 follow-up could leave a partially loaded page blank. The live paging cases in view.test.ts exercise both scroll and update orders.",
+  "promoted_to": "docs/specs/ui.md"
+}

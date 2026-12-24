@@ -8,7 +8,7 @@
 
 M2 turns the M0 spike into a Mail.app-style reader. maild already owns every
 list as a view: `view.open` returns a count, `view.range` returns rows by
-index, and `view.delta` pushes inserts and removals
+index, and `view.delta` pushes inserts, removals and changed rows
 ([ADR-0002](0002-daemon-and-thin-clients.md)). The app runs in WebKitGTK
 under Tauri v2 and must look like neither GNOME nor KDE. A local executor
 model writes most components from task cards
@@ -22,10 +22,11 @@ small, independently testable pieces with exact contracts. Lists reach
   over the Tauri transport.
 - **Views are the only way to list messages.** A framework-free `ViewModel`
   per open list holds the count and a sparse window of rows, applies
-  `view.delta` ops, fetches visible ranges with `view.range`, and refreshes
-  rows named by `message.changed` with `message.summaries`. Components read it
-  through `useSyncExternalStore`. There is no request cache: data is pushed,
-  so TanStack Query would only duplicate the view.
+  `view.delta` ops, fetches missing rows with `view.range`, and applies
+  changed rows from `view.delta` by message ID. If maild rejects the live
+  range option, the client uses plain ranges and refreshes cached rows named
+  by `message.changed` with `message.summaries`. Components read the view
+  through `useSyncExternalStore`.
 - **Small global stores in zustand:** mailboxes (`mailbox.list`, refreshed on
   `mailbox.changed`), sync status (`sync.progress`), and UI state (selected
   source, selection, focus, pane widths).

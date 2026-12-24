@@ -243,11 +243,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   it. The selection stays on the message even when the list has not loaded
   its row; the list scrolls to the row when it is already loaded. Commands
   and the toolbar act on the pinned message as on a loaded row; moving or
-  deleting it out of the source releases the pin, and so does removing the
-  message. From a pinned message that the list has not loaded, the arrow
-  keys go to the first row. The selection goes back to the list's rules
-  when the user selects, changes the source or the filter, or the message
-  is removed. In a narrow window the click closes Mailboxes. The section
+  deleting it out of the source releases the pin, and expunging it clears
+  the selection. From a pinned message that the list has not loaded, the
+  arrow keys go to the first row. The user can also leave the pin by
+  selecting a row or changing the source or filter. In a narrow window
+  the click closes Mailboxes. The section
   asks maild the same in the desktop app and in lodge's web build, whose
   caller is `session` instead of `local`. In the desktop app it is a
   section of the sidebar's source list, after the accounts, with the
@@ -375,17 +375,19 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Gutter:** a 9px `--accent` dot centered on line 1 when unseen; a 12px
   filled flag in `--flag-N` centered on line 2 when flagged. In
   conversation mode the dot shows while any message of the conversation
-  in the list's source is unseen (`threadUnread > 0`, which `view.range`
-  gives each row of a view with `threads`), also when the row's own
-  message is seen, as Mail.app does (#358). The filter's Unread or read
-  condition does not narrow that count. A list in conversation mode asks
-  again for its loaded rows with `view.range` after each
-  `message.changed`, since a change of any message of a conversation can
-  change its row. The web build still draws the row's own message's
-  dot (#378).
+  in the list's scope is unseen, even when the row's own message is seen.
+  The dot is named "Unread". Maild supplies `threadUnread` with each
+  conversation row and sends changed rows in `view.delta`. The view's
+  `unread` query field does not narrow that count. The client updates its
+  cached rows by ID and fetches ranges only to fill missing rows. With an
+  older maild that rejects live ranges, the dot follows the representative's
+  own read flag instead.
 - **Selection:** `--accent` background with every text, icon and dot in
   `--accent-contrast` while the list has focus; `--selection-inactive`
-  otherwise. Multiple selection uses the same colors.
+  otherwise. Multiple selection uses the same colors. When maild reports
+  that any selected message was expunged, including a revealed message
+  outside the list, the window clears the selection. It does not open or
+  mark other mail read.
 - **Dates:** today, the short time ("9:41 AM" in the locale); yesterday,
   "Yesterday"; within the last 6 days, the weekday ("Tuesday"); otherwise the
   locale's short date ("10/3/26").
@@ -957,7 +959,9 @@ lodge's frame are.
     each selected conversation read (`thread.messages`), so the dot goes,
     as Mail.app does (#380); Undo takes it back. Mark as Unread marks the
     rows' own messages unread, which brings the dot back. With
-    Conversations off, both act on the selected messages.
+    Conversations off, both act on the selected messages. The menu keeps
+    the read action it offered even if opening the reader changes the dot.
+    The keyboard shortcut uses the same rule as the toolbar.
     The colors are labeled with the flag names, as the sidebar's are (M5);
     so is the toolbar's Flag menu. A flag glyph's accessible name keeps the
     color's own name ("Flagged Red").

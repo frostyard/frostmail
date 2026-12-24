@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { Client, type Event, type MessageSummary } from "../rpc/gen/api";
+import { Client, ErrorCode, type Event, type MessageSummary, type ViewRangeParams } from "../rpc/gen/api";
 import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
-import type { Transport } from "../rpc/transport";
+import { RPCError, type Transport } from "../rpc/transport";
 import { ViewModel } from "./view";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
@@ -49,18 +49,22 @@ describe("ViewModel with MockTransport", () => {
     expect(vm.row(1)?.id).toBe(first.id);
   });
 
-  it("refreshes rows named by message.changed", async () => {
-    const { client } = setup();
+  it("updates cached flags outside the requested window without refetching", async () => {
+    const { mock, client } = setup(250);
     const vm = new ViewModel(client, { mailboxId: FIXTURE.inbox });
     vm.ensure(0, 20);
     await settle();
     await settle();
     const row = vm.row(2);
     if (!row) throw new Error("no row");
+    vm.ensure(150, 180);
+    await settle();
+    const before = mock.calls.length;
     await client.message.setFlags({ ids: [row.id], changes: { flagColor: 4 } });
     await settle();
     await settle();
     expect(vm.row(vm.indexOf(row.id))?.flags.flagColor).toBe(4);
+    expect(mock.calls.slice(before).map((c) => c.method)).toEqual(["message.setFlags"]);
   });
 
   it("removes rows and closes the view on close", async () => {
@@ -79,6 +83,47 @@ describe("ViewModel with MockTransport", () => {
     await settle();
     expect(mock.calls.some((c) => c.method === "view.close")).toBe(true);
   });
+});
+
+it("loads plain ranges and refreshes offscreen flags if older maild rejects live ranges", async () => {
+  const attempts: ViewRangeParams[] = [];
+  class OlderMaild extends MockTransport {
+    override call<T>(method: string, params: unknown): Promise<T> {
+      if (method === "view.range") {
+        const range = params as ViewRangeParams;
+        attempts.push(range);
+        if (range.live)
+          return Promise.reject(new RPCError(ErrorCode.invalidParams, 'unknown object member name "live"'));
+      }
+      return super.call(method, params);
+    }
+  }
+  const mock = new OlderMaild(mockData({ inbox: 250, now: new Date("2026-10-07T12:00:00Z") }));
+  const client = new Client(mock);
+  const vm = new ViewModel(client, { mailboxId: FIXTURE.inbox, threads: true });
+  vm.ensure(0, 20);
+  await settle();
+  const first = vm.row(0);
+  expect(first).toBeDefined();
+  if (!first) throw new Error("no fallback rows");
+  expect(first.threadUnread).toBeUndefined();
+  expect(attempts).toEqual([
+    { id: attempts[0]?.id, start: 0, end: 100, live: true },
+    { id: attempts[0]?.id, start: 0, end: 100 },
+  ]);
+  vm.ensure(130, 170);
+  await settle();
+  expect(vm.row(150)).toBeDefined();
+  expect(attempts.at(-1)).toEqual({ id: attempts[0]?.id, start: 100, end: 200 });
+  const before = mock.calls.length;
+  await client.message.setFlags({ ids: [first.id], changes: { flagColor: 4 } });
+  await settle();
+  expect(vm.row(0)?.flags.flagColor).toBe(4);
+  expect(mock.calls.slice(before)).toEqual([
+    { method: "message.setFlags", params: { ids: [first.id], changes: { flagColor: 4 } } },
+    { method: "message.summaries", params: { ids: [first.id] } },
+  ]);
+  vm.close();
 });
 
 // A transport whose replies the test releases by hand.
@@ -137,4 +182,59 @@ describe("ViewModel ordering", () => {
     await settle();
     expect(vm.count).toBe(1);
   });
+});
+
+describe("live rows during paging", () => {
+  it("keeps snapshot indices in a short range before the expunge delta", async () => {
+    const t = new ManualTransport();
+    const vm = new ViewModel(new Client(t), {});
+    vm.ensure(0, 10);
+    t.take("view.open").resolve({ id: 7, count: 3 });
+    await settle();
+    t.send({ event: "message.removed", data: { accountId: 1, ids: [1] } });
+    t.take("view.range").resolve([
+      { ...row(2), viewIndex: 1 },
+      { ...row(3), viewIndex: 2 },
+    ]);
+    await settle();
+    expect([0, 1, 2].map((i) => vm.row(i)?.id)).toEqual([undefined, 2, 3]);
+    t.send({ event: "view.delta", data: { id: 7, count: 2, ops: [{ op: "remove", at: 0, count: 1 }], expunged: [1] } });
+    expect([0, 1].map((i) => vm.row(i)?.id)).toEqual([2, 3]);
+    expect(t.pending).toHaveLength(0);
+  });
+
+  it.each([true, false])(
+    "fills the newly visible partial page around a row update (scroll first: %s)",
+    async (scrollFirst) => {
+      const t = new ManualTransport();
+      const vm = new ViewModel(new Client(t), { threads: true });
+      vm.ensure(0, 5);
+      t.take("view.open").resolve({ id: 7, count: 211 });
+      await settle();
+      t.take("view.range").resolve(Array.from({ length: 100 }, (_, i) => ({ ...row(i + 1), threadUnread: 1 })));
+      await settle();
+      t.send({ event: "view.delta", data: { id: 7, count: 212, ops: [{ op: "insert", at: 0, count: 1 }] } });
+      const firstPage = t.take("view.range");
+      if (scrollFirst) vm.ensure(100, 150);
+      const stale = scrollFirst ? t.take("view.range") : undefined;
+      t.send({ event: "view.delta", data: { id: 7, count: 212, ops: [], rows: [{ ...row(100), threadUnread: 0 }] } });
+      expect(vm.row(100)?.threadUnread).toBe(0);
+      if (!scrollFirst) {
+        t.take("view.range"); // first page retry, still contains a hole
+        vm.ensure(100, 150);
+      }
+      firstPage.resolve([]);
+      stale?.resolve(Array.from({ length: 100 }, (_, i) => ({ ...row(i + 100), threadUnread: 1 })));
+      await settle();
+      expect(vm.row(100)?.threadUnread).toBe(0);
+      expect(vm.row(101)).toBeUndefined();
+      const retry = t.take("view.range");
+      expect(retry.params).toMatchObject({ start: 100, end: 200 });
+      retry.resolve(Array.from({ length: 100 }, (_, i) => ({ ...row(i + 100), threadUnread: 0 })));
+      await settle();
+      expect(vm.row(100)?.threadUnread).toBe(0);
+      expect(vm.row(101)?.id).toBe(101);
+      expect(vm.row(149)?.id).toBe(149);
+    },
+  );
 });

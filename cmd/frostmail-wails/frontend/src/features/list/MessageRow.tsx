@@ -6,6 +6,7 @@
 import { AlarmClock, Archive, BellOff, Flag, Paperclip, Star, Trash2 } from "lucide-react";
 import type { DragEvent, MouseEvent } from "react";
 
+import { isUnread } from "../../data/unread";
 import { appLocale } from "../../lib/calendarDates";
 import { flagName } from "../../lib/flags";
 import { avatarTone, displayName, formatListDate, initials } from "../../lib/format";
@@ -219,7 +220,7 @@ export function MessageRow(props: MessageRowProps) {
         </div>
       )}
 
-      {!message.flags.seen && (
+      {isUnread(message) && (
         <span
           role="img"
           aria-label="Unread"

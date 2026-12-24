@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Test the expunged IDs in the structural delta on maild’s socket, not only in the window mock.",
+  "evidence": "Review of 3c85388e found that removing expunged IDs from maild’s delta left the socket tests green. TestViewDeltaDistinguishesExpungeFromMove checks their presence and that moves do not carry them.",
+  "promoted_to": ""
+}

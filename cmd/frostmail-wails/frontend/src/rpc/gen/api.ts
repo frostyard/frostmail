@@ -1693,11 +1693,16 @@ export interface MessageSummary {
   /** Present and true when the message's conversation is muted (ADR-0028). */
   muted?: boolean;
   /**
-   * In view.range of a view with threads: the unread messages of the row's
-   * conversation within the view's scope, the view's unread condition aside
-   * (0 when none). Absent elsewhere, as in message.summaries.
+   * In a threaded view row: the unread messages of the row's conversation
+   * within the view's scope, the view's unread condition aside (0 when none).
+   * Absent elsewhere, as in message.summaries.
    */
   threadUnread?: number;
+  /**
+   * The row index in a live view.range snapshot, even if another row in the
+   * range has since been expunged.
+   */
+  viewIndex?: number;
 }
 
 /** One MIME part. */
@@ -3395,6 +3400,11 @@ export interface ViewRangeParams {
   id: number;
   start: number;
   end: number;
+  /**
+   * Give each returned row its snapshot index and send later changes to those
+   * rows in view.delta.
+   */
+  live?: boolean;
 }
 
 /** Params of view.close. */
@@ -3403,7 +3413,7 @@ export interface ViewCloseParams {
 }
 
 /**
- * A view's rows changed. Rows a client holds are moved by the ops; fetch
+ * A view's rows changed. Apply ops before updating cached rows by ID; fetch
  * inserted rows with view.range.
  */
 export interface ViewDelta {
@@ -3411,6 +3421,10 @@ export interface ViewDelta {
   /** The row count after the ops. */
   count: number;
   ops: ViewOp[];
+  /** Updated rows previously fetched with live ranges. */
+  rows?: MessageSummary[];
+  /** IDs removed from this view because the messages no longer exist. */
+  expunged?: number[];
 }
 
 /**

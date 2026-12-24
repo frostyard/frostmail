@@ -1,5 +1,14 @@
 // ViewModel: one maild view as the list sees it (docs/design/app.md, Data).
-import type { Client, Event, MessageSummary, ViewDelta, ViewQuery } from "../rpc/gen/api";
+import {
+  type Client,
+  ErrorCode,
+  type Event,
+  type MessageSummary,
+  type ViewDelta,
+  type ViewQuery,
+  type ViewRangeParams,
+} from "../rpc/gen/api";
+import { RPCError } from "../rpc/transport";
 
 /** PAGE is how many rows one view.range request asks for. */
 export const PAGE = 100;
@@ -9,8 +18,8 @@ const KEEP_PAGES = 20;
 
 /**
  * ViewModel keeps a view's count and a sparse window of rows. It opens the
- * view on construction, applies view.delta, refreshes rows named by
- * message.changed, and fetches the rows asked for with ensure. Subscribers
+ * view on construction, applies view.delta, and fetches missing rows asked
+ * for with ensure. Subscribers
  * are told about every change; the version number identifies a state for
  * useSyncExternalStore.
  */
@@ -25,11 +34,12 @@ export class ViewModel {
   private rows = new Map<number, MessageSummary>();
   private loading = new Set<number>();
   private generation = 0;
+  private legacy = false;
   private window: [number, number] = [0, 0];
   private version = 0;
   private closed = false;
   private early: ViewDelta[] = [];
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners = new Set<(expunged: readonly number[]) => void>();
   private readonly unsubscribe: () => void;
 
   constructor(
@@ -67,7 +77,7 @@ export class ViewModel {
   }
 
   /** subscribe registers a change listener; it returns the unsubscribe function. */
-  subscribe = (fn: () => void): (() => void) => {
+  subscribe = (fn: (expunged: readonly number[]) => void): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   };
@@ -110,8 +120,8 @@ export class ViewModel {
       // A delta can overtake the view.open reply; keep it until the ID is known.
       if (this.viewId === null) this.early.push(e.data);
       else if (e.data.id === this.viewId) this.applyDelta(e.data);
-    } else if (e.event === "message.changed") {
-      void this.refresh(e.data.ids);
+    } else if (this.legacy && e.event === "message.changed") {
+      void this.refreshLegacy(e.data.ids);
     }
   }
 
@@ -126,11 +136,12 @@ export class ViewModel {
       }
       this.rows = next;
     }
+    if (d.rows?.length) this.replaceRows(d.rows);
     this.total = d.count;
     // Replies to requests sent before this delta carry stale indices; they
     // are dropped by the generation check, so ask again.
     this.loading.clear();
-    this.notify();
+    this.notify(d.expunged);
     this.ensure(...this.window);
   }
 
@@ -140,11 +151,13 @@ export class ViewModel {
     const gen = this.generation;
     this.loading.add(p);
     try {
-      const rows = await this.client.view.range({ id, start: p * PAGE, end: (p + 1) * PAGE });
+      const rows = await this.range({ id, start: p * PAGE, end: (p + 1) * PAGE });
       if (this.closed || gen !== this.generation) return;
       this.loading.delete(p);
       rows.forEach((r, i) => {
-        this.rows.set(p * PAGE + i, r);
+        // An expunged message can be missing before the structural delta.
+        // Never compact a live range into that missing row's index.
+        this.rows.set(r.viewIndex ?? p * PAGE + i, r);
       });
       this.evict();
       this.notify();
@@ -153,27 +166,45 @@ export class ViewModel {
     }
   }
 
-  private async refresh(ids: number[]): Promise<void> {
-    const wanted = new Set(ids);
-    const hit = [...this.rows.values()].filter((r) => wanted.has(r.id)).map((r) => r.id);
-    if (hit.length === 0) return;
-    let fresh: MessageSummary[];
-    try {
-      fresh = await this.client.message.summaries({ ids: hit });
-    } catch {
-      return;
+  private async range(params: ViewRangeParams): Promise<MessageSummary[]> {
+    if (!this.legacy) {
+      try {
+        return await this.client.view.range({ ...params, live: true });
+      } catch (err) {
+        if (!(err instanceof RPCError) || err.code !== ErrorCode.invalidParams) throw err;
+        // An older Lodge maild rejects the new optional parameter.
+        this.legacy = true;
+      }
     }
-    if (this.closed) return;
-    const byId = new Map(fresh.map((s) => [s.id, s]));
+    const rows = await this.client.view.range(params);
+    // The old server cannot keep conversation counts current. Draw and
+    // refresh the representative's own flags, as the old client did.
+    return rows.map((row) => ({ ...row, threadUnread: undefined }));
+  }
+
+  private async refreshLegacy(ids: number[]): Promise<void> {
+    const wanted = new Set(ids);
+    const hit = [...this.rows.values()].filter((row) => wanted.has(row.id)).map((row) => row.id);
+    if (hit.length === 0) return;
+    try {
+      const rows = await this.client.message.summaries({ ids: hit });
+      if (!this.closed && this.replaceRows(rows)) this.notify();
+    } catch {
+      // Keep the cached rows until the next successful refresh.
+    }
+  }
+
+  private replaceRows(rows: MessageSummary[]): boolean {
+    const fresh = new Map(rows.map((row) => [row.id, row]));
     let changed = false;
     for (const [i, row] of this.rows) {
-      const s = byId.get(row.id);
-      if (s) {
-        this.rows.set(i, s);
+      const update = fresh.get(row.id);
+      if (update) {
+        this.rows.set(i, update);
         changed = true;
       }
     }
-    if (changed) this.notify();
+    return changed;
   }
 
   private pageLoaded(p: number): boolean {
@@ -188,8 +219,8 @@ export class ViewModel {
     for (const i of this.rows.keys()) if (i < lo || i >= hi) this.rows.delete(i);
   }
 
-  private notify(): void {
+  private notify(expunged: readonly number[] = []): void {
     this.version++;
-    for (const fn of this.listeners) fn();
+    for (const fn of this.listeners) fn(expunged);
   }
 }
