@@ -37,8 +37,8 @@ func (l *memLiteral) Size() int64 { return int64(len(l.data)) }
 // INBOX reports no update, so a message appended after the first sync must
 // reach the store and the activity stream through the normal poll, which
 // refreshes the watched mailbox with SELECT and its fast path rather than a
-// STATUS. The second, unchanged poll must take that fast path instead of a
-// reconcile, and must record no second catch.
+// STATUS. Unchanged polls must take that fast path without reporting a
+// busy phase, but still publish a new check time.
 func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 	mem, counts := imapxtest.StartMemCondStore(t)
 	cfg := testConfig
@@ -64,9 +64,18 @@ func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	waitUntil(t, 10*time.Second, "the poll stored the new message in the watched mailbox", func() bool {
-		return slices.Contains(h.subjects(inbox.ID), "Poll backstop")
+	h.waitFor(10*time.Second, "the poll reporting INBOX sync progress", func(_ api.EventEnvelope, ev api.Event) bool {
+		p, ok := ev.(api.SyncProgress)
+		return ok && p.Status.AccountID == h.acct && p.Status.Phase == api.SyncPhaseSyncing &&
+			p.Status.Mailbox != nil && *p.Status.Mailbox == inbox.Path && p.Status.Done == 1 && p.Status.Total == 1
 	})
+	last := h.waitPhase(api.SyncPhaseIdle).LastSyncAt
+	if last == nil {
+		t.Fatal("the poll that found mail did not report a successful check time")
+	}
+	if got := h.subjects(inbox.ID); !slices.Equal(got, []string{"Poll backstop"}) {
+		t.Fatalf("INBOX = %q after the poll, want the new message", got)
+	}
 	entry := h.waitActivity(api.ActivityKindPollcaught, func(e api.ActivityEntry) bool {
 		return e.MailboxID != nil && *e.MailboxID == inbox.ID
 	})
@@ -79,14 +88,28 @@ func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 		}
 	}
 
-	// The next 2 polls of the watched mailbox must leave the server's fetch
-	// and search commands alone, and must not record the catch again.
+	// Each subsequent check must publish an idle event with a newer time
+	// and no busy phase before it. Also wait for at least two more SELECTs
+	// so these events cannot pass the test without checking the server.
 	if got := counts.StatusInbox(); got != 0 {
 		t.Fatalf("the watched mailbox got %d STATUS commands, want 0", got)
 	}
 	selects, fetches, searches := counts.Selects(), counts.Fetches(), counts.Searches()
-	waitUntil(t, 10*time.Second, "2 more polls of the watched mailbox", func() bool {
-		return counts.Selects() >= selects+2
+	checks := 0
+	h.waitFor(10*time.Second, "2 more idle checks of the watched mailbox", func(_ api.EventEnvelope, ev api.Event) bool {
+		p, ok := ev.(api.SyncProgress)
+		if !ok || p.Status.AccountID != h.acct {
+			return false
+		}
+		if p.Status.Phase != api.SyncPhaseIdle {
+			t.Fatalf("unchanged watched Inbox poll reported %s, want idle", p.Status.Phase)
+		}
+		if p.Status.LastSyncAt == nil || !p.Status.LastSyncAt.After(*last) {
+			t.Fatalf("unchanged poll check time = %v, want newer than %v", p.Status.LastSyncAt, last)
+		}
+		last = p.Status.LastSyncAt
+		checks++
+		return checks >= 2 && counts.Selects() >= selects+2
 	})
 	if got := counts.Fetches(); got != fetches {
 		t.Fatalf("an unchanged poll fetched: %d fetches, want %d", got, fetches)
@@ -109,6 +132,18 @@ func TestPollRefreshesTheWatchedInbox(t *testing.T) {
 	if got := len(h.subjects(inbox.ID)); got != 1 {
 		t.Fatalf("INBOX holds %d messages after the unchanged polls, want 1", got)
 	}
+
+	// An explicit Get Mail still reports listing and INBOX sync progress,
+	// even though that mailbox hasn't changed since the quiet polls.
+	if err := h.c.Sync().Now(t.Context(), &api.SyncNowParams{AccountID: h.acct}); err != nil {
+		t.Fatal(err)
+	}
+	h.waitPhase(api.SyncPhaseListing)
+	p := h.waitPhase(api.SyncPhaseSyncing)
+	if p.Mailbox == nil || *p.Mailbox != inbox.Path {
+		t.Fatalf("manual Get Mail synced mailbox %v first, want INBOX", p.Mailbox)
+	}
+	h.waitPhase(api.SyncPhaseIdle)
 }
 
 // TestPollStoresAFlagOnlyChangeInTheWatchedInbox covers a flag-only change

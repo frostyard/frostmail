@@ -72,7 +72,7 @@ func newCountedHarness(t *testing.T, mem *imapxtest.Mem) *countedHarness {
 
 func (h *countedHarness) reconcile(t *testing.T) int {
 	t.Helper()
-	n, err := h.a.reconcileCounted(t.Context(), h.cmd, h.mb)
+	n, err := h.a.reconcileCounted(t.Context(), h.cmd, h.mb, false)
 	if err != nil {
 		t.Fatal(err)
 	}

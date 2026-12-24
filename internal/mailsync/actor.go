@@ -466,7 +466,7 @@ func (a *actor) pollPass(ctx context.Context, cmd *imapx.Session, mailboxes []st
 	}
 	for _, mb := range mailboxes {
 		if watched != nil && mb.ID == watched.ID {
-			added, err := a.reconcileCounted(ctx, cmd, mb)
+			added, err := a.reconcileCounted(ctx, cmd, mb, true)
 			if err != nil {
 				return err
 			}
