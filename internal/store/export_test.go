@@ -18,7 +18,7 @@ func TestExportCopiesTheDatabaseWithoutMigratingTheSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := insertAccount(t, d, sampleAccount("a@mailtest.test"))
-	if err := d.Tx(ctx, func(tx *Tx) error { return tx.SetSMTPMaxSize(ctx, a.ID, 10_000_000) }); err != nil {
+	if err := d.Tx(ctx, func(tx *Tx) error { return tx.SetSMTPMaxSize(ctx, a.ID, a.SMTP, 10_000_000) }); err != nil {
 		t.Fatal(err)
 	}
 	oauth := sampleAccount("b@mailtest.test")

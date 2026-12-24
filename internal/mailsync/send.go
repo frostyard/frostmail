@@ -236,7 +236,7 @@ func (a *actor) submit(ctx context.Context, it store.OutboxItem) error {
 	if sizeSeen >= 0 {
 		wctx := context.WithoutCancel(ctx)
 		if saveErr := a.m.db.Tx(wctx, func(tx *store.Tx) error {
-			return tx.SetSMTPMaxSize(wctx, a.acct.ID, sizeSeen)
+			return tx.SetSMTPMaxSize(wctx, a.acct.ID, s, sizeSeen)
 		}); saveErr != nil {
 			a.m.log.Warn("smtp size", "account", a.acct.ID, "err", saveErr)
 		}
