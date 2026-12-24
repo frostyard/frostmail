@@ -267,8 +267,9 @@ The Flatpak runs its own maild.
   and that `FROSTMAIL_UI=nsgo` and `FROSTMAIL_UI=mygo` are each ignored
   with a line on the error output: the start runs the Wails client with
   those arguments, and never a `frostmail-nsgo` or a `frostmail-app`,
-  though the test puts both there. The change of mode has unit tests on its
-  order (`internal/desktop/settings`). The file chooser portal itself needs
+  though the test puts both there. `TestLegacyServerSelectionBlocksBridge`
+  checks refusal with a live local socket and verifies the file is untouched.
+  The file chooser portal itself needs
   the real-desktop checks of plan 0013.
 
 ## Application icon
@@ -353,9 +354,7 @@ GNOME's own dash shows no count.
 - The client calls `Changed` after each change of the count the page
   gives it (`setUnread` in `cmd/frostmail-wails/host.go`), so the count
   follows the same `mailbox.changed` and `account.changed` events as the
-  sidebar. One goroutine reads the count
-  and sends only a count that differs from the last one sent. An ended connection clears the badge; the next
-  maild's mailboxes load.
+  sidebar. One goroutine reads the count and sends only when it changes.
 - When the app's scope ends at a quit, `Close` sends count 0 with
   `count-visible` false. A second instance, which hands its arguments to
   the first and exits, sends nothing.

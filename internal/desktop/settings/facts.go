@@ -10,8 +10,7 @@ import (
 // ServerFacts are the local installation facts. They do not require
 // a running daemon.
 type ServerFacts struct {
-	// Flatpak is true in this app's Flatpak: a change of mode stops or
-	// starts its maild.
+	// Flatpak is true in this app's Flatpak installation.
 	Flatpak bool
 	// LocalData is true when maild's data directory holds a database.
 	LocalData bool

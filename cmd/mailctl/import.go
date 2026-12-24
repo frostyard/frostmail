@@ -98,8 +98,7 @@ type maildStart struct {
 	// start starts maild again: nil on the host, whose service manager does,
 	// and in lodge mode, whose maild runs elsewhere.
 	start startMaildFunc
-	// lodge says that this build uses the maild behind lodge: the imported
-	// accounts wait on this computer until the user chooses the local maild.
+	// lodge means the retired setting is present; do not start the local daemon.
 	lodge bool
 }
 

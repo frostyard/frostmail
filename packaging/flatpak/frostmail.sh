@@ -28,7 +28,7 @@
 # The mode is the one that `maild -mode` prints, from app.json in the config
 # directory: "local" (no lodge key) or "lodge". maild checks it again under
 # its data lock, and that check is the one that counts: this launcher may
-# read "local" and be delayed past a change of mode, and the maild it then
+# read "local" and be delayed past a change to the saved file, and the maild it then
 # starts exits at once.
 #
 # FROSTMAIL_LIBEXEC_DIR, when set, is the directory of frostmail-wails,
