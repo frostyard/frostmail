@@ -40,7 +40,7 @@ func TestSetSMTPMaxSize(t *testing.T) {
 				id = 9999
 			}
 			before := len(*events)
-			err := d.Tx(t.Context(), func(tx *Tx) error { return tx.SetSMTPMaxSize(t.Context(), id, tc.size) })
+			err := d.Tx(t.Context(), func(tx *Tx) error { return tx.SetSMTPMaxSize(t.Context(), id, a.SMTP, tc.size) })
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("SetSMTPMaxSize(%d, %d) = %v, want error %v", id, tc.size, err, tc.wantErr)
 			}
@@ -64,7 +64,7 @@ func TestUpdateAccountSMTPMaxSize(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d, _ := openTest(t)
 			a := insertAccount(t, d, sampleAccount("size@mailtest.test"))
-			if err := d.Tx(t.Context(), func(tx *Tx) error { return tx.SetSMTPMaxSize(t.Context(), a.ID, 10_000_000) }); err != nil {
+			if err := d.Tx(t.Context(), func(tx *Tx) error { return tx.SetSMTPMaxSize(t.Context(), a.ID, a.SMTP, 10_000_000) }); err != nil {
 				t.Fatal(err)
 			}
 			smtp, displayName := a.SMTP, "Renamed"
@@ -96,7 +96,31 @@ func TestUpdateAccountSMTPMaxSize(t *testing.T) {
 			}
 			got, err := d.GetAccount(t.Context(), a.ID)
 			if err != nil || got.SMTPMaxSize != want {
-				t.Errorf("GetAccount SMTPMaxSize = %d, %v; want %d", got.SMTPMaxSize, err, want)
+				t.Fatalf("GetAccount SMTPMaxSize after update = %d, %v; want %d", got.SMTPMaxSize, err, want)
+			}
+			// a.SMTP was captured before the update, as an in-flight submission would do.
+			const seen = 48_000
+			if err := d.Tx(t.Context(), func(tx *Tx) error {
+				return tx.SetSMTPMaxSize(t.Context(), a.ID, a.SMTP, seen)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if a.SMTP == got.SMTP {
+				want = seen
+			}
+			after, err := d.GetAccount(t.Context(), a.ID)
+			if err != nil || after.SMTPMaxSize != want {
+				t.Errorf("GetAccount SMTPMaxSize after write with old settings = %d, %v; want %d", after.SMTPMaxSize, err, want)
+			}
+			const current = 20_000_000
+			if err := d.Tx(t.Context(), func(tx *Tx) error {
+				return tx.SetSMTPMaxSize(t.Context(), a.ID, got.SMTP, current)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			after, err = d.GetAccount(t.Context(), a.ID)
+			if err != nil || after.SMTPMaxSize != current {
+				t.Errorf("GetAccount SMTPMaxSize after write with current settings = %d, %v; want %d", after.SMTPMaxSize, err, current)
 			}
 		})
 	}

@@ -29,6 +29,14 @@ func newSizeDraft(t *testing.T, dataDir string) (*rpctest.Server, *api.Client, *
 	return srv, c, updated
 }
 
+func setSizeForCurrentSMTP(t *testing.T, tx *store.Tx, accountID, size int64) error {
+	a, err := tx.GetAccount(t.Context(), accountID)
+	if err != nil {
+		return err
+	}
+	return tx.SetSMTPMaxSize(t.Context(), a.ID, a.SMTP, size)
+}
+
 func TestDraftSendKnownSMTPSize(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -42,7 +50,7 @@ func TestDraftSendKnownSMTPSize(t *testing.T) {
 			dataDir := t.TempDir()
 			srv, c, dr := newSizeDraft(t, dataDir)
 			if err := srv.DB.Tx(t.Context(), func(tx *store.Tx) error {
-				return tx.SetSMTPMaxSize(t.Context(), dr.AccountID, tc.limit)
+				return setSizeForCurrentSMTP(t, tx, dr.AccountID, tc.limit)
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -89,7 +97,7 @@ func TestDraftSendAttachmentSizeFallback(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := srv.DB.Tx(t.Context(), func(tx *store.Tx) error {
-				if err := tx.SetSMTPMaxSize(t.Context(), dr.AccountID, limit); err != nil {
+				if err := setSizeForCurrentSMTP(t, tx, dr.AccountID, limit); err != nil {
 					return err
 				}
 				// Inflate only the recorded size to exercise the attachment sum cheaply.
@@ -120,7 +128,7 @@ func TestOutboxRescheduleKnownSMTPSize(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := srv.DB.Tx(t.Context(), func(tx *store.Tx) error {
-		return tx.SetSMTPMaxSize(t.Context(), dr.AccountID, 1_000)
+		return setSizeForCurrentSMTP(t, tx, dr.AccountID, 1_000)
 	}); err != nil {
 		t.Fatal(err)
 	}

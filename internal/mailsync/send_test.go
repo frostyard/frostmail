@@ -177,7 +177,11 @@ func TestSendRemembersSMTPMaxSize(t *testing.T) {
 			h := newSendHarness(t, 0)
 			h.smtp.SetMaxSize(tc.limit)
 			if err := h.srv.DB.Tx(t.Context(), func(tx *store.Tx) error {
-				return tx.SetSMTPMaxSize(t.Context(), h.acct, 1_000_000)
+				a, err := tx.GetAccount(t.Context(), h.acct)
+				if err != nil {
+					return err
+				}
+				return tx.SetSMTPMaxSize(t.Context(), a.ID, a.SMTP, 1_000_000)
 			}); err != nil {
 				t.Fatal(err)
 			}

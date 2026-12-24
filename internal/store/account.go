@@ -270,13 +270,16 @@ func (t *Tx) DeleteAccount(ctx context.Context, id int64) error {
 	return t.Emit(ctx, api.AccountChanged{ID: id, Deleted: true})
 }
 
-// SetSMTPMaxSize saves the server's SIZE without an API event. A missing
-// account is harmless: it can be removed while a message is sent.
-func (t *Tx) SetSMTPMaxSize(ctx context.Context, accountID, size int64) error {
+// SetSMTPMaxSize saves the server's SIZE without an API event, only if
+// the account still has the SMTP settings used for the submission. A missing
+// account or changed settings make this a no-op.
+func (t *Tx) SetSMTPMaxSize(ctx context.Context, accountID int64, smtp ServerConfig, size int64) error {
 	if size < 0 {
 		return errors.New("smtp max size must not be negative")
 	}
-	if _, err := t.ExecContext(ctx, `UPDATE accounts SET smtp_max_size = ? WHERE id = ?`, size, accountID); err != nil {
+	if _, err := t.ExecContext(ctx, `UPDATE accounts SET smtp_max_size = ?
+		WHERE id = ? AND smtp_host = ? AND smtp_port = ? AND smtp_tls = ? AND smtp_username = ?`,
+		size, accountID, smtp.Host, smtp.Port, smtp.TLS, smtp.Username); err != nil {
 		return fmt.Errorf("set smtp max size: %w", err)
 	}
 	return nil
