@@ -46,6 +46,6 @@ The user wants that integrated feel. Frostmail's look stays Mail.app's
 
 ## References
 
-- Shapes: [design/pim.md](../design/pim.md), [design/app.md](../design/app.md),
+- Shapes: [design/pim.md](../design/pim.md), [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md),
   [specs/ui.md](../specs/ui.md)
 - Builds on: [ADR-0009](0009-ui-architecture.md)

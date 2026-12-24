@@ -10,7 +10,7 @@ Shortcuts use Ctrl where Mail.app uses ⌘ and Alt where it uses ⌥ or ⌃⌘.
 
 These tokens and the components named in this spec are the React UI's
 (`cmd/frostmail-wails/frontend`), which is the Linux desktop's client
-([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)) . [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md) defines the desktop target.
+([ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md)). [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md) defines the desktop target.
 
 `frontend/src/styles/app.css` imports `tokens.css`, `accents.css`, and
 `theme.css` from [`frontend/src/ui`](../../cmd/frostmail-wails/frontend/src/ui/README.md)

@@ -19,7 +19,7 @@ What the app can reach:
   the app's own DOM.
 - In lodge's web build, an HTML body loads from lodge's content origin
   in a frame with no same-origin access
-  ([specs/lodge-app.md](../specs/lodge-app.md)): the app cannot read its
+  ([specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md)): the app cannot read its
   selection.
 - maild builds a reply's quote (`internal/compose`) from the sanitized
   rendering, and the app never sends maild HTML to put in a draft.

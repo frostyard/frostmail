@@ -33,8 +33,8 @@ maintain the copied code. The Flatpak still takes the prebuilt UI.
 ## References
 
 - Shapes: [the desktop design](../design/desktop.md#the-wails-client),
-  [the app in Lodge](../design/app.md#the-build),
+  [the app in Lodge](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md#the-build),
   [UI tokens](../specs/ui.md#tokens), and
-  [the Lodge web build](../specs/lodge-app.md#the-web-build).
+  [the Lodge web build](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#the-web-build).
 - Builds on: [ADR-0066](0066-draw-the-desktop-app-in-a-wails-window.md),
   [ADR-0068](0068-serve-the-react-ui-as-lodges-mail-app.md).

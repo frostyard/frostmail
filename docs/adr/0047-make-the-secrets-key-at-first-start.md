@@ -1,6 +1,6 @@
 # 0047 — The .deb makes the secrets key at first start
 
-- **Status:** Accepted (Brian, 2026-10-27: core plan 0010, Phase 3 brief, point (b))
+- **Status:** Superseded by [0076](0076-remove-the-server-build.md)
 - **Date:** 2026-10-28
 
 ## Context
@@ -86,7 +86,7 @@ The .deb ships `frostmail-secrets-key.service`, a oneshot:
 - Amends: [ADR-0044](0044-seal-the-servers-secrets-with-a-systemd-credential.md)
   (the install seals once; the extra install step)
 - Builds on: [ADR-0041](0041-maild-runs-as-a-lodge-app.md)
-- Shapes: [specs/lodge-app.md](../specs/lodge-app.md),
+- Shapes: [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md),
   [design/accounts.md](../design/accounts.md#secrets)
 - Core: [plan 0010](https://github.com/frostyard/core/blob/main/docs/plans/0010-suite-packaging.md) (Phase 3 brief, point (b)),
   [ADR-0058](https://github.com/frostyard/core/blob/main/docs/adr/0058-ship-suite-desktop-apps-as-flatpaks-and-services-as-sysexts.md),

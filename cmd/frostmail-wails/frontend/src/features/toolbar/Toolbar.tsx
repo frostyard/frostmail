@@ -140,7 +140,7 @@ export interface ToolbarProps {
   narrow?: ToolbarNarrow;
   /** Minimize, Maximize and Close; only the desktop app's windows have them (default true). */
   windowControls?: boolean;
-  /** Draw the Commands button; the web build's (default false). */
+  /** Draw the optional Commands button (default false). */
   palette?: boolean;
   flagNames?: readonly string[];
   mode?: "mail" | "people" | "calendar" | "tasks";

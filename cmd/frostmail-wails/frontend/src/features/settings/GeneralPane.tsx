@@ -33,7 +33,7 @@ export interface GeneralPaneProps {
    * panel does, or while the choice is on and can be turned off.
    */
   tray?: { on: boolean; hosted: boolean; onChange: (on: boolean) => void };
-  /** In the desktop app: the Text size row (P-957). The web build keeps its own text size. */
+  /** Show the desktop Text size row (P-957). */
   textSize?: boolean;
 }
 

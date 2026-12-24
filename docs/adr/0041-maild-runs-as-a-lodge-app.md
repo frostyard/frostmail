@@ -1,8 +1,6 @@
 # 0041 — maild runs as a lodge app
 
-- **Status:** Accepted (2026-10-21); amended in part by
-  [0046](0046-the-desktop-flatpak-carries-its-own-maild.md);
-  superseded in part by [0075](0075-use-only-the-local-mail-daemon.md) for the desktop app’s server connection only
+- **Status:** Superseded by [0076](0076-remove-the-server-build.md)
 - **Date:** 2026-10-18
 
 ## Context
@@ -218,7 +216,7 @@ machine reaches neither maild's disk nor its loopback.
 
 ## References
 
-- Shapes: [specs/lodge-app.md](../specs/lodge-app.md), [plan 0011](../plans/0011-m8-mail-in-lodge.md), [design/overview.md](../design/overview.md), [design/rendering.md](../design/rendering.md), [design/desktop.md](../design/desktop.md), [specs/rpc-protocol.md](../specs/rpc-protocol.md)
+- Shapes: [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md), [plan 0011](../plans/0011-m8-mail-in-lodge.md), [design/overview.md](../design/overview.md), [design/rendering.md](../design/rendering.md), [design/desktop.md](../design/desktop.md), [specs/rpc-protocol.md](../specs/rpc-protocol.md)
 - Builds on: [ADR-0002](0002-daemon-and-thin-clients.md), [ADR-0005](0005-html-mail-rendering.md), [ADR-0011](0011-sign-in-and-credentials.md), [ADR-0013](0013-app-as-a-local-flatpak.md), [ADR-0014](0014-images-embedded-in-the-reader-frame.md), [ADR-0036](0036-reader-links-open-as-new-window-requests.md), [ADR-0037](0037-fetch-what-the-reader-shows.md), [ADR-0038](0038-windows-as-a-second-platform.md); frostyard/core [ADR-0057](https://github.com/frostyard/core/blob/main/docs/adr/0057-run-first-party-apps-behind-lodge.md)
 - lodge: [ADR-0003](https://github.com/frostyard/lodge/blob/main/docs/adr/0003-lodge-is-the-only-process-on-the-network.md) to [ADR-0010](https://github.com/frostyard/lodge/blob/main/docs/adr/0010-untrusted-bytes-come-from-a-second-node.md), [the app contract](https://github.com/frostyard/lodge/blob/main/docs/specs/app-contract.md), [lodge-http](https://github.com/frostyard/lodge/blob/main/docs/specs/lodge-http.md), [lodge-client](https://github.com/frostyard/lodge/blob/main/docs/specs/lodge-client.md), [roadmap Phase 4](https://github.com/frostyard/lodge/blob/main/docs/plans/0001-roadmap.md#phase-4--mail-in-lodge)
 - Model: frostnotes' [ADR-0026](https://github.com/frostyard/frostnotes/blob/main/docs/adr/0026-notesd-runs-as-a-lodge-app.md)

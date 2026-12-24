@@ -23,7 +23,7 @@ export interface SettingsPaneState {
 /** useSettingsPane is the settings window's store. */
 export const useSettingsPane = create<SettingsPaneState>((set) => ({
   // The shell's initialization script names the pane the opener asked for
-  // (app/src-tauri, open_settings).
+  // (cmd/frostmail-wails).
   pane: paneFrom(window.__frostmailSettingsPane) ?? "accounts",
   setPane: (pane) => set({ pane }),
 }));

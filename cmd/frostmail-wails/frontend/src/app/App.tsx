@@ -64,8 +64,8 @@ export function App(props: { connect: Connect }) {
   const target = composeTarget();
   const event = editorTarget();
   const settings = isSettingsWindow();
-  // Tauri creates windows hidden; show this one now that it has rendered,
-  // so it never flashes WebKit's blank white page (src-tauri main.rs).
+  // Wails starts this window hidden; show it once the page has rendered
+  // instead of flashing WebKit's blank page.
   useEffect(() => {
     if (isDesktop()) void getCurrentWindow().show();
   }, []);

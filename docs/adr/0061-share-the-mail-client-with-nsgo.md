@@ -28,8 +28,8 @@ Extending each existing frontend independently retains separate implementations 
 
 ## References
 
-- [App design](../design/app.md)
+- [App design](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md)
 - [Native desktop](0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md)
 - [Rendering](../design/rendering.md)
-- [Lodge app contract](../specs/lodge-app.md)
+- [Lodge app contract](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md)
 - [The client's look and the kit's home](0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md)

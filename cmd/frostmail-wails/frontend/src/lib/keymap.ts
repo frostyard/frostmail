@@ -287,9 +287,7 @@ export interface PaletteItem {
   reason?: string;
 }
 
-/** PaletteOptions says what the build lacks: the web build leaves Ctrl+F
- *  to the browser, whose find reaches the reader's frame, so its palette
- *  lists no Find in Message (ADR-0052). */
+/** PaletteOptions can omit Find in Message when using native browser find. */
 export interface PaletteOptions {
   web?: boolean;
 }

@@ -1,6 +1,6 @@
 # 0057 — Name cached draft images on Lodge's content route
 
-- **Status:** Proposed
+- **Status:** Superseded by [0076](0076-remove-the-server-build.md)
 - **Date:** 2026-11-11
 
 ## Context
@@ -37,5 +37,5 @@ Existing message-part loading keeps its current RPC and behavior.
 
 ## References
 
-- Shapes: [Lodge app spec](../specs/lodge-app.md).
+- Shapes: [Lodge app spec](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md).
 - Builds on: [ADR-0041](0041-maild-runs-as-a-lodge-app.md).

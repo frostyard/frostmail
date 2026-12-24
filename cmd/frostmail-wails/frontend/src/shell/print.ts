@@ -3,7 +3,7 @@ import { invoke, isDesktop } from "./core";
 
 /**
  * printPage prints the window's page. When the desktop shell does not
- * handle the request (or in the web build), the web view prints the page.
+ * handle the request, the page falls back to window.print().
  */
 export function printPage(): void {
   if (!isDesktop()) {

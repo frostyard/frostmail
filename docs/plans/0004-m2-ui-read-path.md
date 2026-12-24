@@ -30,7 +30,7 @@ desktop.
 ## Phase 1 — Contracts and foundations (planner)
 
 - [x] ADR-0009, [specs/ui.md](../specs/ui.md),
-  [design/app.md](../design/app.md), [design/rendering.md](../design/rendering.md).
+  [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md), [design/rendering.md](../design/rendering.md).
 - [x] Schema additions, store and engine stubs; cards T-0024, T-0025.
 - [x] App foundation: dependencies (Tailwind, zustand, react-virtual, Lucide,
   Inter, Testing Library, happy-dom, Biome), `tokens.css`, `make ui-check`,
@@ -159,7 +159,7 @@ every relationship the contract names.
 
 ## References
 
-- Implements: [specs/ui.md](../specs/ui.md), [design/app.md](../design/app.md),
+- Implements: [specs/ui.md](../specs/ui.md), [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md),
   [design/rendering.md](../design/rendering.md)
 - Rationale: [ADR-0009](../adr/0009-ui-architecture.md),
   [ADR-0005](../adr/0005-html-mail-rendering.md)

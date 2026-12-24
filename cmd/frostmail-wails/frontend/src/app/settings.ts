@@ -1,7 +1,5 @@
-// Opening the settings window (docs/specs/settings-ui.md, Window). In the
-// app it is the Tauri window labeled settings, which learns its role from
-// an initialization script; in a browser (the dev gateway) it opens in a new
-// tab at #/settings.
+// Opening the Wails settings window (docs/specs/settings-ui.md, Window).
+// The window labeled settings learns its role from an initialization script.
 
 import { invoke, isDesktop } from "../shell/core";
 import { type SettingsPane, useSettingsPane } from "./settingsPane";

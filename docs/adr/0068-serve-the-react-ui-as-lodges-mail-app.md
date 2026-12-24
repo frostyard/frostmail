@@ -1,6 +1,6 @@
 # 0068 — Serve the React UI as Lodge's mail app
 
-- **Status:** Accepted (Brian, 2026-12-03)
+- **Status:** Superseded by [0076](0076-remove-the-server-build.md)
 - **Date:** 2026-12-03
 
 ## Context
@@ -26,7 +26,7 @@ What is known about the React UI and Lodge:
 
 - **It was Lodge's mail app until 2026-11-26,** built from `app/` by `vite
   build --base /app/mail/`
-  ([specs/lodge-app.md](../specs/lodge-app.md#the-web-build) held its
+  ([specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#the-web-build) held its
   contract).
 - **The restored UI keeps its Lodge code.** A build in Vite's mode `lodge`
   sets `IN_LODGE` (`src/lodge/lodge.ts`): the page connects to the shell
@@ -142,8 +142,8 @@ the candidate's commit (`release.yml`), with another web build inside.
 
 ## References
 
-- Shapes: [specs/lodge-app.md](../specs/lodge-app.md#the-web-build),
-  [design/app.md](../design/app.md),
+- Shapes: [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#the-web-build),
+  [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md),
   [plan 0021](../plans/0021-the-react-ui-in-lodge.md)
 - Builds on: [ADR-0066](0066-draw-the-desktop-app-in-a-wails-window.md),
   [ADR-0067](0067-the-flatpak-takes-the-ui-as-built-files.md),

@@ -11,7 +11,7 @@ waiting on the user, and waiting on others
   capture.
 - **What it builds on:** [plan 0011](0011-m8-mail-in-lodge.md)'s Phase 5,
   which made `/mcp/mail`, its scope and its tools.
-- **The contract:** [specs/lodge-app.md](../specs/lodge-app.md#calendar-tasks-and-contacts).
+- **The contract:** [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#calendar-tasks-and-contacts).
 
 Status: **done** (2026-10-21). Phase 1 (ADR-0042 accepted) and Phase 5 (the
 live check over lodge's agent socket) are recorded in
@@ -51,7 +51,7 @@ Porter's design:
 ## Phase 1 — The decision and the contract (planner, small)
 
 - [ADR-0042](../adr/0042-agents-get-calendar-task-and-contact-tools.md)
-- [specs/lodge-app.md](../specs/lodge-app.md#calendar-tasks-and-contacts):
+- [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#calendar-tasks-and-contacts):
   - the methods agents gain, and their scope;
   - the rules for `thread.awaitingReply` and `thread.awaitingOthers`;
   - the tools, with their inputs, answers and limits.
@@ -262,7 +262,7 @@ Porter's design:
 
 ## References
 
-- Implements: [specs/lodge-app.md](../specs/lodge-app.md#calendar-tasks-and-contacts), [ADR-0042](../adr/0042-agents-get-calendar-task-and-contact-tools.md)
+- Implements: [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#calendar-tasks-and-contacts), [ADR-0042](../adr/0042-agents-get-calendar-task-and-contact-tools.md)
 - Context: [design/pim.md](../design/pim.md), [ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md), [ADR-0025](../adr/0025-maild-keeps-send-later-remind-me-and-undo-send.md), [ADR-0028](../adr/0028-mute-and-block-in-maild-undo-in-the-app.md)
 - Model: [plan 0011](0011-m8-mail-in-lodge.md)'s Phase 5
 - lodge: [ADR-0006](https://github.com/frostyard/lodge/blob/main/docs/adr/0006-agents-reach-each-app-through-its-own-mcp-endpoint.md), [ADR-0014](https://github.com/frostyard/lodge/blob/main/docs/adr/0014-agents-on-lodges-host-use-a-local-agent-socket.md)

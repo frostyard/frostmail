@@ -1,7 +1,6 @@
 // Opening drafts in compose windows (docs/specs/compose-ui.md, Entry
-// points). In the app each draft gets its own Tauri window, labeled
-// compose-<id>, which learns its draft from an initialization script; in a
-// browser (the dev gateway) it opens in a new tab at #/compose/<id>.
+// points). The Wails window labeled compose-<id> learns its draft from
+// an initialization script.
 
 import { type Client, type DraftCreateParams, type DraftKind, ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";

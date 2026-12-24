@@ -71,8 +71,8 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
     if (!el) return;
     let observer: ResizeObserver | undefined;
     let page: Document | null = null;
-    // Browsers (the dev gateway) run these listeners; WebKitGTK does not, and
-    // its links reach the shell as new-window requests instead.
+    // WebKitGTK does not run these listeners in the sandboxed frame.
+    // Links reach the desktop shell as new-window requests instead.
     const onClick = (e: MouseEvent) => {
       // Cancel every navigation; only links open, outside the app.
       e.preventDefault();

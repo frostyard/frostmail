@@ -7,7 +7,7 @@ side of [lodge's roadmap Phase 4](https://github.com/frostyard/lodge/blob/main/d
 and depends on lodge's Phases 1 (the kit) and 2 (lodge v1). It runs after
 [M7](0010-m7-microsoft-and-windows.md) in the [roadmap](0002-roadmap.md),
 and leaves the friend's Windows install on its local maild.
-The contract is [specs/lodge-app.md](../specs/lodge-app.md).
+The contract is [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md).
 
 Status (2026-11-15):
 - **Phase 1 is done.** The user accepted ADR-0041 on 2026-10-21.
@@ -90,7 +90,7 @@ lodge's decisions that shape mail's side (the lodge program, 2026-10-18):
 
 ## Phase 1 — The decision and the contract (planner, small)
 
-- [ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md), [specs/lodge-app.md](../specs/lodge-app.md)
+- [ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md), [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md)
   and this plan, cross-linked with the design docs and lodge's.
 - **Done when:** the three are indexed in [docs/README.md](../README.md),
   and the roadmap names M8.
@@ -334,7 +334,7 @@ and the desktop's maild stops.
     [`scripts/seal-mail-secrets.sh`](../../scripts/seal-mail-secrets.sh)
     (dry run by default, `--apply`, `--rollback`; tested in
     `scripts/seal_test.go`; #118), and the move script accepts `sealed`;
-  - [specs/lodge-app.md](../specs/lodge-app.md) and
+  - [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md) and
     [design/accounts.md](../design/accounts.md#secrets) match.
 
   [ADR-0047](../adr/0047-make-the-secrets-key-at-first-start.md) adds
@@ -422,7 +422,7 @@ and the desktop's maild stops.
 
 ## References
 
-- Implements: [specs/lodge-app.md](../specs/lodge-app.md), [ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md)
-- Context: [design/overview.md](../design/overview.md#behind-lodge), [design/rendering.md](../design/rendering.md), [design/desktop.md](../design/desktop.md), [design/app.md](../design/app.md)
+- Implements: [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md), [ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md)
+- Context: [design/overview.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/overview.md#behind-lodge), [design/rendering.md](../design/rendering.md), [design/desktop.md](../design/desktop.md), [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md)
 - lodge: [roadmap](https://github.com/frostyard/lodge/blob/main/docs/plans/0001-roadmap.md), [app contract](https://github.com/frostyard/lodge/blob/main/docs/specs/app-contract.md), [lodge-http](https://github.com/frostyard/lodge/blob/main/docs/specs/lodge-http.md), [lodge-client](https://github.com/frostyard/lodge/blob/main/docs/specs/lodge-client.md)
 - Model: frostnotes' [plan 0006](https://github.com/frostyard/frostnotes/blob/main/docs/plans/0006-m4-notes-inside-lodge.md)

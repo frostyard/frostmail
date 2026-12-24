@@ -2,7 +2,7 @@
 // People; ADR-0032): each module keeps its own list of the restores its
 // writes returned, newest last, and Ctrl+Z restores the newest. Writes in
 // another window (the event editor) announce their restores to the main
-// window: a Tauri event there, a BroadcastChannel message in a browser.
+// window through a Wails event.
 
 import { create } from "zustand";
 import { withNotify } from "../lib/notify";

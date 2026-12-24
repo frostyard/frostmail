@@ -85,7 +85,7 @@ sanitizer.
 
 ## References
 
-- Shapes: [design/app.md](../design/app.md) (Reader)
+- Shapes: [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md) (Reader)
 - Builds on: [ADR-0005](0005-html-mail-rendering.md),
   [ADR-0013](0013-app-as-a-local-flatpak.md)
 - Related: [ADR-0041](0041-maild-runs-as-a-lodge-app.md) (links in lodge's reader page)

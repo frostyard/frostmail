@@ -141,9 +141,12 @@ The Flatpak runs its own maild.
   starts the Wails client.
 - **Legacy server selection.** `maild -check-desktop-config` checks `app.json`.
   If it still selects a server, the launcher opens the window to explain how
-  to opt into local mail, without starting or replacing maild. A directly
-  started Flatpak maild also checks under its data lock before opening the
-  database. Neither the shell nor maild changes this file.
+  to opt into local mail, without starting or replacing maild. A malformed
+  or unreadable file also blocks launcher-side daemon startup; a normal
+  launch still opens the window to show the error. A preflight timeout is
+  inconclusive, so the launcher can continue. In every case a new Flatpak
+  maild checks under its data lock before opening the database. Neither
+  the launcher nor maild changes this file.
 - **Paths.** The socket is
   `$XDG_RUNTIME_DIR/app/org.frostyard.Frostmail/frostmail/maild.sock`, the one
   directory Flatpak shares between the app's sandboxes (`FROSTMAIL_SOCKET`

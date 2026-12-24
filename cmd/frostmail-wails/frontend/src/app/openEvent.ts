@@ -2,8 +2,7 @@
 // editor window). In the app each event gets its own Wails window, labeled
 // event-<id> (event-<id>-<occurrence> for one occurrence of a series,
 // event-new-<n> for a new event), which learns what it edits from an
-// initialization script; in a browser (the dev gateway) it opens in a new
-// tab at #/event/<id>?recurrenceId=… or #/event/new?….
+// initialization script.
 
 import { addDays, instantAt, zoned } from "../lib/calendarDates";
 import { maildKey } from "../rpc/transport/wails";

@@ -92,7 +92,7 @@ rule 2).
 ## References
 
 - Shapes: [plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md),
-  [design/app.md](../design/app.md)
+  [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md)
 - Builds on: [ADR-0061](0061-share-the-mail-client-with-nsgo.md),
   [ADR-0054](0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md)
 - frostui: `docs/specs/frostyard-theme.md`, and the kit's own ADR and spec

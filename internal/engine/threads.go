@@ -34,9 +34,6 @@ func (t threads) Messages(ctx context.Context, p *api.ThreadMessagesParams) ([]a
 	return out, nil
 }
 
-// The waiting queries use the same rules as local mail views.
-// waiting on a reply, by fixed rules over what it stores.
-
 // noReplyParts are the local parts of senders nobody answers.
 var noReplyParts = []string{"noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster"}
 
