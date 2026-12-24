@@ -114,12 +114,14 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 		}
 		return errDraftCopyDeferred
 	}
-	deleteUIDs, err := a.proveCopyIn(ctx, cmd, p)
+	deleteUIDs, sawCandidate, err := a.proveCopyIn(ctx, cmd, p)
 	if err != nil {
 		return err
 	}
 	if len(deleteUIDs) == 0 {
-		a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
+		if sawCandidate {
+			a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
+		}
 		return nil
 	}
 	if err := cmd.StoreFlags(ctx, deleteUIDs, []string{`\Deleted`}, nil); err != nil {
@@ -142,22 +144,26 @@ func (a *actor) replayDeleteCopy(ctx context.Context, cmd conn, op store.Op) err
 // proveCopyIn proves the copy in the selection cmd has, and returns every UID
 // that is that save's copy: the recorded UID when it proves, and every exact
 // match of the tag search. Each is proven on its own, by its single
-// Message-ID and its single tag (ADR-0065). A refusal in a healthy session
-// is errDraftCopyDeferred; any other error is returned as it came.
-func (a *actor) proveCopyIn(ctx context.Context, cmd conn, p deleteCopyOp) ([]uint32, error) {
+// Message-ID and its single tag (ADR-0065). The bool reports whether FETCH
+// or SEARCH returned any results, even if ambiguous: only empty results
+// confirm absence. A refusal in a healthy session is errDraftCopyDeferred;
+// any other error is returned as it came.
+func (a *actor) proveCopyIn(ctx context.Context, cmd conn, p deleteCopyOp) ([]uint32, bool, error) {
 	fetch, ok := cmd.(copyHeaders)
 	if !ok {
-		return nil, errors.New("mailsync: the connection cannot fetch copy headers")
+		return nil, false, errors.New("mailsync: the connection cannot fetch copy headers")
 	}
 	matches := map[uint32]bool{}
+	sawCandidate := false
 	if p.UID != 0 {
 		headers, err := fetch.FetchCopyHeaders(ctx, []uint32{p.UID})
 		if err != nil {
 			if imapx.IsServerError(err) {
-				return nil, errDraftCopyDeferred
+				return nil, false, errDraftCopyDeferred
 			}
-			return nil, err
+			return nil, false, err
 		}
+		sawCandidate = len(headers) > 0
 		for _, h := range headers {
 			if h.UID == p.UID && provenCopy(h, p) {
 				matches[h.UID] = true
@@ -167,16 +173,16 @@ func (a *actor) proveCopyIn(ctx context.Context, cmd conn, p deleteCopyOp) ([]ui
 	uids, err := cmd.SearchHeader(ctx, "X-Frostmail-Copy", p.Tag)
 	if err != nil {
 		if imapx.IsServerError(err) {
-			return nil, errDraftCopyDeferred
+			return nil, false, errDraftCopyDeferred
 		}
-		return nil, err
+		return nil, false, err
 	}
 	headers, err := fetch.FetchCopyHeaders(ctx, uids)
 	if err != nil {
 		if imapx.IsServerError(err) {
-			return nil, errDraftCopyDeferred
+			return nil, false, errDraftCopyDeferred
 		}
-		return nil, err
+		return nil, false, err
 	}
 	searched := make(map[uint32]bool, len(uids))
 	for _, uid := range uids {
@@ -189,7 +195,7 @@ func (a *actor) proveCopyIn(ctx context.Context, cmd conn, p deleteCopyOp) ([]ui
 			matches[h.UID] = true
 		}
 	}
-	return sortedCopyUIDs(matches), nil
+	return sortedCopyUIDs(matches), sawCandidate || len(uids) > 0 || len(headers) > 0, nil
 }
 
 // replayDeleteCopyGmail proves the copy in its folder, moves every proven
@@ -223,11 +229,15 @@ func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCop
 		}
 	}
 	var dests []uint32
+	// A missing source path might have been renamed. Keep the existing
+	// fallback warning unless the source selection found nothing at all.
+	warnSource := sourceGone
 	if !sourceGone {
-		matches, err := a.proveCopyIn(ctx, cmd, p)
+		matches, sawCandidate, err := a.proveCopyIn(ctx, cmd, p)
 		if err != nil {
 			return err
 		}
+		warnSource = sawCandidate
 		if len(matches) > 0 {
 			moved, err := cmd.Move(ctx, matches, trash.Path)
 			if err != nil {
@@ -249,7 +259,7 @@ func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCop
 			}
 		}
 	}
-	return a.finishGmailTrash(ctx, cmd, p, trash.Path, dests)
+	return a.finishGmailTrash(ctx, cmd, p, trash.Path, dests, warnSource)
 }
 
 // finishGmailTrash proves the copies the MOVE put in Trash and deletes them
@@ -257,7 +267,9 @@ func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCop
 // every exact match of a tag search (ADR-0065). The tag search always runs,
 // so a lost MOVE reply, a MOVE without COPYUID and a partial MOVE are all
 // finished. A copy that is not proven stays in Trash and is recorded as kept.
-func (a *actor) finishGmailTrash(ctx context.Context, cmd conn, p deleteCopyOp, trashPath string, dests []uint32) error {
+// With no Trash candidates, warn only if the source did not confirm absence
+// (including when this attempt moved a copy but did not find it in Trash).
+func (a *actor) finishGmailTrash(ctx context.Context, cmd conn, p deleteCopyOp, trashPath string, dests []uint32, warnSource bool) error {
 	sel, err := cmd.Select(ctx, trashPath)
 	if err != nil {
 		if !imapx.IsServerError(err) {
@@ -330,7 +342,7 @@ func (a *actor) finishGmailTrash(ctx context.Context, cmd conn, p deleteCopyOp, 
 		if len(candidates) > 0 {
 			// A copy in Trash did not prove: it stays there.
 			a.keptCopy(ctx, trashPath, api.DraftCopyKeptReasonNotproven)
-		} else {
+		} else if warnSource || len(uids) > 0 {
 			a.keptCopy(ctx, p.Path, api.DraftCopyKeptReasonNotproven)
 		}
 		return nil
