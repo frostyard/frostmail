@@ -168,7 +168,7 @@ window.
   (every recipient field, also in Redirect and the event editor's
   invitees) and the link bar's URL are never checked
   (`spellcheck="false"`): addresses and URLs are not words.
-- In the lodge web build and in WebView2 on Windows, the browser checks
+- In the lodge web build, the browser checks
   the fields that the attributes allow, in the languages the browser or the
   system names.
 - WebKitGTK on Linux checks nothing until the app turns it on: the shell

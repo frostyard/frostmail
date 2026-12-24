@@ -58,8 +58,6 @@ directory, `build/lodge-ui/apps/mail`, for the browser test; CI's job
 checks. The job keeps the name the loader's job had: `make ui-check`
 went with the loader.
 
-`app/` holds only `app/notify`, the Windows toast notifier (Rust).
-
 ## The UI in Lodge's frame
 
 What `IN_LODGE` changes, in `src/`:

@@ -316,8 +316,7 @@ master records the token names and values in a comment.
 Edit `packaging/icons/icon.svg`, then run `python3 scripts/render-icons.py`
 with PyGObject, librsvg and GdkPixbuf installed. Commit the master and all three
 rendered RGBA PNGs (32, 128 and 512 pixels). Inspect them at native size on
-light and dark backgrounds. The Windows installer and the Flatpak share
-these PNGs; rebuilding and reinstalling the app updates the
+light and dark backgrounds. The Flatpak uses these PNGs; rebuilding and reinstalling the app updates the
 desktop icon.
 
 ## Notifications
@@ -356,10 +355,8 @@ desktop icon.
     where `message.delete` would erase it. Each of Archive and Trash is
     offered only when the account has its mailbox, and does nothing
     without it.
-  - Only maild's D-Bus notifications have the buttons. A Windows toast has
-    none: its activation is a `frostmail-toast:` URI that any program the
-    user runs may send, so it only opens. The notes a client shows for a
-    maild behind lodge (`message.announced`) have none either.
+  - Only maild's D-Bus notifications have the buttons. The notes a
+    client shows for a maild behind lodge (`message.announced`) have none.
 - In the Flatpak, `frostmail --background` names
   `/app/libexec/frostmail-open` in its maild's `FROSTMAIL_APP` (unless the
   user set one), so a click runs `flatpak-spawn --latest-version frostmail
@@ -429,13 +426,9 @@ GNOME's own dash shows no count.
   manifest's two `--talk` names: `dbus-monitor` on the bus behind the proxy
   saw the signal with its URI, `count` 3 and `count-visible` true, and a
   call to a name the proxy does not allow failed with `ServiceUnknown`.
-- On Windows the count lies over the app's taskbar button, where the
-  client draws it ([On Windows' desktop](#on-windows-desktop)).
-
 ## Tray icon
 
-While the app runs, it shows an icon in the panel's tray (the notification
-area on Windows), on Wails' tray (`startTray` in
+While the app runs, it shows an icon in the panel's tray, on Wails' tray (`startTray` in
 `cmd/frostmail-wails/host.go`;
 [ADR-0060](../adr/0060-close-to-the-tray-is-an-opt-in-setting.md)).
 
@@ -490,191 +483,9 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   below the root sized in `vh`, or positioned against the viewport, still
   takes the viewport's height.
 
-## Windows
+<a id="windows"></a>
 
-ADR-0038; plan 0010's Phase 4 builds maild's side, and Phase 5 the app,
-the notifier and the installer.
-
-- **Builds:** `make build-windows` cross-compiles `maild.exe`, a GUI
-  program (`-H windowsgui`) so that no console window opens at sign-in,
-  and `mailctl.exe`, a console program, into `build/windows/`.
-- **Starting at sign-in:** `maild -autostart on` names the running
-  executable in the per-user Run key
-  (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value
-  `Frostmail`), and `-autostart off` removes it. The installer calls it;
-  the app starts maild when it is not running. maild is not a service: it
-  is per user, like its secrets and its pipe.
-- **One maild:** a second maild finds the user's pipe taken and exits.
-- **Where things are:** the installer puts the app and its sidecars in
-  `%LOCALAPPDATA%\Programs\Frostmail`; maild keeps its database, blobs,
-  sealed secrets and logs in `%LOCALAPPDATA%\Frostmail\Data` and decoded
-  parts in `Cache` beside it, so an install never touches them. The
-  Wails client's web views keep their data in `WebView2`, in that folder
-  too.
-- **Logs:** `%LOCALAPPDATA%\Frostmail\Data\logs\maild.log`, rotated at
-  start past 10 MB (one old file kept), and stderr too when maild has a
-  console.
-- **Notifications:** maild runs `frostmail-notify.exe`, from beside
-  `maild.exe` or `FROSTMAIL_NOTIFIER`, once per change, with one JSON
-  object on stdin:
-  - `{"op":"show","tag":…,"group":…,"title":…,"body":…}`, with `"open":
-    <message id>` for mail and `"reminder": <calendar.reminders id>` for a
-    reminder, shows a toast, replacing one with the same tag and group;
-  - `{"op":"remove","tag":…,"group":…}` removes one.
-
-  Mail goes in group `mail`, with tag `m<message id>`, or `a<account id>`
-  for a group note, which the next replaces. Reminders go in group
-  `reminders` with tag `r` and a hash of the reminder's id, since a tag
-  holds at most 64 characters. maild without the notifier sends no
-  notifications.
-
-  The notifier (`app/notify`, Rust with WinRT) posts toasts under the
-  AppUserModelID `org.frostyard.Frostmail`, which Windows knows from the
-  Start Menu shortcut and the installer's
-  `HKCU\Software\Classes\AppUserModelId` key. Every activation is a
-  `frostmail-toast:` URI, which the installer registers for the user as
-  `frostmail-notify.exe --activate "%1"`, so a click works whether or not
-  anything of Frostmail's is running:
-  - a mail toast is `frostmail-toast:open?message=<id>`, and a group note
-    `frostmail-toast:open`, which run `frostmail.exe --open-message <id>`
-    (or `frostmail.exe`) from beside the notifier, or `FROSTMAIL_APP`;
-  - a reminder (`scenario="reminder"`, on screen until acted on) opens the
-    app on a click, and its Snooze and Dismiss are
-    `frostmail-toast:snooze?reminder=<id>` and `…dismiss?…`, which call
-    `calendar.snooze` (ten minutes, at the minute, as maild's own Snooze)
-    and `calendar.dismiss` over the pipe, starting maild first if it is
-    not running.
-
-  Any program the user runs can send such a URI; each does only what the
-  user could with a click, and a reminder's id is opaque. Without a
-  console the notifier's errors reach only maild's log (when maild ran it).
-- **The app on WebView2:** the installer's app is the Wails client
-  ([The Wails client](#the-wails-client),
-  [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)),
-  a GUI program built with no cgo, whose windows are WebView2's. It
-  needs the WebView2 runtime, which Windows 11 has. The NSGo client,
-  Windows' app before it, is gone from the repository
-  ([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6).
-  The app dials the pipe at the identification level and starts `maild.exe`
-  from beside it when no pipe is there (`internal/desktop/conn`). The
-  attachment types that never open include Windows' own (`.lnk`, `.url`,
-  `.hta`, `.reg` and the like; `internal/desktop/opener`).
-- **The installer** ([plan 0022](../plans/0022-the-wails-client-on-windows.md),
-  Phase 4) is Frostmail's own NSIS installer, per user, with no
-  administrator rights. It installs 5 files: the Wails client as
-  `Frostmail.exe`, `maild.exe`, `mailctl.exe`, `frostmail-notify.exe` and
-  the toast's icon, `frostmail.png`. It is built by hand (`make
-  windows-installer`): Brian decided on 2026-12-01 that no CI job builds,
-  uploads or checks an installer until plan 0018 is built. Until
-  `v0.10.0` the installer was MyGo's, with the MyGo client; then NSGo's,
-  with the NSGo client, which `tools/nsgoinstaller` wrote Frostmail's
-  steps into until NSGo v0.4.0 wrote no NSIS script.
-  - **How it is built.** `scripts/windows-installer.sh NOTIFIER` builds
-    `maild.exe`, `mailctl.exe` and the client for Windows from the
-    checkout, puts them with the notifier (which cargo builds in
-    `app/notify`) and the icon in `build/windows-installer/pkg`, and
-    compiles `packaging/windows/frostmail.nsi` on them with makensis,
-    into `frostmail-<version>-windows-x64-setup.exe`. The version is
-    `FROSTMAIL_VERSION`, or 0.0.0 without one. maild and mailctl print
-    the version and the commit that git gives where make runs, which
-    make passes to the script: the build machine's git may not read
-    the checkout. The client embeds its UI,
-    so `make windows-installer` builds the UI first, and the script
-    stops with no UI build, and when the package lacks one of the 5
-    files or makensis wrote no installer (`internal/workflowcheck` holds
-    these, and that the client is built with the production tag).
-    makensis is the one on `PATH`, as in the nsl machine; on Windows
-    without one the script downloads NSIS 3.13, checked against its
-    SHA-256.
-  - **The frame** (`packaging/windows/frostmail.nsi`): a per-user install
-    in `%LOCALAPPDATA%\Programs\Frostmail`, or where the uninstall entry
-    `org.frostyard.Frostmail` says the app is. It stops whatever runs
-    from that folder (it asks first unless the install is silent),
-    copies the 5 files, writes the uninstaller, the entry in Settings >
-    Apps and the Start Menu shortcut, and offers a desktop shortcut on
-    its last page. Its uninstaller deletes the files it installed, by
-    name, and their folder once empty, never the folder's other files.
-  - **No WebView2 runtime.** The client's windows are WebView2's, so
-    the installer first looks for the runtime where Microsoft's updater
-    records it (`HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-…}`,
-    `pv`, in the 32-bit view the installer reads as a 32-bit program,
-    then the user's key). With none it says so and stops, with exit
-    code 3. It downloads nothing (the owner's choice, plan 0022).
-  - **Over an install of `v0.10.0` or before.** The uninstall entry is
-    the MyGo installer's, and Windows' file names ignore case, so this
-    installer installs into that folder, over `Frostmail.exe`, the
-    sidecars, the shortcut and the entry. What the MyGo and NSGo
-    installers left that this one does not install is deleted:
-    `frostmail-nsgo.exe`, `.mygo-files`, `THIRD_PARTY_NOTICES.txt`, and
-    the NSGo client's toast activator, a `CLSID` key whose program ends
-    in `--nsgo-toast-activation`.
-  - **Frostmail's steps** (`packaging/windows/installer.nsh`, the steps the
-    MyGo installer took): the refused folder (the mail's, or a Tauri
-    install's); at the start, stop what runs from a Tauri install's folder;
-    after copying, register the AppUserModelID and `frostmail-toast:`,
-    remove the Tauri install's own files and entries (its folder keeps
-    `Data` and `Cache`, where maild looks for the mail), run `maild
-    -autostart on`, and start maild; on uninstall, remove both
-    registrations and the Run value, and ask whether to delete `Data`,
-    `Cache` and `WebView2`, which a silent uninstall keeps.
-  - **Wails' keys.** The client's notifications when maild is behind
-    lodge are Wails' service's, which writes its own registration at
-    every start: `HKCU\Software\Classes\AppUserModelId\Frostmail`, an
-    activator under `CLSID` that names the program, and
-    `HKCU\Software\Frostmail`. The uninstaller removes them when the
-    activator's program is the one it installed (the owner's choice for
-    row 8b: each id stays, and the uninstaller cleans both). A 32-bit
-    program is shown another `CLSID` key than the 64-bit client wrote
-    to, so the installer reads and removes these in the 64-bit view.
-  - **A check of it** is built with `FROSTMAIL_INSTALLER_CHECK=1 make
-    windows-installer`, into `build/windows-installer-check`, and installs
-    beside a real install: it is `Frostmail Check`
-    (`%LOCALAPPDATA%\Programs\Frostmail Check`, `Frostmail Check.exe`, the
-    uninstall entry and AppUserModelID `org.frostyard.Frostmail.Check`),
-    with the names of `packaging/windows/installer-check.nsh`: the scheme
-    `frostmail-toast-check`, a Tauri key, a data folder
-    (`%LOCALAPPDATA%\Frostmail Check`), Wails' id (`Frostmail-test`, a
-    test instance's) and NSGo's activator of its own. It leaves out `maild
-    -autostart on` and the Run value's removal, and starts its maild only
-    when the installer's environment sets `FROSTMAIL_SOCKET` and
-    `FROSTMAIL_DATA_DIR`. With `FROSTMAIL_CHECK_NO_WEBVIEW2` in its
-    environment a check acts as on a computer with no runtime.
-    `FROSTMAIL_INSTALLER_CHECK=delete` builds the check whose silent
-    uninstall deletes the check's mail.
-    - `scripts/windows-installer-check.ps1` runs a check's steps on a
-      Windows desktop and prints what each left
-      ([testing.md](testing.md#windows)). It refuses an installer that
-      is not a check's.
-    - What a check does not change: maild, mailctl and the client take
-      their pipe and folders from `FROSTMAIL_SOCKET`, `FROSTMAIL_DATA_DIR`
-      and `FROSTMAIL_CACHE_DIR`, and without them use the user's. The
-      notifier posts under `org.frostyard.Frostmail` and `frostmail-toast:`
-      whatever the build, so a check's toast shows as the real install's,
-      and a click on it goes to the real install's notifier. A check's
-      `frostmail-notify.exe --activate`, run by hand, looks for
-      `frostmail.exe` beside it, which a check does not have:
-      `FROSTMAIL_APP` names `Frostmail Check.exe` for it.
-  - **The program's icon.** A Go program for Windows has no icon of its
-    own. `cmd/frostmail-wails/frostmail_windows_amd64.syso` holds
-    `packaging/icons/icon.ico` as compiled resources, which the Go
-    linker puts in every Windows build of the client, so the taskbar,
-    the Start Menu and Settings > Apps show Frostmail's icon. `make
-    wails-syso` (nsl, MinGW's windres) compiles it from
-    `packaging/windows/frostmail.rc`, and the file is committed, so a
-    build needs no resource compiler. `internal/workflowcheck` holds
-    that it has every image of `icon.ico` and is resources alone, with
-    no code. It has no manifest: Wails sets the program's DPI awareness
-    when it starts.
-
-  Releases are unsigned (ADR-0038): SmartScreen asks once per release
-  ("More info", "Run anyway").
-  No release carries the installer yet: [plan
-  0018](../plans/0018-the-windows-installer-on-each-release.md) and
-  [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
-  (Accepted, Brian, 2026-12-04; no phase built) attach it to each
-  release. The trial builds stopped on 2026-12-01 and return with that
-  plan's phases, whose checks are described in
-  [testing.md](testing.md#windows).
+The former Windows build and installer are retired ([ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)).
 
 ## On a maild behind lodge
 
@@ -682,11 +493,10 @@ the notifier and the installer.
 lodge client: one maild on lodge's host serves the phone, browsers and the
 desktop. [Plan 0011](../plans/0011-m8-mail-in-lodge.md)'s Phase 6 builds it.
 A local maild, as above, stays the mode for installs outside the owner's
-tailnet, such as the friend's Windows install.
+tailnet.
 
 - **Which maild.** The app reads `$XDG_CONFIG_HOME/frostmail/app.json`
-  (the Flatpak's own, `~/.var/app/org.frostyard.Frostmail/config`;
-  `%APPDATA%\Frostmail\app.json` on Windows): `{"lodge":
+  (the Flatpak's own, `~/.var/app/org.frostyard.Frostmail/config`): `{"lodge":
   "https://lodge.<tailnet>.ts.net"}` reaches maild through lodge, and no
   file, or no `lodge`, means the local socket. It is the app's own, never
   maild's, since it names which maild to ask (`internal/desktop/conn`).
@@ -704,9 +514,7 @@ tailnet, such as the friend's Windows install.
     the app is not: identity still comes from WhoIs alone, with the
     desktop's node and login on lodge's allow-lists. lodge-http admits
     native clients this way (the lodge program's decision D7).
-  - TLS is lodge's Tailscale certificate: rustls with ring and the web's
-    roots on Linux, the system's TLS (SChannel) on Windows, which builds
-    with no C toolchain for the target.
+  - TLS uses lodge's Tailscale certificate.
   - The webview's transport sends `rpc.ping` every 30 s, visible or not,
     since lodge closes a session after 90 s without a frame.
   - Each window has its own connection, as on the socket, so each is a
@@ -738,15 +546,11 @@ tailnet, such as the friend's Windows install.
   as maild would on this machine:
   - on Linux, through Wails' notification service
     (`cmd/frostmail-wails/shell.go`); a click brings the window forward
-    at the message;
-  - on Windows, through `frostmail-notify.exe` beside the app, with the
-    operation maild writes it (`mail` group, `m<id>` or `a<account>`
-    tags), whose click runs `frostmail.exe --open-message`, which the
-    single instance hands to the running app.
+    at the message.
 
   A calendar reminder raises the reminder window, as with a local maild.
 - **What does not change:** with no `lodge` in `app.json`, the connection,
-  the parts and every window are as above, on maild's own socket or pipe.
+  the parts and every window are as above, on maild's Unix socket.
 - **Tests:** `internal/desktop/conn`'s tests (addresses, the configuration,
   downloads through the content origin `/lodge/apps` names).
 - **The Flatpak** gains `--share=network` for the app, and
@@ -787,10 +591,8 @@ accepted 2026-12-02; [plan 0020](../plans/0020-the-wails-client.md)). The
 Flatpak's build holds it as the app since plan 0020's Phase 4
 ([ADR-0067](../adr/0067-the-flatpak-takes-the-ui-as-built-files.md)),
 and `v0.13.0` is the first release whose Flatpak holds it. Lodge's mail
-app is its UI ([ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)),
-and the Windows installer's app is this client
-([Windows](#windows)), which no release carries yet. This section says
-how it works; the sections above describe what a desktop client does, and
+app is its UI ([ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md)).
+The desktop build targets Linux only ([ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)). This section says how it works; the sections above describe what a desktop client does, and
 hold for it unless this section says otherwise.
 
 It has 2 halves. The UI is a React app (`frontend/`), which Vite builds
@@ -819,7 +621,7 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   `TestShellMethods` holds the page's list and the service's together.
   Every method is any page's to call, so each checks what it is given.
 
-### Windows
+### App windows
 
 The main window, each compose window (`compose-<draft>`), each event
 editor (`event-<id>`), Settings, the reminders and Activity are GTK
@@ -869,8 +671,7 @@ under them the web view's proxy, which sends nothing on
    security policy, which the shell sends with every page (`assets.go`,
    `appCSP`): scripts, styles and fonts from the app alone, images from
    the app and `data:` URLs, and no other source for anything.
-3. The web view's navigation policy (`native_linux.go`, and
-   `native_windows.go` on WebView2, below; `allowNavigation`): only
+3. The web view's navigation policy (`native_linux.go`; `allowNavigation`): only
    `wails://localhost/` and the empty pages a
    frame starts as load in a window. A request for a new window, which
    every link of a message makes, gets no window; on the user's own
@@ -934,8 +735,7 @@ shell.
 places where no policy of the page's and no handler of the shell's is
 asked first. A press on a link connects to the link's host while the
 navigation policy refuses the navigation and hands the link to the
-opener; on WebView2 the button's going down is enough. A hint of the
-page's (`<link rel="preconnect">`, and `prerender` on WebView2) connects
+opener. A hint of the page's (`<link rel="preconnect">`) connects
 with no press, under the app's content security policy. The connection
 carries no request, and tells its host the machine's address, the time,
 and for `https` the host's name. ADR-0071 holds the runs.
@@ -954,17 +754,6 @@ addresses too:
   host left out), when the shell prepares the window, before its first
   page commits. Wails gives every window WebKit's default network
   session, so the first window's preparing sets it for all.
-- On Windows `webViewOptions` adds 2 browser arguments to Wails' options
-  (`sinkArguments`): `--proxy-server` with the sink's address, and
-  `--proxy-bypass-list=<-loopback>`, which takes away Chromium's rule
-  that loopback addresses go past a proxy. Wails passes them to the
-  environment every window's web view is made in, the one it makes after
-  a failure too.
-
-WebView2's runtime asks for a name of its own through the same proxy
-(`config.edge.skype.com`, once for each browser process in the runs), and
-that ends at the sink as well.
-
 **What the tests observe** (`live_test.go`,
 `TestAWebViewHasNoRouteOut`; [design/testing.md](testing.md#the-observer-at-the-sink)).
 The canary is a loopback port that records every connection made to it,
@@ -984,123 +773,9 @@ No run shows a name's lookup with no connection, anything that is not
 TCP, the app in its Flatpak, or a machine whose administrator sets the
 engine's proxy (ADR-0071).
 
-### The page policy on WebView2
+<a id="the-page-policy-on-webview2"></a>
 
-On Windows the shell is the same program on WebView2, built without cgo,
-and serves the UI at `http://wails.localhost/`
-([ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md);
-[plan 0022](../plans/0022-the-wails-client-on-windows.md), whose Phase 1
-record holds the runs this section rests on). Layers 1 and 2 above are
-the page's and hold as they are. Layer 3 is set by
-`native_windows.go`, which exports nothing, and so are the browser
-arguments that give a web view the sink (above).
-
-**How the shell reaches the web view**
-([ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md)).
-Wails v3.1.0 gives an app no place to refuse a navigation or a new
-window on WebView2, and a window gives its window handle alone. So
-`webViewOf` reads the window's `ICoreWebView2` out of Wails'
-`WebviewWindow` by reflection, through 3 fields Wails does not export
-(`impl`, `chromium`, `webview`), and writes nothing. WebView2's methods
-are then called by their place in the interface (`comCall`), and its
-events arrive at 1 handler shape made in Go (`comHandler`). The ways not
-taken: an API of Wails' own, which does not exist; a patched copy of
-Wails behind a `replace`, which the suite kit could not carry; and a
-navigation handler alone, which lets a request out (below).
-
-**What is on each web view** (`attachPolicy`), 5 registrations:
-
-| WebView2's event | What the shell does |
-|---|---|
-| navigation starting, and frame navigation starting | cancels a navigation that `allowNavigation` refuses: the window and its frames stay on the app |
-| new window requested | marks it handled, so no window is made; on the user's own press, and after `opener`'s check, the target opens in the system's handler |
-| web resource requested, with a filter for every address | answers a request that `allowRequest` refuses with a 403 made in the app, so it is never sent |
-| process failed | when the browser process has exited, puts the policy on the web view Wails makes next (`onFailed`) |
-
-**Why every request is answered.** Cancelling a navigation keeps its
-page out of the window, and WebView2 sends its request all the same: the
-tests' server was asked for the page 9 ms after the handler had refused
-(WebView2 158.0.4370.45). So the refusal of the request is the shell's
-too. `allowRequest` lets through the app's own origin, the empty pages a
-frame starts as, and `data:` and `blob:` addresses, which never leave
-the program; what the app's content security policy refuses is refused
-here a second time. No run has shown whether a WebSocket reaches this
-handler; the content security policy refuses one.
-
-**When the policy is put on** (`watchWindow`). Wails makes a window's
-web view when the window runs, which for a window opened before the app
-runs is at the app's start. The shell asks every 20 ms from the app's
-start until the window has a web view, for 10 s, and puts the policy on
-it then; in the 1 run that traced it, the handler was asked about the
-first page's own navigation. It asks again after each navigation of the window, and after a web
-view's failure. Wails makes a window a new web view when the browser
-process of the old one has exited; between that web view's making and
-the policy, Wails loads the app's own address in it, and nothing else.
-
-**What each property's test observes** (plan 0022, Phase 1; the tests
-are `live_test.go` and `live_windows_test.go`, in a real WebView2
-window, `scripts/wails-live.ps1`):
-
-1. *Each navigation is seen and refused before a request leaves:*
-   `TestZTheWindowLoadsOnlyTheApp` has the page ask its window for a
-   canary server's page, and observes the canary's requests (none) and
-   the window's address (the app's). With the request handler off, the
-   canary is asked for `/top`; with the navigation handler off, the
-   window's address is the error page's.
-2. *Each request for a new window is seen and refused:*
-   `TestALinkOpensOutsideOnThePress` presses 5 links in the reader's
-   frame through WebView2's own input (the DevTools protocol's
-   `Input.dispatchMouseEvent`), and observes what the handlers received
-   for each (the shell's debug lines, [design/testing.md](testing.md#the-observer-at-the-sink)),
-   what the opener was given (the `https` link alone), the canary's
-   requests (none), the number of Wails' windows (unchanged) and the
-   window's address. An `ftp:` link and one of a scheme nobody has
-   reach the handler as written, and the opener refuses them. A `file:`
-   link reaches no handler: WebView2 refuses it by itself, as WebKitGTK
-   does. The frame's own link reaches the frame's navigation handler,
-   which refuses it; on WebKitGTK the content security policy refuses
-   it first and no handler hears of it. With the handler off, the opener
-   is given nothing.
-   `TestALinkOfARegisteredSchemeStartsNothing` presses links of a scheme
-   that Windows has a program for: one the test registers for the user,
-   whose program writes the address it is started with to a file, and
-   `ms-settings:` and `tel:`. It observes what the handlers received (a
-   link that asks for a window as written, refused by the opener; a link
-   of the frame's own as written, refused by the navigation handler),
-   and the program's file, which holds the test's 2 controls alone:
-   Windows starting the program when it is asked to, before the presses
-   and after them. With either handler off, no handler receives its
-   link.
-3. *It is on the web view Wails makes after a failure:*
-   `TestTheNextWebViewRefusesToo` ends the web view's browser process,
-   which is the test's own, waits for a web view in another browser
-   process, and runs the 2 tests above on it. With later web views left
-   without the policy, the canary is asked for `/top`.
-4. *A Wails that breaks the read fails a test:* `TestTheWebViewIsFound`
-   observes that the main window's web view is found and that the policy
-   is on that one, and that a field Wails does not have gives an error
-   that names it. With the read given a wrong name, the test fails on
-   the missing web view, and the app logs the error at each window.
-
-The hostile corpus runs in the frame as on Linux
-(`TestHostileMailInTheFrame`), and so does the sink's test
-(`TestAWebViewHasNoRouteOut`, above). In these tests a request "the
-canary got" is one that reached the canary or was asked of the sink for
-it: with the sink in place, a request the policy let out arrives at the
-sink. The count of windows is Wails' own: a
-window WebView2 made by itself would not be in it, and the opener's log
-and the canary are what would show one.
-
-A window whose web view the read does not find has no navigation
-policy, and the app logs it and runs on, as the Linux client does when
-it finds no web view. The tests above are the guard, so a bump of Wails
-runs them in a WebView2 window before it merges (ADR-0070).
-
-The shell's menu at a point is not built on Windows: it answers an
-error, and the page draws its own (plan 0022, row 3a: Brian chose to
-keep the page's menus, 2026-12-04). What Windows' desktop gives the client is
-[below](#on-windows-desktop), and the installer is in
-[Windows](#windows).
+The former WebView2 implementation is historical; see [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md).
 
 ### Activity
 
@@ -1148,88 +823,6 @@ domain shows a line that says so.
   local maild notifies by itself; the app notifies for a maild behind
   lodge.
 
-### On Windows' desktop
-
-What Windows' desktop gives the Wails client beside the page's policy is
-in `desktop_windows.go`, which exports nothing
-([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 3);
-`desktop_other.go` is its stand-in elsewhere.
-
-- **The app's end.** Wails ends an app with its last window unless told
-  not to. The shell tells it not to on Windows as on Linux
-  (`DisableQuitOnLastWindowClosed`), so the app's own rule decides
-  (`host.closed`).
-- **WebView2's data** is under `%LOCALAPPDATA%\Frostmail\WebView2`,
-  beside maild's data. Wails' default is `%APPDATA%\<the program
-  file's name>`, in the roaming folder.
-- **A test's instance has another name.** Wails' notification service
-  writes the app's name to the user's registry at every start
-  (`HKCU\Software\Classes\AppUserModelId\<name>`, with an activator
-  under `CLSID` that names the running program). With
-  `FROSTMAIL_INSTANCE` set, which the live tests and a fixture set, the
-  name is `Frostmail-test` and WebView2's data is under
-  `Frostmail.<instance>`, so a test's run never re-points the app's own
-  registration.
-- **The accent** is Windows' (`HKCU\Software\Microsoft\Windows\DWM`,
-  `AccentColor`, read by Wails' `w32`), given to the page as the portal's
-  is on Linux (`Shell.Chrome`).
-- **The count on the taskbar.** The All Inboxes count lies over the main
-  window's taskbar button (`ITaskbarList3`, `SetOverlayIcon`). The icon
-  is a picture the shell draws (`badge.go`): a red disc with the count
-  in white, "99+" above 99, at the size of Windows' small icon. No count
-  takes it off. It is set when the count changes and each time the main
-  window shows, since a new taskbar button has none. Wails' own badge
-  service goes to the window that has the focus, and to none while the
-  app is behind another.
-- **A window's first size** is no larger than the main screen's work
-  area (`fitScreen`): Wails centers a window, so one taller than the
-  work area would start with its title bar above the screen.
-- **The main window's least width** is 840 (`mainLeastWidth`), 40 over
-  the least elsewhere: Windows' caption buttons are wider than the
-  desktop's on Linux, and at 800 the toolbar's search field would have
-  no width left ([specs/ui.md](../specs/ui.md), Toolbar).
-- **Every window draws Windows' buttons.** The page draws the title bar
-  in every window, so the compose window has the 3 caption buttons and a
-  window with Close alone the caption's Close
-  (`frontend/src/shell/WindowButtons.tsx`).
-- **AltGr is not Ctrl+Alt.** Windows sends a press with AltGr as
-  Ctrl+Alt. The page's keymap reads the event's `AltGraph` state, so a
-  character written with AltGr runs no Ctrl+Alt command
-  (`frontend/src/lib/keymap.ts`).
-- **The system menu on the title bar.** The page draws the title bar, so
-  a right click there reaches the page, which asks the shell
-  (`Shell.ShowWindowMenu`). The shell shows the window's own system menu
-  at the pointer (`GetSystemMenu`, `TrackPopupMenu`) and sends the
-  window the command chosen (`WM_SYSCOMMAND`), as Windows does for a
-  title bar it draws. Windows sets the menu's items by the window's
-  state only when it opens the menu itself, so the shell grays what a
-  maximized window cannot take (Move, Size, Maximize) and Restore on one
-  that is not (`windowMenu`, `desktop_windows.go`).
-- **A text field's menu.** A web view shows its own menu in a text
-  field. WebView2 fills it as a browser's: in the search field it had 3
-  spelling suggestions, "Import passwords", Cut, Copy, Paste, "Paste as
-  plain text" and "More tools". The shell hears of the menu before it
-  shows (`ContextMenuRequested`, on `ICoreWebView2_11`) and takes out
-  every item that is not editing or spelling, by the name WebView2 gives
-  each kind of command (`menuKept`, `chrome.go`): a command WebView2
-  adds later has a name the list does not hold, and is left out. A
-  separator stays only between 2 kept items, and a menu with nothing
-  left is not shown. The handler is no part of the page's policy: a
-  runtime too old to tell of its menus keeps them, and the window keeps
-  its policy (`onContextMenu`, `native_windows.go`).
-- **Print by Windows' dialog.** The page's own way, `window.print`,
-  shows WebView2's print dialog, which prints a browser's header and
-  footer on every sheet: the date, the page's title, the app's address
-  (`wails.localhost`) and a page number. No style sheet takes them off
-  without taking the sheet's top and bottom margins too. So the page
-  asks the shell (`Shell.Print`), which asks the web view for Windows'
-  print dialog (`ShowPrintUI` with the system kind, on
-  `ICoreWebView2_16`): it prints the page with its margins and nothing
-  of a browser's. That dialog is Windows' own and has no preview of the
-  page, and its title names "Microsoft Edge WebView2". Where the shell
-  shows no dialog (Linux, whose engine shows GTK's) or fails, the page
-  prints its own way (`frontend/src/shell/print.ts`).
-
 ### Building and testing
 
 The host has no GTK headers, so the targets run in the nsl machine
@@ -1245,34 +838,18 @@ The host has no GTK headers, so the targets run in the nsl machine
   the user namespace WebKitGTK's sandbox needs, and the app ends at its
   start; CI's job allows it with a sysctl, so the tests run with the
   sandbox on.
-- `make wails-build-windows` vets the shell for Windows and builds
-  `build/windows/frostmail.exe`, a GUI program, with `CGO_ENABLED=0`.
-  CI's job "Windows app (native window)" builds the same program,
-  starts it beside the maild it built and reads its window's title.
-- `make windows-installer NOTIFIER=FILE` builds the Windows installer,
-  and `make wails-syso` compiles the program's icon again after a change
-  of `packaging/icons/icon.ico` ([Windows](#windows)).
-- `scripts\wails-live.ps1`, on a Windows desktop, runs the shell's tests
-  with the live ones in a real WebView2 window, in folders of its own
-  under `build\wails-live`. With `-Exe` it runs a test program built on
-  another machine (`GOOS=windows CGO_ENABLED=0 go test -c -tags
-  integration,production`), with `-Skip` it leaves a part of the policy
-  off, to see that part's test fail, and with `-Tags integration` it
-  builds without the production tag (below). CI's job "Windows app (native window)"
-  builds the UI and runs it on its runner (plan 0022, Phase 1).
-- `make ci` runs all of these but the Windows desktop's, which CI's
-  Windows job runs.
+- `make ci` runs the build, UI, shell, and live checks.
 - `make wails-shot` takes pictures of the client on made-up mail, and
   `make readme-pictures` the README's
   ([testing](testing.md#readme-screenshots)).
 
 **The production tag.** Every program a person runs is built with
 `-tags production`, which is Wails' own tag: `scripts/build-wails-native.sh`
-(the Flatpak's build), `make wails-build` and `make wails-build-windows`.
+(the Flatpak's build), `make wails-build`.
 Without it Wails runs in its debug mode, where:
 
 - every web view has the engine's developer tools (WebKit's
-  `enable-developer-extras`, WebView2's `AreDevToolsEnabled`), so the
+  `enable-developer-extras`), so the
   engine's own menus have "Inspect Element" or "Inspect";
 - Wails tells the page that it is a debug build, and its runtime then
   lets the engine's own menu show on every element, where a production
@@ -1281,11 +858,10 @@ Without it Wails runs in its debug mode, where:
   `FRONTEND_DEVSERVER_URL` names, when it is set, fetched by the Go
   program, which the web views' sink does not stand before.
 
-The live tests are built with the tag too (`scripts/wails-live.sh`,
-`scripts\wails-live.ps1`), so they run what a person runs, and
+The live tests are built with the tag too (`scripts/wails-live.sh`), so they run what a person runs, and
 `TestNoDeveloperTools` reads the engine's setting from the main window's
 web view and Wails' mode from the page. `WAILS_LIVE_TAGS=integration`
-(Linux) and `-Tags integration` (Windows) build without the tag: the run
+builds without the tag: the run
 in which that test fails. `internal/workflowcheck` holds the tag on the
 build commands and in the live scripts' defaults
 (`TestTheWailsClientIsBuiltForProduction`). `go run` and `go test`, and

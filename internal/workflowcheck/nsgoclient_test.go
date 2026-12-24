@@ -78,7 +78,7 @@ func TestNSGoClientCallers(t *testing.T) {
 		{"a job's name calls nothing", ".github/workflows/ci.yml",
 			"  wails:\n    name: Desktop app (make nsgo-test)\n", 0},
 		{"the lines of what is left", "Makefile",
-			"wails-build-windows: wails-ui\n\t$(IN_NSL) 'cd $(WAILS) && go build -tags production -o ../../build/windows/frostmail.exe .'\n" +
+			"wails-build: wails-ui\n\t$(IN_NSL) 'cd $(WAILS) && go build -tags production -o ../../build/frostmail-wails .'\n" +
 				"\t\t--absent '$(DEB_WEB)/nsgo.json' --absent '$(DEB_WEB)/assets/nsgo.*.js' \\\n", 0},
 	} {
 		got := callers(tc.file, tc.text, nsgoClient)

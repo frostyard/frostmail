@@ -136,7 +136,6 @@ export function ActivityWindow() {
         </label>
         <CloseButton
           onClose={closeWindow}
-          edge="3"
           size={14}
           className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-selection-inactive"
         />

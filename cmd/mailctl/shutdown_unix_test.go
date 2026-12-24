@@ -1,9 +1,8 @@
-//go:build !windows
+//go:build linux
 
 package main
 
-// These tests need a real data lock, which is a no-op on Windows
-// (internal/datalock), or a Unix socket listener of their own.
+// These tests need a real data lock or a Unix socket listener of their own.
 
 import (
 	"bufio"

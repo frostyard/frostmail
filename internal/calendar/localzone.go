@@ -8,9 +8,8 @@ import (
 
 // LocalZone is the system's zone under its IANA name, which writes to
 // Graph and the editor's defaults name: $TZ when it names a zone, else
-// the system's setting (the /etc/localtime link on Linux, the registry's
-// time zone on Windows, through the Windows zone table). time.Local, whose
-// name is "Local", when neither names one.
+// the system's setting (the /etc/localtime link). When neither names a
+// zone, use time.Local.
 func LocalZone() *time.Location {
 	if name := strings.TrimPrefix(os.Getenv("TZ"), ":"); name != "" {
 		if loc, ok := loadZone(name); ok {

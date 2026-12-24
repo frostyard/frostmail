@@ -15,7 +15,6 @@
 | Wails client, UI | `cmd/frostmail-wails/frontend/src/**/*.test.{ts,tsx}`: Vitest on happy-dom, against `rpc/mock`, with the shell's modules (`src/shell`) mocked where a test needs an answer of the shell | `make wails-ui-check` |
 | Wails client, shell | `cmd/frostmail-wails/shell_test.go`: the navigation policy, the parts cache and its policies, the windows' roles, the line bridge on a socket, the desktop's settings as the page reads them, and the page's and the shell's lists of calls | `make wails-test` |
 | Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files in the reader's frame, raw and as maild's renderer writes them (`internal/render`, which the test imports), against a canary; a page that asks its window to go elsewhere; 5 links pressed with the X server's pointer (`xdotool`), with what the web view's handlers received for each; hints and presses that would connect, against the web view's proxy ([the observer at the sink](#the-observer-at-the-sink)). 4 lines of the output begin "check 1" to "check 4", each with what it observed (plan 0022, Phase 2) | `make wails-live`, under Xvfb |
-| Wails client, real WebView2 window | The same tests on a Windows desktop, with `cmd/frostmail-wails/live_windows_test.go`: links pressed through WebView2's own input; the web view is found by the read of [ADR-0070](../adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) and has the policy; the web view Wails makes after the browser process is ended refuses as the first did. `FROSTMAIL_LIVE_SKIP` leaves a part of the policy off for a failure case ([design/desktop.md](desktop.md#the-page-policy-on-webview2)), on both platforms the sink (`proxy`) and the content security policy (`csp`) | `scripts\wails-live.ps1`: CI's job "Windows app (native window)", on its runner, and by hand on a Windows desktop |
 
 ## The observer at the sink
 
@@ -24,7 +23,7 @@ The Wails client's live tests see what a web view starts in 2 places
 [ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md);
 [design/desktop.md](desktop.md#no-route-to-the-network)). This is also
 the observer that [plan 0022](../plans/0022-the-wails-client-on-windows.md)'s
-Phase 2 asks for.
+Phase 2 asked for; the Linux checks stay in place under [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md).
 
 **The sink's observer** (`observe`). Every web view has the shell's sink
 as its proxy for every address. The tests open the sink themselves, with
@@ -43,8 +42,7 @@ The name need not exist, and no server need be at it: the engine hands
 the name to its proxy. The observer's list is the app's whole run's
 (`asked`), and a test reads it from its own start on. At the run's end
 the test program prints what was asked for no loopback address, which no
-test names: the engine's own asking (`config.edge.skype.com` on
-WebView2).
+test names.
 
 **The canary** (`newCanary`). A loopback port of the test's that records
 every TCP connection made to it: an HTTP request's method and path, `a
@@ -72,7 +70,7 @@ things apart that both leave the opener's log empty: a link the opener
 refused, and a link no handler was asked about. For a refused link it
 asserts first that the handler received the address as the message wrote
 it. A link the engine refuses by itself (`liveEngineRefuses`: a `file:`
-address, on both engines) is printed as that, and the opener's refusal
+address) is printed as that, and the opener's refusal
 of it is the opener's own tests' (`internal/desktop/opener`).
 
 **The content security policy left off** (`FROSTMAIL_LIVE_SKIP=csp`).
@@ -80,34 +78,13 @@ The test program wraps the asset server's middleware and takes the
 policy's header off every answer, so the frame inherits none. No code of
 the app's has a switch for it.
 
-**The production tag left off** (`WAILS_LIVE_TAGS=integration` on Linux,
-`-Tags integration` on Windows). The live tests are built with Wails'
+**The production tag left off** (`WAILS_LIVE_TAGS=integration`). The live tests are built with Wails'
 production tag, as the program a person runs is
 ([design/desktop.md](desktop.md#building-and-testing)).
 `TestNoDeveloperTools` reads the engine's developer tools setting from
 the main window's web view (WebKit's `enable-developer-extras`, by cgo in
-`live_native_linux.go`, a file of the tests' own; WebView2's
-`AreDevToolsEnabled`, by COM) and Wails' debug mode from the page. Built
-without the tag, it fails on both.
-
-**Windows' own menus left off** (`FROSTMAIL_LIVE_SKIP=textmenu`,
-`sysmenu`; Windows only). `TestATextFieldsMenuIsAMailApps` presses the
-right button in a text field through WebView2's input and reads, from
-the shell's log, what WebView2 filled the field's menu with and what the
-menu holds after the shell's handler, read back from WebView2's own
-list; the tests ask that no menu be drawn. With `textmenu` the handler
-leaves the menu as it was filled, and the test fails on an item that is
-the browser's. `TestTheTitleBarsMenuIsTheSystemMenu` asks the shell for
-the window's menu as `Shell.ShowWindowMenu` does, finds the menu window
-Windows draws, asks it for its menu and reads each command's state,
-after setting 2 of them wrongly itself; with `sysmenu` the shell shows
-no menu, and the test fails on the menu that never shows. The page's
-part, from the right click to the shell's method, is not run by a test:
-a test program's page cannot call the shell, whose methods have another
-name there. The print
-dialog is not opened by a test: it is a window of another process.
-`TestTheWebViewPrintsByTheSystemsDialog` observes only that the web view
-gives the interface the shell asks the dialog of.
+`live_native_linux.go`, a file of the tests' own) and Wails' debug mode from the page. Built
+without the tag, it fails on both observations.
 
 **What the observer does not see:**
 
@@ -127,8 +104,7 @@ gives the interface the shell asks the dialog of.
 drift shows within a day): **Verify** (`make verify`, with golangci-lint
 from `mise.lock`), **Race detector** (`make race`, in shards; see below),
 **Desktop app** (the Wails client: `make wails-ui-check wails-build
-wails-test wails-live`, the last under Xvfb, then `make
-wails-build-windows`;
+wails-test wails-live`, the last under Xvfb;
 [ADR-0066](../adr/0066-draw-the-desktop-app-in-a-wails-window.md); the
 job's name, "Desktop app (Linux e2e, cross-builds)", is the required
 check that the NSGo client's job had, and that client's suites went with
@@ -137,14 +113,11 @@ it, [plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6),
 for Lodge; the job's name, "App UI (make ui-check)", is the required
 check that the loader's job had, and `make ui-check` is gone),
 **Snapshot .deb** (`make web-build`, then `make deb`, whose `deb-check`
-runs inside),
-**Windows** (`go test ./...` on
-Windows) and **Windows app** (the notifier, the Wails client built on
-Windows, and its window, then the client's tests with its live tests in a
-WebView2 window; see below). The MyGo client's real-window suite
+runs inside).
+The MyGo client's real-window suite
 (`internal/desktop/e2e`) went with it (plan 0017, Phase 3).
 The app targets normally run in the nsl machine; CI installs the same
-Node, pnpm (corepack, from the UI's `package.json`), Rust and system libraries
+Node, pnpm (corepack, from the UI's `package.json`), and system libraries
 as `dev/nsl/provision.sh` and runs them with `IN_NSL='sh -c'`. CI sets
 `FROSTMAIL_REQUIRE_DBUS`, so the notification tests fail rather than skip
 without `dbus-daemon`. Workflows follow frostyard/core ADR-0021 (actions
@@ -208,72 +181,9 @@ samples. `-race` also turns on the compiler's `checkptr` checks, which are
 costly in SQLite's translated C (`modernc.org/sqlite`):
 `runtime.checkptrBase` alone took 21% to 38%.
 
-## Windows
+<a id="windows"></a>
 
-maild and mailctl run on Windows (ADR-0038), so the Go suite runs there
-too:
-
-- `make verify` vets the module for Windows (`GOOS=windows go vet ./...`),
-  which compiles every Windows file and test.
-- CI's Windows job runs `go test ./...` on `windows-2025`, after turning
-  off `core.autocrlf`, since fixtures and golden files are byte-exact.
-- On the developer's machine, an incus Windows VM reached over SSH stands
-  in: `dev/windows/vm.sh setup` installs the pinned Go into it, `sync`
-  copies the worktree, and `go test ./...` runs the suite there. Its work
-  directory (`C:\fm`) is outside the Windows user's profile.
-- The notifier (`app/notify`) is type-checked for Windows by `make
-  app-check-windows` in the nsl machine; its tests run with `make
-  app-test` in the nsl machine, its toast XML, activation URIs and RPC
-  calls being the same on Linux.
-- CI's **Windows app** job tests and builds the notifier, builds the
-  Wails client's UI, then the client (`build/windows/frostmail.exe`, with
-  Wails' production tag), `maild.exe` and `mailctl.exe` on the Windows
-  runner (the recipes of `make build-windows wails-build-windows`, which
-  needs no `make` there; the client sits beside the maild it starts), and
-  starts the client, which must open a window titled "Frostmail" within
-  60 s in the runner's interactive session; the step prints the title,
-  and `internal/workflowcheck` holds that the job keeps the build and the
-  window check (`TestWindowsJobOpensTheClientWindow`). It then runs
-  `scripts/wails-live.ps1`: the shell's tests, and the live tests in a
-  WebView2 window on the runner (plan 0022, Phase 1). It builds no installer and uploads no artifact
-  (Brian's decision of 2026-12-01, until plan 0018 is built;
-  `internal/workflowcheck` holds it).
-- The installer ([desktop.md](desktop.md#windows)) is built by hand
-  (`make windows-installer`), and its check runs by hand on a Windows
-  desktop. `FROSTMAIL_INSTALLER_CHECK=1` builds a check of it, which
-  installs beside a real install under names of its own, and
-  `scripts\windows-installer-check.ps1` runs 1 step of the check at a
-  time and prints the state after it: the uninstall entry, the installed
-  files, the registrations, the first line of `maild.exe -version` and
-  `mailctl.exe --version`, the count of files in the check's `Data`
-  folder, and what runs from the install. Its steps:
-  - `install` and `uninstall`, both silent, which print the exit code;
-  - `start`, which runs the installed client on the check's pipe and
-    data, prints `mailctl account list` on that pipe, and takes a
-    picture of the screen; `stop` ends it;
-  - `refuse`, the failure case: a silent install into the check's mail
-    folder, with the folder's names before and after;
-  - `no-webview2`, a silent install told that the computer has no
-    runtime;
-  - `stage-tauri`, `stage-mygo` and `stage-nsgo`, which put made-up
-    files and keys where an earlier installer of that kind left its
-    own, under the check's names, for an install over them;
-  - `clean`, which removes what the check left.
-
-  The script refuses an installer whose name is not a check's, gives
-  every program it starts folders of its own (`APPDATA`,
-  `LOCALAPPDATA`, `TEMP`), and reads the real install's entry without
-  changing it. The staged files are text files, not the old installers'
-  programs: an install over a real earlier install is a person's check.
-  `internal/workflowcheck` holds the build script's refusals, the 5
-  installed files and the program's icon. `windows-install-check.ps1`
-  and `windows-candidate.yml` are plan 0018's, not built.
-- Tests that need a socket take one from `rpctest.SocketPath`: a short
-  private path on Linux, a fresh named pipe on Windows. Contract tests
-  that check Unix file modes (the blob store, the plain secrets file) or
-  Maildir names (`tools/mailgen`) are skipped on Windows by a `TestMain`
-  in a `_windows_test.go` file, which leaves the contract tests as they
-  are; the DPAPI store has Windows tests of its own.
+The former Windows test jobs are retired ([ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)).
 
 ## The mail server
 

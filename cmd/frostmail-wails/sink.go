@@ -50,10 +50,3 @@ func openSink(take func(net.Conn)) (*sink, error) {
 
 // proxy is the sink as a proxy's address.
 func (s *sink) proxy() string { return "http://" + s.ln.Addr().String() }
-
-// sinkArguments are the browser arguments that give a Chromium web view
-// the proxy for every address: "<-loopback>" takes away the rule that
-// loopback addresses go past a proxy.
-func sinkArguments(proxy string) []string {
-	return []string{"--proxy-server=" + proxy, "--proxy-bypass-list=<-loopback>"}
-}

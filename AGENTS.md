@@ -3,7 +3,7 @@
 Frostmail is a Linux mail client that works like Apple Mail.app without
 looking like a GNOME or KDE app. A headless Go daemon, `maild`, owns sync,
 storage and the RPC socket. The desktop app (the Wails client,
-`cmd/frostmail-wails`, on Linux and on Windows) and `mailctl`, a CLI, are
+`cmd/frostmail-wails`, on Linux) and `mailctl`, a CLI, are
 clients of that socket.
 maild also runs as the `mail` app of
 [lodge](https://github.com/frostyard/lodge), frostyard's tailnet web shell,
@@ -118,14 +118,7 @@ released: `cmd/frostmail` and the MyGo-only packages are gone, the
 packages the NSGo client shares are split so that neither `go.mod` names
 MyGo or frostui's root module, the Flatpak holds no MyGo client
 (`FROSTMAIL_UI=mygo` is ignored, with a line on the launcher's error
-output; since plan 0020's Phase 4 its app is the Wails client), and Windows' installer was the NSGo client's
-until plan 0022's Phase 4 (below), which CI's Windows job built and installed until
-2026-12-01. Brian decided that day to stop the trial installer builds
-until plan 0018 is built, so CI builds the client and maild on
-Windows and opens the client's window instead, and no CI job builds or
-uploads an installer. Its installer was checked on the Windows VM over a
-Tauri and a MyGo install (2026-11-26); the release is still to do (plan
-0017, Phase 3). Phase 3.5,
+output; since plan 0020's Phase 4 its app is the Wails client). Phase 3.5,
 **the NSGo web build in Lodge,** was built on 2026-11-26 and is gone
 since plan 0021's Phase 3 (2026-12-03, below): Lodge's mail app is the
 React UI again. The NSGo client itself is gone since plan 0022's Phase 6
@@ -162,8 +155,7 @@ reported that the clean-install gate passed in a fresh VM, and accepted
 closing the phase on his word, without its "Done when" evidence: no
 record holds what the gate observed (plan 0020, Phase 4, Closed on the
 owner's word, which names each missing piece).
-Windows' installer held the NSGo client until plan 0022's Phase 4, and
-Lodge's build until plan 0021's Phase 3.
+Lodge's build held the NSGo client until plan 0021's Phase 3.
 
 Plan 0021 ([the React UI in Lodge](docs/plans/0021-the-react-ui-in-lodge.md))
 and [ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md)
@@ -206,96 +198,13 @@ The fix on the owner's Lodge), and he has not said that he tried it.
 The plan's "Beside the suite kit"
 holds what it keeps to for frostui's kit of the Wails apps.
 
-Plan 0022 ([the Wails client on Windows](docs/plans/0022-the-wails-client-on-windows.md))
-and [ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)
-(Accepted, Brian, 2026-12-03; it supersedes ADR-0063 for Windows) make
-the Wails client the Windows desktop app, in place of the NSGo client,
-which the plan's Phase 6 removes from the repository. Phase 1 is done (2026-12-03; plan 0022, Phase 1, Done), and
-Phase 2 is done (below): its first step, an observer of what a web view
-starts, found that a web view connects to a link's host on the press and
-on a hint of the page's, on both engines, and
-[ADR-0071](docs/adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
-(Accepted, Brian, 2026-12-03) gives every web view of the Wails client a proxy
-that sends nothing on, the shell's sink (`cmd/frostmail-wails/sink.go`;
-plan 0022, Phase 2, The first step). The reader's proof in 2 forms, the
-link test's additions and the 4 checks are built and run on Linux and on
-the Windows VM (plan 0022, Phase 2, The reader's proof, which names
-what no run shows); they are merged (#503), and CI's Windows job ran
-them on main (plan 0022, Phase 2, On main). Phase 2 is done
-(2026-12-03): Brian accepted its 2 differences from "Done when" (plan
-0022, Phase 2, Done, which names each). Wails v3.1.0 has no public place
-for the page's policy on WebView2, so the shell reads a window's web
-view out of Wails' window by reflection and sets the policy with
-WebView2's own COM calls, from Go with no cgo
-(`cmd/frostmail-wails/native_windows.go`;
-[ADR-0070](docs/adr/0070-read-the-web-view-out-of-wails-window-on-windows.md),
-Accepted, Brian, 2026-12-03). The policy has a part Linux does
-not have: every request of a web view that is not the app's own is
-answered in the app, since WebView2 sends a refused navigation's
-request. The live tests pass in a real WebView2 window on the Windows
-VM, and each property's failure case fails (2026-12-03; plan 0022,
-Phase 1, The record, which names what the runs do not show). CI's job
-"Windows app (native window)" runs them in a WebView2 window on its
-runner, on main too (plan 0022, Phase 1, On CI). Phase 3's first step, its table, is written from readings and a run on
-the Windows VM (plan 0022, Phase 3, The first step), and Brian chose
-the rows to build ("Yes, as proposed", 2026-12-03; plan 0022, Phase 3,
-The owner's choice). Phase 3 is done (2026-12-03; plan 0022, Phase 3,
-On main, and done): the 13 chosen rows are built, each with a test, a
-run on the VM or both (plan 0022, Phase 3, The built rows, which names
-what no run shows): the production tag, the web
-view's data folder, the app's own rule for its last window, a test's
-own name to Windows, a first size that fits the screen, Windows'
-accent, the count on the taskbar, Windows' caption buttons in every
-window, AltGr, the system menu on a title bar, a text field's menu, and
-print by Windows' dialog. Rows 3a, 11 and 19 stay as they are, on
-Brian's choice of 2026-12-04 (plan 0022, What remained, and the owner's
-answers, which holds his answer to each item the plan left open). Phase 4, the installer, is closed (2026-12-03; #513):
-Frostmail's own NSIS script (`packaging/windows/frostmail.nsi`) installs
-the Wails client, `tools/nsgoinstaller` is gone, and a check build ran on
-the Windows VM, where the first 4 lines of "Done when" are shown and the
-3 installs-over ran on stand-ins (plan 0022, Phase 4, The installer's
-record, which names what no run shows). Brian accepted closing the phase
-on his word, without installs over real earlier installs (plan 0022,
-Phase 4, On main, and closed on the owner's word, which names each
-missing piece). Phase 5, on the owner's Windows desktop, is closed
-(2026-12-04): Brian chose the VM's install, ran a named build of the
-installer under the real names there himself, and said that it worked
-and that the 8 things of "Done when" were confirmed (plan 0022, Phase 5,
-The owner's install, and his words). He accepted closing the phase on
-his word, without some of its "Done when" evidence: his words do not say
-that he read and sent mail, and a reading of the VM does not show the
-sign-out (plan 0022, Phase 5, On main, and closed on the owner's word,
-which names each missing piece). Phase 6, the NSGo client's removal, is
-built: `cmd/frostmail-nsgo` is gone with its module, its
-pictures, its build script, its make targets, CI's job for it and the 3
-packages of `internal/desktop/` that only it imported (`compose`, `live`,
-`organize`); `build/windows/frostmail.exe` is the Wails client's build,
-which CI's job "Windows app (native window)" builds and opens; and
-`internal/workflowcheck` holds that nothing builds the NSGo client and
-that no module names NSGo or frostui (plan 0022, Phase 6, The removal's
-record, which names what no run shows). CI's job "Desktop app (Linux e2e,
-cross-builds)", a required check, keeps its name and is the Wails
-client's job. Phase 6 is done (2026-12-04): it is merged (#520), and
-CI's run on main passed, with the client's window title in the Windows
-job's log (plan 0022, Phase 6, On main, and done). The plan's 6 phases
-are done or closed.
-Windows' code goes in `*_windows.go` files that export
-nothing: the suite kit's planner agreed (2026-12-03) that Frostmail
-goes first on Windows and that the kit's Phase 6 takes this code (plan
-0022, The planner's answers).
-
-Plan 0018 ([the Windows installer on each release](docs/plans/0018-the-windows-installer-on-each-release.md))
-and [ADR-0064](docs/adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
-(both Accepted, Brian, 2026-12-04, as revised that day for the Wails
-client and Frostmail's own installer) put the installer on each release:
-built and attested once, at the candidate, gated before `make bump`, and
-attached to the release by its SHA-256. His answers of that day: unsigned
-while `v0` (#530), updates from inside the app after signing (#531), the
-gate on a new Windows VM that holds none of his mail, no install over a
-Tauri or a MyGo install in the gate (plan 0018, Phase 6, Left out on the
-owner's word), and a rehearsal of the candidate's build on pull requests
-that change the installer. No phase has started: no workflow builds an
-installer yet.
+[ADR-0072](docs/adr/0072-build-the-desktop-app-only-for-linux.md) retires the unreleased Windows
+client and installer and makes the desktop app Linux-only. Plans
+[0018](docs/plans/0018-the-windows-installer-on-each-release.md) and
+[0022](docs/plans/0022-the-wails-client-on-windows.md) are historical.
+The no-forward sink of [ADR-0071](docs/adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md),
+GTK reader policies and live tests stay. Outlook and Exchange support is
+independent of the desktop platform.
 
 ## Two kinds of agent work
 
@@ -324,8 +233,7 @@ installer yet.
   typed entries with no text ([ADR-0055](docs/adr/0055-maild-streams-its-activity-as-typed-entries.md)):
   the only package that makes an `api.ActivityEntry`; `Classify` reads an
   error's type, never its text; clients write lines with `Line`. `internal/rpcserver`: the socket server, on the kit's
-  JSON-RPC server, with its private socket (the kit's on Linux, a named pipe
-  on Windows). `internal/engine`: the API
+  JSON-RPC server, with its private Unix socket. `internal/engine`: the API
   domains over the store. `internal/rpctest`: a real server for tests.
 - `internal/lodge`: maild as lodge's `mail` app (`maild --lodge`, on
   lodge/kit): the app socket and its content route
@@ -359,26 +267,15 @@ installer yet.
   `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
   icon) and `launcher`, which shows the All Inboxes count on the launcher
   icon on Linux (Unity's LauncherEntry signal; no Flatpak permission).
-- `cmd/frostmail-wails`: the desktop app, the Wails client (ADR-0066,
-  ADR-0069), the only client in the repository since plan 0022's Phase 6
-  removed the NSGo client (`cmd/frostmail-nsgo`): a module of
-  its own (`cmd/frostmail-wails/go.mod`) on Wails v3, with cgo, GTK 4 and
-  WebKitGTK 6.0. The Go shell: `bridge.go` (the `maild` stream, a line
-  bridge per window that parses nothing), `shell.go` (`Shell`, the only
-  methods a page may call), `windows.go` (the windows and their roles),
-  `assets.go` (the app's CSP and the parts cache under `/mailpart/`),
-  `parts.go` (an attachment's save, by GTK's dialog, and its thumbnail),
-  `host.go` (the tray, the launcher's count, notifications, the change of
-  maild), `chrome.go` and `native_linux.go` (the navigation policy,
-  spelling, the client-side frame, GTK menus: the app's only cgo; the
-  live tests have `live_native_linux.go`),
-  `native_windows.go` (the page's policy on WebView2, with no cgo:
-  the web view read out of Wails' window, ADR-0070; and by the same
-  read a text field's menu and Windows' print dialog), `desktop_windows.go`
-  (Windows' own: the app's options there, the accent, the count on the
-  taskbar, a window's first and least size, the system menu on a title
-  bar; `badge.go` draws the count), and `sink.go` (the
-  proxy every web view is given, which sends nothing on, ADR-0071).
+- `cmd/frostmail-wails`: the Linux desktop app, on Wails v3, with a module
+  of its own (`cmd/frostmail-wails/go.mod`), cgo, GTK 4 and WebKitGTK 6.0.
+  The Go shell: `bridge.go` (the `maild` stream, a line bridge per window
+  that parses nothing), `shell.go` (`Shell`, the only methods a page may
+  call), `windows.go` (windows and their roles), `assets.go` (the app's CSP
+  and the parts cache), `parts.go` (GTK's save dialog and thumbnails),
+  `host.go` (tray, launcher count, notifications and maild changes),
+  `chrome.go` and `native_linux.go` (navigation policy, spelling, frame
+  and GTK menus), and `sink.go` (the no-forward web view proxy, ADR-0071).
   `frontend/` is its React UI (Vite, Tailwind, `@frostyard/lodge-ui`):
   `src/shell/` is the only place that touches Wails' runtime,
   `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the
@@ -396,8 +293,6 @@ installer yet.
   headless Firefox, with `--deb` on what a `.deb` installs. maild has no
   other gateway for it. `internal/workflowcheck`'s `webbuild_test.go`
   holds that no workflow and no make target calls the NSGo web build.
-- `app/`: only `app/notify`, the Windows toast notifier (Rust). The
-  loader of the NSGo web build was here until plan 0021's Phase 3.
 - `packaging/flatpak`: the app's Flatpak manifest, its metainfo and desktop
   entry, and the offline `go-sources.json` (`make flatpak-sources`;
   [ADR-0045](docs/adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md)).
@@ -417,22 +312,7 @@ installer yet.
   manifest, for maild's, mailctl's and the clients' builds, and the
   metainfo, which keep `flatpak` and 0.0.0 in git. `install.sh`
   is the wrapper for the development bundle, with a host maild.
-- `packaging/windows`: the Windows installer, Frostmail's own NSIS
-  script, whose app is the Wails client (plan 0022, Phase 4;
-  [design/desktop.md](docs/design/desktop.md#windows)). `frostmail.nsi`
-  is its frame (the 5 files, the entry, the shortcuts, the refusal with
-  no WebView2 runtime), `installer.nsh` Frostmail's steps (the refused
-  folder, the registrations, what earlier installers left, the question
-  about the mail on uninstall), and `installer-check.nsh` a check's
-  names. `scripts/windows-installer.sh` builds it (`make
-  windows-installer`, by hand, in the nsl machine, with `make
-  windows-notifier`'s notifier), and `scripts/windows-installer-check.ps1`
-  runs a check's steps on a Windows desktop. `frostmail.rc` is the
-  source of the program's icon, compiled into
-  `cmd/frostmail-wails/frostmail_windows_amd64.syso` (`make wails-syso`,
-  committed). Since Brian's decision of 2026-12-01 no CI job builds or
-  uploads an installer.
-  `packaging/icons`: the app's icons.
+- `packaging/icons`: the app's icons.
 - `dev/`: the nsl machine (`dev/nsl/provision.sh`) and the incus test mail
   server (`dev/incus/mailtest.sh`).
 - `tools/rpcgen`, `tools/taskrun`: the contract generator and the task-card
@@ -465,12 +345,7 @@ installer yet.
   host: `make wails-ui-check` (Biome, types, Vitest), `make wails-test`
   (the shell's vet and tests) and `make wails-live` (the same with the
   live tests, in a real GTK 4 window under Xvfb; it builds the UI first).
-  `make ci` runs them too, with `make wails-build-windows`, which vets
-  and builds the client for Windows. Its live tests on Windows run in a
-  real WebView2 window (`scripts\wails-live.ps1`): CI's job "Windows app
-  (native window)" runs them on its runner, and a Windows desktop runs
-  them by hand. A change of `native_windows.go`, and a bump of Wails,
-  merges only with that job green (ADR-0070).
+  `make ci` runs them too.
   Every build of the client that a person runs, and the live tests,
   take Wails' `production` tag: without it Wails runs in its debug mode,
   with the engine's developer tools in every web view
@@ -522,8 +397,7 @@ installer yet.
   `Version vX.Y.Z (candidate vX.Y.Z-rc.N)`), and how the release checks,
   before it publishes, that it ships the bytes the gate installed: an
   attestation proves where bytes were built, not that a gate installed them.
-  It keeps every pre-release check of an Accepted ADR
-  (ADR-0038's reader checks on WebView2 for a Windows artifact), or an ADR
+  It keeps every pre-release check of an Accepted ADR unless another ADR
   supersedes that check.
 - Internal Go modules (`go.mod`): `github.com/frostyard/clix` v0.5.0,
   `github.com/frostyard/lodge/kit` v0.6.0, `github.com/frostyard/std` v0.5.0 (direct:
@@ -539,9 +413,7 @@ installer yet.
   (`cmd/frostmail-wails/frontend/package.json`) takes `@wailsio/runtime`
   3.1.0, `@frostyard/lodge-client` `client/v0.3.2` and
   `@frostyard/lodge-ui` `ui/v0.7.0`.
-- `app/` has no npm package since plan 0021's Phase 3: the loader that
-  took `@frostyard/lodge-client` is gone, and the UI's `package.json`
-  above is the only one.
+- The Wails UI is the only npm package.
 - The generated `packaging/flatpak/go-sources.json` (`make flatpak-sources`) mirrors
   the Go versions above; it changes with every bump. Run `make flatpak-sources`
   after a change to `go.mod` or `go.sum`. A dependency bump also updates every
@@ -618,13 +490,12 @@ The repository follows core's baseline (frostyard/core ADR-0071, its spec
   ecosystem. Each schedule has only `interval: monthly`. The entries are
   `github-actions` at `/`, `gomod` with `/` and `/cmd/frostmail-wails` in
   its `directories`, `npm` with
-  `/cmd/frostmail-wails/frontend`, and `cargo` at `/app/notify`.
+  `/cmd/frostmail-wails/frontend`.
   A new manifest joins its ecosystem's entry. A new ecosystem gets an
   entry. Each entry has 1 group with `patterns: ["*"]`, no `group-by`
   and no `applies-to`.
   Groups take only minor and patch updates; a major comes as its own PR.
-  Each cargo git crate of frostyard or bketelsen has an `ignore` entry
-  (Dependabot cannot resolve it; internal bumps go by hand). A gomod PR
+  A gomod PR
   fails the Flatpak sources check until the owner runs
   `make flatpak-sources` on its branch and pushes the result during triage.
 
@@ -635,7 +506,7 @@ file (B15), and no other agent framework's tree (B16): the task-card loop
 
 ## Repository boundary
 
-Never commit `build/`, `node_modules`, the UI's `dist`, Rust targets,
+Never commit `build/`, `node_modules`, the UI's `dist`,
 credentials or real mail. Test credentials exist only for the
 `frostmail-mailtest` container, which never delivers outside
 `mailtest.test`. Use conventional commit subjects.

@@ -35,9 +35,7 @@ type Hosts struct {
 	inFlight *query
 }
 
-// New returns the check of this platform: on Linux it asks the session
-// bus; elsewhere every answer is true, since Windows and macOS always show
-// the icon.
+// New returns the check that asks the session bus.
 func New() *Hosts {
 	return &Hosts{ask: nameHasOwner, deadline: func() <-chan time.Time { return time.After(hostedWait) }}
 }

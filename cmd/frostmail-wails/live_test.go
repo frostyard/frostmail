@@ -27,14 +27,9 @@ import (
 )
 
 // The live tests run the real app in a real window: a GTK 4 window under
-// Xvfb (make wails-live), or a WebView2 window on a Windows desktop
-// (scripts/wails-live.ps1). They show the page under the app's policy, the
+// Xvfb (make wails-live). They show the page under the app's policy, the
 // reader's frame as MessageFrame makes it, and the web view's navigation
-// policy (native_linux.go, native_windows.go). No maild runs: the window
-// shows that it is connecting, which is the app's own page all the same.
-// What differs by platform is in live_linux_test.go and
-// live_windows_test.go: the app's origin, the socket no maild is at, and
-// the press.
+// policy. No maild runs: the window shows that it is connecting.
 
 var live struct {
 	app  *application.App
@@ -58,9 +53,6 @@ type hearing struct {
 	what   string // "a link opens", "a link was not opened", "a navigation was refused"
 	target string
 	why    string
-	// For "a web view's menu": the items WebView2 filled it with, and the
-	// ones it shows, as the log writes them.
-	had, has string
 }
 
 // listen is the app's log with the handlers' lines kept for the tests.
@@ -71,7 +63,7 @@ func (l listen) Enabled(context.Context, slog.Level) bool { return true }
 
 func (l listen) Handle(ctx context.Context, r slog.Record) error {
 	switch r.Message {
-	case "a link opens", "a link was not opened", "a navigation was refused", "a web view's menu":
+	case "a link opens", "a link was not opened", "a navigation was refused":
 		h := hearing{what: r.Message}
 		r.Attrs(func(a slog.Attr) bool {
 			switch a.Key {
@@ -79,10 +71,6 @@ func (l listen) Handle(ctx context.Context, r slog.Record) error {
 				h.target = a.Value.String()
 			case "why":
 				h.why = a.Value.String()
-			case "had":
-				h.had = a.Value.String()
-			case "has":
-				h.has = a.Value.String()
 			}
 			return true
 		})
@@ -106,7 +94,7 @@ func heard(from int) []hearing {
 }
 
 // liveEngineRefuses are the links of the link test that the engine refuses
-// by itself, before it asks a handler: WebKitGTK and WebView2 both, found
+// by itself, before it asks a handler: WebKitGTK, found
 // by running the test. The opener's refusal of a file address is held by
 // its own tests (internal/desktop/opener).
 var liveEngineRefuses = []string{"file:///etc/passwd"}
@@ -150,11 +138,8 @@ func TestMain(m *testing.M) {
 		"FROSTMAIL_CACHE_DIR": filepath.Join(dir, "cache"),
 		"XDG_CONFIG_HOME":     filepath.Join(dir, "config"),
 		"HOME":                dir,
-		// Windows' places for the app's files, which a real install has.
-		"APPDATA":            filepath.Join(dir, "appdata"),
-		"LOCALAPPDATA":       filepath.Join(dir, "localappdata"),
-		"FROSTMAIL_OPEN_LOG": live.open,
-		"FROSTMAIL_INSTANCE": "live" + strconv.Itoa(os.Getpid()),
+		"FROSTMAIL_OPEN_LOG":  live.open,
+		"FROSTMAIL_INSTANCE":  "live" + strconv.Itoa(os.Getpid()),
 	}
 	getenv := func(k string) string {
 		if v, ok := env[k]; ok {
@@ -180,9 +165,6 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	live.app, err = newApp(live.host, dist, func(o *application.Options) {
-		if noSink {
-			o.Windows.AdditionalBrowserArgs = nil
-		}
 		o.Logger = slog.New(listen{slog.Default().Handler()})
 		if strings.Contains(os.Getenv("FROSTMAIL_LIVE_SKIP"), "csp") {
 			policy := o.Assets.Middleware
@@ -394,18 +376,12 @@ func (c *canary) seen() []string {
 	return hits
 }
 
-// enginesOwn is what an engine asks its proxy for with no page asking:
-// WebView2's runtime, once for each browser process. Anything else that
-// no test names fails the test that sees it.
-var enginesOwn = []string{"CONNECT config.edge.skype.com:443"}
-
 // strangers is what the web views asked of the sink since the canary's
-// start that is a request, is not for the canary, and is not the
-// engine's own.
+// start that is a request, is not for the canary.
 func strangers(c *canary) []string {
 	var out []string
 	for _, line := range c.asked() {
-		if line == "a connection with no request" || strings.Contains(line, c.addr) || slices.Contains(enginesOwn, line) {
+		if line == "a connection with no request" || strings.Contains(line, c.addr) {
 			continue
 		}
 		out = append(out, line)

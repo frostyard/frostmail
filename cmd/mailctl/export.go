@@ -17,7 +17,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -384,7 +383,7 @@ func checkExport(ctx context.Context, w io.Writer, dir string) (manifestFile, er
 		problem("secrets.json is missing")
 	case err != nil:
 		problem("%v", err)
-	case runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0:
+	case fi.Mode().Perm()&0o077 != 0:
 		problem("secrets.json has mode 0%o, want 0600: it holds secrets in plain text", fi.Mode().Perm())
 	default:
 		if held, err = secrets.NewFile(secretsFile).All(); err != nil {

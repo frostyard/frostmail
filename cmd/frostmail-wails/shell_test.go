@@ -18,7 +18,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -203,11 +202,6 @@ func partsCache(t *testing.T) (cache, outside string) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(cache, "m", "1", "link.txt")); err != nil {
-		if runtime.GOOS == "windows" {
-			// Windows lets an administrator, or a user in its developer
-			// mode, make a link: CI's runner is one.
-			t.Skipf("this user may not make a symbolic link: %v", err)
-		}
 		t.Fatal(err)
 	}
 	return cache, outside
@@ -406,37 +400,6 @@ func TestOnlyTheAppLoads(t *testing.T) {
 	}
 }
 
-// Where the shell answers each request of a web view (Windows), only the
-// app's own leave it unanswered, with what never leaves the program.
-func TestOnlyTheAppsRequestsAreSent(t *testing.T) {
-	for _, u := range []string{
-		"http://wails.localhost/", "http://wails.localhost/assets/index.js", "http://wails.localhost/mailpart/m/1/2.png",
-		"wails://localhost/assets/index.css", "about:blank", "about:srcdoc",
-		"data:image/png;base64,iVBORw0KGgo=", "blob:http://wails.localhost/5f0c",
-	} {
-		if !allowRequest(u, "") {
-			t.Errorf("%s is the app's own", u)
-		}
-	}
-	for _, u := range []string{
-		"http://127.0.0.1:53731/top", "https://example.test/pixel.png", "http://example.test/favicon.ico",
-		"http://wails.localhost.evil/", "http://wails.localhost:8080/", "http://wails.localhost@example.test/",
-		"https://wails.localhost/", "ws://example.test/", "file:///etc/passwd", "ftp://example.test/x",
-		"edge://settings", "DATA:text/html,x", "",
-	} {
-		if allowRequest(u, "") {
-			t.Errorf("%s would be sent", u)
-		}
-	}
-	// The development server's files are the app's own when it is named.
-	if !allowRequest("http://127.0.0.1:5173/src/main.tsx", "http://127.0.0.1:5173") {
-		t.Error("the development server's file was refused")
-	}
-	if allowRequest("http://127.0.0.1:51730/src/main.tsx", "http://127.0.0.1:5173") {
-		t.Error("another port passed as the development server")
-	}
-}
-
 func TestPump(t *testing.T) {
 	var got []string
 	err := pump(strings.NewReader("one\ntwo\r\n\nlast"), func(b []byte) error {
@@ -465,7 +428,7 @@ func TestPump(t *testing.T) {
 // name, carries lines both ways, and ends when the app changes its maild.
 func TestConnect(t *testing.T) {
 	dir := t.TempDir()
-	// A socket of the platform's kind: a named pipe on Windows.
+	// A Unix socket.
 	ln, socket := listenLocal(t, dir)
 	served := make(chan net.Conn, 1)
 	go func() {
@@ -474,7 +437,7 @@ func TestConnect(t *testing.T) {
 			served <- c
 		}
 	}()
-	env := map[string]string{"FROSTMAIL_SOCKET": socket, "XDG_CONFIG_HOME": filepath.Join(dir, "config"), "APPDATA": filepath.Join(dir, "config"), "LOCALAPPDATA": dir, "FROSTMAIL_DATA_DIR": dir, "FROSTMAIL_CACHE_DIR": dir, "HOME": dir}
+	env := map[string]string{"FROSTMAIL_SOCKET": socket, "XDG_CONFIG_HOME": filepath.Join(dir, "config"), "FROSTMAIL_DATA_DIR": dir, "FROSTMAIL_CACHE_DIR": dir, "HOME": dir}
 	h := newHost(func(k string) string { return env[k] }, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -639,8 +602,7 @@ func TestWindowKeeper(t *testing.T) {
 	if got := readWindowState(path); got != want {
 		t.Errorf("kept %+v, want %+v", got, want)
 	}
-	// Windows has no mode of this kind: the folder's own rights hold.
-	if info, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("the file: %v, %v", info, err)
 	}
 	// The next start.
@@ -665,7 +627,7 @@ func TestWindowKeeper(t *testing.T) {
 
 func TestWindowStateFileIsBesideAppJSON(t *testing.T) {
 	dir := t.TempDir()
-	env := map[string]string{"XDG_CONFIG_HOME": dir, "APPDATA": dir, "HOME": dir}
+	env := map[string]string{"XDG_CONFIG_HOME": dir, "HOME": dir}
 	getenv := func(k string) string { return env[k] }
 	got, err := windowStateFile(getenv)
 	if err != nil {
@@ -675,8 +637,6 @@ func TestWindowStateFileIsBesideAppJSON(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The folder's name is the platform's: frostmail, or Frostmail on
-	// Windows.
 	folder := filepath.Dir(app)
 	if filepath.Dir(folder) != dir || !strings.EqualFold(filepath.Base(folder), "frostmail") {
 		t.Fatalf("app.json is at %s, want a frostmail folder in %s", app, dir)
@@ -734,7 +694,7 @@ func TestActivityLines(t *testing.T) {
 // app.json, and says whether a panel hosts the tray icon.
 func TestTrayChoice(t *testing.T) {
 	dir := t.TempDir()
-	env := map[string]string{"XDG_CONFIG_HOME": dir, "APPDATA": dir, "HOME": dir}
+	env := map[string]string{"XDG_CONFIG_HOME": dir, "HOME": dir}
 	s := &Shell{h: newHost(func(k string) string { return env[k] }, nil)}
 	got, err := s.TrayChoice()
 	if err != nil || got != (TrayChoice{}) {
@@ -768,7 +728,7 @@ func TestTrayChoice(t *testing.T) {
 func TestSavePart(t *testing.T) {
 	cache, outside := partsCache(t)
 	own := t.TempDir()
-	env := map[string]string{"FROSTMAIL_CACHE_DIR": filepath.Dir(cache), "FROSTMAIL_DATA_DIR": t.TempDir(), "FROSTMAIL_SOCKET": filepath.Join(t.TempDir(), "s"), "XDG_CONFIG_HOME": own, "APPDATA": own, "LOCALAPPDATA": own}
+	env := map[string]string{"FROSTMAIL_CACHE_DIR": filepath.Dir(cache), "FROSTMAIL_DATA_DIR": t.TempDir(), "FROSTMAIL_SOCKET": filepath.Join(t.TempDir(), "s"), "XDG_CONFIG_HOME": own}
 	h := newHost(func(k string) string { return env[k] }, nil)
 	dest := filepath.Join(t.TempDir(), "saved.pdf")
 	if err := os.WriteFile(dest, []byte("an older file, longer than the part"), 0o600); err != nil {
@@ -813,7 +773,7 @@ func TestSavePart(t *testing.T) {
 func TestPartThumbnail(t *testing.T) {
 	cache, _ := partsCache(t)
 	own := t.TempDir()
-	env := map[string]string{"FROSTMAIL_CACHE_DIR": filepath.Dir(cache), "FROSTMAIL_DATA_DIR": t.TempDir(), "FROSTMAIL_SOCKET": filepath.Join(t.TempDir(), "s"), "XDG_CONFIG_HOME": own, "APPDATA": own, "LOCALAPPDATA": own}
+	env := map[string]string{"FROSTMAIL_CACHE_DIR": filepath.Dir(cache), "FROSTMAIL_DATA_DIR": t.TempDir(), "FROSTMAIL_SOCKET": filepath.Join(t.TempDir(), "s"), "XDG_CONFIG_HOME": own}
 	h := newHost(func(k string) string { return env[k] }, nil)
 	big := image.NewRGBA(image.Rect(0, 0, 1280, 370))
 	var src bytes.Buffer

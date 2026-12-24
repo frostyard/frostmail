@@ -1,6 +1,7 @@
 # 0038 — Windows is a second platform, with maild and the app as on Linux
 
-- **Status:** Accepted; the Tauri installer superseded by [0054](0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md)
+- **Status:** Superseded by [0072](0072-build-the-desktop-app-only-for-linux.md)
+- **Previous status:** Accepted; the Tauri installer superseded by [0054](0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md)
 - **Date:** 2026-10-15
 
 ## Context

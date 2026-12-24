@@ -5,7 +5,6 @@ import (
 	"io"
 	"net"
 	"net/url"
-	"slices"
 	"testing"
 	"time"
 )
@@ -43,16 +42,5 @@ func TestTheSinkAnswersNothing(t *testing.T) {
 		if len(got) != 0 {
 			t.Errorf("after %q the sink answered %q", ask, got)
 		}
-	}
-}
-
-// The arguments name the sink as the proxy, and take the loopback rule
-// away: without "<-loopback>" a web view reaches this machine's ports past
-// its proxy.
-func TestTheSinksArguments(t *testing.T) {
-	got := sinkArguments("http://127.0.0.1:4321")
-	want := []string{"--proxy-server=http://127.0.0.1:4321", "--proxy-bypass-list=<-loopback>"}
-	if !slices.Equal(got, want) {
-		t.Errorf("the arguments are %q, want %q", got, want)
 	}
 }

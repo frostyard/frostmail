@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -194,11 +193,7 @@ func TestOpenerRefusesOtherFiles(t *testing.T) {
 		"note.md",
 		"",
 	}
-	// Windows has no execute bit: there a file runs by its type, which the
-	// deny list and Extensions hold.
-	if runtime.GOOS != "windows" {
-		refused = append(refused, filepath.Join(dir, "run.bin"))
-	}
+	refused = append(refused, filepath.Join(dir, "run.bin"))
 	for _, p := range refused {
 		if got, err := o.CheckFile(p); !errors.Is(err, ErrNotAllowed) {
 			t.Errorf("CheckFile(%q) = %q, %v, want a refusal", p, got, err)

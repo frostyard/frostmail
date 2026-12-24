@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 )
@@ -205,16 +204,7 @@ func (o Opener) CheckFile(path string) (string, error) {
 	if err != nil {
 		return "", refused(path, "it cannot be read: "+err.Error())
 	}
-	name := filepath.Base(resolved)
-	if runtime.GOOS == "windows" {
-		// Windows drops trailing dots and spaces, and reads what follows
-		// a colon as a stream of the file.
-		if strings.Contains(name, ":") {
-			return "", refused(path, "the name holds a colon")
-		}
-		name = strings.TrimRight(name, ". ")
-	}
-	ext := strings.ToLower(filepath.Ext(name))
+	ext := strings.ToLower(filepath.Ext(filepath.Base(resolved)))
 	if slices.Contains(runnableExtensions, ext) {
 		return "", refused(path, "files of the type "+ext+" can run, install or redirect")
 	}

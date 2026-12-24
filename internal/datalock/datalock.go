@@ -2,8 +2,7 @@
 // flock on <data dir>/maild.lock, held for the life of the process or until
 // released. maild takes it before it opens the database, and mailctl takes
 // it, only to release it, to learn that a stopped maild has let go of it
-// (docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md). It is a
-// no-op on Windows, whose single instance is the named pipe (ADR-0038).
+// (docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md).
 package datalock
 
 import "fmt"

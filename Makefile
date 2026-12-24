@@ -1,5 +1,5 @@
-.PHONY: help build build-windows install install-app flatpak-sources windows-installer windows-notifier uninstall fmt lint lint-version-check gen gen-check test test-fork engine-it e2e mailtest-seed \
-	verify check race ci vulncheck web-build lodge-package deb deb-check bump svu-version-check app-test app-check-windows app-build app-dev app-run mailtest-up mailtest-reset \
+.PHONY: help build install install-app flatpak-sources uninstall fmt lint lint-version-check gen gen-check test test-fork engine-it e2e mailtest-seed \
+	verify check race ci vulncheck web-build lodge-package deb deb-check bump svu-version-check app-test app-build app-dev app-run mailtest-up mailtest-reset \
 	tasks accept task task-verify task-finish clean
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -39,33 +39,6 @@ help: ## List targets
 build: ## Build maild and mailctl into build/
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o build/ ./cmd/maild ./cmd/mailctl
 
-build-windows: ## Cross-compile maild.exe (a GUI program: no console at sign-in) and mailctl.exe into build/windows/
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS) -H=windowsgui' -o build/windows/maild.exe ./cmd/maild
-	GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o build/windows/mailctl.exe ./cmd/mailctl
-
-# The Windows installer (plan 0022, Phase 4): scripts/windows-installer.sh
-# builds the Wails client, maild and mailctl for Windows, and makensis
-# compiles packaging/windows/frostmail.nsi on them, the notifier and the
-# toast's icon. The client embeds its UI, so make wails-ui runs first.
-# NOTIFIER is frostmail-notify.exe, which cargo builds in app/notify:
-# make windows-notifier builds it in the nsl machine with MinGW's linker,
-# where Windows CI built it with MSVC's.
-# FROSTMAIL_VERSION=X.Y.Z is the installer's version, and
-# FROSTMAIL_INSTALLER_CHECK=1 builds it under a check's names, into
-# build/windows-installer-check. It runs where makensis is (the nsl
-# machine has Debian's nsis), or on Windows, where the script downloads a
-# pinned NSIS.
-#
-# No CI job runs these targets or uploads an installer (Brian's decision
-# of 2026-12-01): plan 0018's candidate workflow is where one returns.
-NOTIFIER ?= build/frostmail-notify.exe
-windows-installer: wails-ui ## Build the Windows installer by hand (nsl; NOTIFIER=path to frostmail-notify.exe)
-	$(IN_NSL) 'FROSTMAIL_VERSION="$(FROSTMAIL_VERSION)" FROSTMAIL_INSTALLER_CHECK="$(FROSTMAIL_INSTALLER_CHECK)" FROSTMAIL_BUILD_VERSION="$(VERSION)" FROSTMAIL_BUILD_COMMIT="$(COMMIT)" scripts/windows-installer.sh $(NOTIFIER)'
-
-NOTIFY_WINDOWS := x86_64-pc-windows-gnu
-windows-notifier: ## Build frostmail-notify.exe into build/ for the by-hand installer (nsl, MinGW's linker)
-	$(IN_NSL) 'mkdir -p build && cd app/notify && CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc cargo build --release --locked --target $(NOTIFY_WINDOWS) && cp "$$(cargo metadata --format-version 1 --no-deps --locked | python3 -c "import json,sys; print(json.load(sys.stdin)[\"target_directory\"])")/$(NOTIFY_WINDOWS)/release/frostmail-notify.exe" ../../build/frostmail-notify.exe'
-
 PREFIX ?= $(HOME)/.local
 UNIT_DIR ?= $(HOME)/.config/systemd/user
 
@@ -101,9 +74,8 @@ gen: ## Regenerate the RPC contract from schema/rpc
 gen-check: ## Fail if generated RPC files are stale
 	go run ./tools/rpcgen -check
 
-lint: lint-version-check ## Run the pinned golangci-lint, on the Linux and the Windows build
+lint: lint-version-check ## Run the pinned golangci-lint, on Linux
 	golangci-lint run
-	GOOS=windows golangci-lint run
 
 lint-version-check:
 	@test -n "$(GOLANGCI_LINT_VERSION)" || { echo "mise.toml pins no golangci-lint"; exit 1; }
@@ -126,11 +98,10 @@ engine-it: ## Run integration tests against the mailtest container (reset first)
 # The gate triad (frostyard/core ADR-0043, ADR-0044). verify is credential-free
 # and leaves a clean checkout clean; check formats first; ci adds the race
 # detector and the app checks, which need the nsl machine.
-verify: ## Tidy, generated files, vet (Linux and Windows), format, lint and unit tests
+verify: ## Tidy, generated files, vet, format, lint and unit tests
 	go mod tidy -diff
 	$(MAKE) --no-print-directory gen-check
 	go vet ./...
-	GOOS=windows go vet ./...
 	test -z "$$(gofmt -l $(GO_FILES))"
 	$(MAKE) --no-print-directory lint
 	go test ./...
@@ -154,7 +125,7 @@ else
 	go test -race $(RACE_FLAGS) $$pkgs
 endif
 
-ci: verify wails-ui-check wails-build wails-build-windows wails-test wails-live ## verify plus race tests and the app checks
+ci: verify wails-ui-check wails-build wails-test wails-live ## verify plus race tests and the app checks
 	$(MAKE) --no-print-directory race
 
 vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)
@@ -283,16 +254,8 @@ bump: ## Tag the candidate's commit as the release and push the tag (CANDIDATE=v
 	echo "Tagged $$version at $$commit (the candidate $$candidate); pushing it to origin..."; \
 	git push origin "refs/tags/$$version"
 
-# The Go tests run on the host; the notifier's Rust tests run in the nsl
-# machine (docs/adr/0006-development-environment.md), as app-check-windows
-# does.
-app-test: ## Run the desktop app's Go tests and the Windows notifier's Rust tests
+app-test: ## Run the desktop app's shared Go tests
 	go test ./internal/desktop/...
-	$(IN_NSL) 'cd app/notify && cargo test --release'
-
-# Windows CI builds the notifier (ADR-0038); here it is only type-checked.
-app-check-windows: ## Type-check the notifier for Windows (nsl)
-	$(IN_NSL) 'export CARGO_TARGET_DIR="$$CARGO_TARGET_DIR-windows" && cd app/notify && cargo check --release --target x86_64-pc-windows-msvc'
 
 app-dev: build wails-build ## Run maild and the built app on fixture-free local state (nsl)
 	$(IN_NSL) scripts/dev-app.sh
@@ -341,7 +304,7 @@ clean: ## Remove build output
 # machine (dev/nsl/provision.sh), as the loader's do, and CI runs them with
 # IN_NSL='sh -c'. The UI builds into frontend/dist, which the Go program
 # embeds.
-.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-build-windows wails-syso wails-test wails-live wails-shot readme-pictures lodge-ui-app lodge-ui-smoke
+.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-test wails-live wails-shot readme-pictures lodge-ui-app lodge-ui-smoke
 WAILS := cmd/frostmail-wails
 WAILS_UI = cd $(WAILS)/frontend && pnpm install --frozen-lockfile --silent
 wails-ui: ## Build the Wails client's UI into cmd/frostmail-wails/frontend/dist (nsl)
@@ -362,19 +325,6 @@ wails-ui-fmt: ## Format the Wails client's UI sources with Biome (nsl)
 # tag). The live tests run the same build (scripts/wails-live.sh).
 wails-build: wails-ui ## Build the Wails client into build/frostmail-wails (nsl: GTK 4, WebKitGTK 6.0)
 	$(IN_NSL) 'cd $(WAILS) && go build -tags production -trimpath -ldflags "-s -w -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/frostmail-wails .'
-
-# Windows' build needs no cgo: WebView2 is called from Go (ADR-0070). The
-# live tests there run on a Windows desktop (scripts/wails-live.ps1).
-WAILS_WINDOWS := GOOS=windows GOARCH=amd64 CGO_ENABLED=0
-# The Windows program's icon is a compiled resource beside the client's
-# sources, which go build links by its name (packaging/windows/frostmail.rc).
-# Run this after a change of packaging/icons/icon.ico and commit the file:
-# internal/workflowcheck fails while the 2 differ. windres is MinGW's.
-wails-syso: ## Compile the Windows program's icon into cmd/frostmail-wails/frostmail_windows_amd64.syso (nsl, windres)
-	$(IN_NSL) 'cd packaging/windows && x86_64-w64-mingw32-windres -O coff -o ../../$(WAILS)/frostmail_windows_amd64.syso frostmail.rc'
-
-wails-build-windows: wails-ui ## Cross-compile the Wails client into build/windows/frostmail.exe (a GUI program, no cgo)
-	$(IN_NSL) 'cd $(WAILS) && $(WAILS_WINDOWS) go vet . && $(WAILS_WINDOWS) go vet -tags integration,production . && $(WAILS_WINDOWS) go build -tags production -trimpath -ldflags "-s -w -H windowsgui -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/windows/frostmail.exe .'
 
 wails-test: ## Vet and test the Wails client's Go shell (nsl)
 	$(IN_NSL) 'cd $(WAILS) && go vet . && go vet -tags integration,production . && go test .'

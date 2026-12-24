@@ -79,8 +79,7 @@ func TestTheWailsClientIsBuiltForProduction(t *testing.T) {
 	}
 	// The live tests' builds take their tags from a default.
 	for name, want := range map[string]string{
-		"scripts/wails-live.sh":  "WAILS_LIVE_TAGS=${WAILS_LIVE_TAGS:-integration,production}",
-		"scripts/wails-live.ps1": "[string]$Tags = 'integration,production'",
+		"scripts/wails-live.sh": "WAILS_LIVE_TAGS=${WAILS_LIVE_TAGS:-integration,production}",
 	} {
 		if !strings.Contains(read(name), want) {
 			t.Errorf("%s does not default its tags with %q: the live tests would run Wails' debug mode", name, want)

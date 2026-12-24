@@ -22,7 +22,7 @@ func newRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.PersistentFlags().StringVar(&opts.socket, "socket", "", `maild socket (default: $FROSTMAIL_SOCKET, else $XDG_RUNTIME_DIR/frostmail/maild.sock, in the Flatpak $XDG_RUNTIME_DIR/app/org.frostyard.Frostmail/frostmail/maild.sock; on Windows \\.\pipe\frostmail-<your SID>)`)
+	root.PersistentFlags().StringVar(&opts.socket, "socket", "", `maild socket (default: $FROSTMAIL_SOCKET, else $XDG_RUNTIME_DIR/frostmail/maild.sock, in the Flatpak $XDG_RUNTIME_DIR/app/org.frostyard.Frostmail/frostmail/maild.sock)`)
 	root.AddCommand(
 		newHelloCmd(opts),
 		newShutdownCmd(opts),

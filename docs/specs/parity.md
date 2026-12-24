@@ -131,7 +131,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-508 | Reply quoting the selected text | Same, in the desktop app; the web build quotes the whole message | Have | `TestQuoteHTMLSelectedText`, `TestReplyQuotesTheSelectedText`; `quoteSelection.test.ts`, `commands.quoteSelection.test.ts`, `Palette.test.tsx` (holds the reader selection before its field takes focus, and clears it on close) | `TestReplyQuotesTheSelection`, `TestReplyWithSelectionKeepsOnlyTheSelection` |
 | P-509 | Mail Drop, Hide My Email, stationery | | Out | iCloud services and Apple's templates |  |
 | P-510 | Writing Tools, Smart Reply, summaries | | Out | Apple Intelligence. Writing help from the user's own endpoint needs a new ADR, or goes to Porter ([#166](https://github.com/frostyard/frostmail/issues/166)) |  |
-| P-511 | Check Spelling While Typing | The subject and the body, never the address fields; WebKitGTK in the system's languages, the browser's and WebView2's own checker elsewhere ([compose-ui.md](compose-ui.md#spelling)) | Have | `ComposeWindow.spellcheck.test.tsx`, `spell::tests` |  |
+| P-511 | Check Spelling While Typing | The subject and the body, never the address fields; WebKitGTK in the system's languages, the browser's own checker in the web build ([compose-ui.md](compose-ui.md#spelling)) | Have | `ComposeWindow.spellcheck.test.tsx`, `spell::tests` |  |
 | P-512 | S/MIME: sign and encrypt outgoing mail; show a signed or encrypted message's state | | Later | Needs a certificate store, and a decision on where keys live when maild runs in lodge: a new ADR |  |
 | P-513 | Markup: draw on an image or a PDF attachment before sending | | Later | An image editor in compose; an attachment can be edited outside and attached |  |
 

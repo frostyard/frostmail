@@ -9,7 +9,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -68,9 +67,6 @@ func repoFiles(t *testing.T, extra ...string) []string {
 // docs/specs/repository-baseline.md: AGENTS.md is the one instruction file,
 // and every other agent entry point is a relative symlink to it.
 func TestInstructionAliases(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("a Windows checkout has no symlinks")
-	}
 	agents := filepath.Join("..", "..", "AGENTS.md")
 	fi, err := os.Lstat(agents)
 	if err != nil {
@@ -392,12 +388,6 @@ var governedPaths = []string{
 	"internal/desktop/mail/reader.go",
 	"internal/desktop/opener/opener.go",
 	"internal/desktop/settings/mode.go",
-	"packaging/windows/installer.nsh",
-	"packaging/windows/installer-check.nsh",
-	"packaging/windows/frostmail.nsi",
-	"cmd/frostmail-wails/frostmail_windows_amd64.syso",
-	"scripts/windows-installer.sh",
-	"scripts/windows-installer-check.ps1",
 	"packaging/lodge/make-secrets-key.sh",
 	"packaging/lodge/frostmail.service",
 	"scripts/seal-mail-secrets.sh",
@@ -1330,7 +1320,6 @@ func TestShippedBuildsLeaveOutAutomation(t *testing.T) {
 		"packaging/flatpak/org.frostyard.Frostmail.json",
 		"packaging/nfpm.yaml",
 		"scripts/build-wails-native.sh",
-		"scripts/windows-installer.sh",
 		".github/workflows/flatpak.yml",
 		".github/workflows/release.yml",
 		".github/workflows/promote.yml",

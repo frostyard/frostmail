@@ -3,12 +3,10 @@ module github.com/frostyard/frostmail/cmd/frostmail-wails
 go 1.27.5
 
 require (
-	github.com/Microsoft/go-winio v0.6.4
 	github.com/frostyard/frostmail v0.0.0
 	github.com/frostyard/std v0.5.1
 	github.com/godbus/dbus/v5 v5.2.4
 	github.com/wailsapp/wails/v3 v3.1.0
-	golang.org/x/image v0.49.0
 )
 
 require (
@@ -19,6 +17,7 @@ require (
 	github.com/frostyard/lodge/kit v0.6.0 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/tdewolff/parse/v2 v2.25.0 // indirect
+	golang.org/x/image v0.49.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.48.0 // indirect

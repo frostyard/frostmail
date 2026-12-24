@@ -25,18 +25,6 @@
   },
   {
     "type": "file",
-    "url": "https://proxy.golang.org/github.com/!microsoft/go-winio/@v/v0.6.4.mod",
-    "sha256": "79dfc7d5fafc2dbca35727f008b6fb8146b109d59c962efa76ebf9b172aaa17c",
-    "dest": "goproxy/github.com/!microsoft/go-winio/@v"
-  },
-  {
-    "type": "file",
-    "url": "https://proxy.golang.org/github.com/!microsoft/go-winio/@v/v0.6.4.zip",
-    "sha256": "0bb0285b68150970584752c9792137af693579c51ae5ff9c082d031f5b9cfdf1",
-    "dest": "goproxy/github.com/!microsoft/go-winio/@v"
-  },
-  {
-    "type": "file",
     "url": "https://proxy.golang.org/github.com/charmbracelet/colorprofile/@v/v0.4.3.mod",
     "sha256": "4da50dc5179ea48dc7c55db78f05b4911047341ef749027b3969130edf1fd43b",
     "dest": "goproxy/github.com/charmbracelet/colorprofile/@v"

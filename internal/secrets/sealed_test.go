@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -52,11 +51,9 @@ func TestSealedRoundTrip(t *testing.T) {
 	if _, err := reopened.Get(ctx, AccountPassword(1)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Get of a deleted key = %v, want ErrNotFound", err)
 	}
-	if runtime.GOOS != "windows" {
-		fi, err := os.Stat(path)
-		if err != nil || fi.Mode().Perm() != 0o600 {
-			t.Fatalf("mode = %v, %v; want 0600", fi, err)
-		}
+	fi, err := os.Stat(path)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %v, %v; want 0600", fi, err)
 	}
 	entries, err := os.ReadDir(filepath.Dir(path))
 	if err != nil || len(entries) != 1 {

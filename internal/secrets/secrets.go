@@ -1,6 +1,6 @@
 // Package secrets keeps account credentials out of the database
 // (docs/design/storage.md#credentials): the Secret Service over D-Bus on
-// Linux, a file sealed with DPAPI on Windows, and a plain File for
+// Linux, a sealed store for server installations, and a plain File for
 // development.
 package secrets
 
@@ -47,8 +47,7 @@ func Credential(accountID int64, oauth bool) string {
 
 // File is a Store kept in one JSON object ({"key": "value", ...}) in a file
 // with mode 0600. It is the M1 development store: plain text on disk, guarded
-// only by file permissions. On Windows, NewDPAPIFile seals the same object
-// for the user (ADR-0038).
+// only by file permissions.
 type File struct {
 	mu   sync.Mutex
 	path string

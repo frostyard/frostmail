@@ -18,9 +18,7 @@ Lodge's mail app again
 the NSGo client's web build in Lodge in its place. The NSGo client, which
 drew the shared kit's Frostyard themes instead
 ([plan 0016](../plans/0016-a-shared-look-for-the-nsgo-apps.md)), is gone
-([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6):
-Windows' app is the React UI in the Wails client's window too
-([ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)).
+([plan 0022](../plans/0022-the-wails-client-on-windows.md), Phase 6). [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md) defines the current desktop target.
 
 Defined by [lodge's UI package](https://github.com/frostyard/lodge/blob/main/docs/specs/ui-package.md)
 (`@frostyard/lodge-ui`) as CSS custom properties on `:root`, with dark
@@ -150,36 +148,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     the list.
     Then the search field (220 wide, 28 high, rounded 6), Settings
     (`Settings`, Ctrl+,) and the window controls (minimize,
-    maximize/restore, close). The window controls are `WindowControls` from
-    `@frostyard/lodge-ui/react`
-    ([lodge's UI package spec](https://github.com/frostyard/lodge/blob/main/docs/specs/ui-package.md)):
-    the toolbar passes `maximized` and its own command callback, and keeps
-    Settings beside them. They are the desktop app's: the web build has
-    none, since the browser or lodge's shell holds the window.
-    They are whose buttons the platform has, since Windows became a second
-    platform ([ADR-0038](../adr/0038-windows-as-a-second-platform.md)): a
-    window of the desktop app reads `windowPlatform()` once
-    (`WINDOW_PLATFORM`, `shell/WindowButtons.tsx`) and the toolbar passes
-    it as the group's `platform`. A page in a browser is "linux" on every
-    system, since the browser holds the window.
-    - On **Linux** the three buttons keep the look they had: lodge-ui's
-      own, 28 × 28 targets with 16px icons in `--text-secondary`, 4px
-      apart, and the segment keeps its 8px padding at both ends.
-    - On **Windows** they are Windows' caption buttons: flat, 46 wide each,
-      with 16px icons, the strip's full 52px height, no gap between them
-      and none after Close, so Close reaches the window's right edge,
-      where the pointer always finds it. Hover is `--selection-inactive`,
-      except Close, which is red (`#c42b1c`) with white text, as Windows
-      draws it. For them the segment keeps its 8px left padding only, and
-      the row holding Settings and the buttons fills the strip's height.
-      The strip's drag region stays on that row and never on a button. A
-      build that draws no buttons, as a browser on Windows does, keeps the
-      Linux padding, so Settings stays off the window's edge.
-      Every other window of the app draws them too: the compose window
-      the 3 of them, in place of the desktop's layout, and a window that
-      has Close alone (Settings, an event, Activity, the reminders) the
-      caption's Close, at the window's right edge and the row's full
-      height (`CloseButton`).
+    maximize/restore, close). `WindowButtons` follows GTK's decoration
+    layout. The buttons are 28 × 28 targets with 16px icons in
+    `--text-secondary`, 4px apart. The segment keeps 8px padding at both
+    ends. The web build has no desktop window buttons: the browser or
+    Lodge's shell holds the window.
     In a window too narrow for
     the segment, the search field shrinks from 220 to 120. Then the message
     actions that do not fit move into a » menu from their end, Move first,
@@ -189,10 +162,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     room it needs. Settings and the window controls never shrink and stay
     in the window: the search keeps back the width of the To-Do Bar
     button, Settings and the window controls with their gaps, 168 with
-    the 3 buttons of 28 and 214 with Windows' 3 caption buttons. On
-    Windows the main window's least width is 840, where it is 800
-    elsewhere, so the search has there the width it has at 800 with the
-    smaller buttons.
+    the 3 buttons of 28. The main window's least width is 800.
   - Over the list, beside the primary Compose button, Get Mail is a
     secondary 28 × 28 icon button (`refresh-cw`) with the accessible name
     "Get Mail". It asks every account for a sync, once each in the
@@ -409,8 +379,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   Every row is then 52 + 16 × lines high (52, 68, 84, 100, 116, 132),
   whatever its text, and with 0 lines the row has no preview. In the
   desktop app each line over 2 adds 17, not 16 (101, 118, 135): a preview
-  line is as high as the platform's font makes it, 16 on Linux and 16.63
-  on Windows, and the row must not cut more of 5 lines than it cuts of 2. The list
+  line is 16 high, and the row must not cut more of 5 lines than it cuts of 2. The list
   follows a change at once (`settings.changed`). A row not yet loaded
   keeps the same height. Unsaved drafts' rows keep 2 lines.
 - **Gutter:** a 9px `--accent` dot centered on line 1 when unseen; a 12px
@@ -621,12 +590,8 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     ([design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge)),
     and in lodge's web build the browser downloads it
     ([lodge-app.md](lodge-app.md#the-web-build)).
-  - **Print:** the system's print dialog: GTK's on Linux, by the
-    webview's print (`window.print()`), and Windows' own on Windows,
-    which the shell asks the web view for, since WebView2's own dialog
-    prints a browser's header and footer
-    ([design/desktop.md](../design/desktop.md#on-windows-desktop)). In a
-    browser it is the browser's. Print styles lay out only the reader
+  - **Print:** GTK's print dialog via `window.print()` on the desktop,
+    or the browser's print dialog in the web build. Print styles lay out only the reader
     pane, unscrolled and without toolbars or banners' buttons: what is
     not printed takes no room, so a short message is 1 sheet. The print
     dialog's Print to File is Export as PDF.
@@ -1218,8 +1183,8 @@ hold, since maild has finished that request.
 | Ctrl+Shift+H | show or hide all headers of the message selected (M5) | anywhere with one message selected |
 
 A press with AltGr is the press of the character it writes, and never a
-Ctrl+Alt binding. Windows sends AltGr as Ctrl+Alt, and the map binds
-Ctrl+Alt with letters and digits, in a text field too, so the map reads
+Ctrl+Alt binding. The map binds Ctrl+Alt with letters and digits even
+in a text field, so it reads
 the event's `AltGraph` state and takes such a press as having neither
 Ctrl nor Alt (`lib/keymap.ts`).
 
@@ -1260,5 +1225,5 @@ v0.10.1). A move has no palette name; the dialog names it:
 
 - Rationale: [ADR-0009](../adr/0009-ui-architecture.md),
   [ADR-0005](../adr/0005-html-mail-rendering.md),
-  [ADR-0038](../adr/0038-windows-as-a-second-platform.md)
+  [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)
 - Context: [design/app.md](../design/app.md)
