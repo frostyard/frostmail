@@ -321,8 +321,8 @@ desktop icon.
     where `message.delete` would erase it. Each of Archive and Trash is
     offered only when the account has its mailbox, and does nothing
     without it.
-  - Only maild's D-Bus notifications have the buttons. Desktop fallback
-    notices only open the app.
+  - Only maild's D-Bus notifications have the buttons. A click on a desktop
+    fallback notice opens its message, or All Inboxes for a grouped notice.
 - In the Flatpak, `frostmail --background` names
   `/app/libexec/frostmail-open` in its maild's `FROSTMAIL_APP` (unless the
   user set one), so a click runs `flatpak-spawn --latest-version frostmail
