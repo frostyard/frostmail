@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/frostyard/lodge/kit/jsonrpc"
+	"github.com/frostyard/frostmail/internal/jsonrpc"
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/activity"

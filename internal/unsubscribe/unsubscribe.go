@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/frostyard/lodge/kit/netguard"
+	"github.com/frostyard/frostmail/internal/netguard"
 )
 
 // Method is a way to unsubscribe, best first: OneClick, Mail, Web.

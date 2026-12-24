@@ -1,5 +1,7 @@
 # Spec: maild RPC protocol
 
+The runtime lives in `internal/jsonrpc` ([ADR-0074](../adr/0074-own-the-local-mail-runtime.md)).
+
 The wire rules for every maild client. Methods, types and events are in the
 generated [rpc-api.md](rpc-api.md). Rationale: [ADR-0007](../adr/0007-rpc-contract.md).
 

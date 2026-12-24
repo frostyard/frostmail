@@ -1,6 +1,5 @@
-// Package rpcserver serves the maild API on lodge's kit
-// (github.com/frostyard/lodge/kit/jsonrpc): rpc.hello, events.subscribe, a
-// caller per connection and whether the app attends. The kit does the
+// Package rpcserver serves maild’s API: rpc.hello, events.subscribe, a
+// caller per connection and whether the app attends. The runtime does the
 // framing, the gating on rpc.hello, concurrent dispatch, panics and
 // oversized replies.
 package rpcserver
@@ -14,7 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/frostyard/lodge/kit/jsonrpc"
+	"github.com/frostyard/frostmail/internal/jsonrpc"
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/activity"

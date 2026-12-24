@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/frostyard/lodge/kit/netguard"
+	"github.com/frostyard/frostmail/internal/netguard"
 )
 
 func TestParse(t *testing.T) {

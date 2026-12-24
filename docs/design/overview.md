@@ -33,10 +33,10 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
   paths (`config`), the configured secret store (`secrets.Open`), D-Bus
   notifications (`notify`), and the system zone (`calendar.LocalZone`).
 - **api** is the contract ([ADR-0007](../adr/0007-rpc-contract.md)): generated
-  types, services, router and client over the JSON-RPC runtime of lodge's
-  kit (`github.com/frostyard/lodge/kit/jsonrpc`), which frostnotes shares.
+  types, services, router and client over the JSON-RPC
+  runtime in `internal/jsonrpc` ([ADR-0074](../adr/0074-own-the-local-mail-runtime.md)).
 - **rpcserver** serves `rpc.hello`, events and each connection's caller on
-  the kit's server, which frames messages, rejects calls before
+  the local runtime, which frames messages, rejects calls before
   `rpc.hello`, runs requests concurrently (up to 32 per connection), answers
   `internal` to a panic or an oversized reply, and delivers events after the
   `events.subscribe` reply. The private socket checks the peer: the kit's

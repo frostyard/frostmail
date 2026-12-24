@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 
-	"github.com/frostyard/lodge/kit/jsonrpc"
+	"github.com/frostyard/frostmail/internal/jsonrpc"
 )
 
 // Conn is the client connection a request arrived on, for services that

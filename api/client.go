@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/frostyard/lodge/kit/jsonrpc"
+	"github.com/frostyard/frostmail/internal/jsonrpc"
 )
 
 // The wire limits and types (jsonrpc).

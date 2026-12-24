@@ -89,6 +89,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0071 — Give every web view a proxy that sends nothing on](adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md) (Accepted)
 - [0072 — Build the desktop app only for Linux](adr/0072-build-the-desktop-app-only-for-linux.md) (Accepted)
 - [0073 — Own the web UI primitives](adr/0073-own-the-web-ui-primitives.md) (Accepted)
+- [0074 — Own the local mail runtime](adr/0074-own-the-local-mail-runtime.md) (Accepted)
 
 ### Design
 
