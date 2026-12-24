@@ -373,9 +373,11 @@ func TestSpellLanguages(t *testing.T) {
 }
 
 func TestOnlyTheAppLoads(t *testing.T) {
+	// Keep the legacy HTTP entry and the lookalike rejection as policy
+	// checks. The Linux desktop app itself serves wails://localhost/.
 	for _, u := range []string{"wails://localhost/", "wails://localhost/?role=%7B%7D", "wails://localhost", "about:blank", "about:srcdoc", "http://wails.localhost/"} {
 		if !allowNavigation(navigation{URL: u}, "") {
-			t.Errorf("%s is the app", u)
+			t.Errorf("%s should be allowed by the policy", u)
 		}
 	}
 	for _, u := range []string{

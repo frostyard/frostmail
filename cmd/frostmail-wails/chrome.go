@@ -195,8 +195,10 @@ type navigation struct {
 }
 
 // allowNavigation reports whether a web view may load what a page asked.
-// Only the app itself loads in a window: its own origin and the empty
-// pages a frame starts as. Nothing ever makes a window; devOrigin, when set,
+// It allows the app's Linux origin (wails://localhost/) and empty frame
+// pages. The legacy HTTP origin stays in the allow-list to preserve the
+// existing policy; it is not served by the Linux app and the sink has no
+// proxy exception for it. Nothing makes a new window. devOrigin, when set,
 // is the development server's origin (FROSTMAIL_DEV_URL).
 func allowNavigation(n navigation, devOrigin string) bool {
 	if n.NewWindow {

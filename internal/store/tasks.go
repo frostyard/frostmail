@@ -171,8 +171,8 @@ func compareTasks(a, b TaskRow) int {
 		return order
 	}
 	if strings.HasPrefix(a.Position, "0/") {
-		// Tasks made here in one clock tick (Windows' clock is coarse)
-		// share a local position: the later one first, as it would be.
+		// Tasks made in one clock tick share a local position. Put the
+		// later one first.
 		return cmp.Compare(b.ObjectID, a.ObjectID)
 	}
 	if order := cmp.Compare(a.Title, b.Title); order != 0 {

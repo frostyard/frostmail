@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// Tasks made here in one clock tick share a local position (Windows' clock
-// is coarse): the later one comes first, as localPosition intends, ahead
-// of Google's positions; Google's own ties still go by title.
+// Tasks made in one clock tick share a local position. The later one comes
+// first, ahead of Google's positions; Google's own ties still go by title.
 func TestLocalPositionTiesPutTheLaterTaskFirst(t *testing.T) {
 	rows := []TaskRow{
 		{ObjectID: 1, Title: "Call Ann", Position: "0/0000000000000000009"},

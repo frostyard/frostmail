@@ -7,8 +7,8 @@ import { Call } from "@wailsio/runtime";
 
 /**
  * isDesktop reports whether the page runs in the desktop app's window. Wails
- * serves the Linux app at wails://localhost/. Keep recognizing the
- * alternate Wails origin as part of the same shell contract.
+ * serves the Linux app at wails://localhost/. The check still recognizes
+ * the legacy HTTP origin so existing origin handling stays unchanged.
  */
 export function isDesktop(): boolean {
   if (typeof window === "undefined") return false;

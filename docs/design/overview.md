@@ -27,10 +27,11 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
 ```
 
 - **maild** (`cmd/maild`) wires the store, the broker, the engine and the
-  socket server, and stops cleanly on SIGINT or SIGTERM. Platform code
-  sits in per-OS files behind the same seams (ADR-0038): the socket
-  (`rpcserver`, `api.Dial`), paths (`config`), secrets (`secrets.Open`),
-  notifications (`notify`) and the local zone (`calendar.LocalZone`).
+  socket server, and stops cleanly on SIGINT or SIGTERM. Frostmail targets
+  Linux ([ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)).
+  The local integration uses a Unix socket (`rpcserver`, `api.Dial`), XDG
+  paths (`config`), the configured secret store (`secrets.Open`), D-Bus
+  notifications (`notify`), and the system zone (`calendar.LocalZone`).
 - **api** is the contract ([ADR-0007](../adr/0007-rpc-contract.md)): generated
   types, services, router and client over the JSON-RPC runtime of lodge's
   kit (`github.com/frostyard/lodge/kit/jsonrpc`), which frostnotes shares.

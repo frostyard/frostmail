@@ -376,12 +376,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Preview lines** (P-211): the General pane's List preview
   ([settings-ui.md](settings-ui.md), `settings.previewLines`) sets how
   many lines the preview is clamped to, 0 to 5; 2 until the user chooses.
-  Every row is then 52 + 16 × lines high (52, 68, 84, 100, 116, 132),
-  whatever its text, and with 0 lines the row has no preview. In the
-  desktop app each line over 2 adds 17, not 16 (101, 118, 135): a preview
-  line is 16 high, and the row must not cut more of 5 lines than it cuts of 2. The list
-  follows a change at once (`settings.changed`). A row not yet loaded
-  keeps the same height. Unsaved drafts' rows keep 2 lines.
+  Each preview line adds 16px to the 52px base row: the heights are
+  52, 68, 84, 100, 116, and 132px for 0–5 lines. The row height does not
+  depend on its text or whether it has loaded. The list follows a change
+  at once (`settings.changed`). Unsaved drafts' rows keep 2 lines.
 - **Gutter:** a 9px `--accent` dot centered on line 1 when unseen; a 12px
   filled flag in `--flag-N` centered on line 2 when flagged. In
   conversation mode the dot shows while any message of the conversation

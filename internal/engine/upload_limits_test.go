@@ -19,8 +19,7 @@ func (c fakeConn) Done() <-chan struct{} { return c.done }
 func newConn() fakeConn { return fakeConn{done: make(chan struct{})} }
 
 // started begins an upload and ends it when the test does, before
-// t.TempDir's cleanup (cleanups run last in, first out): Windows will not
-// remove a file that is still open.
+// t.TempDir's cleanup (cleanups run last in, first out).
 func started(t *testing.T, s *uploads, c api.Conn) (*upload, error) {
 	t.Helper()
 	u, err := s.start(c, 1, "a.txt", 4)

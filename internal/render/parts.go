@@ -17,9 +17,8 @@ type PartsCache struct {
 // errBadPath means a relative path tried to leave the cache.
 var errBadPath = errors.New("render: path outside the parts cache")
 
-// abs is rel's path in the cache. rel must be local: not empty, not
-// absolute or rooted, not leaving the cache with "..", and on Windows not
-// naming a drive or a reserved device such as NUL.
+// abs is rel's path in the cache. rel must be nonempty, and its cleaned
+// path must stay lexically inside the cache (filepath.IsLocal).
 func (c *PartsCache) abs(rel string) (string, error) {
 	clean := filepath.Clean(filepath.FromSlash(rel))
 	if rel == "" || !filepath.IsLocal(clean) {
