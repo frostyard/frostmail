@@ -89,6 +89,18 @@ else
     }
 fi
 
+# A timeout is not a configuration rejection. In that case continue with
+# startup: Flatpak maild checks the configuration under its lock before it
+# opens the database. Other failures still prevent launcher-side startup.
+check_desktop_config() {
+    rc=0
+    bounded 2 maild -check-desktop-config >&2 || rc=$?
+    case "$rc" in
+        0 | 124 | 137) return 0 ;; # success, timeout, or timeout's SIGKILL
+        *) return 1 ;;
+    esac
+}
+
 # hello: true when a maild answers within 2 s.
 hello() {
     bounded 2 mailctl hello >/dev/null 2>&1
@@ -220,7 +232,7 @@ prepare_app() {
 }
 
 if [ "${1:-}" = "--background" ]; then
-    bounded 2 maild -check-desktop-config || exit 1
+    check_desktop_config || exit 1
     prepare_state
     # A click on a notification opens the window in a sandbox of its own,
     # through the portal: never here, where the window would be maild's child
@@ -238,7 +250,7 @@ if [ "${1:-}" = "--background" ]; then
 fi
 
 if [ "${1:-}" = "--start-maild" ]; then
-    bounded 2 maild -check-desktop-config || exit 1
+    check_desktop_config || exit 1
     prepare_state
     start_local
     ask_background
@@ -249,7 +261,7 @@ if [ "${1:-}" = "--start-maild" ]; then
     exit 1
 fi
 
-if ! bounded 2 maild -check-desktop-config >&2; then
+if ! check_desktop_config; then
     # The window explains the error; do not start or replace a daemon.
     prepare_app
     exec "$app" "$@"

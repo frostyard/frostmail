@@ -130,7 +130,7 @@ caps responses at 64 KB, and never sends the password anywhere.
   - unset: the Secret Service when the session bus offers it, else the
     file store with a warning. **In the Flatpak there is no file
     fallback** (`NoFallback`): see below;
-  - `file`: the plain file store, with a warning that a server seals it
+  - `file`: the plain file store, with a warning that it is unencrypted
     (tests, CI, development). In the Flatpak the user asks for it with
     `flatpak override --user --env=FROSTMAIL_SECRETS=file
     org.frostyard.Frostmail`;

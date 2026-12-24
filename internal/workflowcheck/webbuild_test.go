@@ -9,11 +9,8 @@ import (
 	"testing"
 )
 
-// Lodge's mail app is the React UI of cmd/frostmail-wails/frontend, built in
-// its Lodge mode (ADR-0068; docs/plans/0021-the-react-ui-in-lodge.md, Phase
-// 3). The NSGo client's web build, its loader in app/ and their make targets
-// are gone, and nothing that runs may still call one of them: a caller left
-// behind fails only when someone runs it.
+// Guard against calls to former NSGo build targets and the old app/ loader.
+// A stale call may only fail when someone runs it.
 
 // A named call is a pattern of a line that runs something, and what it runs.
 type namedCall struct {

@@ -115,7 +115,7 @@ describe("first run", () => {
     expect(opens()).toHaveLength(0);
   });
 
-  it("shows no lodge action in a browser, and opens nothing by itself", async () => {
+  it("offers no retired connection action and opens nothing by itself", async () => {
     env.tauri = false;
     await setup();
     const section = await screen.findByRole("region", { name: "Welcome" });

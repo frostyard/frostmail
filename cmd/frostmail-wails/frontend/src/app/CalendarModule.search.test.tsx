@@ -124,7 +124,7 @@ describe("Calendar search", () => {
     fireEvent.keyDown(list, { key: "ArrowDown" });
     expect(useUI.getState().calendarDate).toBe("2026-10-06");
     await waitFor(() => expect(pane().getByText(/October 6, 2026/)).toBeTruthy());
-    // Outside lodge and the desktop app the editor is a window of the browser's.
+    // This test uses the browser fallback for opening the editor.
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     fireEvent.keyDown(list, { key: "Enter" });
     await waitFor(() => expect(opened).toHaveBeenCalled());

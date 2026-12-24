@@ -1,6 +1,6 @@
 // Which layout the main window takes (docs/specs/ui.md, Narrow windows):
-// one pane at a time below 600 CSS pixels of width, the phone in lodge's
-// frame. The query and the hook live in ui/;
+// one pane at a time below 600 CSS pixels of width. The query and the
+// hook live in ui/;
 // app.css's `narrow:` variant uses the same query, and the pane rules are
 // the modules' own.
 

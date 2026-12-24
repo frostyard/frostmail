@@ -7,9 +7,8 @@ import (
 )
 
 // Broadcast announces new mail to the connected clients instead of the
-// desktop, for a maild with no session bus (docs/specs/lodge-app.md, The
-// web build): one transient message.announced event carrying the notes
-// Notes makes, which each client shows itself. It returns an announcer
+// desktop, for a maild with no session bus: one transient message.announced
+// event carrying the notes the desktop app can show. It returns an announcer
 // for mailsync.Config.Announce.
 func Broadcast(publish func([]api.EventEnvelope)) func(ctx context.Context, accountID int64, mail []Mail) error {
 	return func(_ context.Context, accountID int64, mail []Mail) error {

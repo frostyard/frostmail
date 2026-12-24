@@ -2,15 +2,14 @@
 
 Frostmail reads and sends the owner's mail, and keeps the passwords and
 OAuth tokens of their accounts. Treat any report that touches account
-secrets, the rendering of hostile mail, remote content, the local RPC socket or
-the scopes of `/mcp/mail` with care.
+secrets, the rendering of hostile mail, remote content or the local RPC
+socket with care.
 
 ## Supported versions
 
 Frostmail is pre-release. Fixes go to `main` and ship in the next release.
-Only the latest release (the Flatpak `org.frostyard.Frostmail` and the
-`frostyard-maild` package) gets fixes; there are no backports to older
-releases.
+Only the latest Flatpak release (`org.frostyard.Frostmail`) gets fixes;
+there are no backports to older releases.
 
 ## Reporting a vulnerability
 

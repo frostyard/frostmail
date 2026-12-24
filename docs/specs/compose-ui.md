@@ -357,4 +357,4 @@ Named pieces of text kept by maild
 - Rationale: [ADR-0010](../adr/0010-compose-and-send.md),
   [ADR-0009](../adr/0009-ui-architecture.md)
 - Context: [design/send.md](../design/send.md),
-  [design/app.md](../design/app.md), [ui.md](ui.md)
+  [desktop design](../design/desktop.md#app-windows), [ui.md](ui.md)

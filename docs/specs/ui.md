@@ -1162,4 +1162,4 @@ name; the dialog names it:
 - Rationale: [ADR-0009](../adr/0009-ui-architecture.md),
   [ADR-0005](../adr/0005-html-mail-rendering.md),
   [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)
-- Context: [design/app.md](../design/app.md)
+- Context: [desktop design](../design/desktop.md)

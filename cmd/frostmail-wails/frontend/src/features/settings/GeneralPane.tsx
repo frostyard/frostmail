@@ -24,7 +24,7 @@ export interface GeneralPaneProps {
   error?: string;
   onChange: (change: SettingsSetParams) => void;
   onUnblock?: (address: string) => void;
-  /** In a browser: whether it may show notifications, and asking it to (docs/specs/lodge-app.md). */
+  /** Optional notification permission control. */
   browser?: { permission: NotificationPermission; onAllow: () => void };
   /**
    * In the desktop app: this computer's choice of closing the main window to

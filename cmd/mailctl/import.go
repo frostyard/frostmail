@@ -40,7 +40,7 @@ const (
 	// again after the import: its own start waits about 10 s for maild.
 	importStartWait = 60 * time.Second
 	// flatpakLauncher is the Flatpak's launcher, whose --start-maild starts
-	// maild, as the Server pane's return to local mode does.
+	// the local daemon without opening a window.
 	flatpakLauncher = "/app/bin/frostmail"
 )
 

@@ -65,7 +65,7 @@ type Method struct {
 	// Callers replaces the domain's callers for this method.
 	Callers []string `yaml:"callers"`
 	// Scope is what an agent's scope must grant beyond reading: write or
-	// send (docs/specs/lodge-app.md, /mcp). Only a method agents may call
+	// send. Only a method agents may call
 	// has one.
 	Scope string `yaml:"scope"`
 
@@ -86,7 +86,7 @@ type ErrorDef struct {
 }
 
 // callerKinds are the caller kinds a domain or method may admit, in the
-// order the CallerKind enum declares them (docs/specs/lodge-app.md). A domain
+// order the CallerKind enum declares them. A domain
 // without callers admits defaultCallers.
 var (
 	callerKinds    = []string{"local", "session", "agent"}

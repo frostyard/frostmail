@@ -167,8 +167,7 @@ func subjects(a *api.Awaiting) []string {
 const hour = time.Hour
 
 // TestAwaitingReply: each rule of thread.awaitingReply leaves out a
-// thread that breaks only that rule (docs/specs/lodge-app.md, Calendar,
-// tasks and contacts).
+// thread that breaks only that rule.
 func TestAwaitingReply(t *testing.T) {
 	in := []string{"INBOX"}
 	toMe := []string{"me@a.test"}

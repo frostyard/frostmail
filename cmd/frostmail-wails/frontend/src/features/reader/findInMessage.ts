@@ -120,7 +120,7 @@ function styleOf(element: Element): CSSStyleDeclaration | null {
 }
 
 /** frameBody is the document's body of a frame the app may read: a frame
- *  from another origin, as lodge's web build shows, has none. */
+ *  from another origin is not readable. */
 function frameBody(frame: Element): Element | null {
   try {
     return (frame as HTMLIFrameElement).contentDocument?.body ?? null;

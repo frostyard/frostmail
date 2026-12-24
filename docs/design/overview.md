@@ -61,7 +61,7 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
   maild's cache, so large data never travels as JSON
   ([ADR-0005](../adr/0005-html-mail-rendering.md)). The UI lists messages
   only through views and renders mail that maild has sanitized
-  ([design/app.md](app.md), [design/rendering.md](rendering.md)).
+  ([desktop design](desktop.md#live-mail-views), [design/rendering.md](rendering.md)).
 
 ## Key patterns
 

@@ -77,7 +77,7 @@ func TestRoleURL(t *testing.T) {
 		t.Errorf("no role: %q, %v", got, err)
 	}
 	draft := int64(7)
-	// A lodge address can hold a quote or a script tag; the key is a query
+	// A connection key can hold a quote or a script tag; it is a query
 	// value, so neither reaches the page as markup or script.
 	key := `lodge:https://lodge.ts.net</script>"onload=x`
 	got, err := role{Compose: &draft, Fresh: true, Maild: &key}.url()

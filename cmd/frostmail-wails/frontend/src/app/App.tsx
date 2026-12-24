@@ -1,6 +1,6 @@
 // The app root: the connection to maild around the main window, a compose
 // window's draft, an event editor, the reminders, or the settings window
-// (docs/design/app.md).
+// (docs/design/desktop.md).
 
 import { useCallback, useEffect, useState } from "react";
 import { type Connect, Session } from "../data/session";

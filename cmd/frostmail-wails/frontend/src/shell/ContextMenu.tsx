@@ -1,7 +1,7 @@
 // A menu at a point of the window. In the desktop app it is the desktop's
 // own menu, a GTK popover the shell shows (cmd/frostmail-wails,
-// native_linux.go), with the desktop's theme, keys and placement; in a
-// browser, in lodge and as a narrow window's sheet it is the kit's.
+// native_linux.go), with the desktop's theme, keys and placement. Without the native menu, and for a narrow window's
+// sheet, use the shared UI menu.
 
 import { useEffect, useRef } from "react";
 import { Menu, type MenuEntry, type MenuProps } from "../ui/Menu";

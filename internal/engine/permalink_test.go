@@ -10,8 +10,7 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
-// TestByMessageIDPrefersTheInbox resolves lodge's permanent route
-// /message/<Message-ID>: the inbox's copy over one in Sent, which beats
+// TestByMessageIDPrefersTheInbox resolves a message by Message-ID: the inbox's copy over one in Sent, which beats
 // one in Trash; across accounts, the earliest stored.
 func TestByMessageIDPrefersTheInbox(t *testing.T) {
 	srv := rpctest.Start(t)

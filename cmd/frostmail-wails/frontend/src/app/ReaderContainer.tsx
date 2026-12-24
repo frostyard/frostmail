@@ -1,4 +1,4 @@
-// The reader: the selected message's conversation (docs/design/app.md, Reader).
+// The reader: the selected message's conversation (docs/specs/ui.md, Reader).
 
 import {
   forwardRef,

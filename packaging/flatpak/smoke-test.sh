@@ -14,8 +14,8 @@
 #   - the launcher's normal start through a fake flatpak-spawn, which leaves
 #     no flatpak-spawn behind, while maild lives on, and the maild it started
 #     names the click's helper in FROSTMAIL_APP;
-#   - the app's TMPDIR, the app's shared runtime directory, in local and
-#     lodge mode;
+#   - the app's TMPDIR, the app's shared runtime directory, with or without
+#     a retired setting;
 #   - the app is the Wails client, with a notification's arguments;
 #     FROSTMAIL_UI=nsgo, which chose the NSGo client in 0.13.0, and
 #     FROSTMAIL_UI=mygo, which chose the MyGo client up to 0.10.0, are each
@@ -25,7 +25,7 @@
 #     with --latest-version, and runs frostmail here when there is none;
 #   - `frostmail --start-maild` in local mode, which starts maild through the
 #     fake portal and runs no app, keeps a maild that already answers, and
-#     leaves no flatpak-spawn behind; in lodge mode, which starts nothing; and
+#     leaves no flatpak-spawn behind; with a retired setting, which starts nothing; and
 #     beside a flatpak-spawn that fails, which exits 1 with the launcher's
 #     last line on its error output;
 #   - a running maild whose build differs from the latest one, which the
@@ -34,11 +34,12 @@
 #   - a latest-build query that hangs, and one that leaves a detached process
 #     holding its output, as a stalled portal does: the launcher keeps the
 #     maild and runs the app within its bounds, and leaves no file behind;
-#   - app.json naming lodge: `frostmail --background` exits 0 and starts
-#     nothing, a normal start starts no maild and asks no portal, and a
-#     maild run directly exits 0 without making a database;
-#   - a launcher that read "local" while app.json changed to lodge, whose
-#     maild exits 0 without making a database;
+#   - a preflight timeout does not block a local start in any launcher mode;
+#   - a retired setting: `frostmail --background` exits 1 and starts nothing,
+#     a normal start starts no maild and asks no portal, and a maild run
+#     directly exits 1 without making a database;
+#   - the retired setting appears after preflight: maild exits 1 without
+#     making a database;
 #   - a socket where something accepts and never answers: the launcher still
 #     runs the app within a bound, and leaves no flatpak-spawn behind;
 #   - a maild in the Flatpak with FROSTMAIL_SECRETS unset and no Secret
@@ -429,10 +430,8 @@ if ls "$state"/latest-build.* >/dev/null 2>&1; then
 fi
 kill -KILL "$detached" 2>/dev/null || true
 
-# --- 6. `frostmail --start-maild` is the local start without the app, which
-# the Server pane runs to return to local mode: it starts maild through the
-# portal, asks the Background portal, leaves no flatpak-spawn behind, and runs
-# no app. With no maild, it starts one.
+# --- 6. `frostmail --start-maild` starts maild through the portal without a
+# window. It asks the Background portal and leaves no flatpak-spawn behind.
 mailctl shutdown >/dev/null || fail "mailctl shutdown failed before --start-maild"
 wait_gone "$new" || fail "maild $new did not stop before --start-maild"
 mailctl hello >/dev/null 2>&1 && fail "maild still answers before --start-maild"
@@ -461,9 +460,48 @@ timeout 40 "$bin/frostmail" --start-maild >"$work/start-maild.out" 2>"$work/star
 alive "$started" || fail "'frostmail --start-maild' stopped the maild $started that ran"
 mailctl hello >/dev/null || fail "the maild $started stopped answering after 'frostmail --start-maild'"
 
-# --- 7. In lodge mode, `frostmail --start-maild` exits 1 and starts nothing.
-mailctl shutdown >/dev/null || fail "mailctl shutdown failed before the lodge-mode start"
-wait_gone "$started" || fail "maild $started did not stop before the lodge-mode start"
+# --- 7. A slow preflight is not a rejection. Delay only the probe; the
+# actual daemon and its locked check are unchanged. Verify all three modes
+# with no daemon answering before each start.
+mailctl shutdown >/dev/null || fail "mailctl shutdown failed before the slow preflight"
+wait_gone "$started" || fail "maild $started did not stop before the slow preflight"
+mkdir "$work/slow"
+cat >"$work/slow/maild" <<FAKE
+#!/bin/sh
+if [ "\${1:-}" = "-check-desktop-config" ]; then
+    echo probe >>"$work/slow-probes"
+    sleep 4
+fi
+exec "$bin/maild" "\$@"
+FAKE
+chmod +x "$work/slow/maild"
+for mode in --background --start-maild normal; do
+    rm -f "$SMOKE_SPAWN_PID" "$SMOKE_CHILD_PID" "$SMOKE_MARKS/app" "$work/slow-probes"
+    if [ "$mode" = --background ]; then
+        PATH="$work/slow:$PATH" "$bin/frostmail" "$mode" >"$work/slow.log" 2>&1 &
+        started=$!
+        pids="$pids $started"
+    else
+        set -- "$mode"
+        if [ "$mode" = normal ]; then set --; fi
+        PATH="$work/slow:$PATH" timeout 25 "$bin/frostmail" "$@" >"$work/slow.log" 2>&1 ||
+            fail "$mode failed with a slow preflight: $(cat "$work/slow.log")"
+        started=$(cat "$SMOKE_CHILD_PID" 2>/dev/null || true)
+        [ -n "$started" ] || fail "$mode did not start maild with a slow preflight"
+        pids="$pids $started"
+    fi
+    wait_file "$work/slow-probes" || fail "$mode did not run the slow preflight"
+    wait_hello || fail "$mode started no answering maild with a slow preflight: $(cat "$work/slow.log")"
+    if [ "$mode" = normal ]; then
+        [ -e "$SMOKE_MARKS/app" ] || fail "normal start did not open a window"
+    else
+        [ ! -e "$SMOKE_MARKS/app" ] || fail "$mode opened a window"
+    fi
+    mailctl shutdown >/dev/null || fail "mailctl shutdown failed after $mode"
+    wait_gone "$started" || fail "maild $started did not stop after $mode"
+done
+
+# A retired setting still stops --start-maild before it asks a portal.
 printf '{"lodge":"https://lodge.test"}\n' >"$config/app.json"
 
 rm -f "$SMOKE_SPAWN_PID" "$SMOKE_CHILD_PID" "$SMOKE_MARKS/app" "$SMOKE_MARKS/background"
@@ -472,10 +510,10 @@ timeout 20 "$bin/frostmail" --start-maild >"$work/start-maild.out" 2>"$work/star
 [ "$rc" -eq 1 ] || fail "'frostmail --start-maild' accepted the retired configuration"
 grep -q "server mode was removed" "$work/start-maild.err" || fail "legacy guidance was not shown"
 if mailctl hello >/dev/null 2>&1; then
-    fail "'frostmail --start-maild' in lodge mode started a maild"
+    fail "'frostmail --start-maild' with the retired setting started a maild"
 fi
-[ ! -e "$SMOKE_SPAWN_PID" ] || fail "'frostmail --start-maild' in lodge mode asked the portal"
-[ ! -e "$SMOKE_MARKS/app" ] || fail "'frostmail --start-maild' in lodge mode ran the app"
+[ ! -e "$SMOKE_SPAWN_PID" ] || fail "'frostmail --start-maild' with the retired setting asked the portal"
+[ ! -e "$SMOKE_MARKS/app" ] || fail "'frostmail --start-maild' with the retired setting ran the app"
 rm -f "$config/app.json"
 
 # --- 8. A flatpak-spawn that fails: `frostmail --start-maild` exits 1, and its
@@ -495,7 +533,7 @@ if [ -n "$spawned" ] && alive "$spawned"; then
     fail "flatpak-spawn $spawned outlived a failed 'frostmail --start-maild'"
 fi
 
-# --- 9. Lodge mode. Stop the maild first: a switch to lodge stops it.
+# --- 9. A retired setting blocks maild but still opens the window.
 mailctl hello >/dev/null 2>&1 && fail "maild still answers after mailctl shutdown"
 
 printf '{"lodge":"https://lodge.test"}\n' >"$config/app.json"
@@ -506,20 +544,20 @@ rc=0
 timeout 20 "$bin/frostmail" --background >"$work/background.out" 2>&1 || rc=$?
 [ "$rc" -eq 1 ] || fail "'frostmail --background' accepted the retired configuration"
 if mailctl hello >/dev/null 2>&1; then
-    fail "'frostmail --background' in lodge mode started a maild"
+    fail "'frostmail --background' with the retired setting started a maild"
 fi
 
 # A normal start runs the app only: no maild, no portal request.
 rm -f "$SMOKE_SPAWN_PID" "$SMOKE_CHILD_PID" "$SMOKE_MARKS/app" "$SMOKE_MARKS/background"
 "$bin/frostmail" >"$work/launcher.log" 2>&1
-[ -e "$SMOKE_MARKS/app" ] || fail "the launcher did not run the app in lodge mode"
+[ -e "$SMOKE_MARKS/app" ] || fail "the launcher did not run the app with the retired setting"
 [ "$(cat "$SMOKE_MARKS/tmpdir")" = "$XDG_RUNTIME_DIR/app/org.frostyard.Frostmail" ] ||
-    fail "in lodge mode the app's TMPDIR is '$(cat "$SMOKE_MARKS/tmpdir")', not the shared runtime directory"
+    fail "with the retired setting the app's TMPDIR is '$(cat "$SMOKE_MARKS/tmpdir")', not the shared runtime directory"
 sleep 1
-[ ! -e "$SMOKE_SPAWN_PID" ] || fail "the launcher started a maild in lodge mode"
-[ ! -e "$SMOKE_MARKS/background" ] || fail "the launcher asked the Background portal in lodge mode"
+[ ! -e "$SMOKE_SPAWN_PID" ] || fail "the launcher started a maild with the retired setting"
+[ ! -e "$SMOKE_MARKS/background" ] || fail "the launcher asked the Background portal with the retired setting"
 if mailctl hello >/dev/null 2>&1; then
-    fail "a maild answers after a normal start in lodge mode"
+    fail "a maild answers after a normal start with the retired setting"
 fi
 
 # The launcher runs the Wails client, and no other, and forwards the selected
@@ -561,11 +599,11 @@ grep -q 'FROSTMAIL_UI=mygo is ignored' "$work/launcher.log" ||
     fail "FROSTMAIL_UI=mygo said nothing on the error output: '$(cat "$work/launcher.log")'"
 [ ! -s "$work/launcher.out" ] || fail "FROSTMAIL_UI=mygo wrote to the standard output: $(cat "$work/launcher.out")"
 
-# maild, run directly, exits 0 before it makes a database.
+# maild, run directly, exits 1 before it makes a database.
 rc=0
-XDG_DATA_HOME="$work/data2" timeout 20 maild >"$work/lodge.log" 2>&1 || rc=$?
-[ "$rc" -eq 1 ] || fail "maild did not reject the retired configuration (exit $rc): $(cat "$work/lodge.log")"
-[ ! -e "$work/data2/frostmail/frostmail.db" ] || fail "maild in lodge mode made a database"
+XDG_DATA_HOME="$work/data2" timeout 20 maild >"$work/retired.log" 2>&1 || rc=$?
+[ "$rc" -eq 1 ] || fail "maild did not reject the retired configuration (exit $rc): $(cat "$work/retired.log")"
+[ ! -e "$work/data2/frostmail/frostmail.db" ] || fail "maild with the retired setting made a database"
 
 # --- 10. A setting appears after the successful preflight. The daemon
 # fails before opening its database.
@@ -577,7 +615,7 @@ PATH="$work/held:$PATH" XDG_DATA_HOME="$work/data3" timeout 20 "$bin/frostmail" 
 if mailctl hello >/dev/null 2>&1; then
     fail "the held launcher's maild answers with a retired configuration"
 fi
-[ "$(grep -c lodge "$config/app.json")" -eq 1 ] || fail "app.json did not change to lodge"
+[ "$(grep -c lodge "$config/app.json")" -eq 1 ] || fail "app.json did not record the retired setting"
 
 # --- 11. Something accepts on the socket and never answers: the launcher ends
 # its probes, starts what it can, and still runs the app within a bound, with

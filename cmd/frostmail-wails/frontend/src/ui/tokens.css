@@ -47,7 +47,7 @@
   --pad-x: 10px;
 }
 
-/* Dark: the system's scheme, unless lodge's shell names one (data-theme).
+/* Dark: the system's scheme, unless the app sets an override (data-theme).
    The two dark blocks hold the same values: change them together
    (test/tokens.test.ts checks it). */
 @media (prefers-color-scheme: dark) {

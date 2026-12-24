@@ -55,10 +55,8 @@ func newImportFixture(t *testing.T) importFixture {
 	data := filepath.Join(t.TempDir(), "data")
 	t.Setenv("FROSTMAIL_DATA_DIR", data)
 	t.Setenv("FROSTMAIL_SOCKET", filepath.Join(t.TempDir(), "maild.sock")) // nothing answers
-	// The app's own app.json decides what an import says of maild's start
-	// (maildStartFor): the fixture has none, so the developer's, which can
-	// select another installation, never reaches a test. A configuration test writes
-	// its own.
+	// Isolate the desktop config from the developer's settings. Tests that
+	// need a config write their own app.json.
 	configHome := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", configHome)
 
@@ -553,6 +551,44 @@ func TestPlaceImportPutsTheStoreBack(t *testing.T) {
 	}
 	if after := snapshotTree(t, data); !maps.Equal(before, after) {
 		t.Errorf("the store changed:\n before: %v\n after: %v", before, after)
+	}
+}
+
+func TestImportRefusesLegacyServerSelection(t *testing.T) {
+	f := newImportFixture(t)
+	t.Setenv("FLATPAK_ID", config.AppID)
+	path, err := config.AppConfigFile(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const original = `{"lodge":"https://retired.example.test","unrelated":true}`
+	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshotTree(t, f.export.dir)
+	srv := rpctest.Start(t)
+	t.Setenv("FROSTMAIL_SOCKET", srv.Socket)
+	out, err := runMailctl(t, "import", f.export.dir)
+	if err == nil || !strings.Contains(err.Error(), "server mode was removed") ||
+		!strings.Contains(err.Error(), path) || strings.Contains(err.Error()+out, "retired.example.test") {
+		t.Fatalf("import = %v\n%s; want recovery guidance without the old address", err, out)
+	}
+	select {
+	case <-srv.Stopped():
+		t.Error("import stopped the running daemon")
+	default:
+	}
+	if _, err := os.Stat(f.data); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("import touched %s: %v", f.data, err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != original {
+		t.Errorf("app.json changed: %q, %v", got, err)
+	}
+	if after := snapshotTree(t, f.export.dir); !maps.Equal(before, after) {
+		t.Error("import changed its source")
 	}
 }
 

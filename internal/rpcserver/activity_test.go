@@ -85,6 +85,6 @@ func TestAgentsGetNoActivity(t *testing.T) {
 	}
 	session, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindSession, Login: "ann@example.com"})
 	if _, err := session.Activity().Recent(t.Context(), &api.ActivityRecentParams{}); err != nil {
-		t.Errorf("activity.recent in a lodge session = %v", err)
+		t.Errorf("activity.recent with the session caller kind = %v", err)
 	}
 }

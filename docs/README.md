@@ -39,7 +39,7 @@ spec sections describe the current app.
 - [0018 — Keep each contact, event and task as the server sent it](adr/0018-keep-contacts-events-and-tasks-as-sent.md)
 - [0019 — Answer invitations through the server's scheduling, else by mail](adr/0019-answer-invitations-through-the-server.md)
 - [0020 — One window for mail, calendar, people and tasks](adr/0020-one-window-for-mail-calendar-people-and-tasks.md)
-- [0021 — Historical web client rollout](plans/0021-the-react-ui-in-lodge.md)
+- [0021 — Run task cards with Codex](adr/0021-run-task-cards-with-codex.md)
 - [0022 — Mail the reply the server will not send](adr/0022-mail-the-reply-the-server-will-not-send.md)
 - [0023 — One condition language for smart mailboxes and rules](adr/0023-one-condition-language-for-smart-mailboxes-and-rules.md)
 - [0024 — Rules run in maild on new mail](adr/0024-rules-run-in-maild-on-new-mail.md)

@@ -10,8 +10,7 @@ MAILD=${MAILD:-build/maild}
 
 export FROSTMAIL_DATA_DIR=/var/tmp/frostmail/maild
 export FROSTMAIL_CACHE_DIR=/var/tmp/frostmail/cache
-# Its own socket and app.json: the default socket is the user's maild, and
-# the user's app.json can name their lodge.
+# Its own socket and app.json, separate from the installed desktop app.
 export FROSTMAIL_SOCKET=${XDG_RUNTIME_DIR:?}/frostmail-dev/maild.sock
 export XDG_CONFIG_HOME=/var/tmp/frostmail/config
 # Its own secrets file: the host keyring would share account/1/password with a

@@ -1,4 +1,4 @@
-// The app's stores (docs/design/app.md, Data): what maild reports about
+// The app's stores (docs/design/desktop.md): what maild reports about
 // accounts, mailboxes and sync, and the window's UI state.
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";

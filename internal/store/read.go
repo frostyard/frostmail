@@ -17,7 +17,7 @@ import (
 type ViewFilter struct {
 	AccountID int64
 	// Accounts, when not nil, keeps only these accounts' messages, whatever
-	// else the filter says: an agent's scope (docs/specs/lodge-app.md). An
+	// else the filter says. An
 	// empty, non-nil list keeps none.
 	Accounts  []int64
 	MailboxID int64
@@ -130,9 +130,8 @@ const inboxUnreadSQL = `SELECT COUNT(*) FROM messages m
 	AND EXISTS (SELECT 1 FROM message_mailbox mm JOIN mailboxes mb ON mb.id = mm.mailbox_id
 		WHERE mm.message_id = m.id AND mb.role = 'inbox')`
 
-// InboxUnread is the unread messages in every inbox: the app's sidebar
-// Inboxes count, and the badge maild reports to lodge (lodge ADR-0020). It
-// is CountView with ViewFilter{Role: "inbox"}'s unread value.
+// InboxUnread counts unread messages in every inbox for the app's All
+// Inboxes count and launcher badge.
 func (d *DB) InboxUnread(ctx context.Context) (int, error) {
 	var n int
 	if err := d.db.QueryRowContext(ctx, inboxUnreadSQL).Scan(&n); err != nil {

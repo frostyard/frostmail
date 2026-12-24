@@ -44,8 +44,6 @@ func (c *countingSync) FetchDisplay(context.Context, int64) (string, error) {
 	return "", errors.New("the server is unreachable in this test")
 }
 
-// namedContent is lodge's content route: it names the page, part and source
-// paths a client would get.
 func TestReadReportsAStorageFault(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a directory whatever its mode")

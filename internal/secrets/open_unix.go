@@ -34,7 +34,7 @@ func Open(ctx context.Context, file string, log *slog.Logger, opts Options) (Sto
 	fs := NewFile(file)
 	switch v := os.Getenv("FROSTMAIL_SECRETS"); v {
 	case "file":
-		log.Warn("keeping secrets in a plain file; a server seals them with FROSTMAIL_SECRETS=sealed (ADR-0044)", "file", file)
+		log.Warn("keeping secrets in an unencrypted file", "file", file)
 		return fs, nil
 	case "sealed":
 		return openSealed(ctx, file, log)

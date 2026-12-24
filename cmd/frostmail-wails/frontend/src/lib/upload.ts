@@ -1,6 +1,5 @@
 // Attaching a file by its bytes (draft.attachData; docs/specs/compose-ui.md,
-// Attachments): for the Flatpak and the separate browser build, where
-// maild cannot open the file path the window sees.
+// Attachments): for files whose path maild cannot open in its sandbox.
 
 import type { Client, DraftAttachment } from "../rpc/gen/api";
 

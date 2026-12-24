@@ -1,4 +1,4 @@
-// The sandboxed HTML body (ADR-0005; docs/design/app.md, Reader). The frame
+// The sandboxed HTML body (ADR-0005; docs/specs/ui.md, Reader). The frame
 // never gets allow-scripts. allow-same-origin lets this component size the
 // frame; maild has already sanitized the HTML and the app CSP forbids the
 // network. Links target _blank and allow-popups lets them ask for a new
