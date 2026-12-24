@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "one-click unsubscribe network guard",
+  "correction": "Test IPv4-mapped IPv6 addresses at the post-DNS dial control, not only in the address classifier. Inside addresses are refused and a public mapped address is allowed.",
+  "evidence": "The dial-control regression fails if mapped IPv4 addresses skip the guard; the public mapped address remains a control.",
+  "promoted_to": "internal/netguard/netguard_test.go"
+}

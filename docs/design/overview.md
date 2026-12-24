@@ -39,8 +39,7 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
   the local runtime, which frames messages, rejects calls before
   `rpc.hello`, runs requests concurrently (up to 32 per connection), answers
   `internal` to a panic or an oversized reply, and delivers events after the
-  `events.subscribe` reply. The private socket checks the peer: the kit's
-  `jsonrpc.Listen` on a private Unix socket.
+  `events.subscribe` reply. The local runtime's `jsonrpc.Listen` checks the peer UID on the private Unix socket.
 - **engine** implements the domains over the store and validates input.
 - **store** is SQLite with a single writer; durable events are written in
   the same transaction as the change ([storage.md](storage.md)).

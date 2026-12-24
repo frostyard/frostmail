@@ -99,8 +99,7 @@ type Poster struct {
 }
 
 // New is a Poster that refuses every address inside the user's network.
-// The check is lodge kit's netguard (ADR-0017 there), shared with the other
-// apps: it refuses loopback, private, link-local, multicast, unspecified,
+// The local network guard refuses loopback, private, link-local, multicast, unspecified,
 // shared (RFC 6598), the IETF protocol block, benchmarking, the reserved
 // block, the documentation ranges, NAT64, Teredo, 6to4 and site-local, and
 // it runs on each address after DNS.

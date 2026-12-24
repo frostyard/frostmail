@@ -110,6 +110,9 @@ func TestControl(t *testing.T) {
 		{name: "public", address: fmt.Sprintf("%s:443", a4(8, 8, 8, 8))},
 		{name: "IPv6 public", address: "[2606:4700:4700::1111]:443"},
 		{name: "IPv6 loopback", address: "[::1]:443", want: ErrInside},
+		{name: "mapped IPv4 loopback", address: "[::ffff:127.0.0.1]:443", want: ErrInside},
+		{name: "mapped IPv4 private", address: "[::ffff:10.1.2.3]:443", want: ErrInside},
+		{name: "mapped IPv4 public", address: "[::ffff:8.8.8.8]:443"},
 		{name: "a name, not an address", address: "example.com:443", anyErr: true},
 		{name: "no port", address: "127.0.0.1", anyErr: true},
 	} {

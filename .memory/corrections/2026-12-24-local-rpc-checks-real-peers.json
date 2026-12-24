@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "local RPC socket",
+  "correction": "Keep a real Unix socket regression for the kernel peer UID check: the listener serves the matching UID and closes the mismatched peer before it reaches the service.",
+  "evidence": "Opus blocked 4c368ac5 after bypassing the UID comparison and then its listener call without any tests failing. The new test fails on each mutation.",
+  "promoted_to": "internal/jsonrpc/peer_linux_test.go"
+}

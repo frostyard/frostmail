@@ -57,7 +57,7 @@ func ListenWith(path string, opts ListenOptions) (net.Listener, error) {
 		return nil, fmt.Errorf("listen: %w", err)
 	}
 	ln.SetUnlinkOnClose(true)
-	return &private{UnixListener: ln, log: opts.Logger}, nil
+	return &private{UnixListener: ln, log: opts.Logger, uid: os.Getuid()}, nil
 }
 
 func checkPrivateDir(dir string) error {
@@ -81,6 +81,7 @@ func checkPrivateDir(dir string) error {
 type private struct {
 	*net.UnixListener
 	log *slog.Logger
+	uid int
 }
 
 func (l *private) Accept() (net.Conn, error) {
@@ -89,7 +90,7 @@ func (l *private) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := peer.Check(nc, os.Getuid()); err != nil {
+		if err := peer.Check(nc, l.uid); err != nil {
 			if l.log != nil {
 				l.log.Warn("rejected connection", "err", err)
 			}
