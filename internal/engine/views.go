@@ -118,39 +118,11 @@ func (v views) Range(ctx context.Context, p *api.ViewRangeParams) ([]api.Message
 	if p.Start < 0 || p.End < p.Start {
 		return nil, api.InvalidParams("range [%d, %d) is invalid", p.Start, p.End)
 	}
-	ids, err := v.Views.Range(api.ConnFrom(ctx), p.ID, int(p.Start), int(p.End))
+	rows, err := v.Views.Summaries(ctx, api.ConnFrom(ctx), p.ID, int(p.Start), int(p.End), p.Live != nil && *p.Live)
 	if errors.Is(err, view.ErrNotFound) {
 		return nil, api.NotFound("view %d is not open on this connection", p.ID)
 	}
-	if err != nil {
-		return nil, err
-	}
-	sums, err := v.DB.Summaries(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]api.MessageSummary, 0, len(sums))
-	for _, s := range sums {
-		out = append(out, toAPISummary(s))
-	}
-	f, err := v.Views.Filter(api.ConnFrom(ctx), p.ID)
-	if errors.Is(err, view.ErrNotFound) {
-		return nil, api.NotFound("view %d is not open on this connection", p.ID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if f.Threads {
-		counts, err := v.DB.ThreadUnread(ctx, f, ids)
-		if err != nil {
-			return nil, err
-		}
-		for i := range out {
-			count := counts[out[i].ID]
-			out[i].ThreadUnread = &count
-		}
-	}
-	return out, nil
+	return rows, err
 }
 
 func (v views) Close(ctx context.Context, p *api.ViewCloseParams) error {

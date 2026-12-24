@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Keep the snapshot index of each range row even if an expunge leaves a hole. Drop expunged selections without opening another row.",
+  "evidence": "In the shelved #378 follow-up, compacting a short range before the delta shifted identities twice. view.test.ts and ConversationUnread.test.tsx cover range and selection behavior.",
+  "promoted_to": "docs/specs/ui.md"
+}

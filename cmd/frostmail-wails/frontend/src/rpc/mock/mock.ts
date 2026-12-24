@@ -89,6 +89,7 @@ export interface MockOptions {
 interface MockView {
   query: ViewQuery;
   ids: number[];
+  watched: Map<number, number | undefined>;
 }
 
 type Params = Record<string, unknown>;
@@ -307,10 +308,10 @@ export class MockTransport implements Transport {
       byAccount.set(m.summary.accountId, [...(byAccount.get(m.summary.accountId) ?? []), id]);
       for (const mb of m.summary.mailboxIds) mailboxes.add(mb);
     }
-    this.refreshViews();
     for (const [accountId, removed] of byAccount) {
       this.emit({ event: "message.removed", data: { accountId, ids: removed } });
     }
+    this.refreshViews();
     this.mailboxesChanged(mailboxes);
   }
 
@@ -505,7 +506,7 @@ export class MockTransport implements Transport {
           return { total: ids.length, unread };
         });
       case "view.range":
-        return this.range(num(p.id), num(p.start), num(p.end));
+        return this.range(num(p.id), num(p.start), num(p.end), p.live === true);
       case "view.close":
         if (!this.views.delete(num(p.id))) throw notFound(`view ${num(p.id)} does not exist`);
         return null;
@@ -959,19 +960,39 @@ export class MockTransport implements Transport {
     if (query.smartMailboxId !== undefined && !this.organize.smart(query.smartMailboxId))
       throw notFound(`smart mailbox ${query.smartMailboxId} does not exist`);
     const id = this.nextView++;
-    const view = { query, ids: this.viewIds(query) };
+    const view: MockView = { query, ids: this.viewIds(query), watched: new Map() };
     this.views.set(id, view);
     return { id, count: view.ids.length };
   }
 
-  private range(id: number, start: number, end: number): MessageSummary[] {
+  private range(id: number, start: number, end: number, live: boolean): MessageSummary[] {
     const view = this.views.get(id);
     if (!view) throw notFound(`view ${id} does not exist`);
     if (start < 0 || end < start) throw new RPCError(ErrorCode.invalidParams, "invalid range");
-    return view.ids.slice(start, Math.min(end, view.ids.length)).flatMap((mid) => {
+    const counts = this.unreadCounts(view.query);
+    return view.ids.slice(start, end).flatMap((mid, i) => {
       const m = this.messages.get(mid);
-      return m ? [m.summary] : [];
+      if (!m) return [];
+      const threadUnread = this.countFor(m.summary, counts);
+      if (live) view.watched.set(mid, threadUnread);
+      return [{ ...m.summary, threadUnread, viewIndex: live ? start + i : undefined }];
     });
+  }
+
+  private unreadCounts(query: ViewQuery): Map<number, number> | undefined {
+    if (!query.threads) return undefined;
+    const counts = new Map<number, number>();
+    for (const id of this.viewIds({ ...query, threads: false, unread: undefined })) {
+      const row = this.find(id).summary;
+      if (row.flags.seen) continue;
+      const key = row.threadId || -row.id;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  private countFor(row: MessageSummary, counts?: Map<number, number>): number | undefined {
+    return counts && (counts.get(row.threadId || -row.id) ?? 0);
   }
 
   /** viewIds lists a query's rows; keep's pass the unread condition (rows
@@ -1114,18 +1135,30 @@ export class MockTransport implements Transport {
     return c.match === "any" ? c.conditions.some(one) : c.conditions.every(one);
   }
 
-  private refreshViews(): void {
+  private refreshViews(changed = new Set<number>()): void {
     for (const [id, view] of this.views) {
       const next = this.viewIds(view.query, view.query.unread === undefined ? undefined : new Set(view.ids));
       const ops = diffIds(view.ids, next);
+      const expunged = view.ids.filter((id) => !this.messages.has(id));
       view.ids = next;
-      if (ops.length > 0) this.emit({ event: "view.delta", data: { id, count: next.length, ops } });
+      const watched = new Map<number, number | undefined>();
+      const counts = this.unreadCounts(view.query);
+      const rows: MessageSummary[] = [];
+      for (const mid of next) {
+        if (!view.watched.has(mid)) continue;
+        const row = this.find(mid).summary;
+        const threadUnread = this.countFor(row, counts);
+        if (changed.has(mid) || threadUnread !== view.watched.get(mid)) rows.push({ ...row, threadUnread });
+        watched.set(mid, threadUnread);
+      }
+      view.watched = watched;
+      if (ops.length || rows.length)
+        this.emit({ event: "view.delta", data: { id, count: next.length, ops, rows, expunged } });
     }
   }
 
   private changed(rows: MessageSummary[]): void {
     if (rows.length === 0) return;
-    this.refreshViews();
     const byAccount = new Map<number, number[]>();
     const mailboxes = new Set<number>();
     for (const s of rows) {
@@ -1135,6 +1168,7 @@ export class MockTransport implements Transport {
     for (const [accountId, changedIds] of byAccount) {
       this.emit({ event: "message.changed", data: { accountId, ids: changedIds } });
     }
+    this.refreshViews(new Set(rows.map((row) => row.id)));
     this.mailboxesChanged(mailboxes);
   }
 

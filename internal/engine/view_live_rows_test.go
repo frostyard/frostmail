@@ -1,0 +1,89 @@
+package engine_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/rpctest"
+	"github.com/frostyard/frostmail/internal/store"
+)
+
+func TestViewPublishesConversationUnreadChanges(t *testing.T) {
+	srv := rpctest.Start(t)
+	c := srv.Dial(t)
+	ids := conversation(t, srv, c)
+	ctx := t.Context()
+	sums, err := c.Message().Summaries(ctx, &api.MessageSummariesParams{IDs: ids})
+	if err != nil || len(sums) != len(ids) {
+		t.Fatalf("fixture summaries: %v, %v", sums, err)
+	}
+	q := api.ViewQuery{Role: ptr(api.MailboxRoleInbox), Threads: ptr(true)}
+	v, err := c.View().Open(ctx, &api.ViewOpenParams{Query: q})
+	if err != nil || v.Count != 2 {
+		t.Fatalf("open: %v, %v", v, err)
+	}
+	rows, err := c.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, Start: 1, End: 2, Live: ptr(true)})
+	if err != nil || len(rows) != 1 || rows[0].ID != ids[1] || rows[0].ThreadUnread == nil || *rows[0].ThreadUnread != 2 {
+		t.Fatalf("initial thread: %v, %v", rows, err)
+	}
+	if rows[0].ViewIndex == nil || *rows[0].ViewIndex != 1 {
+		t.Fatal("missing live snapshot index")
+	}
+	change := func(id int64, changes store.FlagChange, count int64, flag bool) {
+		t.Helper()
+		if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+			touched, err := tx.ChangeFlags(ctx, []int64{id}, changes)
+			if err != nil {
+				return err
+			}
+			return tx.Emit(ctx, api.MessageChanged{AccountID: sums[0].AccountID, IDs: touched})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		timer := time.NewTimer(time.Second)
+		defer timer.Stop()
+		for {
+			select {
+			case env := <-c.Notifications():
+				event, err := api.DecodeEvent(env.Event, env.Data)
+				d, ok := event.(api.ViewDelta)
+				if err != nil || !ok || d.ID != v.ID {
+					continue
+				}
+				if d.Count != 2 || len(d.Ops) != 0 || len(d.Rows) != 1 {
+					t.Fatalf("wanted a row-only update: %+v", d)
+				}
+				r := d.Rows[0]
+				if r.ID != ids[1] || !r.Flags.Seen || r.Flags.Flagged != flag || r.ThreadUnread == nil || *r.ThreadUnread != count {
+					t.Fatalf("updated representative: %+v, want unread %d and flagged %t", r, count, flag)
+				}
+				return
+			case <-timer.C:
+				t.Fatalf("no view update for changed message %d (wanted unread %d)", id, count)
+			}
+		}
+	}
+	change(ids[1], store.FlagChange{Seen: ptr(true)}, 1, false)
+	change(ids[1], store.FlagChange{Color: ptr(4)}, 1, true)
+	// Reading the older matching message clears the row even though the
+	// archive copy is still unread, and without another range request.
+	change(ids[0], store.FlagChange{Seen: ptr(true)}, 0, true)
+	totals, err := c.View().Count(ctx, &api.ViewCountParams{Queries: []api.ViewQuery{q}})
+	// The other inbox conversation contributes the only remaining unread message.
+	if err != nil || len(totals) != 1 || totals[0].Unread != 1 {
+		t.Fatalf("inbox unread after reading the conversation: %v, %v", totals, err)
+	}
+	// Hold back the expunge's notification: the old index snapshot can
+	// be read while the message itself is already gone from storage.
+	if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, ids[2])
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err = c.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, Start: 0, End: 2, Live: ptr(true)})
+	if err != nil || len(rows) != 1 || rows[0].ID != ids[1] || rows[0].ViewIndex == nil || *rows[0].ViewIndex != 1 {
+		t.Fatalf("a short live range must keep the survivor's old index: %+v, %v", rows, err)
+	}
+}

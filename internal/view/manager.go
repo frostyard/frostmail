@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -26,23 +27,29 @@ type Manager struct {
 	db  *store.DB
 	log *slog.Logger
 
-	mu     sync.Mutex
-	nextID int64
-	views  map[int64]*view
-	dirty  map[int64]bool // account IDs changed since the last recompute; 0 = all
-	kick   chan struct{}
+	mu            sync.Mutex
+	nextID        int64
+	commitVersion uint64
+	views         map[int64]*view
+	dirty         map[int64]bool // account IDs changed since the last recompute; 0 = all
+	changed       map[int64]bool // changed representative IDs
+	expunged      map[int64]bool // removed message IDs
+	kick          chan struct{}
 }
 
 type view struct {
 	id     int64
 	conn   api.Conn
 	filter store.ViewFilter
-	ids    []int64
+
+	mu      sync.Mutex // orders range snapshots with their delta notifications
+	ids     []int64
+	watched map[int64]int64 // live range IDs and their last published unread counts
 }
 
 // NewManager returns a Manager; Run must be running for views to update.
 func NewManager(db *store.DB, log *slog.Logger) *Manager {
-	return &Manager{db: db, log: log, views: map[int64]*view{}, dirty: map[int64]bool{}, kick: make(chan struct{}, 1)}
+	return &Manager{db: db, log: log, views: map[int64]*view{}, dirty: map[int64]bool{}, changed: map[int64]bool{}, expunged: map[int64]bool{}, kick: make(chan struct{}, 1)}
 }
 
 // Run recomputes dirty views until ctx ends.
@@ -75,15 +82,26 @@ func (m *Manager) Open(ctx context.Context, conn api.Conn, f store.ViewFilter) (
 	if conn == nil {
 		return 0, 0, errors.New("view: views need a connection")
 	}
+	m.mu.Lock()
+	version := m.commitVersion
+	m.mu.Unlock()
 	ids, err := m.db.ViewIDs(ctx, f)
 	if err != nil {
 		return 0, 0, err
 	}
 	m.mu.Lock()
 	m.nextID++
-	v := &view{id: m.nextID, conn: conn, filter: f, ids: ids}
+	v := &view{id: m.nextID, conn: conn, filter: f, ids: ids, watched: map[int64]int64{}}
 	m.views[v.id] = v
+	// A commit can land between reading the snapshot and registering it.
+	raced := version != m.commitVersion
+	if raced {
+		m.dirty[f.AccountID] = true
+	}
 	m.mu.Unlock()
+	if raced {
+		m.schedule()
+	}
 	go func() {
 		<-conn.Done()
 		m.mu.Lock()
@@ -93,23 +111,75 @@ func (m *Manager) Open(ctx context.Context, conn api.Conn, f store.ViewFilter) (
 	return v.id, len(ids), nil
 }
 
-// Range returns the IDs in [start, end) of a view conn owns; end is capped
-// at the view's length.
-func (m *Manager) Range(conn api.Conn, id int64, start, end int) ([]int64, error) {
+// Summaries reads a range of a view conn owns. A live range keeps its indices
+// even when a concurrent expunge leaves a hole, and enrolls the returned IDs
+// for row updates. It cannot take post-delta indices until the delta was sent.
+func (m *Manager) Summaries(ctx context.Context, conn api.Conn, id int64, start, end int, live bool) ([]api.MessageSummary, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	v, ok := m.views[id]
-	if !ok || v.conn != conn {
+	v := m.views[id]
+	m.mu.Unlock()
+	if v == nil || v.conn != conn {
 		return nil, ErrNotFound
 	}
 	if start < 0 || end < start {
 		return nil, errors.New("view: invalid range")
 	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	end = min(end, len(v.ids))
 	if start >= end {
-		return []int64{}, nil
+		return []api.MessageSummary{}, nil
 	}
-	return slices.Clone(v.ids[start:end]), nil
+	ids := v.ids[start:end]
+	sums, err := m.db.Summaries(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	countIDs := ids
+	if live && v.filter.Threads && len(v.watched) > 0 {
+		countIDs = make([]int64, 0, len(ids))
+		for _, id := range ids {
+			if _, watched := v.watched[id]; !watched {
+				countIDs = append(countIDs, id)
+			}
+		}
+	}
+	counts, err := m.unread(ctx, v.filter, countIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.MessageSummary, 0, len(sums))
+	i := 0
+	for _, s := range sums {
+		row := s.API()
+		if v.filter.Threads {
+			count := counts[s.ID]
+			row.ThreadUnread = &count
+		}
+		if live {
+			for ids[i] != s.ID {
+				i++ // Summaries omits missing IDs without reordering.
+			}
+			at := int64(start + i)
+			row.ViewIndex = &at
+			// Another range might have been discarded by the client. Do not
+			// swallow a pending count update by changing the published baseline.
+			if count, watched := v.watched[s.ID]; watched && v.filter.Threads {
+				row.ThreadUnread = &count
+			} else if !watched {
+				v.watched[s.ID] = counts[s.ID]
+			}
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+func (m *Manager) unread(ctx context.Context, f store.ViewFilter, ids []int64) (map[int64]int64, error) {
+	if !f.Threads || len(ids) == 0 {
+		return nil, nil
+	}
+	return m.db.ThreadUnread(ctx, f, ids)
 }
 
 // Filter returns the stored filter of a view conn owns.
@@ -148,8 +218,14 @@ func (m *Manager) OnCommit(evs []api.EventEnvelope) {
 		switch e := ev.(type) {
 		case api.MessageChanged:
 			m.dirty[e.AccountID], changed = true, true
+			for _, id := range e.IDs {
+				m.changed[id] = true
+			}
 		case api.MessageRemoved:
 			m.dirty[e.AccountID], changed = true, true
+			for _, id := range e.IDs {
+				m.expunged[id] = true
+			}
 		case api.AccountChanged:
 			if e.Deleted {
 				m.dirty[0], changed = true, true
@@ -159,57 +235,127 @@ func (m *Manager) OnCommit(evs []api.EventEnvelope) {
 			m.dirty[0], changed = true, true
 		}
 	}
+	if changed {
+		m.commitVersion++
+	}
 	m.mu.Unlock()
 	if changed {
-		select {
-		case m.kick <- struct{}{}:
-		default:
-		}
+		m.schedule()
+	}
+}
+
+func (m *Manager) schedule() {
+	select {
+	case m.kick <- struct{}{}:
+	default:
 	}
 }
 
 func (m *Manager) recompute(ctx context.Context) {
 	m.mu.Lock()
-	dirty := m.dirty
-	m.dirty = map[int64]bool{}
-	type job struct {
-		v *view
-		f store.ViewFilter
-	}
-	var todo []job
+	dirty, changed, expunged := m.dirty, m.changed, m.expunged
+	m.dirty, m.changed, m.expunged = map[int64]bool{}, map[int64]bool{}, map[int64]bool{}
+	var todo []*view
 	for _, v := range m.views {
-		if dirty[0] || v.filter.AccountID == 0 || dirty[v.filter.AccountID] {
-			f := v.filter
-			if f.Unread != nil {
-				// Rows read while the view is open stay (api.ViewQuery);
-				// deleted, moved and unflagged ones still leave.
-				f.Keep = v.ids
-			}
-			todo = append(todo, job{v, f})
+		if dirty[0] || dirty[v.filter.AccountID] || v.filter.AccountID == 0 && len(dirty) > 0 {
+			todo = append(todo, v)
 		}
 	}
 	m.mu.Unlock()
-	for _, j := range todo {
-		v := j.v
-		ids, err := m.db.ViewIDs(ctx, j.f)
-		if err != nil {
+	for _, v := range todo {
+		if err := m.update(ctx, v, changed, expunged); err != nil {
 			m.log.Warn("recompute view", "view", v.id, "err", err)
-			continue
-		}
-		m.mu.Lock()
-		if m.views[v.id] != v { // closed meanwhile
+			// A transient read failure must not lose a batched flag update.
+			m.mu.Lock()
+			m.dirty[v.filter.AccountID] = true
+			maps.Copy(m.changed, changed)
+			maps.Copy(m.expunged, expunged)
 			m.mu.Unlock()
-			continue
+			m.schedule()
 		}
-		ops := Diff(v.ids, ids)
-		v.ids = ids
-		m.mu.Unlock()
-		if len(ops) == 0 {
-			continue
+	}
+}
+
+func (m *Manager) update(ctx context.Context, v *view, changed, expunged map[int64]bool) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	f := v.filter
+	if f.Unread != nil {
+		// Rows read while the view is open stay (api.ViewQuery).
+		f.Keep = v.ids
+	}
+	ids, err := m.db.ViewIDs(ctx, f)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	open := m.views[v.id] == v
+	m.mu.Unlock()
+	if !open {
+		return nil
+	}
+	delta := api.ViewDelta{ID: v.id, Count: int64(len(ids)), Ops: Diff(v.ids, ids)}
+	if len(expunged) > 0 {
+		for _, id := range v.ids {
+			if expunged[id] {
+				delta.Expunged = append(delta.Expunged, id)
+			}
 		}
-		if err := v.conn.Notify(api.ViewDelta{ID: v.id, Count: int64(len(ids)), Ops: ops}); err != nil {
-			m.log.Debug("view delta not sent", "view", v.id, "err", err)
+	}
+	watched := make([]int64, 0, len(v.watched))
+	for _, id := range ids {
+		if _, ok := v.watched[id]; ok {
+			watched = append(watched, id)
 		}
+	}
+	counts, err := m.unread(ctx, f, watched)
+	if err != nil {
+		return err
+	}
+	updates := make([]int64, 0)
+	for _, id := range watched {
+		if changed[id] || counts[id] != v.watched[id] {
+			updates = append(updates, id)
+		}
+	}
+	// Chunk changed summaries, not the cached ranges. A burst of changes
+	// must not make one oversized notification.
+	var batches [][]api.MessageSummary
+	for chunk := range slices.Chunk(updates, 100) {
+		sums, err := m.db.Summaries(ctx, chunk)
+		if err != nil {
+			return err
+		}
+		rows := make([]api.MessageSummary, 0, len(sums))
+		for _, s := range sums {
+			row := s.API()
+			if f.Threads {
+				count := counts[s.ID]
+				row.ThreadUnread = &count
+			}
+			rows = append(rows, row)
+		}
+		batches = append(batches, rows)
+	}
+	v.ids = ids
+	clear(v.watched)
+	for _, id := range watched {
+		v.watched[id] = counts[id]
+	}
+	for _, rows := range batches {
+		delta.Rows = rows
+		m.notify(v, delta)
+		delta.Ops, delta.Expunged = nil, nil
+	}
+	if len(delta.Ops) > 0 || len(delta.Expunged) > 0 {
+		m.notify(v, delta)
+	}
+	return nil
+}
+
+func (m *Manager) notify(v *view, delta api.ViewDelta) {
+	if err := v.conn.Notify(delta); err != nil {
+		m.log.Debug("view delta not sent", "view", v.id, "err", err)
 	}
 }
 

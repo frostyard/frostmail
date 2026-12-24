@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Maild must publish a conversation row when reading an older member changes its unread count, even when the representative is unchanged.",
+  "evidence": "In the running shelved #378 app the dot remained after 35 seconds. TestViewPublishesConversationUnreadChanges verifies the socket update; ConversationUnread.test.tsx verifies the dot clears on opening without another range.",
+  "promoted_to": "docs/specs/ui.md"
+}

@@ -383,17 +383,15 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Gutter:** a 9px `--accent` dot centered on line 1 when unseen; a 12px
   filled flag in `--flag-N` centered on line 2 when flagged. In
   conversation mode the dot shows while any message of the conversation
-  in the list's source is unseen (`threadUnread > 0`, which `view.range`
-  gives each row of a view with `threads`), also when the row's own
-  message is seen, as Mail.app does (#358). The filter's Unread or read
-  condition does not narrow that count. A list in conversation mode asks
-  again for its loaded rows with `view.range` after each
-  `message.changed`, since a change of any message of a conversation can
-  change its row. The web build still draws the row's own message's
-  dot (#378).
+  in the list's scope is unseen, even when the row's own message is seen.
+  The dot is named "Unread". Maild supplies `threadUnread` with each
+  conversation row and sends changed rows in `view.delta`. The view's
+  `unread` query field does not narrow that count. The client updates its
+  cached rows by ID and fetches ranges only to fill missing rows.
 - **Selection:** `--accent` background with every text, icon and dot in
   `--accent-contrast` while the list has focus; `--selection-inactive`
-  otherwise. Multiple selection uses the same colors.
+  otherwise. Multiple selection uses the same colors. Expunged messages
+  leave the selection without opening or marking a neighbour read.
 - **Dates:** today, the short time ("9:41 AM" in the locale); yesterday,
   "Yesterday"; within the last 6 days, the weekday ("Tuesday"); otherwise the
   locale's short date ("10/3/26").
@@ -965,7 +963,9 @@ lodge's frame are.
     each selected conversation read (`thread.messages`), so the dot goes,
     as Mail.app does (#380); Undo takes it back. Mark as Unread marks the
     rows' own messages unread, which brings the dot back. With
-    Conversations off, both act on the selected messages.
+    Conversations off, both act on the selected messages. The menu keeps
+    the read action it offered even if opening the reader changes the dot.
+    The keyboard shortcut uses the same rule as the toolbar.
     The colors are labeled with the flag names, as the sidebar's are (M5);
     so is the toolbar's Flag menu. A flag glyph's accessible name keeps the
     color's own name ("Flagged Red").

@@ -293,11 +293,11 @@ func (d *DB) ThreadUnread(ctx context.Context, f ViewFilter, ids []int64) (map[i
 	if err != nil {
 		return nil, fmt.Errorf("thread unread: %w", err)
 	}
-	rows, err := d.db.QueryContext(ctx, `SELECT r.id,
-		(SELECT COUNT(*) FROM messages m WHERE m.seen = 0 AND
-		(r.thread_id IS NOT NULL AND m.thread_id = r.thread_id OR r.thread_id IS NULL AND m.id = r.id)
-		AND `+where+`)
-		FROM messages r WHERE r.id IN (SELECT value FROM json_each(?))`, append(args, string(in))...)
+	bind := append(append(append([]any(nil), args...), args...), string(in))
+	rows, err := d.db.QueryContext(ctx, `SELECT r.id, CASE WHEN r.thread_id IS NULL THEN
+		(SELECT COUNT(*) FROM messages m WHERE m.id = r.id AND m.seen = 0 AND `+where+`)
+		ELSE (SELECT COUNT(*) FROM messages m WHERE m.thread_id = r.thread_id AND m.seen = 0 AND `+where+`)
+		END FROM messages r WHERE r.id IN (SELECT value FROM json_each(?))`, bind...)
 	if err != nil {
 		return nil, fmt.Errorf("thread unread: %w", err)
 	}
@@ -331,6 +331,30 @@ type Summary struct {
 	ThreadCount    int64     // messages in the thread; 1 for a message alone
 	RemindAt       time.Time // a pending Remind Me reminder; zero for none
 	Muted          bool      // the conversation is muted (ADR-0028)
+}
+
+// API returns the wire summary, without view-specific fields.
+func (s Summary) API() api.MessageSummary {
+	var remindAt *time.Time
+	if !s.RemindAt.IsZero() {
+		at := s.RemindAt
+		remindAt = &at
+	}
+	var muted *bool
+	if s.Muted {
+		muted = &s.Muted
+	}
+	return api.MessageSummary{
+		RemindAt: remindAt, Muted: muted,
+		ID: s.ID, AccountID: s.AccountID, MailboxIDs: s.MailboxIDs, ThreadID: s.ThreadID,
+		Subject: s.Subject, From: api.Address{Name: s.From.Name, Address: s.From.Addr}, Date: s.Date,
+		Preview: s.Preview, HasAttachments: s.HasAttachments, Size: s.Size,
+		ThreadCount: s.ThreadCount,
+		Flags: api.Flags{
+			Seen: s.Flags.Seen, Flagged: s.Flags.Flagged, Answered: s.Flags.Answered,
+			Forwarded: s.Flags.Forwarded, Draft: s.Flags.Draft, FlagColor: int64(s.Flags.Color),
+		},
+	}
 }
 
 // MessageDetail is everything about a message except its body.

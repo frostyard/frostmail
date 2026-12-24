@@ -636,6 +636,19 @@ function useMailModel() {
   const query = useListQuery();
   const model = useView(query);
   useEffect(() => model?.ensure(0, 50), [model]);
+  // Expunged mail leaves the selection without opening a neighbour (and
+  // marking it read). The list can still pick a neighbour after a move.
+  useEffect(
+    () =>
+      model?.subscribe((expunged) => {
+        if (expunged.length === 0) return;
+        const ui = useUI.getState();
+        const remaining = ui.selected.filter((id) => !expunged.includes(id));
+        if (remaining.length !== ui.selected.length) ui.select(remaining, remaining.at(-1) ?? null);
+      }),
+    [model],
+  );
+
   const matches = model && JSON.stringify(model.query) === JSON.stringify(query);
   return matches && model.ready ? model : null;
 }

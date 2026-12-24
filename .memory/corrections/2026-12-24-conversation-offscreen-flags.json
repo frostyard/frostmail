@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Apply maild’s changed rows to every matching cached ID, not just the visible window.",
+  "evidence": "The shelved #378 follow-up left offscreen flags stale. The offscreen flag test in view.test.ts checks that an update reaches the cached row without another range.",
+  "promoted_to": "docs/specs/ui.md"
+}

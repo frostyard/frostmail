@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Base the list read actions on the same unread state as the dot. When opening a context menu also opens the reader, keep the action the menu offered.",
+  "evidence": "The shelved #378 follow-up toggled the representative instead of the unread conversation, and changed direction after right-click selected an unselected row. ConversationUnread.test.tsx checks both paths.",
+  "promoted_to": "docs/specs/ui.md"
+}

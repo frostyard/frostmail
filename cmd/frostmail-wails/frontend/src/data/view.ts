@@ -9,8 +9,8 @@ const KEEP_PAGES = 20;
 
 /**
  * ViewModel keeps a view's count and a sparse window of rows. It opens the
- * view on construction, applies view.delta, refreshes rows named by
- * message.changed, and fetches the rows asked for with ensure. Subscribers
+ * view on construction, applies view.delta, and fetches missing rows asked
+ * for with ensure. Subscribers
  * are told about every change; the version number identifies a state for
  * useSyncExternalStore.
  */
@@ -29,7 +29,7 @@ export class ViewModel {
   private version = 0;
   private closed = false;
   private early: ViewDelta[] = [];
-  private readonly listeners = new Set<() => void>();
+  private readonly listeners = new Set<(expunged: readonly number[]) => void>();
   private readonly unsubscribe: () => void;
 
   constructor(
@@ -67,7 +67,7 @@ export class ViewModel {
   }
 
   /** subscribe registers a change listener; it returns the unsubscribe function. */
-  subscribe = (fn: () => void): (() => void) => {
+  subscribe = (fn: (expunged: readonly number[]) => void): (() => void) => {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
   };
@@ -110,8 +110,6 @@ export class ViewModel {
       // A delta can overtake the view.open reply; keep it until the ID is known.
       if (this.viewId === null) this.early.push(e.data);
       else if (e.data.id === this.viewId) this.applyDelta(e.data);
-    } else if (e.event === "message.changed") {
-      void this.refresh(e.data.ids);
     }
   }
 
@@ -126,11 +124,18 @@ export class ViewModel {
       }
       this.rows = next;
     }
+    if (d.rows?.length) {
+      const changed = new Map(d.rows.map((row) => [row.id, row]));
+      for (const [i, row] of this.rows) {
+        const fresh = changed.get(row.id);
+        if (fresh) this.rows.set(i, fresh);
+      }
+    }
     this.total = d.count;
     // Replies to requests sent before this delta carry stale indices; they
     // are dropped by the generation check, so ask again.
     this.loading.clear();
-    this.notify();
+    this.notify(d.expunged);
     this.ensure(...this.window);
   }
 
@@ -140,40 +145,19 @@ export class ViewModel {
     const gen = this.generation;
     this.loading.add(p);
     try {
-      const rows = await this.client.view.range({ id, start: p * PAGE, end: (p + 1) * PAGE });
+      const rows = await this.client.view.range({ id, start: p * PAGE, end: (p + 1) * PAGE, live: true });
       if (this.closed || gen !== this.generation) return;
       this.loading.delete(p);
       rows.forEach((r, i) => {
-        this.rows.set(p * PAGE + i, r);
+        // An expunged message can be missing before the structural delta.
+        // Never compact a live range into that missing row's index.
+        this.rows.set(r.viewIndex ?? p * PAGE + i, r);
       });
       this.evict();
       this.notify();
     } catch {
       if (gen === this.generation) this.loading.delete(p);
     }
-  }
-
-  private async refresh(ids: number[]): Promise<void> {
-    const wanted = new Set(ids);
-    const hit = [...this.rows.values()].filter((r) => wanted.has(r.id)).map((r) => r.id);
-    if (hit.length === 0) return;
-    let fresh: MessageSummary[];
-    try {
-      fresh = await this.client.message.summaries({ ids: hit });
-    } catch {
-      return;
-    }
-    if (this.closed) return;
-    const byId = new Map(fresh.map((s) => [s.id, s]));
-    let changed = false;
-    for (const [i, row] of this.rows) {
-      const s = byId.get(row.id);
-      if (s) {
-        this.rows.set(i, s);
-        changed = true;
-      }
-    }
-    if (changed) this.notify();
   }
 
   private pageLoaded(p: number): boolean {
@@ -188,8 +172,8 @@ export class ViewModel {
     for (const i of this.rows.keys()) if (i < lo || i >= hi) this.rows.delete(i);
   }
 
-  private notify(): void {
+  private notify(expunged: readonly number[] = []): void {
     this.version++;
-    for (const fn of this.listeners) fn();
+    for (const fn of this.listeners) fn(expunged);
   }
 }

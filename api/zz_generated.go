@@ -3039,10 +3039,13 @@ type MessageSummary struct {
 	RemindAt *time.Time `json:"remindAt,omitzero"`
 	// Present and true when the message's conversation is muted (ADR-0028).
 	Muted *bool `json:"muted,omitzero"`
-	// In view.range of a view with threads: the unread messages of the row's
-	// conversation within the view's scope, the view's unread condition aside (0
-	// when none). Absent elsewhere, as in message.summaries.
+	// In a threaded view row: the unread messages of the row's conversation
+	// within the view's scope, the view's unread condition aside (0 when none).
+	// Absent elsewhere, as in message.summaries.
 	ThreadUnread *int64 `json:"threadUnread,omitzero"`
+	// The row index in a live view.range snapshot, even if another row in the
+	// range has since been expunged.
+	ViewIndex *int64 `json:"viewIndex,omitzero"`
 }
 
 // Part: One MIME part.
@@ -5998,6 +6001,9 @@ type ViewRangeParams struct {
 	ID    int64 `json:"id"`
 	Start int64 `json:"start"`
 	End   int64 `json:"end"`
+	// Give each returned row its snapshot index and send later changes to those
+	// rows in view.delta.
+	Live *bool `json:"live,omitzero"`
 }
 
 // ViewCloseParams holds the params of view.close.
@@ -6090,13 +6096,17 @@ func (x ViewClient) Close(ctx context.Context, p *ViewCloseParams) error {
 	return x.c.Call(ctx, "view.close", p, nil)
 }
 
-// ViewDelta: A view's rows changed. Rows a client holds are moved by the ops;
-// fetch inserted rows with view.range.
+// ViewDelta: A view's rows changed. Apply ops before updating cached rows by
+// ID; fetch inserted rows with view.range.
 type ViewDelta struct {
 	ID int64 `json:"id"`
 	// The row count after the ops.
 	Count int64    `json:"count"`
 	Ops   []ViewOp `json:"ops"`
+	// Updated rows previously fetched with live ranges.
+	Rows []MessageSummary `json:"rows,omitzero"`
+	// IDs removed from this view because the messages no longer exist.
+	Expunged []int64 `json:"expunged,omitzero"`
 }
 
 // EventName is the wire name of ViewDelta.

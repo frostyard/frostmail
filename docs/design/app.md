@@ -24,6 +24,13 @@ The web build reaches maild only through Lodge, and holds no mail of its
 own: lists are views kept by maild, messages are fetched when shown, and
 every change goes back to maild as an API call, as on the desktop.
 
+The message list requests missing pages with `view.range` in live mode.
+Maild keeps the unread count for the rows it has sent. `view.delta` moves
+and removes rows by index and replaces changed rows already in the cache
+by message ID; it does not trigger a read of a complete page. Live ranges
+include snapshot indices so an expunge between the query and the delta
+cannot shift a short page into the wrong positions.
+
 ```
 lodge's shell ── frame /app/mail/ ── index.html, assets/index-*.js (the React UI)
                                          │ @frostyard/lodge-client (src/lodge/)

@@ -1,3 +1,4 @@
+import type { MessageSummary } from "../rpc/gen/api";
 // The message list: a virtualized view with selection, keyboard commands
 // and the row context menu (docs/specs/ui.md, Message list and Behavior).
 
@@ -14,6 +15,7 @@ import {
 } from "react";
 import { useClient } from "../data/session";
 import { sourceTitle, useMail, useUI } from "../data/stores";
+import { isUnread } from "../data/unread";
 import type { ViewModel } from "../data/view";
 import { RedirectSheet } from "../features/compose/RedirectSheet";
 import { TimeSheet } from "../features/later/TimeSheet";
@@ -35,6 +37,7 @@ import {
   copyMessages,
   copyTargets,
   DRAG_TYPE,
+  markRead,
   moveMessages,
   moveTargets,
   rangeIds,
@@ -45,7 +48,6 @@ import {
   spamTarget,
   step,
   toggleFlag,
-  toggleRead,
   toggleSpam,
 } from "./commands";
 import { openCompose, openDraftMessage } from "./compose";
@@ -59,6 +61,7 @@ export interface ListHandle {
 }
 
 interface Menu {
+  read: { seen: boolean; rows: MessageSummary[] };
   x: number;
   y: number;
   ids: number[];
@@ -231,8 +234,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
       model?.ensure(Math.max(0, first - 50), last + 50);
     }, [model, first, last]);
 
-    // Keep the selection on its rows; if they all vanished (deleted, moved
-    // out), select the row that took their place.
+    // Keep the selection on its rows, falling back to their old position
+    // when a move takes them out of this list.
     const version = model?.getVersion() ?? 0;
     // biome-ignore lint/correctness/useExhaustiveDependencies: version changes when loaded rows change.
     const senderAddresses = useMemo(() => {
@@ -374,10 +377,14 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
     const openMenu = useCallback(
       (id: number, x: number, y: number) => {
         const ids = selected.includes(id) ? selected : [id];
+        const rows = selectedSummaries(model, ids);
+        // Selecting a row opens the reader, which can clear the dot before
+        // the click. Keep both the offered action and its target.
+        const read = { rows, seen: rows.length === 0 || rows.some(isUnread) };
         if (!selected.includes(id)) select([id], id);
-        setMenu({ x, y, ids });
+        setMenu({ x, y, ids, read });
       },
-      [selected, select],
+      [selected, select, model],
     );
 
     useImperativeHandle(
@@ -451,7 +458,6 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
     const menuItems = useMemo((): MenuItem[] => {
       if (!menu || !model) return [];
       const rows = selectedSummaries(model, menu.ids);
-      const allSeen = rows.length > 0 && rows.every((r) => r.flags.seen);
       const allMuted = rows.length > 0 && rows.every((r) => r.muted);
       const accountId = rows[0]?.accountId;
       const readOnly = accounts.find((account) => account.id === accountId)?.readOnly === true;
@@ -532,7 +538,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
         {
           kind: "item",
           id: "read",
-          label: allSeen ? "Mark as Unread" : "Mark as Read",
+          label: menu.read.seen ? "Mark as Read" : "Mark as Unread",
           keys: "Ctrl+Shift+U",
           disabled: readOnly,
         },
@@ -592,8 +598,9 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
         } else if (id === "remindClear" || id.startsWith("remind:")) {
           const at = id === "remindClear" ? undefined : reminderChoices[Number(id.slice(7))]?.at;
           void remindMessages(client, ids, at).catch((err: unknown) => console.warn("remind messages", err));
-        } else if (id === "read") void toggleRead(client, model, ids);
-        else if (id === "spam") void toggleSpam(client, model, ids, source, mailboxes);
+        } else if (id === "read") {
+          void markRead(client, ids, menu.read.rows, menu.read.seen, model?.query.threads === true);
+        } else if (id === "spam") void toggleSpam(client, model, ids, source, mailboxes);
         else if (id === "toggleFlag") void toggleFlag(client, model, ids);
         else if (id === "delete") onDelete(ids);
         else if (id === "archive")

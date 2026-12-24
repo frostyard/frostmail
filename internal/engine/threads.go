@@ -26,7 +26,7 @@ func (t threads) Messages(ctx context.Context, p *api.ThreadMessagesParams) ([]a
 	}
 	out := make([]api.MessageSummary, 0, len(sums))
 	for _, s := range sums {
-		out = append(out, toAPISummary(s))
+		out = append(out, s.API())
 	}
 	if out = scoped(ctx, out); len(out) == 0 && len(sums) > 0 {
 		return nil, api.NotFound("thread %d does not exist", p.ID)
@@ -214,7 +214,7 @@ func (t threads) awaiting(ctx context.Context, r awaitingRange, reply bool) (*ap
 			continue
 		}
 		recipients := slices.Concat(p.n.To, p.n.Cc)
-		a := api.AwaitingThread{ThreadID: p.n.ThreadID, AccountID: p.n.AccountID, Message: toAPISummary(s),
+		a := api.AwaitingThread{ThreadID: p.n.ThreadID, AccountID: p.n.AccountID, Message: s.API(),
 			Recipients: make([]api.Address, 0, min(len(recipients), maxAwaitingRecipients)), RecipientCount: int64(len(recipients)),
 			Vip: p.vip, WaitingDays: int64(now.Sub(p.n.Date) / day)}
 		for _, rc := range recipients[:min(len(recipients), maxAwaitingRecipients)] {

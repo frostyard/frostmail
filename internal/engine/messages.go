@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 
 	"github.com/frostyard/frostmail/api"
@@ -55,7 +54,7 @@ func (m messages) GetMany(ctx context.Context, p *api.MessageGetManyParams) ([]a
 // toAPIMessage converts a stored message to the API's Message.
 func toAPIMessage(d store.MessageDetail) api.Message {
 	out := api.Message{
-		Summary: toAPISummary(d.Summary), To: toAPIAddresses(d.To), Cc: toAPIAddresses(d.Cc),
+		Summary: d.API(), To: toAPIAddresses(d.To), Cc: toAPIAddresses(d.Cc),
 		ReplyTo: toAPIAddresses(d.ReplyTo), MessageID: d.MessageID, InReplyTo: d.InReplyTo,
 		References: d.References, ListID: d.ListID, ListUnsubscribe: d.ListUnsubscribe,
 		BodyFetched: d.BlobID != "",
@@ -257,7 +256,7 @@ func (m messages) Summaries(ctx context.Context, p *api.MessageSummariesParams) 
 	}
 	out := make([]api.MessageSummary, 0, len(sums))
 	for _, s := range sums {
-		out = append(out, toAPISummary(s))
+		out = append(out, s.API())
 	}
 	return scoped(ctx, out), nil
 }
@@ -301,7 +300,7 @@ func (m messages) ByMessageID(ctx context.Context, p *api.MessageByMessageIDPara
 	if len(sums) == 0 {
 		return nil, api.NotFound("no message has the Message-ID %q", msgid)
 	}
-	s := toAPISummary(sums[0])
+	s := sums[0].API()
 	return &s, nil
 }
 
@@ -372,29 +371,6 @@ func opError(err error) error {
 		return api.Conflict("%v", err)
 	}
 	return err
-}
-
-func toAPISummary(s store.Summary) api.MessageSummary {
-	var remindAt *time.Time
-	if !s.RemindAt.IsZero() {
-		at := s.RemindAt
-		remindAt = &at
-	}
-	var muted *bool
-	if s.Muted {
-		muted = &s.Muted
-	}
-	return api.MessageSummary{
-		RemindAt: remindAt, Muted: muted,
-		ID: s.ID, AccountID: s.AccountID, MailboxIDs: s.MailboxIDs, ThreadID: s.ThreadID,
-		Subject: s.Subject, From: api.Address{Name: s.From.Name, Address: s.From.Addr}, Date: s.Date,
-		Preview: s.Preview, HasAttachments: s.HasAttachments, Size: s.Size,
-		ThreadCount: s.ThreadCount,
-		Flags: api.Flags{
-			Seen: s.Flags.Seen, Flagged: s.Flags.Flagged, Answered: s.Flags.Answered,
-			Forwarded: s.Flags.Forwarded, Draft: s.Flags.Draft, FlagColor: int64(s.Flags.Color),
-		},
-	}
 }
 
 func toAPIAddresses(as []store.Address) []api.Address {

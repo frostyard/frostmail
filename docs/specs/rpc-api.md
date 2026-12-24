@@ -1825,7 +1825,8 @@ A row of a message list.
 | `threadCount` | `int` | Messages in the thread across every mailbox; 1 for a message alone. |
 | `remindAt` | `time` (optional) | When a pending Remind Me reminder brings the message back. |
 | `muted` | `bool` (optional) | Present and true when the message's conversation is muted (ADR-0028). |
-| `threadUnread` | `int` (optional) | In view.range of a view with threads: the unread messages of the row's conversation within the view's scope, the view's unread condition aside (0 when none). Absent elsewhere, as in message.summaries. |
+| `threadUnread` | `int` (optional) | In a threaded view row: the unread messages of the row's conversation within the view's scope, the view's unread condition aside (0 when none). Absent elsewhere, as in message.summaries. |
+| `viewIndex` | `int` (optional) | The row index in a live view.range snapshot, even if another row in the range has since been expunged. |
 
 ### Type `Part`
 
@@ -3128,6 +3129,7 @@ The rows from start up to, not including, end; end is capped at the view's count
 | `id` | `int` |  |
 | `start` | `int` |  |
 | `end` | `int` |  |
+| `live` | `bool` (optional) | Give each returned row its snapshot index and send later changes to those rows in view.delta. |
 
 Result: `[]MessageSummary`.
 Errors: `notFound`, `invalidParams`.
@@ -3147,13 +3149,15 @@ Callers of this method: `local`, `session`, `agent`.
 
 ### Event `view.delta` (transient)
 
-A view's rows changed. Rows a client holds are moved by the ops; fetch inserted rows with view.range.
+A view's rows changed. Apply ops before updating cached rows by ID; fetch inserted rows with view.range.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | `int` |  |
 | `count` | `int` | The row count after the ops. |
 | `ops` | `[]ViewOp` |  |
+| `rows` | `[]MessageSummary` (optional) | Updated rows previously fetched with live ranges. |
+| `expunged` | `[]int` (optional) | IDs removed from this view because the messages no longer exist. |
 
 ### Type `Condition`
 
