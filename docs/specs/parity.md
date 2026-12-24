@@ -20,8 +20,8 @@ tasks are not Mail's and are not listed; their parity is
 ## Rules
 
 - The Test column names the React UI and maild tests. The Desktop test
-  column names tests of the native shell and live window. An empty cell
-  identifies a coverage gap if the feature should have a test there.
+  column records historical test names from the removed native clients;
+  it does not report current desktop test coverage.
 - Every row has a status, and Later and Out rows a reason.
 - A row becomes Have only in the change that adds or names its test.
 - Mail.app's ⌘ is Ctrl and ⌥ is Alt; a shortcut Frostmail already uses
