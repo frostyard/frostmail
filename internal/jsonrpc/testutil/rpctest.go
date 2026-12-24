@@ -107,10 +107,9 @@ func (r *Run) Dial(t testing.TB) net.Conn {
 	return nc
 }
 
-// Pipe serves one in-process connection with serve, as a listener that
-// authenticated it would (lodge's /api, a development gateway), and
-// returns the client's end. When the test ends, the client's end closes
-// and serve is waited for.
+// Pipe serves one in-process connection without a listener and returns
+// the client's end. When the test ends, it closes that end and waits
+// for serve to return.
 func (r *Run) Pipe(t testing.TB, serve func(ctx context.Context, nc net.Conn)) net.Conn {
 	t.Helper()
 	server, client := net.Pipe()

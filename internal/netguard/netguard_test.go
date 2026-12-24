@@ -17,10 +17,7 @@ import (
 	"time"
 )
 
-// a4 is an IPv4 address from its bytes, and mapped4 its IPv4-mapped IPv6
-// form. The repository's no-private-hosts check (internal/repocheck) reads
-// a dotted quad outside loopback and the documentation ranges as a real
-// host, so the ranges this package must name are written as bytes.
+// a4 constructs an IPv4 address from its bytes.
 func a4(a, b, c, d byte) netip.Addr {
 	return netip.AddrFrom4([4]byte{a, b, c, d})
 }

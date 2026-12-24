@@ -15,8 +15,8 @@ type failingWrites struct{ net.Conn }
 
 func (failingWrites) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
 
-// The client's errors name the server when told its name, and the kit
-// otherwise, as before the option.
+// The client's errors name the server when given a name, and use the
+// default JSON-RPC labels otherwise.
 func TestClientErrorsNameTheServer(t *testing.T) {
 	for _, tc := range []struct {
 		name                        string

@@ -1,5 +1,4 @@
-// Package peer checks a Unix socket peer's uid (SO_PEERCRED), for the
-// app socket and the private socket alike.
+// Package peer checks the peer UID (SO_PEERCRED) on maild's private Unix socket.
 package peer
 
 import (

@@ -7,7 +7,7 @@ import (
 )
 
 // MaxMessageSize bounds one newline-delimited JSON message in either
-// direction: 16 MiB, as a lodge /api frame.
+// direction: 16 MiB.
 const MaxMessageSize = 16 << 20
 
 // Frame is one JSON-RPC 2.0 message in either direction: a request (ID and

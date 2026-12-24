@@ -8,8 +8,7 @@ import (
 	"net"
 )
 
-// Listen serves a private Unix socket on Linux only. On Windows an app
-// keeps its own named pipe, whose listener checks the peer itself.
+// Listen serves a private Unix socket on Linux only.
 func Listen(path string, log *slog.Logger) (net.Listener, error) {
 	return ListenWith(path, ListenOptions{Logger: log})
 }

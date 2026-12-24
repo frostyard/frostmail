@@ -41,10 +41,7 @@ import (
 // refused address (errors.Is(err, ErrInside)) from a network fault.
 var ErrInside = errors.New("netguard: the address is inside the local network")
 
-// v4 is an IPv4 prefix, given as the bytes of its first address and its
-// length. It is written this way so that this file holds no dotted quad:
-// a private address written down reads as a real host to the repository's
-// no-private-hosts check (internal/repocheck).
+// v4 builds a masked IPv4 prefix from four address bytes and a bit length.
 func v4(a, b, c, d byte, bits int) netip.Prefix {
 	return netip.PrefixFrom(netip.AddrFrom4([4]byte{a, b, c, d}), bits).Masked()
 }

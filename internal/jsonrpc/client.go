@@ -25,7 +25,7 @@ var ErrEventsOverflow = errors.New("jsonrpc: event buffer overflow")
 // api package embeds it in its own Client, on which the generated domain
 // clients hang.
 type Client[C Code] struct {
-	name string // the server's, for errors; "" names the kit
+	name string // the server's name, for errors
 	conn net.Conn
 
 	wmu sync.Mutex // serializes writes
@@ -41,9 +41,8 @@ type Client[C Code] struct {
 
 // ClientOptions configures NewClientWith.
 type ClientOptions struct {
-	// Name is the server's, such as "notesd", for the client's errors:
-	// "notesd: connection closed", "write to notesd: …". Empty names the
-	// kit and "the server".
+	// Name is the server name used in client errors, such as "maild".
+	// When empty, errors use "jsonrpc" or "the server".
 	Name string
 }
 
@@ -159,7 +158,7 @@ func (c *Client[C]) write(m Frame[C]) error {
 	return nil
 }
 
-// prefix begins the client's own errors: the server's name, or the kit's.
+// prefix begins the client's own errors: the server name, or jsonrpc.
 func (c *Client[C]) prefix() string {
 	if c.name != "" {
 		return c.name

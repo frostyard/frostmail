@@ -66,7 +66,7 @@ func NewServer[C Code](opts ServerOptions) *Server[C] {
 // ServeConn, in the context conn returns for it (ctx when conn is nil),
 // which carries what the app's handlers know of the connection, such as
 // its caller. It then waits for every connection to end. The listener
-// checks who may connect (Listen, lodgeapp.Env.Listen).
+// checks who may connect; Listen checks the private socket peer UID.
 func (s *Server[C]) Serve(ctx context.Context, ln net.Listener, d Dispatcher, conn func(context.Context) context.Context) error {
 	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
 	defer stop()
@@ -89,10 +89,9 @@ func (s *Server[C]) Serve(ctx context.Context, ln net.Listener, d Dispatcher, co
 }
 
 // ServeConn serves one connection whose listener has authenticated it,
-// until it ends or ctx does, and then closes it: a socket connection from
-// Serve, lodge's /api (lodgeapp.Server.API), or a development gateway's.
-// ctx carries what the app's handlers know of the connection, and each
-// request's context also carries the Conn (ConnFrom).
+// until the connection or ctx ends, then closes it. The caller must admit
+// the connection before handing it to ServeConn. Each request's context
+// also carries the Conn (ConnFrom).
 func (s *Server[C]) ServeConn(ctx context.Context, nc net.Conn, d Dispatcher) {
 	c := &Conn{nc: nc, d: d, hello: s.opts.Hello, log: s.log, wire: s.wire,
 		sem: make(chan struct{}, s.opts.MaxInFlight)}
