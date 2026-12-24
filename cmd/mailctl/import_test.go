@@ -542,7 +542,7 @@ func TestImportInLodgeModeStartsNoMaild(t *testing.T) {
 	if calls != 0 {
 		t.Errorf("the start ran %d times in lodge mode, want 0", calls)
 	}
-	if !strings.Contains(out.String(), lodgeNote) {
+	if !strings.Contains(out.String(), "Move app.json aside and reopen Frostmail to use local mail.") || strings.Contains(out.String(), "Settings, Server") {
 		t.Errorf("the import does not say where the imported accounts wait:\n%s", out.String())
 	}
 	if strings.Contains(out.String(), "maild started with the imported accounts") || strings.Contains(out.String(), "Open Frostmail to start maild") {

@@ -558,12 +558,16 @@ func TestApplyMovesTheExportAndRollbackPutsTheMachineBack(t *testing.T) {
 	)
 	for _, want := range []string{
 		"✓ frostmail.service is active", "✓ its accounts are the export's: " + manifestAccounts,
-		"Roll back with:", "secret-tool clear application frostmail", "Settings, Server pane",
+		"Roll back with:", "secret-tool clear application frostmail", "the desktop connects only to local mail",
 		"remove " + filepath.Join(root, "root/frostmail-export") + " on this host",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the output lacks %q:\n%s", want, out)
 		}
+	}
+
+	if strings.Contains(out, "Settings, Server pane") || strings.Contains(out, "point the app at lodge") {
+		t.Errorf("the output suggests the retired desktop mode:\n%s", out)
 	}
 
 	// The rollback: the old data and cache come back as they were; what the

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Frostmail local-only desktop",
+  "correction": "Recovery output must not point the desktop at a retired server. An explicit local import with an old selection preserves app.json and tells the user how to opt into local use.",
+  "evidence": "Opus review of 781f363d: the CLI and move helper still directed users to the removed Server pane. Their output tests require the new paths.",
+  "promoted_to": "cmd/mailctl/import_test.go"
+}

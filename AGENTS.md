@@ -260,9 +260,9 @@ independent of the desktop platform.
 - `internal/compose`: outgoing mail (reply rules, the message builder).
   `internal/smtpx`: the only package that imports go-smtp.
 - `internal/desktop/`: the desktop app's logic with no UI, which the Wails
-  client uses: `conn` (the maild connection, local or through lodge),
+  client uses: `conn` (local socket resolution and file saves),
   `mail` (the models, the reader's page and its CSP, thumbnails),
-  `settings` (the change of mode, the choices kept beside `app.json`),
+  `settings` (local installation facts and the close-to-tray choice),
   `announce` (the notifications' IDs, what a
   click opens, and which due reminders a hidden page announces),
   `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
@@ -281,7 +281,7 @@ independent of the desktop platform.
   `src/shell/` is the only place that touches Wails' runtime,
   `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the
   Go program embeds (only `dist/.gitkeep` is committed). It uses
-  `internal/desktop/`'s packages, and adds `conn.DialLines`
+  `internal/desktop/`'s packages, and connects over `api.DialConn`
   ([design/desktop.md](docs/design/desktop.md#the-wails-client)).
 - Lodge's mail app, the web build: the Wails client's React UI built in
   its Lodge mode (ADR-0068). `make web-build` builds it with `vite build

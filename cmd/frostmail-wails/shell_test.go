@@ -29,19 +29,36 @@ import (
 )
 
 // The page calls the shell by name (frontend/src/shell/core.ts): every name
-// it calls is a method of Shell, and every method of Shell is one the page
-// calls, so neither side keeps a call the other lost.
+// it calls is a method of Shell and has the same wire argument count. Every
+// method of Shell is used by the page.
 func TestShellMethods(t *testing.T) {
 	src, err := os.ReadFile("frontend/src/shell/core.ts")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// core.ts declares these as flat tuples, one per command. The first
+	// element is the method name; the other elements are wire arguments.
 	var called []string
-	for _, m := range regexp.MustCompile(`=> \["([A-Za-z]+)"`).FindAllSubmatch(src, -1) {
-		called = append(called, string(m[1]))
+	typ := reflect.TypeFor[*Shell]()
+	ctx := reflect.TypeFor[context.Context]()
+	for _, m := range regexp.MustCompile(`(?m)^\s+\w+: \([^\n]*\) => \["([A-Za-z]+)"([^\]\n]*)\],$`).FindAllSubmatch(src, -1) {
+		name := string(m[1])
+		called = append(called, name)
+		method, ok := typ.MethodByName(name)
+		if !ok {
+			continue
+		}
+		want := method.Type.NumIn() - 1 // Go receiver is not a wire argument.
+		for i := 1; i < method.Type.NumIn(); i++ {
+			if method.Type.In(i) == ctx {
+				want--
+			} // Wails injects the call context.
+		}
+		if got := bytes.Count(m[2], []byte(",")); got != want {
+			t.Errorf("core.ts sends %d arguments to Shell.%s; Wails expects %d", got, name, want)
+		}
 	}
 	var bound []string
-	typ := reflect.TypeFor[*Shell]()
 	for i := range typ.NumMethod() {
 		bound = append(bound, typ.Method(i).Name)
 	}

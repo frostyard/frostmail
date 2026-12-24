@@ -30,5 +30,6 @@ they are. The attachment, reader, and WebKit network policies stay in force.
 
 ## References
 
-- Shapes: [desktop](../design/desktop.md), [settings](../specs/settings-ui.md).
+- Shapes: [desktop](../design/desktop.md), [settings](../specs/settings-ui.md),
+  [first run](../specs/ui.md#first-run-m6).
 - Builds on: [ADR-0074](0074-own-the-local-mail-runtime.md).

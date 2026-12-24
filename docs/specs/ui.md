@@ -732,23 +732,16 @@ the quote itself:
 
 ### First run (M6)
 
-A store with no account opens on account setup
-([ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md)):
-local mail is the default, and lodge is a secondary choice.
+A local store with no account opens on account setup
+([ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md),
+[ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)).
 
-- When the session is ready and maild lists no account, the main window
-  keeps its toolbar and shows, in place of its modules, a `section`
-  `aria-label="Welcome"`, centered (`max-w-[420px]`, `--bg-window`):
-  - an `h1` "Welcome to Frostmail" (17/22 semibold);
-  - a `p` (13/18 `--text-secondary`, `mt-2`): "Add a mail account to
-    start. Frostmail keeps its mail on this computer." in the desktop app
-    on this computer's maild, and "Add a mail account to start." elsewhere
-    (a browser, or the desktop app on lodge);
-  - in a row (`mt-5`, gap 8): "Add Account…" (`PRIMARY_BUTTON`), which
-    opens the settings window on Accounts (which starts adding an
-    account when there is none); and, in the desktop app on this
-    computer's maild only, "Connect to lodge…" (`BUTTON`), which opens it
-    on the Server pane.
+- Once maild answers and lists no accounts, the main window keeps its
+  toolbar and shows a centered Welcome section instead of the modules.
+  It reads “Add a mail account to start. Frostmail keeps its mail on this
+  computer.” The Add Account button opens Settings on Accounts. The
+  first ready connection to an empty store also opens that pane once.
+
 - **The move note** (plan 0013, Phase 7). In the release Flatpak on this
   computer's maild, when a host install's database exists
   (`~/.local/share/frostmail/frostmail.db`, which the window sees through

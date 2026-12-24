@@ -19,9 +19,9 @@ export function isDesktop(): boolean {
 /** The shell's methods, by the command the app names, with their arguments in order. */
 const COMMANDS = {
   open_link: (a: Args) => ["OpenLink", a.url],
-  open_part: (a: Args) => ["OpenPart", a.path, a.contentPath ?? null, a.filename ?? null],
-  save_part: (a: Args) => ["SavePart", a.path, a.contentPath ?? null, a.filename],
-  part_thumbnail: (a: Args) => ["PartThumbnail", a.path, a.contentPath ?? null],
+  open_part: (a: Args) => ["OpenPart", a.path],
+  save_part: (a: Args) => ["SavePart", a.path, a.filename],
+  part_thumbnail: (a: Args) => ["PartThumbnail", a.path],
   in_flatpak: () => ["InFlatpak"],
   notify_mail: (a: Args) => ["NotifyMail", a.accountId, a.notes],
   open_compose: (a: Args) => ["OpenCompose", a.draftId, a.fresh, a.maild ?? null],

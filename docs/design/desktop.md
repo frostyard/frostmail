@@ -2,8 +2,7 @@
 
 The desktop now uses only the local Unix socket. A saved server selection
 blocks startup of the mailbox with instructions for switching to local use
-([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)). The former
-desktop server-selection behavior below is historical.
+([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)).
 
 Living document. How Frostmail runs as the user's daily client before
 M6's release packaging: maild as a user service, the app as a local
@@ -11,14 +10,11 @@ Flatpak, notifications, and one app instance. Rationale: [ADR-0002](../adr/0002-
 
 On lodge's host, maild runs instead as a system service under the user
 `frostmail`, with no session bus: no Secret Service and no notifications
-of its own. The desktop app then reaches it through lodge
-([ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md),
-[specs/lodge-app.md](../specs/lodge-app.md),
-[plan 0011](../plans/0011-m8-mail-in-lodge.md)'s Phase 6).
+of its own. That still serves the separate browser build, not the desktop.
 
 [ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md)
 (accepted 2026-10-28) puts maild and mailctl inside the Flatpak, runs that maild by
-default, and keeps lodge as a connection the user chooses. The released
+default. The released
 Flatpak then never uses a host maild.
 [Plan 0013](../plans/0013-m6-the-standalone-desktop-flatpak.md) builds it;
 this document changes with each of its phases. Built so far (Phases 2 to
@@ -491,100 +487,6 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
 
 The former Windows build and installer are retired ([ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)).
 
-## On a maild behind lodge
-
-[ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md) makes the desktop app a
-lodge client: one maild on lodge's host serves the phone, browsers and the
-desktop. [Plan 0011](../plans/0011-m8-mail-in-lodge.md)'s Phase 6 builds it.
-A local maild, as above, stays the mode for installs outside the owner's
-tailnet.
-
-- **Which maild.** The app reads `$XDG_CONFIG_HOME/frostmail/app.json`
-  (the Flatpak's own, `~/.var/app/org.frostyard.Frostmail/config`): `{"lodge":
-  "https://lodge.<tailnet>.ts.net"}` reaches maild through lodge, and no
-  file, or no `lodge`, means the local socket. It is the app's own, never
-  maild's, since it names which maild to ask (`internal/desktop/conn`).
-  lodge's address is https, or http on loopback for lodge's development
-  build. Settings' Server pane shows the choice
-  ([settings-ui.md](../specs/settings-ui.md#server-pane)), and changing it
-  ends every window's connection, which each then reconnects.
-- **The remote connection.** `internal/desktop/conn` opens
-  `wss://LODGE/app/mail/api` in place of the socket and moves the same
-  JSON-RPC messages, one per text frame.
-  - It connects from the desktop's own tailnet node, which lodge's
-    allow-list must name. lodge checks it by WhoIs, as it does a browser.
-  - It sends `Origin: https://LODGE` and no fetch metadata. lodge requires
-    an Origin on an upgrade, and the origin check guards browsers, which
-    the app is not: identity still comes from WhoIs alone, with the
-    desktop's node and login on lodge's allow-lists. lodge-http admits
-    native clients this way (the lodge program's decision D7).
-  - TLS uses lodge's Tailscale certificate.
-  - The webview's transport sends `rpc.ping` every 30 s, visible or not,
-    since lodge closes a session after 90 s without a frame.
-  - Each window has its own connection, as on the socket, so each is a
-    lodge session. lodge keeps at most 8 per node and app, and past that
-    closes the least recently active, which reconnects.
-- **Parts.** The reader's images are already `data:` URLs (ADR-0014), so
-  the reader frame is unchanged. A picture attachment's thumbnail
-  (`mail.Thumbnail`, [specs/ui.md](../specs/ui.md), Picture attachments)
-  is made in Go from the part's bytes, never in the frame: the header's
-  pixel count is checked before anything is decoded, and only the small
-  picture is kept. `open_part` downloads an attachment from
-  `<contentOrigin>/mail/<contentPath>` into the app's cache, and opens that
-  file as today. The webview still fetches nothing: only the Rust layer
-  reaches the network.
-  - The content origin is `contentOrigin` from `GET https://LODGE/lodge/apps`,
-    the JSON lodge's shell reads, asked with the same Origin. lodge can
-    rename its content node, so the app derives the name (lodge's, with
-    `lodge-content` for its first label) only when that request fails.
-- **What a remote maild cannot do for the desktop.** maild's session
-  caller cannot read or write the desktop's files, so attaching sends the
-  file's bytes (`draft.attachData`), and Save As asks where with the
-  native dialog as before, then `save_content` downloads the message
-  `message.source {content: true}` names (`m/…`) from the content node
-  into that file, in the Rust layer as `open_part` downloads parts. In the
-  Flatpak, the file chooser portal's dialog takes the dialog's place
-  ([The Flatpak's own maild](#the-flatpaks-own-maild), Files).
-- **Notifications.** A remote maild has no session bus, so it sends each
-  connected client `message.announced` (above). The app shows the notes
-  through Wails' notification service (`cmd/frostmail-wails/shell.go`);
-  a click brings the window forward at the message.
-
-  A calendar reminder raises the reminder window, as with a local maild.
-- **What does not change:** with no `lodge` in `app.json`, the connection,
-  the parts and every window are as above, on maild's Unix socket.
-- **Tests:** `internal/desktop/conn`'s tests (addresses, the configuration,
-  downloads through the content origin `/lodge/apps` names).
-- **The Flatpak** gains `--share=network` for the app, and
-  `--talk-name=org.freedesktop.Notifications` for its notifications. The
-  reader's CSP still forbids every fetch, so ADR-0005's third layer
-  holds, though the sandbox no longer cuts the network on its own.
-
-## One app instance
-
-The app is single-instance (Wails', under `FROSTMAIL_INSTANCE` when it is
-set; in the Flatpak a click in another sandbox reaches it): a second launch
-passes its arguments to the running app, which shows and focuses its
-window, and exits. The client reads `--open-message` and `--reply-message`
-from them (`cmd/frostmail-wails/host.go`). `--open-message
-<id>` shows the window, selects the message's inbox (or All Inboxes)
-and the message, and focuses the window; with no running app it starts on
-that message. `--reply-message <id>`, a notification's Reply, starts a
-reply to the message in the compose dialog instead. It waits for a
-connection too, but only until its `draft.create` is sent: that call makes
-a draft each time, and one that ends with the connection may have made it,
-so the app never sends it again. A Reply lost that way starts nothing; the
-user replies from the app.
-
-A request waits for the connection to maild. The window drops its
-client while maild is away, but its `open-message` listener stays, so the
-window keeps the latest request until it is connected again. A request
-that fails because the connection broke is kept too; one that maild
-refuses is dropped. This matters after an update: a click on a
-notification of the old maild runs the new launcher, which replaces maild
-and runs the app while the window reconnects (issue #149). The message
-opens once the window has its new connection.
-
 ## The Wails client
 
 `cmd/frostmail-wails` is the desktop app on Wails v3
@@ -604,7 +506,7 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
 
 - **The stream `maild`** (`bridge.go`, `frontend/src/rpc/transport/wails.ts`).
   A window opens it for its connection to maild. The shell dials the maild
-  that `app.json` names (`conn.DialLines`): the local socket, or lodge's
+  that `app.json` names (`api.DialConn`): the local Unix socket;
   `/app/mail/api`. The stream's first frame is the shell's greeting, which
   says whether maild is behind lodge and whether the app is in its
   Flatpak, or why no maild answered. Every later frame is one line of
