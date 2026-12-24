@@ -2,7 +2,7 @@
 
 - **Status:** Accepted (Brian, 2026-10-28); amended 2026-10-29 (Brian,
   T491c): with the Background portal refused, maild runs only while a
-  window is open
+  window is open; superseded in part by [0075](0075-use-only-the-local-mail-daemon.md) for the desktop app’s server connection only
 - **Date:** 2026-10-27
 
 ## Context
@@ -102,7 +102,7 @@ Facts about maild that shape the rest:
   Tailscale or a host maild is asked or needed.
 - **Connected to lodge, by explicit choice.** The app talks to the maild
   on lodge's host as a session, exactly as ADR-0041 and
-  [design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge) build
+  [plan 0011, Phase 6](../plans/0011-m8-mail-in-lodge.md#phase-6--the-desktop-app-as-a-lodge-client-planner-medium) build
   it. This is a remote connection, not a sync: the desktop holds no copy of
   the mail, and lodge's maild is the engine. Mail has no lodge sync mode.
 - **The choice stays where ADR-0041 put it:** `app.json` in the app's own
@@ -414,7 +414,7 @@ Background, FileChooser, OpenURI and Flatpak portals need no finish-arg.
 
 ## References
 
-- Shapes: [plan 0013](../plans/0013-m6-the-standalone-desktop-flatpak.md), [design/desktop.md](../design/desktop.md), [design/accounts.md](../design/accounts.md#secrets), [specs/settings-ui.md](../specs/settings-ui.md#server-pane), [specs/rpc-protocol.md](../specs/rpc-protocol.md), `packaging/flatpak/org.frostyard.Frostmail.json`
+- Shapes: [plan 0013](../plans/0013-m6-the-standalone-desktop-flatpak.md), [design/desktop.md](../design/desktop.md), [design/accounts.md](../design/accounts.md#secrets), [historical settings plan, Phase 6](../plans/0013-m6-the-standalone-desktop-flatpak.md#phase-6--first-run-and-the-modes-planner-and-codex-medium), [specs/rpc-protocol.md](../specs/rpc-protocol.md), `packaging/flatpak/org.frostyard.Frostmail.json`
 - Amends: [ADR-0013](0013-app-as-a-local-flatpak.md), [ADR-0041](0041-maild-runs-as-a-lodge-app.md), [ADR-0045](0045-the-desktop-app-builds-as-a-flatpak-in-ci.md)
 - Builds on: [ADR-0002](0002-daemon-and-thin-clients.md), [ADR-0011](0011-sign-in-and-credentials.md), [ADR-0043](0043-finish-a-sign-in-with-a-pasted-address.md), [ADR-0044](0044-seal-the-servers-secrets-with-a-systemd-credential.md) (the server's store, unchanged), [plan 0011](../plans/0011-m8-mail-in-lodge.md) (Phase 7's export)
 - Model: frostnotes [ADR-0031](https://github.com/frostyard/frostnotes/blob/main/docs/adr/0031-the-desktop-app-ships-as-a-flatpak-with-its-own-notesd.md)

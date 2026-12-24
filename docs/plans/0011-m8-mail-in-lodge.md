@@ -274,7 +274,7 @@ boundaries, so the planner builds them.
 
 ## Phase 6 — The desktop app as a lodge client (planner, medium)
 
-The design is [design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge).
+The design decision is in [ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md#decision).
 It depends on Phase 4's attaching by bytes and Save As by download.
 Built: `app.json` and the Server pane, the bridge's remote mode with the
 keepalive, `open_part`'s downloads and Save As's (`save_content`), and the

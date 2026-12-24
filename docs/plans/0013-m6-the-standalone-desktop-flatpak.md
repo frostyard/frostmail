@@ -215,8 +215,7 @@ Mail row records it (Lucilla).
 - The Server pane's texts (ADR-0046), from local facts only; the ordered
   stop (write `app.json`, `rpc.shutdown`, take the data lock, or write
   local back after 30 s); saving local starts maild through the launcher.
-  [specs/settings-ui.md](../specs/settings-ui.md#server-pane) first, then
-  the card.
+  [Historical settings decision](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md#decision) first, then the card.
 - An e2e test in the nsl machine: local, then lodge (maild stops, the
   local data stays), then local again (the pane warns that the accounts
   resume, then the same accounts return); the warning also with lodge
@@ -1036,6 +1035,6 @@ publication and the single digest, not that install.
 ## References
 
 - Implements: [ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md)
-- Context: [design/desktop.md](../design/desktop.md), [design/accounts.md](../design/accounts.md#secrets), [specs/settings-ui.md](../specs/settings-ui.md#server-pane), [ADR-0045](../adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md), [plan 0011](0011-m8-mail-in-lodge.md)
+- Context: [design/desktop.md](../design/desktop.md), [design/accounts.md](../design/accounts.md#secrets), [current settings spec](../specs/settings-ui.md), [ADR-0045](../adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md), [plan 0011](0011-m8-mail-in-lodge.md)
 - Model: frostnotes [ADR-0031](https://github.com/frostyard/frostnotes/blob/main/docs/adr/0031-the-desktop-app-ships-as-a-flatpak-with-its-own-notesd.md), with its Snow evidence
 - Core: [plan 0010](https://github.com/frostyard/core/blob/main/docs/plans/0010-suite-packaging.md), [ADR-0058](https://github.com/frostyard/core/blob/main/docs/adr/0058-ship-suite-desktop-apps-as-flatpaks-and-services-as-sysexts.md)

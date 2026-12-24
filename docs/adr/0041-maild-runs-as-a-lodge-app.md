@@ -1,7 +1,8 @@
 # 0041 — maild runs as a lodge app
 
 - **Status:** Accepted (2026-10-21); amended in part by
-  [0046](0046-the-desktop-flatpak-carries-its-own-maild.md)
+  [0046](0046-the-desktop-flatpak-carries-its-own-maild.md);
+  superseded in part by [0075](0075-use-only-the-local-mail-daemon.md) for the desktop app’s server connection only
 - **Date:** 2026-10-18
 
 ## Context
@@ -135,7 +136,7 @@ machine reaches neither maild's disk nor its loopback.
     `wss://LODGE/app/mail/api` as a session, with the desktop's own node
     identity, and its Rust layer fetches attachments from `lodge-content`
     itself, so the webview still fetches nothing
-    ([design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge)).
+    ([plan 0011, Phase 6](../plans/0011-m8-mail-in-lodge.md#phase-6--the-desktop-app-as-a-lodge-client-planner-medium)).
   - A local maild stays the mode for an install outside the owner's
     tailnet, such as the friend's Windows install. The app uses one or the
     other, chosen in its settings.
