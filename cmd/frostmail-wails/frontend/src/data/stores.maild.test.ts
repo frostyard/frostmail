@@ -1,5 +1,5 @@
 // What a window forgets when its new connection reaches another maild
-// (docs/specs/settings-ui.md, Server pane): the old maild's ids.
+//: the old maild's ids.
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { useUI } from "./stores";

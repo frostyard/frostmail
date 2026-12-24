@@ -36,6 +36,5 @@ afterEach(cleanup);
 // A press with Alt is not a press with AltGr (testing/altgraph.ts).
 browserAltGraph();
 
-// The settings window's pane and the Server pane's save outlive a window's
-// remount by design (app/settingsPane.ts), so each test starts afresh.
+// The settings window's selected pane outlives a remount, so reset it for each test.
 afterEach(() => useSettingsPane.setState(useSettingsPane.getInitialState()));

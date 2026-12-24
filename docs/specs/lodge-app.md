@@ -9,7 +9,9 @@ the web build does inside lodge's frame. Its consumers:
 - lodge, which proxies to maild;
 - the web build, the React UI in a browser, through `/app/mail/`;
 - agents, through `/mcp/mail`;
-- the desktop app, when it uses a maild behind lodge (Phase 6).
+
+The desktop app uses only its local Unix socket; it is not a consumer of
+this server interface.
 
 This spec is mail's side of lodge's
 [app contract](https://github.com/frostyard/lodge/blob/main/docs/specs/app-contract.md).

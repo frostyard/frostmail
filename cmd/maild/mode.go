@@ -15,8 +15,8 @@ import (
 // FROSTMAIL_FLATPAK_INFO replaces it, for the smoke test.
 const defaultFlatpakInfo = "/.flatpak-info"
 
-// printMode is -mode: which maild the desktop uses, from app.json, the
-// same rule the mode check applies (docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md).
+// printMode is -mode: classify the legacy app.json setting for the Flatpak launcher
+// (the desktop itself never dials the old target) (docs/adr/0046-the-desktop-flatpak-carries-its-own-maild.md).
 func printMode(w io.Writer) error {
 	mode, err := config.AppMode(os.Getenv)
 	if err != nil {
@@ -87,10 +87,9 @@ func serverBuild(logger *slog.Logger) string {
 
 // lodgeMode reports whether this maild must not run. Only in this
 // application's Flatpak, and only now, under the data lock and before the
-// database opens: an app.json that names lodge means lodge's maild is the
-// engine, and a second one here would run every rule, send every scheduled
-// message and raise every reminder twice (ADR-0046). A launcher that read
-// "local" and was delayed past a change of mode lands here. maild reads
+// database opens: the old setting inhibits local daemon startup before it
+// can run rules or scheduled actions. A launcher can read "local" before
+// the saved setting changes; this second check is under the data lock. maild reads
 // app.json and never writes it; one that is not valid JSON is an error.
 func lodgeMode(logger *slog.Logger) (bool, error) {
 	if !config.InFlatpak(os.Getenv) {

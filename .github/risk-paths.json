@@ -63,9 +63,9 @@
       "why": "secrets and credentials: the boundary between untrusted mail and the user's data: the page that shows mail and its CSP, and what a link or an attachment may open"
     },
     {
-      "glob": "internal/desktop/settings/mode.go",
+      "glob": "internal/desktop/conn/socket.go",
       "level": "L1",
-      "why": "secrets and credentials: the change of mode that stops and starts maild"
+      "why": "rulesets and settings: prevent opening another mailbox when a retired server was selected"
     },
     {
       "glob": "packaging/lodge/**",

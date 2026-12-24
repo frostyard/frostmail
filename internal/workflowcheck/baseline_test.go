@@ -387,7 +387,7 @@ var governedPaths = []string{
 	"internal/desktop/mail/page.go",
 	"internal/desktop/mail/reader.go",
 	"internal/desktop/opener/opener.go",
-	"internal/desktop/settings/mode.go",
+	"internal/desktop/conn/socket.go",
 	"packaging/lodge/make-secrets-key.sh",
 	"packaging/lodge/frostmail.service",
 	"scripts/seal-mail-secrets.sh",

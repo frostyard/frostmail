@@ -4,13 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"errors"
 	"io"
 	"net"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/config"
 	"github.com/frostyard/frostmail/internal/desktop/conn"
 )
@@ -19,7 +19,7 @@ import (
 // maild (frontend/src/rpc/transport/wails.ts).
 const bridgeStream = "maild"
 
-// dialTimeout bounds one dial of maild or lodge.
+// dialTimeout bounds one dial of maild.
 const dialTimeout = 15 * time.Second
 
 // greeting is the stream's first frame: the maild the window reached, or
@@ -27,42 +27,23 @@ const dialTimeout = 15 * time.Second
 type greeting struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitzero"`
-	// Remote says maild is behind lodge, which closes a connection that
-	// sends nothing for 90 s, so the page keeps it alive.
-	Remote bool `json:"remote"`
-	// Lodge is the lodge address this connection reaches maild at, as
-	// app.json holds it; null for maild's local socket. Two connections
-	// with different values reach different mailds, whose ids are not each
-	// other's.
-	Lodge *string `json:"lodge"`
 	// Flatpak says the app runs in its Flatpak, whose maild cannot read
 	// the paths the window sees (ADR-0046, Files in the sandbox).
 	Flatpak bool `json:"flatpak"`
 }
 
-// errChanged refuses a connection that followed a choice of maild which a
-// change of mode has since replaced: the window connects again.
-var errChanged = errors.New("the app changed its maild; connect again")
-
-// handleMaild is one window's connection: a line bridge between the page
-// and maild's socket, or lodge's /app/mail/api for a maild behind lodge
-// (docs/design/desktop.md, On a maild behind lodge). It never parses a
-// line: JSON-RPC lives in the page, so the bridge cannot drift from the
-// API. The stream's end is the connection's, and either side's end ends the
-// other.
+// handleMaild bridges one window's stream to the local Unix socket. It
+// never parses a line: JSON-RPC lives in the page. Either side's end
+// ends the other.
 func (h *host) handleMaild(c *application.StreamConn) {
 	defer func() { _ = c.Close() }()
-	nc, target, id, err := h.connect(c.Context())
+	nc, id, err := h.connect(c.Context())
 	if err != nil {
 		_ = c.SendJSON(greeting{Error: err.Error()})
 		return
 	}
 	defer h.forget(id)
-	g := greeting{OK: true, Remote: target.Remote(), Flatpak: config.InFlatpak(h.getenv)}
-	if target.Lodge != nil {
-		origin := target.Lodge.String()
-		g.Lodge = &origin
-	}
+	g := greeting{OK: true, Flatpak: config.InFlatpak(h.getenv)}
 	if err := c.SendJSON(g); err != nil {
 		return
 	}
@@ -80,9 +61,8 @@ func (h *host) handleMaild(c *application.StreamConn) {
 	}()
 	err = pump(nc, c.Send)
 	// The shell lost maild's local socket under a window: maild closed it,
-	// or a read failed. The app's own ends (a closed window, a change of
-	// maild) are no problem, and lodge's losses are the network's.
-	if err != nil && !target.Remote() && c.Context().Err() == nil && !h.ended(id) && h.socketLost != nil {
+	// or a read failed. A window closing or the app quitting is expected.
+	if err != nil && c.Context().Err() == nil && !h.ended(id) && h.socketLost != nil {
 		h.socketLost(err)
 	}
 }
@@ -105,32 +85,28 @@ func pump(r io.Reader, send func([]byte) error) error {
 	}
 }
 
-// connect dials the maild the app is set to reach and keeps the connection
-// until forget, unless a change of mode has passed the choice it followed.
-func (h *host) connect(ctx context.Context) (net.Conn, conn.Target, uint64, error) {
-	h.mode.RLock()
-	target, err := conn.TargetFrom(h.getenv)
-	generation := h.generation.Load()
-	h.mode.RUnlock()
+// connect dials the local socket and keeps the connection until forget.
+func (h *host) connect(ctx context.Context) (net.Conn, uint64, error) {
+	socket, err := conn.Socket(h.getenv)
 	if err != nil {
-		return nil, conn.Target{}, 0, err
+		return nil, 0, err
 	}
 	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
 	defer cancel()
-	nc, err := conn.DialLines(dctx, target)
+	nc, err := api.DialConn(dctx, socket)
 	if err != nil {
-		return nil, conn.Target{}, 0, err
+		return nil, 0, err
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.generation.Load() != generation {
+	if h.stopped.Load() {
 		_ = nc.Close()
-		return nil, conn.Target{}, 0, errChanged
+		return nil, 0, net.ErrClosed
 	}
 	h.nextID++
 	id := h.nextID
 	h.conns[id] = func() { _ = nc.Close() }
-	return nc, target, id, nil
+	return nc, id, nil
 }
 
 // forget drops a connection that ended, and closes it.
@@ -153,7 +129,7 @@ func (h *host) ended(id uint64) bool {
 }
 
 // closeConnections ends every window's connection, which each window's
-// session then reconnects: the app switched maild, or is quitting.
+// session will no longer use: the app is quitting.
 func (h *host) closeConnections() {
 	h.mu.Lock()
 	ends := make([]func(), 0, len(h.conns))
@@ -165,20 +141,4 @@ func (h *host) closeConnections() {
 	for _, end := range ends {
 		end()
 	}
-}
-
-// connection says which maild the app is set to reach, without connecting.
-func (h *host) connection() (greeting, error) {
-	h.mode.RLock()
-	target, err := conn.TargetFrom(h.getenv)
-	h.mode.RUnlock()
-	if err != nil {
-		return greeting{}, err
-	}
-	g := greeting{OK: true, Remote: target.Remote(), Flatpak: config.InFlatpak(h.getenv)}
-	if target.Lodge != nil {
-		origin := target.Lodge.String()
-		g.Lodge = &origin
-	}
-	return g, nil
 }

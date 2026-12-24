@@ -1,5 +1,9 @@
 # Spec: the settings window (M4)
 
+The desktop now uses only the local Unix socket. A saved server selection
+blocks startup of the mailbox with instructions for switching to local use
+([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)).
+
 The look and behavior of Frostmail's settings window: accounts (adding one
 with discovery and Google sign-in, editing, removing), signatures and
 identities, and the Google OAuth client. It binds the presentational
@@ -40,7 +44,7 @@ this spec adds no tokens.
   `aria-pressed="true"`. Tabs: General (`Settings2`, M5), Accounts
   (`AtSign`), Signatures (`PenLine`), Snippets (`ScrollText`, plan 0014
   Phase 3), Rules (`ListFilter`, M5), Sign-In
-  (`KeyRound`), and in the desktop app only Server (`Server`, M8). The
+  (`KeyRound`). The
   window opens on Accounts, or on the pane its opener names (M6): the
   app's `openSettings(pane)`, which the desktop app passes to
   `open_settings {pane}`. When the window is already open, the shell sends
@@ -49,11 +53,10 @@ this spec adds no tokens.
   keeps it.
 - The pane fills the rest of the window.
 - **Without a maild (desktop app, M6):** while no maild answers (the
-  first connection, a lost one, or lodge unreachable), the window still
-  shows its toolbar and the Server pane, so the user can always change the
-  mode. Every other pane shows the main window's connecting text in its
-  place ("Connecting to maild…", or "Reconnecting to maild… (reason)"),
-  centered, `text-secondary`.
+  first connection or a lost one), the window keeps its toolbar. Panes
+  that need maild show the connecting or reconnecting text. A saved
+  server selection shows how to opt into local mail. Reconnect attempts
+  continue, but each attempt refuses that selection before any dial.
 - **In a narrow window** ([ui.md](ui.md#narrow-windows-m8)), a pane with
   a list and a form (Accounts, Signatures, Snippets) stacks the list, the full width
   and at most 35% of the height, over its form; the labeled grids' label
@@ -370,9 +373,8 @@ interface AccountFormProps {
   `button type="button"` (secondary style, `ml-3`) `Sign In Again…` when
   signed in, else `Sign In…`, calling `onSignIn`, disabled while `busy`.
 - **Finishing with a pasted address (edit mode):** when `signInWaiting`
-  is true and `onFinishSignIn` is set, and `pasteSignIn()` is true (a
-  browser, or the desktop app on a maild behind lodge; not the desktop
-  app on its own maild, which the loopback return reaches), a `div`
+  is true and `onFinishSignIn` is set, and `pasteSignIn()` is true (the
+  server browser build, not the desktop app, which uses a loopback return), a `div`
   (`col-start-2 flex flex-col gap-2`) follows the provider row:
   - a `p` (`text-[12px] leading-4 text-secondary`): "If your browser
     cannot open the page after you sign in, copy that page's address and
@@ -745,149 +747,9 @@ interface OAuthClientFormProps {
   empty. Saving calls `onSave(trimmed ID, secret)`; afterwards the secret
   field is emptied.
 
-## Server pane
-
-The desktop app only: which maild it asks (ADR-0041,
-[design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge)). A
-browser reaches the maild that served it, and shows no Server tab. In the
-Flatpak the choice is a mode
-([ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md)):
-local, the default, runs the Flatpak's own maild; lodge is a connection the
-user chooses, and no maild runs on the desktop. A change of mode stops or
-starts this computer's maild, and never copies, moves, merges or deletes
-mail, accounts or settings.
-
-### `ServerPane`
-
-```ts
-interface ServerPaneProps {
-  lodge: string | null; // lodge's address, or null for this computer's maild
-  flatpak: boolean; // the Flatpak: a change of mode stops or starts its maild
-  localData: boolean; // this computer's data directory holds a database
-  busy: boolean;
-  status: string | null; // what the running save does (saveStatus)
-  error: string | null;
-  onSave: (lodge: string | null) => void;
-}
-```
-
-- A `form` with `aria-label="Server"`, laid out as `OAuthClientForm`: an
-  `h2` "Server", then a `p`: "Frostmail reads your mail through maild: the
-  one on this computer, or the one behind lodge on your tailnet, which your
-  phone and browsers use too."
-- Two radios, "maild on this computer" and "maild behind lodge". With the
-  second, the `AccountForm` grid shows `lodge:` (`server-lodge`, `input
-  type="url"`, placeholder `https://lodge.example.ts.net`).
-- **What the change does (M6, `flatpak` only).** Before the user saves, a
-  `p` with `role="note"` (`mt-3 text-[12px] leading-4 text-secondary`)
-  says what saving the chosen mode does, from these props alone, so the
-  text is the same while lodge is unreachable:
-  - from this computer to lodge: "This computer's maild stops. Its
-    accounts and mail stay on this computer, not synced, until you switch
-    back. Nothing moves to lodge.";
-  - from lodge to this computer, with `localData`: "This computer's maild
-    starts again with the accounts it had. It runs their rules, Send Later
-    and reminders here. If lodge's maild has the same accounts, both run
-    them.";
-  - from lodge to this computer, without it: "Mail on lodge keeps running
-    there. If you add the same accounts here, both run their rules, Send
-    Later and reminders."
-  No note shows when the mode stays the same (a new lodge address, or no
-  change), or outside the Flatpak, where the app neither stops nor starts
-  a maild.
-- An alert as in `AccountForm`, then "Save" (primary), disabled while
-  `busy`, while lodge is chosen with an empty address, and while the
-  choice equals the stored one. Saving calls `onSave` with the trimmed
-  address, or null.
-- While `busy`, a status `p` (`role="status"`, `mt-3 text-[12px] leading-4
-  text-secondary`) shows `status`. The container fixes it when the save
-  starts, with `saveStatus(flatpak, stored, chosen)`: "Stopping this
-  computer's maild…" for a change to lodge, "Starting this computer's
-  maild…" for a change to this computer, and none otherwise or outside the
-  Flatpak. The pane cannot tell the change from its props during the save:
-  it remounts with the new choice already stored.
-
-### Behavior (container)
-
-- The container reads the stored choice with `app_config_get`, and
-  `flatpak` and `localData` with `server_facts` (`{flatpak, localData}`):
-  `flatpak` is true when `FLATPAK_ID` is `org.frostyard.Frostmail`, and
-  `localData` when `frostmail.db` exists in maild's data directory
-  (`FROSTMAIL_DATA_DIR`, else `$XDG_DATA_HOME/frostmail`, else
-  `~/.local/share/frostmail`, as `internal/config` resolves it). The shell
-  only checks that the file exists; it never opens it.
-- Saving calls `app_config_set {config}`. The shell checks the address
-  (https, or http on loopback only) before anything else. Outside the
-  Flatpak, it saves the choice and ends every window's connection, so each
-  reconnects to the maild now chosen. In the Flatpak it changes the mode
-  in a fixed order (ADR-0046):
-  - **To lodge:** it writes `app.json` with lodge (a temporary file,
-    renamed), closes the compose windows once their last save has ended
-    (the desktop app), then runs `mailctl shutdown`, bounded at 35 s: it calls
-    `rpc.shutdown` while a maild answers, and returns once the socket is
-    silent and the data directory's lock is free, within 30 s. On success
-    it ends every window's connection. On failure it writes the previous
-    `app.json` back, runs `frostmail --start-maild` (which keeps a maild
-    that answers, and starts one that took `rpc.shutdown` late and
-    exited), leaves the windows on this computer's maild, and
-    fails with "This computer's maild did not stop. Frostmail still uses
-    it." The mode never changes half-way.
-  - **To this computer:** it writes `app.json` without lodge, then runs
-    `frostmail --start-maild`, bounded at 60 s, which starts maild through
-    the Flatpak portal as a normal start does, and ends every window's
-    connection. When maild does not start, the mode stays local, and it
-    fails with "This computer's maild did not start: " and the launcher's
-    last line.
-  - **A new lodge address, lodge to lodge:** it saves and ends every
-    window's connection, as outside the Flatpak.
-- A window whose new connection reaches another maild forgets the old
-  maild's ids: `maild_connect` answers the lodge URL it reached (`lodge`,
-  null for the local socket), and a window whose answer differs from the
-  last one's clears its source, its search, its selection, its anchor and
-  reveal, the smart sheet, and the calendar, task and people selections
-  (`useUI.forgetMaild`). Message, mailbox, smart mailbox, contact, task and
-  event ids belong to one maild, so it opens nothing and marks nothing read
-  by an id the new maild does not share. A reconnect to the same maild, as
-  after a maild restart or a network drop, keeps them.
-- A compose window and an event window belong to the maild they opened on:
-  their draft or event is that maild's, and the id names other data on
-  another one. The opener passes that maild's key with the target (the
-  `maild` argument of `open_compose` and `open_event`, from the opener's
-  transport, which the window's initialization script sets as
-  `window.__frostmailMaild`), and the window compares every connection with
-  it, the first one too, so a window that could not reach its own maild does
-  not take the next one for it. A connection that reaches another maild
-  closes the window, and the window never loads its id there (a fresh draft
-  closed on the wrong maild would delete that maild's draft). The app closes
-  the window, shows "This draft is on the
-  maild you left." or "This event is on the maild you left.", and never
-  mounts the draft or the event on the new maild. The main, reminders and
-  settings windows keep the behavior above, and a window with no key (a
-  browser tab, or an older opener) behaves as before.
-- After each save, failed or not, the mounted container (also one mounted
-  during the save) reads `app_config_get` again and shows the stored
-  choice afresh (the radios and the address), never the one it asked for:
-  a failed stop has written the previous choice back.
-- **One change at a time.** The shell holds a lock from the first write of
-  `app.json` to its last connection change. A window that connects in the
-  meantime waits, so it never reads a lodge that a failed stop then writes
-  back, and a second save waits for the first. A connection whose choice
-  was read before the shell ended every connection is refused, and the
-  window connects again.
-- The container keeps `busy`, `status`, `error` and the count of finished
-  saves outside the window's connection
-  (a store of its own), because a change of mode ends the settings
-  window's connection too: the pane remounts on reconnection and still
-  shows that a save runs, or how it failed.
-- In the desktop app, a window that has no maild (the connecting text
-  reads "Reconnecting to maild… (reason)": a lost connection, or a first
-  one that failed) shows a "Server Settings…" button (`BUTTON`, `mt-3`)
-  under that text, which opens the settings window on this pane. The
-  first "Connecting to maild…" of a launch shows none.
-
 ## References
 
-- Rationale: [ADR-0011](../adr/0011-sign-in-and-credentials.md), [ADR-0041](../adr/0041-maild-runs-as-a-lodge-app.md) and [ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md) (Server)
+- Rationale: [ADR-0011](../adr/0011-sign-in-and-credentials.md), [ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md) and [ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)
 - Context: [design/accounts.md](../design/accounts.md),
   [plan 0006](../plans/0006-m4-daily-driver.md)
 - Shared conventions: [ui.md](ui.md), [compose-ui.md](compose-ui.md)

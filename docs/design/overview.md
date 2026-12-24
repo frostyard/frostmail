@@ -72,7 +72,7 @@ on the network; maild listens on its app socket, which only lodge's user
 may open, and runs as the system user `frostmail`.
 
 ```
- browser · phone · desktop app ──https──▶ lodge ──Unix socket──▶ maild --lodge (user frostmail)
+ browser · phone               ──https──▶ lodge ──Unix socket──▶ maild --lodge (user frostmail)
    /app/mail/        the React UI's web build, from disk          ├─ /health
    /app/mail/api     WebSocket, caller session ─────────────────▶ ├─ /api   JSON-RPC, as above
    lodge-content     /mail/r/…, /mail/p/…, sandboxed ────────────▶ ├─ /content/  reader pages, parts
@@ -85,9 +85,8 @@ may open, and runs as the system user `frostmail`.
   admits: a session never names a file on maild's machine.
 - **The reader's page** comes from lodge's content node, not `srcdoc`
   ([design/rendering.md](rendering.md#behind-lodge)).
-- **One maild for every client.** The desktop app reaches the server's
-  maild through lodge too, and a local maild stays for installs outside the
-  owner's tailnet ([plan 0011](../plans/0011-m8-mail-in-lodge.md)).
+- **Separate desktop.** The Linux app uses its local Unix socket only.
+  It is not a client of this server.
 
 ## Key patterns
 

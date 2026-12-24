@@ -34,7 +34,7 @@ vi.mock("@wailsio/runtime", () => ({
   Call: { ByName: vi.fn(async () => null) },
 }));
 
-const { connectDesktop, CONNECT_MS, filesAsBytes, inFlatpak, maildKey, PING_MS, remoteMaild } = await import("./wails");
+const { connectDesktop, CONNECT_MS, filesAsBytes, inFlatpak, maildKey } = await import("./wails");
 
 /** connect opens a connection and answers it with greeting. */
 async function connect(greeting: unknown) {
@@ -45,8 +45,7 @@ async function connect(greeting: unknown) {
   return { transport: await pending, socket };
 }
 
-const LOCAL = { ok: true, remote: false, lodge: null, flatpak: false };
-const LODGE = { ok: true, remote: true, lodge: "https://lodge.example.ts.net", flatpak: false };
+const LOCAL = { ok: true, flatpak: false };
 
 describe("connectDesktop", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -63,26 +62,7 @@ describe("connectDesktop", () => {
     await expect(answer).resolves.toEqual({ pong: true });
   });
 
-  it("pings a maild behind lodge, and only that one", async () => {
-    const remote = await connect(LODGE);
-    expect(remoteMaild()).toBe(true);
-    await vi.advanceTimersByTimeAsync(PING_MS);
-    expect(remote.socket.sent.filter((l) => l.includes('"rpc.ping"'))).toHaveLength(1);
-
-    const local = await connect(LOCAL);
-    expect(remoteMaild()).toBe(false);
-    await vi.advanceTimersByTimeAsync(PING_MS * 2);
-    expect(local.socket.sent.filter((l) => l.includes('"rpc.ping"'))).toHaveLength(0);
-  });
-
-  it("stops pinging when the connection ends", async () => {
-    const { socket } = await connect(LODGE);
-    socket.end("maild closed the connection");
-    await vi.advanceTimersByTimeAsync(PING_MS * 3);
-    expect(socket.sent.filter((l) => l.includes('"rpc.ping"'))).toHaveLength(0);
-  });
-
-  it("attaches by bytes in the Flatpak, and on a maild behind lodge", async () => {
+  it("attaches by bytes in the Flatpak only", async () => {
     await connect({ ...LOCAL, flatpak: true });
     expect(inFlatpak()).toBe(true);
     expect(filesAsBytes(), "the Flatpak's maild cannot read the window's paths").toBe(true);
@@ -90,18 +70,12 @@ describe("connectDesktop", () => {
     await connect(LOCAL);
     expect(inFlatpak()).toBe(false);
     expect(filesAsBytes()).toBe(false);
-
-    await connect(LODGE);
-    expect(filesAsBytes(), "a maild behind lodge cannot read this computer's paths").toBe(true);
   });
 
-  it("names the maild it reaches: the local socket, or the one behind lodge", async () => {
+  it("names the local maild it reaches", async () => {
     const local = await connect(LOCAL);
     expect(local.transport.maild).toBe("local");
     expect(maildKey()).toBe("local");
-    const remote = await connect(LODGE);
-    expect(remote.transport.maild).toBe("lodge:https://lodge.example.ts.net");
-    expect(maildKey()).toBe("lodge:https://lodge.example.ts.net");
   });
 
   it("fails with the shell's reason when no maild answers", async () => {

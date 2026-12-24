@@ -3,16 +3,14 @@
 
 import { lodge } from "../lodge/lodge";
 import type { Client } from "../rpc/gen/api";
-import { remoteMaild } from "../rpc/transport/wails";
-import { invoke, isDesktop } from "../shell/core";
+import { isDesktop } from "../shell/core";
 import { save } from "../shell/dialog";
 
 /**
  * saveMessage is Save As, the message as the server holds it in an .eml
  * file (docs/specs/lodge-app.md, The web build): in lodge the browser
  * downloads it from the content route; the desktop app asks where, then
- * maild writes it there, or on a maild behind lodge the app downloads it
- * from lodge's content node there. The dialog is GTK's file chooser, which
+ * maild writes it there. The dialog is GTK's file chooser, which
  * in the Flatpak is the file chooser portal's: the sandbox can write nowhere
  * else (ADR-0046, Files in the sandbox).
  */
@@ -35,6 +33,5 @@ export async function saveMessage(client: Client, id: number, subject: string): 
     filters: [{ name: "Email Message", extensions: ["eml"] }],
   });
   if (path === null) return;
-  if (remoteMaild()) await invoke("save_content", { contentPath: await contentPath(), path });
-  else await client.message.save({ id, path });
+  await client.message.save({ id, path });
 }

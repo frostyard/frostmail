@@ -42,8 +42,7 @@ const showAfter = 1500 * time.Millisecond
 // role is what a window's page learns of itself from its URL
 // (frontend/src/shell/role.ts): which draft, event or pane it shows, and the
 // key of the maild that owns it, so the window compares every connection
-// with it and closes when a later one reaches another maild
-// (docs/specs/settings-ui.md, Server pane).
+// with it and closes if a later connection reports a different key.
 type role struct {
 	Compose   *int64          `json:"compose,omitzero"`
 	Fresh     bool            `json:"fresh,omitzero"`
@@ -56,7 +55,7 @@ type role struct {
 }
 
 // url is the app's page with the role in its query, as one JSON value: the
-// page reads it before it renders. A lodge address in the maild key is only
+// page reads it before it renders. The maild key is only
 // ever a query value here, never script.
 func (r role) url() (string, error) {
 	b, err := json.Marshal(r)
@@ -272,20 +271,15 @@ func (h *host) openMain() {
 // openCompose opens a draft in its compose window, compose-<id>, or raises
 // the window that already shows it. fresh says the draft was just created:
 // it is discarded when its window closes untouched. Dropped files reach the
-// page as paths only where maild can read them: a maild behind lodge, and
-// the Flatpak's, take bytes, which the page reads itself.
+// page as paths only outside the Flatpak, where maild can read them.
 func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
 	if draft <= 0 {
 		return fmt.Errorf("%d is not a draft", draft)
 	}
-	g, err := h.connection()
-	if err != nil {
-		return err
-	}
-	_, err = h.openWindow(spec{
+	_, err := h.openWindow(spec{
 		name: fmt.Sprintf("compose-%d", draft), title: "New Message",
 		width: 720, height: 560, minW: 480, minH: 360,
-		fileDrop: !g.Remote && !g.Flatpak,
+		fileDrop: !config.InFlatpak(h.getenv),
 		role:     role{Compose: &draft, Fresh: fresh, Maild: maild},
 	})
 	return err

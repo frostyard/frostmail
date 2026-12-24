@@ -1,28 +1,21 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
-	"github.com/frostyard/frostmail/internal/config"
-	"github.com/frostyard/frostmail/internal/desktop/conn"
 	"github.com/frostyard/frostmail/internal/desktop/icons"
 	"github.com/frostyard/frostmail/internal/desktop/launcher"
 	"github.com/frostyard/frostmail/internal/desktop/opener"
-	"github.com/frostyard/frostmail/internal/desktop/settings"
 	"github.com/frostyard/frostmail/internal/desktop/trayhost"
 )
 
@@ -35,13 +28,6 @@ type host struct {
 	socketLost func(error)
 	app        *application.App
 	notes      *notifications.NotificationService
-
-	// mode is held for writing through a change of maild, from its first
-	// write of app.json to the end of every window's connection, and for
-	// reading while a connection reads the choice: no window connects to a
-	// maild that a failed change then writes back (bridge.go).
-	mode       sync.RWMutex
-	generation atomic.Uint64
 
 	mu      sync.Mutex
 	conns   map[uint64]func() // each open connection's end, by its number
@@ -248,48 +234,6 @@ func (h *host) keyBindings() map[string]func(application.Window) {
 		keys["ctrl+shift+i"] = func(w application.Window) { w.OpenDevTools() }
 	}
 	return keys
-}
-
-// changeServer changes the app's choice of maild
-// (docs/specs/settings-ui.md, Server pane), then ends every window's
-// connection when the maild now chosen differs, so each reconnects to it. In
-// the Flatpak the change is the ordered one of ADR-0046
-// (settings.ChangeServer). One change runs at a time, and no window
-// connects in the middle of one.
-func (h *host) changeServer(next conn.AppConfig) error {
-	path, err := config.AppConfigFile(h.getenv)
-	if err != nil {
-		return err
-	}
-	next.Lodge = strings.TrimSpace(next.Lodge)
-	if next.Lodge != "" {
-		if _, err := conn.ParseLodge(next.Lodge); err != nil {
-			return err
-		}
-	}
-	h.mode.Lock()
-	defer h.mode.Unlock()
-	moved, err := settings.ChangeServer(settings.Options{
-		ConfigFile: path,
-		StopLocal:  func(ctx context.Context) error { return run(ctx, "mailctl", "shutdown") },
-		StartLocal: func(ctx context.Context) error { return run(ctx, "frostmail", "--start-maild") },
-	}, config.InFlatpak(h.getenv), next)
-	if moved {
-		h.generation.Add(1)
-		h.closeConnections()
-	}
-	return err
-}
-
-// run runs a command of the Flatpak's own and gives its output as the error.
-func run(ctx context.Context, name string, arg ...string) error {
-	cmd := exec.CommandContext(ctx, name, arg...)
-	cmd.WaitDelay = time.Second
-	out, err := cmd.CombinedOutput()
-	if err != nil && len(out) > 0 {
-		return errors.New(strings.TrimSpace(string(out)))
-	}
-	return err
 }
 
 // linkAsked is a link that a page asked a window for, as every link of the

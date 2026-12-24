@@ -105,7 +105,6 @@ and normal components; anything else is 400. A path that resolves outside
   `Client.<Domain>()` returns the typed methods; `Client.Notifications()`
   delivers events (the client fails with `ErrEventsOverflow` if 1024
   undelivered events pile up).
-- Through lodge: the same Go client over lodge's WebSocket
-  (`internal/desktop/conn`), from the desktop app. The web build in a
-  browser has its own client, in TypeScript
+- The desktop window uses the Wails bridge to the local socket. The
+  separate browser build uses TypeScript over the server WebSocket
   (`cmd/frostmail-wails/frontend/src/rpc`).

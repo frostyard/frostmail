@@ -1,7 +1,6 @@
 // Save As in the desktop app: GTK's file chooser picks the path, which in
 // the Flatpak is the file chooser portal's (ADR-0046, Files in the sandbox),
-// and maild writes the message there (message.save) or the app downloads it
-// from lodge's content node there (save_content) (docs/specs/ui.md, More
+// and maild writes the message there (message.save) (docs/specs/ui.md, More
 // Actions).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,10 +13,9 @@ import { saveMessage } from "./saveMessage";
 const SAVED = "/run/user/1000/doc/5c1e/Lunch.eml";
 
 /** shell is the desktop as the app sees it: its dialog, the commands the app
- * invokes, and what remoteMaild answers. */
+ * invokes. */
 const shell = vi.hoisted(() => {
-  const state: { remote: boolean; desktop: boolean; picked: string | null } = {
-    remote: false,
+  const state: { desktop: boolean; picked: string | null } = {
     desktop: true,
     picked: "",
   };
@@ -30,10 +28,8 @@ const shell = vi.hoisted(() => {
 
 vi.mock("../shell/dialog", () => ({ save: shell.save }));
 vi.mock("../shell/core", () => ({ invoke: shell.invoke, isDesktop: () => shell.state.desktop }));
-vi.mock("../rpc/transport/wails", () => ({ remoteMaild: () => shell.state.remote }));
 
 beforeEach(() => {
-  shell.state.remote = false;
   shell.state.desktop = true;
   shell.state.picked = SAVED;
   shell.save.mockClear();
@@ -48,8 +44,7 @@ function setup() {
   const first = data.messages[0]?.summary.id;
   if (first === undefined) throw new Error("the mock has no message");
   const calls = (method: string) => mock.calls.filter((c) => c.method === method).map((c) => c.params);
-  const commands = (cmd: string) => shell.invoke.mock.calls.filter(([c]) => c === cmd).map(([, args]) => args);
-  return { client, id: first, calls, commands };
+  return { client, id: first, calls };
 }
 
 describe("Save As in the desktop app", () => {
@@ -68,23 +63,13 @@ describe("Save As in the desktop app", () => {
     expect(calls("message.save")).toEqual([{ id, path: SAVED }]);
   });
 
-  it("downloads the message there on a maild behind lodge", async () => {
-    const { client, id, calls, commands } = setup();
-    shell.state.remote = true;
-    await saveMessage(client, id, "Lunch");
-    expect(calls("message.source")).toEqual([{ id, content: true }]);
-    expect(commands("save_content")).toEqual([{ contentPath: `m/mockmac/${id}/message.eml`, path: SAVED }]);
-    expect(calls("message.save")).toEqual([]);
-  });
-
   it("writes nothing when the dialog is cancelled", async () => {
-    const { client, id, calls, commands } = setup();
+    const { client, id, calls } = setup();
     shell.state.picked = null;
     await saveMessage(client, id, "Lunch");
     expect(shell.save).toHaveBeenCalledTimes(1);
     expect(calls("message.save")).toEqual([]);
     expect(calls("message.source")).toEqual([]);
-    expect(commands("save_content")).toEqual([]);
   });
 
   it("does nothing in a browser outside lodge, which has no file to write", async () => {

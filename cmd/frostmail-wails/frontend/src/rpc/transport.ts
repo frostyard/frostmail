@@ -22,8 +22,8 @@ export interface Transport {
   blobURL?(hash: string, ext: string): string;
   /**
    * A key that names the maild this transport reaches, when it can tell:
-   * "local" for the desktop app's local socket, "lodge:<url>" for a maild
-   * behind lodge. Another key means another maild, whose ids (messages,
+   * "local" for the desktop app's Unix socket. A different key identifies a
+   * different store, whose ids (messages,
    * mailboxes, and the rest) are not this one's.
    */
   maild?: string;

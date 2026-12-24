@@ -486,7 +486,7 @@ unless that pipe listed only fixture accounts.
   socket or pipe (`internal/config`'s paths; on Windows, starting
   `maild.exe` beside the app when no pipe answers), or lodge's
   `wss://LODGE/app/mail/api` with its Origin and a 30 s ping
-  ([design/desktop.md](../design/desktop.md#on-a-maild-behind-lodge));
+  ([plan 0011, Phase 6](../plans/0011-m8-mail-in-lodge.md#phase-6--the-desktop-app-as-a-lodge-client-planner-medium));
   reconnecting every second; one connection shared by the windows.
 - **Live data** (`internal/desktop/live`, no MyGo import): the view model
   of [design/app.md](../design/app.md#data) in Go (sparse rows, pages of

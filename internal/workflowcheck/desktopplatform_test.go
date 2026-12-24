@@ -17,7 +17,7 @@ func TestActiveDesktopFilesDoNotReferenceRetiredWindowsFeatures(t *testing.T) {
 		"docs/design/overview.md":                              {"per-OS files", "ADR-0038"},
 		"docs/specs/ui.md":                                     {"adds 17, not 16", "101, 118, 135"},
 		"docs/specs/parity.md":                                 {"taskbar overlay", "Windows toast"},
-		"internal/desktop/conn/lodge.go":                       {"named pipe", "local socket or pipe"},
+		"internal/desktop/conn/socket.go":                      {"named pipe", "local socket or pipe"},
 		"mise.toml":                                            {"Node, pnpm, Rust"},
 	} {
 		data, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(name)))

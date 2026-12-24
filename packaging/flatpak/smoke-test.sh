@@ -431,7 +431,7 @@ fi
 kill -KILL "$detached" 2>/dev/null || true
 
 # --- 6. `frostmail --start-maild` is the local start without the app, which
-# the Server pane runs to return to local mode: it starts maild through the
+# the import CLI runs after a local import: it starts maild through the
 # portal, asks the Background portal, leaves no flatpak-spawn behind, and runs
 # no app. With no maild, it starts one.
 mailctl shutdown >/dev/null || fail "mailctl shutdown failed before --start-maild"
@@ -495,7 +495,7 @@ if [ -n "$spawned" ] && alive "$spawned"; then
     fail "flatpak-spawn $spawned outlived a failed 'frostmail --start-maild'"
 fi
 
-# --- 9. Lodge mode. Stop the maild first: a switch to lodge stops it.
+# --- 9. A legacy setting inhibits daemon startup. Stop the test daemon first.
 mailctl shutdown >/dev/null || fail "mailctl shutdown failed"
 wait_gone "$new" || fail "maild $new did not stop on mailctl shutdown"
 mailctl hello >/dev/null 2>&1 && fail "maild still answers after mailctl shutdown"

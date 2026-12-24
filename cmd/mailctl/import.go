@@ -40,11 +40,11 @@ const (
 	// again after the import: its own start waits about 10 s for maild.
 	importStartWait = 60 * time.Second
 	// flatpakLauncher is the Flatpak's launcher, whose --start-maild starts
-	// maild, as the Server pane's return to local mode does.
+	// maild for local imports.
 	flatpakLauncher = "/app/bin/frostmail"
 	// lodgeNote is what an import says in lodge mode, whose maild is
 	// elsewhere: it starts nothing, and it changes no mode.
-	lodgeNote = `Frostmail uses the maild behind lodge: the imported accounts stay on this computer until you choose "maild on this computer" in Settings, Server.`
+	lodgeNote = `This configuration still selects a retired server. The imported accounts stay on this computer. Move app.json aside and reopen Frostmail to use local mail.`
 )
 
 // newImportCmd builds import: place an export in this build's empty store.
@@ -69,9 +69,9 @@ DIR holds the secrets in plain text (secrets.json): remove it once the
 accounts sync. In the Flatpak, import starts maild again with the imported
 accounts, through the launcher (/app/bin/frostmail --start-maild), so open
 windows reconnect; elsewhere, open Frostmail to start maild. An import that
-fails after it stopped maild starts it again too. In lodge mode import starts
-nothing: the imported accounts wait here until the user chooses "maild on
-this computer" in Settings, Server, and the mode stays as it is.`,
+fails after it stopped maild starts it again too. With a legacy server
+selection, import does not start maild or change app.json. Move app.json
+aside and reopen Frostmail to use the imported local mail.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if clix.DryRun {
@@ -98,8 +98,7 @@ type maildStart struct {
 	// start starts maild again: nil on the host, whose service manager does,
 	// and in lodge mode, whose maild runs elsewhere.
 	start startMaildFunc
-	// lodge says that this build uses the maild behind lodge: the imported
-	// accounts wait on this computer until the user chooses the local maild.
+	// lodge means the retired setting is present; do not start the local daemon.
 	lodge bool
 }
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "desktop server-selection removal",
+  "correction": "Check the live design, specs, launcher comments and software-center metadata together when a mode is removed. Preserve adjacent sections that still describe the supported app, and describe retry behavior separately from refusing a dial.",
+  "evidence": "The second review of 033-2 found a removed single-instance section, stale Flatpak and Wails descriptions, and a settings spec contradicted by the one-second connection retry.",
+  "promoted_to": "docs/design/desktop.md"
+}

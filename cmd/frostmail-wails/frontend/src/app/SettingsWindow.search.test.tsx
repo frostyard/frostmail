@@ -53,9 +53,9 @@ function choose(entry: SettingEntry) {
 describe("the settings search, in the window", () => {
   it("goes to the row of every setting it finds, in the pane as it is", async () => {
     await setup();
-    // A browser's window with accounts: no Server pane, no text size, no tray.
+    // A browser's window with accounts: no text size or tray.
     const facts = { desktop: false, tray: false, accounts: 2 };
-    const panes = SETTINGS_PANES.filter((pane) => pane !== "server");
+    const panes = SETTINGS_PANES;
     const found = SETTINGS.filter((entry) => searchSettings(entry.label, panes, facts).includes(entry));
     // The window's own search lists the same settings: it is given the same facts.
     expect(found.length).toBeGreaterThan(15);
@@ -77,7 +77,7 @@ describe("the settings search, in the window", () => {
   it("does not list what this window does not show", async () => {
     await setup();
     const field = screen.getByRole("combobox", { name: "Search Settings" });
-    // A browser's window has no text size row, no tray row and no Server pane.
+    // A browser's window has no text size row, no tray row.
     for (const words of ["text size", "tray", "lodge"]) {
       fireEvent.change(field, { target: { value: words } });
       expect(screen.getByText("No setting matches"), words).toBeTruthy();

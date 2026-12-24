@@ -8,7 +8,7 @@ import (
 )
 
 // quitTimeout is how long Quit waits for the compose windows' answers. A
-// save over lodge can take seconds; a window that says nothing for this
+// save can take seconds; a window that says nothing for this
 // long keeps the app open.
 const quitTimeout = 30 * time.Second
 

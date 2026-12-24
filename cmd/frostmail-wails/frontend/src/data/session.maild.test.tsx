@@ -1,5 +1,5 @@
 // A window whose reconnect reaches another maild forgets the old maild's ids
-// (docs/specs/settings-ui.md, Server pane; frostmail#186): it opens nothing,
+// (frostmail#186): it opens nothing,
 // and marks nothing read, by an id that only the old maild had. A reconnect to
 // the same maild keeps them.
 import { act, render, screen, waitFor, within } from "@testing-library/react";

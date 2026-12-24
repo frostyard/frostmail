@@ -301,15 +301,9 @@ Named pieces of text kept by maild
 - Attach Files (Ctrl+Shift+A) opens the system file dialog; files dropped
   anywhere on the window are attached as well. Each file shows as being
   attached until maild has stored it.
-- In a browser through lodge, and in the desktop app on a maild behind
-  lodge, maild cannot read this computer's files, so the file's bytes go
-  to it in chunks (`draft.attachData`, `lib/upload.ts`;
-  [lodge-app.md](lodge-app.md#attaching-by-bytes)): Attach Files opens the
-  browser's file picker, and files dropped on the window are read there.
-  On a maild behind lodge the desktop app opens its compose windows without
-  its own drag-and-drop handler (`open_compose`), so dropped files reach
-  the webview as files too, and their bytes go the same way.
-- The Flatpak sends the file's bytes the same way, in both modes: its maild
+- The separate browser build uploads in chunks (`draft.attachData`,
+  `lib/upload.ts`; [lodge-app.md](lodge-app.md#attaching-by-bytes)).
+- The Flatpak also uploads file bytes in chunks: its maild
   cannot read the paths the window sees outside the sandbox. Attach Files
   clicks the webview's own file input, whose chooser goes through the file
   chooser portal, and drops reach the webview as files (`open_compose`

@@ -5,7 +5,7 @@ import { editorTarget, newEventAt, openEvent, windowLabel } from "./openEvent";
 
 // The editor window learns which maild owns its event, so it never edits that
 // id on another one; a browser passes no key (docs/specs/settings-ui.md,
-// Server pane).
+// store identity check).
 const env = vi.hoisted(() => ({
   invoke: vi.fn(async () => null),
   maild: "local" as string | undefined,

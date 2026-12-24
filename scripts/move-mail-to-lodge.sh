@@ -505,7 +505,7 @@ fi
 step "Done"
 say "Roll back with: $0 --rollback $backup --apply"
 say "Next:"
-say "  1. on the desktop, point the app at lodge: Settings, Server pane, or app.json with {\"lodge\": \"https://lodge.<tailnet>.ts.net\"}"
+say "  1. open the mail app in the server’s browser interface; the desktop connects only to local mail"
 say "  2. keep the desktop's maild disabled (systemctl --user disable --now $DESKTOP_UNIT)"
 say "  3. remove $from on this host, and the export on the desktop: they hold the secrets in plain text"
 say "  4. after the first sync, check the mail against the servers: sudo -u $APP_USER $mailctl --socket $app_socket verify"

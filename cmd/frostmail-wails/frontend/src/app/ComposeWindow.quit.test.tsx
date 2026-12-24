@@ -39,7 +39,6 @@ vi.mock("../shell/window", () => ({
   }),
 }));
 vi.mock("../rpc/transport/wails", () => ({
-  remoteMaild: () => false,
   inFlatpak: () => false,
   filesAsBytes: () => false,
 }));

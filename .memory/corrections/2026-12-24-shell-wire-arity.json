@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Wails shell boundary",
+  "correction": "Check each page command’s wire argument count against the Go Shell method, excluding the receiver and Wails-injected context. Update both ends when a method changes.",
+  "evidence": "Opus review of 781f363d: opening, saving and previewing attachments all failed at Wails argument validation. TestShellMethods fails on the old command tuples.",
+  "promoted_to": "cmd/frostmail-wails/shell_test.go"
+}
