@@ -338,6 +338,13 @@ export const useUI = create<UIState & UIActions>()(
   ),
 );
 
+/** An expunge must not turn a multi-selection into an open reader. */
+export function clearExpungedSelection(ids: readonly number[]): void {
+  if (ids.length === 0) return;
+  const ui = useUI.getState();
+  if (ui.selected.some((id) => ids.includes(id))) ui.select([], null);
+}
+
 /** sourceKey is the sidebar key of a source (lib/mailboxTree.ts). */
 export function sourceKey(s: Source): string {
   switch (s.kind) {

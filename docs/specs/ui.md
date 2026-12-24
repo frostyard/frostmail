@@ -251,11 +251,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   it. The selection stays on the message even when the list has not loaded
   its row; the list scrolls to the row when it is already loaded. Commands
   and the toolbar act on the pinned message as on a loaded row; moving or
-  deleting it out of the source releases the pin, and so does removing the
-  message. From a pinned message that the list has not loaded, the arrow
-  keys go to the first row. The selection goes back to the list's rules
-  when the user selects, changes the source or the filter, or the message
-  is removed. In a narrow window the click closes Mailboxes. The section
+  deleting it out of the source releases the pin, and expunging it clears
+  the selection. From a pinned message that the list has not loaded, the
+  arrow keys go to the first row. The user can also leave the pin by
+  selecting a row or changing the source or filter. In a narrow window
+  the click closes Mailboxes. The section
   asks maild the same in the desktop app and in lodge's web build, whose
   caller is `session` instead of `local`. In the desktop app it is a
   section of the sidebar's source list, after the accounts, with the
@@ -392,9 +392,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   own read flag instead.
 - **Selection:** `--accent` background with every text, icon and dot in
   `--accent-contrast` while the list has focus; `--selection-inactive`
-  otherwise. Multiple selection uses the same colors. On a live view,
-  expunged messages leave the selection without opening or marking a
-  neighbour read.
+  otherwise. Multiple selection uses the same colors. When maild reports
+  that any selected message was expunged, including a revealed message
+  outside the list, the window clears the selection. It does not open or
+  mark other mail read.
 - **Dates:** today, the short time ("9:41 AM" in the locale); yesterday,
   "Yesterday"; within the last 6 days, the weekday ("Tuesday"); otherwise the
   locale's short date ("10/3/26").

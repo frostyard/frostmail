@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "frostmail",
+  "correction": "Handle an expunged revealed message using the same selection rule as an expunged view row, even if the message is not a representative.",
+  "evidence": "Review of 8f56bd53 and the revealed older-message test showed that dropping only the pin selected another conversation and marked its mail read.",
+  "promoted_to": "docs/specs/ui.md"
+}

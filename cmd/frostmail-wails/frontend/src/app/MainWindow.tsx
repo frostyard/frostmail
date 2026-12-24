@@ -3,7 +3,7 @@
 import { Splitter } from "@frostyard/frostui/react";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useClient } from "../data/session";
-import { type Pane, useMail, useUI } from "../data/stores";
+import { clearExpungedSelection, type Pane, useMail, useUI } from "../data/stores";
 import { useView } from "../data/useView";
 import type { ViewModel } from "../data/view";
 import { useNotify } from "../features/calendar/NotifySheet";
@@ -632,21 +632,19 @@ function useNarrowToolbar(
 }
 
 // Keep a newly revealed selection until its matching Mail view has opened.
-function useMailModel() {
+function useMailModel(client: Client) {
   const query = useListQuery();
   const model = useView(query);
   useEffect(() => model?.ensure(0, 50), [model]);
-  // Expunged mail leaves the selection without opening a neighbour (and
-  // marking it read). The list can still pick a neighbour after a move.
+  // Handle structural deltas before the list falls back to a neighbour.
+  useEffect(() => model?.subscribe(clearExpungedSelection), [model]);
+  // A revealed older message may not be a row of the view at all.
   useEffect(
     () =>
-      model?.subscribe((expunged) => {
-        if (expunged.length === 0) return;
-        const ui = useUI.getState();
-        const remaining = ui.selected.filter((id) => !expunged.includes(id));
-        if (remaining.length !== ui.selected.length) ui.select(remaining, remaining.at(-1) ?? null);
+      client.transport.onEvent((event) => {
+        if (event.event === "message.removed") clearExpungedSelection(event.data.ids);
       }),
-    [model],
+    [client],
   );
 
   const matches = model && JSON.stringify(model.query) === JSON.stringify(query);
@@ -661,7 +659,7 @@ export function MainWindow() {
   const people = usePeople();
   const calendar = useCalendar();
   const tasks = useTasks();
-  const model = useMailModel();
+  const model = useMailModel(client);
   const handles: WindowHandles = {
     ask,
     list: useRef<ListHandle>(null),

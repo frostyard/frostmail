@@ -14,7 +14,7 @@ import {
   useState,
 } from "react";
 import { useClient } from "../data/session";
-import { sourceTitle, useMail, useUI } from "../data/stores";
+import { clearExpungedSelection, sourceTitle, useMail, useUI } from "../data/stores";
 import { isUnread } from "../data/unread";
 import type { ViewModel } from "../data/view";
 import { RedirectSheet } from "../features/compose/RedirectSheet";
@@ -249,7 +249,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
     const photos = useContactPhotos(client, contactPhotos, senderAddresses);
     // biome-ignore lint/correctness/useExhaustiveDependencies: version and revealing re-run this after every view change.
     useEffect(() => {
-      if (!model || selected.length === 0) return;
+      // A notification may already have cleared this rendered selection.
+      if (!model || selected.length === 0 || useUI.getState().selected !== selected) return;
       const found = selected.map((id) => model.indexOf(id)).filter((i) => i >= 0);
       if (found.length > 0) {
         lastIndex.current = Math.min(...found);
@@ -290,18 +291,14 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
       if (revealing === null) revealed.current = null;
     }, [revealing]);
 
-    // A pinned message that changes, or goes, hands the selection back to the
-    // list's rules unless its source still holds it (docs/specs/ui.md, Follow Up).
+    // An expunged pin clears the selection; a move out of this source hands
+    // the selection back to the list's rules (docs/specs/ui.md, Follow Up).
     useEffect(() => {
       let stopped = false;
       let refreshes = 0;
       const off = client.transport.onEvent((event) => {
         const pinned = useUI.getState().revealing;
         if (pinned === null) return;
-        if (event.event === "message.removed") {
-          if (event.data.ids.includes(pinned.id)) useUI.getState().setRevealing(null);
-          return;
-        }
         if (event.event !== "message.changed" || !event.data.ids.includes(pinned.id)) return;
         // Only the newest refresh of this same pin may change it.
         const version = ++refreshes;
@@ -311,7 +308,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
             const ui = useUI.getState();
             if (stopped || version !== refreshes || ui.revealing !== pinned) return;
             const fresh = found[0];
-            if (!fresh || !sourceHolds(ui.source, fresh, useMail.getState().mailboxes)) ui.setRevealing(null);
+            if (!fresh) clearExpungedSelection([pinned.id]);
+            else if (!sourceHolds(ui.source, fresh, useMail.getState().mailboxes)) ui.setRevealing(null);
             else ui.setRevealing(fresh);
           })
           .catch((err: unknown) => console.warn("refresh revealed message", err));

@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
+import { Client } from "../rpc/gen/api";
 import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
+import { revealMessage } from "./openMessage";
 import { useUndo } from "./undo";
 
 beforeEach(() => {
@@ -130,4 +132,48 @@ describe("conversation unread", () => {
       expect(mock.calls.filter((c) => c.method === "message.setFlags")).toHaveLength(before);
     },
   );
+
+  it("does not open the last selected conversation when the other is expunged", async () => {
+    const { a, oldA, b, oldB, row, dot, seen, mock } = await setup();
+    fireEvent.click(row(a) as HTMLElement);
+    await waitFor(() => expect(dot(a)).toBeNull());
+    fireEvent.click(row(b) as HTMLElement, { ctrlKey: true });
+    expect(useUI.getState().selected).toEqual([a, b]);
+    expect(seen(oldB)).toBe(false);
+    const before = mock.calls.length;
+    // The structural delta may arrive before the durable notification.
+    const emit = mock.emit.bind(mock);
+    mock.emit = (event) => {
+      if (event.event !== "message.removed") emit(event);
+    };
+
+    await act(async () => mock.remove([a, oldA]));
+
+    expect(row(a)).toBeUndefined();
+    expect(seen(oldB)).toBe(false);
+    expect(useUI.getState().selected).toEqual([]);
+    expect(
+      mock.calls.slice(before).filter((c) => c.method === "thread.messages" || c.method === "message.setFlags"),
+    ).toEqual([]);
+  });
+
+  it("clears an expunged revealed older message without opening a row in the list", async () => {
+    const { oldA, oldB, mock, row, seen } = await setup();
+    await act(async () => revealMessage(new Client(mock), oldB));
+    await waitFor(() => expect(seen(oldB)).toBe(true));
+    expect(useUI.getState().selected).toEqual([oldB]);
+    expect(useUI.getState().revealing?.id).toBe(oldB);
+    expect(row(oldB)).toBeUndefined();
+    expect(seen(oldA)).toBe(false);
+    const before = mock.calls.length;
+
+    await act(async () => mock.remove([oldB]));
+
+    expect(seen(oldA)).toBe(false);
+    expect(useUI.getState().selected).toEqual([]);
+    expect(useUI.getState().revealing).toBeNull();
+    expect(
+      mock.calls.slice(before).filter((c) => c.method === "thread.messages" || c.method === "message.setFlags"),
+    ).toEqual([]);
+  });
 });
