@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Connect, Session } from "../data/session";
 import { useMail } from "../data/stores";
-import { BUTTON } from "../features/settings/labels";
 import { useFrameWindow } from "../lodge/frameWindow";
 import { IN_LODGE } from "../lodge/lodge";
 import { isDesktop } from "../shell/core";
@@ -20,31 +19,18 @@ import { editorTarget } from "./openEvent";
 import { RemindersWindow } from "./RemindersWindow";
 import { isRemindersWindow } from "./reminders";
 import { SettingsWindow } from "./SettingsWindow";
-import { isSettingsWindow, openSettings } from "./settings";
+import { isSettingsWindow } from "./settings";
 
-/**
- * Connecting fills the window while it has no maild. In the desktop app a
- * lost connection also offers the Server pane, so the mode is reachable while
- * lodge is down (docs/specs/settings-ui.md, Server pane).
- */
+/** Connecting fills the window while it has no maild. */
 export function Connecting() {
   const connection = useMail((s) => s.connection);
   const lost = connection.state === "lost";
   const text = lost ? `Reconnecting to maild… (${connection.reason})` : "Connecting to maild…";
   return (
     <div data-drag-region className="flex h-full items-center justify-center bg-window text-empty text-secondary">
-      <div data-drag-region className="flex flex-col items-center">
-        <span>{text}</span>
-        {lost && isDesktop() && (
-          <button
-            type="button"
-            className={`${BUTTON} mt-3`}
-            onClick={() => void openSettings("server").catch((err: unknown) => console.warn("settings", err))}
-          >
-            Server Settings…
-          </button>
-        )}
-      </div>
+      <span role="status" className="max-w-lg select-text p-4 text-center">
+        {text}
+      </span>
     </div>
   );
 }
@@ -83,7 +69,7 @@ const LEFT_DRAFT = "This draft is on the maild you left.";
 const LEFT_EVENT = "This event is on the maild you left.";
 
 /** LeftMaild fills a compose or event window whose draft or event belongs to
- *  the maild the app left (docs/specs/settings-ui.md, Server pane). */
+ *  a different maild. */
 function LeftMaild(props: { text: string }) {
   return (
     <div data-drag-region className="flex h-full items-center justify-center bg-window text-empty text-secondary">
@@ -116,8 +102,6 @@ export function App(props: { connect: Connect }) {
     return false;
   }, []);
   return (
-    // The settings window keeps its toolbar and its Server pane without a
-    // maild, so a change of mode is always reachable (M6).
     <Session
       connect={props.connect}
       fallback={settings && !IN_LODGE ? <SettingsWindow offline /> : <Connecting />}

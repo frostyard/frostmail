@@ -1,9 +1,8 @@
 // The settings window (docs/specs/settings-ui.md): the pane tabs and the
 // containers that connect the General, Accounts, Signatures, Snippets, Rules and Sign-In
-// panes to maild, and the Server pane to the shell, which stays usable while
-// the window has no maild (M6).
+// panes to maild.
 
-import { AtSign, KeyRound, ListFilter, PenLine, ScrollText, Server, Settings2 } from "lucide-react";
+import { AtSign, KeyRound, ListFilter, PenLine, ScrollText, Settings2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { useMail } from "../data/stores";
@@ -19,7 +18,6 @@ import { GeneralPane } from "../features/settings/GeneralPane";
 import { type IdentityChange, IdentityEditor } from "../features/settings/IdentityEditor";
 import { OAuthClientForm } from "../features/settings/OAuthClientForm";
 import { RulesPane } from "../features/settings/RulesPane";
-import { ServerPane, saveStatus } from "../features/settings/ServerPane";
 import { ServicesSection } from "../features/settings/ServicesSection";
 import { SettingsSearch } from "../features/settings/SettingsSearch";
 import { type SnippetChange, SnippetsPane } from "../features/settings/SnippetsPane";
@@ -58,9 +56,6 @@ const TABS: { pane: SettingsPane; label: string; icon: ReactNode }[] = [
   { pane: "snippets", label: "Snippets", icon: <ScrollText size={18} /> },
   { pane: "rules", label: "Rules", icon: <ListFilter size={18} /> },
   { pane: "signin", label: "Sign-In", icon: <KeyRound size={18} /> },
-  // Which maild the desktop app asks: not in a browser, which reaches the
-  // maild that served it.
-  ...(isDesktop() ? [{ pane: "server" as const, label: "Server", icon: <Server size={18} /> }] : []),
 ];
 
 /** SettingsWindow is the settings window's content; offline, it is the window without a maild (M6). */
@@ -156,8 +151,7 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
         ))}
         <div data-drag-region className="flex-1" />
         <SettingsSearch
-          // Without a maild only the Server pane has its settings.
-          panes={TABS.map((t) => t.pane).filter((p) => !offline || p === "server")}
+          panes={offline ? [] : TABS.map((t) => t.pane)}
           facts={{ desktop: isDesktop(), tray, accounts: accountCount }}
           onChoose={(entry) => {
             setPane(entry.pane);
@@ -185,16 +179,11 @@ const PANES: Record<SettingsPane, () => ReactNode> = {
   snippets: () => <SnippetsPaneContainer />,
   rules: () => <RulesPaneContainer />,
   signin: () => <SignInPane />,
-  server: () => <ServerPaneContainer />,
 };
 
-/**
- * PaneContent shows a pane. Without a maild only the Server pane works: it
- * asks the shell, not maild. Every other pane says what the main window says
- * while it has no connection (docs/specs/settings-ui.md, Window).
- */
+/** PaneContent shows the current pane or the connection error. */
 function PaneContent({ pane, offline }: { pane: SettingsPane; offline: boolean }) {
-  if (pane !== "server" && offline) return <OfflinePane />;
+  if (offline) return <OfflinePane />;
   const Content = PANES[pane];
   return <Content />;
 }
@@ -864,75 +853,6 @@ function SignaturesPane() {
       onSave={save}
       onAdd={add}
       onRemove={remove}
-    />
-  );
-}
-
-/** ServerFacts are the shell's local facts for the Server pane. */
-interface ServerFacts {
-  flatpak: boolean;
-  localData: boolean;
-}
-
-function ServerPaneContainer() {
-  // A change of mode ends this window's connection, so its progress, its
-  // error and the count of finished saves live in the store, and the pane
-  // remounts with them (M6).
-  const busy = useSettingsPane((s) => s.busy);
-  const status = useSettingsPane((s) => s.status);
-  const error = useSettingsPane((s) => s.error);
-  const saved = useSettingsPane((s) => s.saved);
-  const setBusy = useSettingsPane((s) => s.setBusy);
-  const setError = useSettingsPane((s) => s.setError);
-  const finishSave = useSettingsPane((s) => s.finishSave);
-  const [lodge, setLodge] = useState<string | null>(null);
-  const [facts, setFacts] = useState<ServerFacts>({ flatpak: false, localData: false });
-  // The stored choice, read again after each finished save, failed or not,
-  // by whichever container is mounted then: the shell runs the whole ordered
-  // change, and a failed stop writes the previous choice back.
-  useEffect(() => {
-    let active = true;
-    void Promise.all([invoke<{ lodge?: string }>("app_config_get"), invoke<ServerFacts>("server_facts")]).then(
-      ([config, found]) => {
-        if (!active) return;
-        setLodge(config.lodge ?? null);
-        setFacts(found);
-      },
-      (err: unknown) => {
-        // A finished save's own error says more than the read after it.
-        const shown = saved > 0 && useSettingsPane.getState().error !== null;
-        if (active && !shown) setError(message(err));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [setError, saved]);
-  const save = (next: string | null) => {
-    void (async () => {
-      setBusy(true, saveStatus(facts.flatpak, lodge, next));
-      setError(null);
-      let failure: string | null = null;
-      try {
-        await invoke("app_config_set", { config: next === null ? {} : { lodge: next } });
-      } catch (err) {
-        failure = message(err);
-      }
-      finishSave(failure);
-    })();
-  };
-  return (
-    // Each finished save remounts the pane on the stored choice, which can
-    // equal what the pane read before the user changed it.
-    <ServerPane
-      key={saved}
-      lodge={lodge}
-      flatpak={facts.flatpak}
-      localData={facts.localData}
-      busy={busy}
-      status={status}
-      error={error}
-      onSave={save}
     />
   );
 }

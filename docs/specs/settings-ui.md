@@ -1,5 +1,10 @@
 # Spec: the settings window (M4)
 
+The desktop now uses only the local Unix socket. A saved server selection
+blocks startup of the mailbox with instructions for switching to local use
+([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)). The former
+desktop server-selection behavior below is historical.
+
 The look and behavior of Frostmail's settings window: accounts (adding one
 with discovery and Google sign-in, editing, removing), signatures and
 identities, and the Google OAuth client. It binds the presentational

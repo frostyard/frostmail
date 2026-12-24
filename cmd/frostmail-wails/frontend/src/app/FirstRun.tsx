@@ -1,11 +1,7 @@
-// The main window with no account (docs/specs/ui.md, First run): a welcome in
-// place of the modules, which adds an account, and lodge as the secondary
-// choice on this computer's maild (ADR-0046). In the Flatpak, below its
-// buttons, it also shows the move note when a host install's mail is here.
-
+// The welcome and local host-install hint shown when there are no accounts.
 import { useEffect, useRef, useState } from "react";
 import { BUTTON, PRIMARY_BUTTON } from "../features/settings/labels";
-import { inFlatpak, remoteMaild } from "../rpc/transport/wails";
+import { inFlatpak } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 import { openSettings } from "./settings";
 import type { SettingsPane } from "./settingsPane";
@@ -35,7 +31,7 @@ const MOVE_SECRETS =
 
 /** onThisComputer reports whether the desktop app reads this computer's maild. */
 function onThisComputer(): boolean {
-  return isDesktop() && !remoteMaild();
+  return isDesktop();
 }
 
 /** moveNoteDismissed reports whether this computer dismissed the move note. */
@@ -127,11 +123,6 @@ export function FirstRun() {
           <button type="button" className={PRIMARY_BUTTON} onClick={() => showSettings("accounts")}>
             Add Account…
           </button>
-          {thisComputer && (
-            <button type="button" className={BUTTON} onClick={() => showSettings("server")}>
-              Connect to lodge…
-            </button>
-          )}
         </div>
         {flatpak && hostMail && !moveNoteDismissed() && <MoveNote />}
       </div>

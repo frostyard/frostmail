@@ -37,7 +37,6 @@ vi.mock("../shell/dialog", async (importOriginal) => ({
 }));
 // The Flatpak on a maild of its own: no lodge, and every file goes by bytes.
 vi.mock("../rpc/transport/wails", () => ({
-  remoteMaild: () => false,
   inFlatpak: () => true,
   filesAsBytes: () => true,
 }));

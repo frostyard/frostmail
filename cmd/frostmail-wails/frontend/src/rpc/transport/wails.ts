@@ -1,37 +1,23 @@
-// The production transport: lines travel over a Wails stream (bridge.go's
-// "maild") to maild's socket, or to lodge's /app/mail/api for a maild
-// behind lodge (docs/design/desktop.md, On a maild behind lodge), which
-// closes a session that sends nothing for 90 s. Each window has a stream
-// of its own, so each has its own connection (docs/design/send.md, Compose
-// windows). The shell never parses a line: JSON-RPC stays in the page.
+// Each window has its own line stream over the local Unix socket.
+// The shell never parses a line: JSON-RPC stays in the page.
 import { Stream } from "@wailsio/runtime";
 
-import { invoke } from "../../shell/core";
 import { asTransport, JsonRpcSession, type Transport } from "../transport";
-
-/** PING_MS is how often the app pings a maild behind lodge. */
-export const PING_MS = 30_000;
 
 /** CONNECT_MS bounds the wait for the shell's first word of a connection. */
 export const CONNECT_MS = 20_000;
 
 /** What the shell says first on a stream: the maild it reached, or why not. */
-type Greeting = { ok: true; remote: boolean; lodge: string | null; flatpak: boolean } | { ok: false; error: string };
+type Greeting = { ok: true; flatpak: boolean } | { ok: false; error: string };
 
-let remote = false;
 let flatpak = false;
 let maild: string | undefined;
 
-/** remoteMaild reports whether the last connection reached maild through lodge. */
-export function remoteMaild(): boolean {
-  return remote;
-}
-
 /** maildKey is the key of the maild this window's last connection reached
- *  (rpc/transport.ts): "local", or "lodge:<url>". It is undefined before any
+ *  (rpc/transport.ts): "local". It is undefined before any
  *  connection. An opener passes it with a draft or an event, so that window
  *  compares every connection, the first one too, with the maild that owns
- *  what it shows (docs/specs/settings-ui.md, Server pane). */
+ *  what it shows. */
 export function maildKey(): string | undefined {
   return maild;
 }
@@ -43,10 +29,9 @@ export function inFlatpak(): boolean {
 }
 
 /** filesAsBytes reports whether attaching sends a file's bytes (draft.attachData)
- * rather than its path, because maild cannot read a path the window sees: on a
- * maild behind lodge, and in the Flatpak (docs/specs/compose-ui.md, Attachments). */
+ * rather than its path, because the Flatpak maild cannot read the window’s paths. */
 export function filesAsBytes(): boolean {
-  return remote || flatpak;
+  return flatpak;
 }
 
 const decoder = new TextDecoder();
@@ -67,10 +52,8 @@ export function connectDesktop(): Promise<Transport> {
   return new Promise<Transport>((resolve, reject) => {
     const socket = Stream("maild");
     let session: JsonRpcSession | null = null;
-    let ping: ReturnType<typeof setInterval> | undefined;
     let settled = false;
     const fail = (reason: string) => {
-      clearInterval(ping);
       clearTimeout(wait);
       if (session) {
         session.close(reason);
@@ -105,25 +88,18 @@ export function connectDesktop(): Promise<Transport> {
       }
       clearTimeout(wait);
       settled = true;
-      remote = greeting.remote;
       flatpak = greeting.flatpak;
       const opened = new JsonRpcSession((out) => {
         socket.send(out);
         return Promise.resolve();
       });
       session = opened;
-      if (remote) ping = setInterval(() => void opened.call("rpc.ping", {}).catch(() => {}), PING_MS);
       const transport = asTransport(opened);
-      maild = greeting.lodge === null ? "local" : `lodge:${greeting.lodge}`;
+      maild = "local";
       transport.maild = maild;
       resolve(transport);
     };
     socket.onclose = (event: CloseEvent) => fail(event.reason || "maild closed the connection");
     socket.onerror = () => fail("the connection to maild failed");
   });
-}
-
-/** connection asks the shell which maild the app is set to reach, without connecting. */
-export function connection(): Promise<{ remote: boolean; lodge: string | null; flatpak: boolean }> {
-  return invoke("connection");
 }

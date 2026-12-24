@@ -90,6 +90,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0072 — Build the desktop app only for Linux](adr/0072-build-the-desktop-app-only-for-linux.md) (Accepted)
 - [0073 — Own the web UI primitives](adr/0073-own-the-web-ui-primitives.md) (Accepted)
 - [0074 — Own the local mail runtime](adr/0074-own-the-local-mail-runtime.md) (Accepted)
+- [0075 — Use only the local mail daemon](adr/0075-use-only-the-local-mail-daemon.md) (Accepted)
 
 ### Design
 

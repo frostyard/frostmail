@@ -12,7 +12,7 @@ import { mockData } from "../rpc/mock/fixture";
 import { type MockData, MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
 
-const env = vi.hoisted(() => ({ tauri: true, remote: false, flatpak: true, invoke: vi.fn(), listen: vi.fn() }));
+const env = vi.hoisted(() => ({ tauri: true, flatpak: true, invoke: vi.fn(), listen: vi.fn() }));
 
 vi.mock("../shell/core", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../shell/core")>()),
@@ -35,7 +35,6 @@ vi.mock("../shell/event", async (importOriginal) => ({
 }));
 vi.mock("../rpc/transport/wails", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../rpc/transport/wails")>()),
-  remoteMaild: () => env.remote,
   inFlatpak: () => env.flatpak,
 }));
 
@@ -60,7 +59,6 @@ beforeEach(() => {
   localStorage.clear();
   useUI.setState(useUI.getInitialState());
   env.tauri = true;
-  env.remote = false;
   env.flatpak = true;
   env.invoke.mockReset();
   env.invoke.mockImplementation(async () => null);
@@ -69,7 +67,7 @@ beforeEach(() => {
 });
 
 describe("first run", () => {
-  it("shows the welcome with both actions on this computer's maild", async () => {
+  it("shows the welcome with Add Account on this computer's maild", async () => {
     await setup();
     const section = await screen.findByRole("region", { name: "Welcome" });
     expect(within(section).getByRole("heading", { name: "Welcome to Frostmail" })).toBeTruthy();
@@ -77,18 +75,16 @@ describe("first run", () => {
       within(section).getByText("Add a mail account to start. Frostmail keeps its mail on this computer."),
     ).toBeTruthy();
     expect(within(section).getByRole("button", { name: "Add Account…" })).toBeTruthy();
-    expect(within(section).getByRole("button", { name: "Connect to lodge…" })).toBeTruthy();
+    expect(within(section).queryByRole("button", { name: /Connect to/ })).toBeNull();
   });
 
-  it("opens the settings window on the pane each action names", async () => {
+  it("opens the settings window on Accounts", async () => {
     const user = userEvent.setup();
     await setup();
     const section = await screen.findByRole("region", { name: "Welcome" });
     await waitFor(() => expect(opens()).toContainEqual(["open_settings", { pane: "accounts" }]));
     await user.click(within(section).getByRole("button", { name: "Add Account…" }));
     expect(opens()).toContainEqual(["open_settings", { pane: "accounts" }]);
-    await user.click(within(section).getByRole("button", { name: "Connect to lodge…" }));
-    await waitFor(() => expect(opens()).toContainEqual(["open_settings", { pane: "server" }]));
   });
 
   it("opens the settings window on Accounts once, and not again after its account goes", async () => {
@@ -117,14 +113,6 @@ describe("first run", () => {
     await screen.findByRole("tree", { name: "Mailboxes" });
     expect(welcome()).toBeNull();
     expect(opens()).toHaveLength(0);
-  });
-
-  it("shows no lodge action on lodge's maild", async () => {
-    env.remote = true;
-    await setup();
-    const section = await screen.findByRole("region", { name: "Welcome" });
-    expect(within(section).getByText("Add a mail account to start.")).toBeTruthy();
-    expect(within(section).queryByRole("button", { name: "Connect to lodge…" })).toBeNull();
   });
 
   it("shows no lodge action in a browser, and opens nothing by itself", async () => {
@@ -179,16 +167,6 @@ describe("the move note", () => {
     await setup();
     await screen.findByRole("region", { name: "Welcome" });
     await waitFor(() => expect(asked()).toBe(1));
-    expect(moveNote()).toBeNull();
-  });
-
-  it("asks nothing on lodge's maild", async () => {
-    env.remote = true;
-    answerHostMail(true);
-    await setup();
-    const section = await screen.findByRole("region", { name: "Welcome" });
-    expect(within(section).getByText("Add a mail account to start.")).toBeTruthy();
-    expect(asked()).toBe(0);
     expect(moveNote()).toBeNull();
   });
 

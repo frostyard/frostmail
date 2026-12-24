@@ -41,10 +41,8 @@ describe("the settings search", () => {
     expect(labels("size quux")).toEqual([]);
   });
 
-  it("leaves out the settings of a pane the window does not have", () => {
-    const browser = SETTINGS_PANES.filter((pane) => pane !== "server");
-    expect(labels("lodge")).toEqual(["Server: this computer or lodge"]);
-    expect(labels("lodge", browser)).toEqual([]);
+  it("has no setting for a remote Frostmail server", () => {
+    expect(labels("lodge")).toEqual([]);
   });
 
   it("names only panes that exist, and no setting twice", () => {

@@ -272,20 +272,15 @@ func (h *host) openMain() {
 // openCompose opens a draft in its compose window, compose-<id>, or raises
 // the window that already shows it. fresh says the draft was just created:
 // it is discarded when its window closes untouched. Dropped files reach the
-// page as paths only where maild can read them: a maild behind lodge, and
-// the Flatpak's, take bytes, which the page reads itself.
+// page as paths only outside the Flatpak, where maild can read them.
 func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
 	if draft <= 0 {
 		return fmt.Errorf("%d is not a draft", draft)
 	}
-	g, err := h.connection()
-	if err != nil {
-		return err
-	}
-	_, err = h.openWindow(spec{
+	_, err := h.openWindow(spec{
 		name: fmt.Sprintf("compose-%d", draft), title: "New Message",
 		width: 720, height: 560, minW: 480, minH: 360,
-		fileDrop: !g.Remote && !g.Flatpak,
+		fileDrop: !config.InFlatpak(h.getenv),
 		role:     role{Compose: &draft, Fresh: fresh, Maild: maild},
 	})
 	return err

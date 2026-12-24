@@ -1,65 +1,18 @@
-// The "Server Settings…" button of a window with no maild (docs/specs/
-// settings-ui.md, Server pane; plan 0013's Phase 6): only the desktop app, and
-// only after a connection it lost, offers the Server pane.
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
+import { describe, expect, it } from "vitest";
 import { useMail } from "../data/stores";
 import { Connecting } from "./App";
 
-const env = vi.hoisted(() => ({ tauri: true, invoke: vi.fn() }));
-
-vi.mock("../shell/core", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../shell/core")>()),
-  invoke: env.invoke,
-  isDesktop: () => env.tauri,
-}));
-vi.mock("../shell/window", () => ({
-  getCurrentWindow: () => ({
-    close: async () => {},
-    isMaximized: async () => false,
-    onResized: async () => () => {},
-    show: async () => {},
-  }),
-}));
-vi.mock("@tauri-apps/api/webview", () => ({
-  getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }),
-}));
-vi.mock("../shell/event", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../shell/event")>()),
-  listen: async () => () => {},
-}));
-
-beforeEach(() => {
-  env.tauri = true;
-  env.invoke.mockReset();
-  env.invoke.mockImplementation(async () => null);
-});
-
-const button = () => screen.queryByRole("button", { name: "Server Settings…" });
-
-describe("a window with no maild", () => {
-  it("offers the Server pane after a lost connection", async () => {
-    const user = userEvent.setup();
-    useMail.setState({ connection: { state: "lost", reason: "no maild" } });
-    render(<Connecting />);
-    expect(screen.getByText("Reconnecting to maild… (no maild)")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Server Settings…" }));
-    expect(env.invoke).toHaveBeenCalledWith("open_settings", { pane: "server" });
-  });
-
-  it("offers none while the first connection is made", () => {
-    useMail.setState({ connection: { state: "connecting" } });
-    render(<Connecting />);
-    expect(screen.getByText("Connecting to maild…")).toBeTruthy();
-    expect(button()).toBeNull();
-  });
-
-  it("offers none in a browser", () => {
-    env.tauri = false;
-    useMail.setState({ connection: { state: "lost", reason: "no maild" } });
-    render(<Connecting />);
-    expect(button()).toBeNull();
+describe("the connection screen", () => {
+  it("shows the reason rather than an empty mailbox when a legacy server was selected", () => {
+    const prior = useMail.getState().connection;
+    try {
+      useMail.setState({ connection: { state: "lost", reason: "server mode was removed. Move app.json aside" } });
+      render(<Connecting />);
+      expect(screen.getByRole("status").textContent).toContain("server mode was removed. Move app.json aside");
+      expect(screen.queryByRole("button", { name: "Server Settings…" })).toBeNull();
+    } finally {
+      useMail.setState({ connection: prior });
+    }
   });
 });

@@ -426,8 +426,49 @@ func TestPump(t *testing.T) {
 	}
 }
 
-// A window's connection reaches the maild app.json and the environment
-// name, carries lines both ways, and ends when the app changes its maild.
+// A legacy selection must not fall back even when the local socket is live.
+func TestLegacyServerSelectionBlocksBridge(t *testing.T) {
+	dir := t.TempDir()
+	_, socket := listenLocal(t, dir)
+	env := map[string]string{"XDG_CONFIG_HOME": dir, "FROSTMAIL_SOCKET": socket, "HOME": dir}
+	getenv := func(key string) string { return env[key] }
+	path, err := config.AppConfigFile(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const original = `{"unrelated":"preserve me","lodge":"https://mail.example.test"}`
+	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := newHost(getenv, nil)
+	nc, id, err := h.connect(t.Context())
+	if nc != nil {
+		h.forget(id)
+		t.Fatal("opened the local mailbox despite the legacy selection")
+	}
+	if err == nil || !strings.Contains(err.Error(), "server mode was removed") || !strings.Contains(err.Error(), path) || strings.Contains(err.Error(), "mail.example.test") {
+		t.Fatalf("expected actionable error without the old address, got %v", err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != original {
+		t.Fatalf("changed config: %q, %v", data, err)
+	}
+	for _, cfg := range []string{`{}`, `{"lodge":"","unrelated":true}`} {
+		if err := os.WriteFile(path, []byte(cfg), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, id, err := h.connect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.forget(id)
+	}
+}
+
+// A window's connection reaches the local socket, carries lines both ways,
+// and ends when the app closes its connections.
 func TestConnect(t *testing.T) {
 	dir := t.TempDir()
 	// A Unix socket.
@@ -443,14 +484,11 @@ func TestConnect(t *testing.T) {
 	h := newHost(func(k string) string { return env[k] }, nil)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	nc, target, id, err := h.connect(ctx)
+	nc, id, err := h.connect(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { h.forget(id) })
-	if target.Remote() || target.Socket != socket {
-		t.Errorf("the target: %+v", target)
-	}
 	maild := <-served
 	t.Cleanup(func() { _ = maild.Close() })
 	if _, err := nc.Write([]byte("{\"id\":1}\n")); err != nil {
@@ -465,7 +503,7 @@ func TestConnect(t *testing.T) {
 	}
 	h.closeConnections()
 	if !h.ended(id) {
-		t.Error("the connection outlived the change of maild")
+		t.Error("the connection outlived the shutdown")
 	}
 	if _, err := bufio.NewReader(nc).ReadString('\n'); err == nil {
 		t.Error("the connection still reads after the app ended it")
@@ -736,7 +774,7 @@ func TestSavePart(t *testing.T) {
 	if err := os.WriteFile(dest, []byte("an older file, longer than the part"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.savePart(t.Context(), "m/1/doc.pdf", nil, dest); err != nil {
+	if err := h.savePart("m/1/doc.pdf", dest); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := os.ReadFile(dest); err != nil || string(got) != "%PDF" {
@@ -752,7 +790,7 @@ func TestSavePart(t *testing.T) {
 	if err := os.WriteFile(kept, []byte("the user's own file"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.savePart(t.Context(), "m/1", nil, kept); err == nil {
+	if err := h.savePart("m/1", kept); err == nil {
 		t.Error("a directory was saved as a part")
 	}
 	if got, _ := os.ReadFile(kept); string(got) != "the user's own file" {
@@ -761,7 +799,7 @@ func TestSavePart(t *testing.T) {
 	secret, _ := os.ReadFile(outside)
 	for _, path := range []string{"../secret.txt", "m/1/link.txt", "/etc/passwd", "m/1/none.pdf", ""} {
 		out := filepath.Join(t.TempDir(), "out")
-		if err := h.savePart(t.Context(), path, nil, out); err == nil {
+		if err := h.savePart(path, out); err == nil {
 			t.Errorf("%q was saved", path)
 		}
 		if got, err := os.ReadFile(out); err == nil && bytes.Contains(got, secret) {
@@ -785,7 +823,7 @@ func TestPartThumbnail(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cache, "m", "1", "photo.png"), src.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	url, err := h.partThumbnail(t.Context(), "m/1/photo.png", nil)
+	url, err := h.partThumbnail("m/1/photo.png")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -802,7 +840,7 @@ func TestPartThumbnail(t *testing.T) {
 		t.Errorf("the thumbnail is %d by %d, %v; want at most %d by %d", cfg.Width, cfg.Height, err, thumbWidth, thumbHeight)
 	}
 	for _, path := range []string{"m/1/doc.pdf", "m/1/x.svg", "../secret.txt", "m/1/link.txt", "m/1/none.png"} {
-		if url, err := h.partThumbnail(t.Context(), path, nil); err == nil {
+		if url, err := h.partThumbnail(path); err == nil {
 			t.Errorf("%q has a thumbnail: %.40q", path, url)
 		}
 	}

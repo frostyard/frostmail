@@ -1,5 +1,10 @@
 # Running on the desktop
 
+The desktop now uses only the local Unix socket. A saved server selection
+blocks startup of the mailbox with instructions for switching to local use
+([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)). The former
+desktop server-selection behavior below is historical.
+
 Living document. How Frostmail runs as the user's daily client before
 M6's release packaging: maild as a user service, the app as a local
 Flatpak, notifications, and one app instance. Rationale: [ADR-0002](../adr/0002-daemon-and-thin-clients.md).

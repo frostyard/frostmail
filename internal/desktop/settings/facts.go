@@ -7,8 +7,8 @@ import (
 	"github.com/frostyard/frostmail/internal/config"
 )
 
-// ServerFacts are the Server pane's local facts: no request to maild, and
-// none to lodge, so the pane says the same while either is unreachable.
+// ServerFacts are the local installation facts. They do not require
+// a running daemon.
 type ServerFacts struct {
 	// Flatpak is true in this app's Flatpak: a change of mode stops or
 	// starts its maild.

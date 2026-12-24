@@ -17,7 +17,7 @@ import { sendChoices } from "../lib/later";
 import { uploadFile } from "../lib/upload";
 import { closeFrameWindow } from "../lodge/frameWindow";
 import type { Client, Draft, DraftAttachment, DraftContent, Identity } from "../rpc/gen/api";
-import { filesAsBytes, remoteMaild } from "../rpc/transport/wails";
+import { filesAsBytes } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 import { ask, open as openFiles } from "../shell/dialog";
 import { FILES_DROPPED, listen, QUITTING } from "../shell/event";
@@ -233,13 +233,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
         client.draft
           .attach({ id, path })
           .then((a) => setAttachments((list) => [...list, a]))
-          .catch((err: unknown) =>
-            setError(
-              remoteMaild()
-                ? `${basename(path)} was not attached: a maild behind lodge cannot read this computer's files; use Attach Files.`
-                : `${basename(path)} was not attached: ${message(err)}`,
-            ),
-          )
+          .catch((err: unknown) => setError(`${basename(path)} was not attached: ${message(err)}`))
           .finally(() => setPending((p) => p.filter((x) => x.key !== key)));
       }
     },
@@ -247,7 +241,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   );
 
   // The webview sends the file's bytes when maild cannot read a path this
-  // machine sees: in a browser, on a maild behind lodge, and in the Flatpak
+  // machine sees: in a browser and in the Flatpak
   // (docs/specs/compose-ui.md, Attachments).
   const attachFiles = useCallback(
     (files: File[]) => {

@@ -5,7 +5,6 @@
 
 import { openFrameWindow } from "../lodge/frameWindow";
 import { openOutside } from "../lodge/lodge";
-import { remoteMaild } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 import { type SettingsPane, useSettingsPane } from "./settingsPane";
 
@@ -50,10 +49,9 @@ export async function openInBrowser(url: string): Promise<void> {
 
 /**
  * pasteSignIn reports whether a sign-in may finish with the address of the
- * page the browser could not open (ADR-0043): in a browser, or in the
- * desktop app on a maild behind lodge. The desktop app on its own maild
- * gets the loopback return, so it shows no such field.
+ * page the browser could not open (ADR-0043): in a browser. The desktop
+ * app gets the loopback return, so it shows no such field.
  */
 export function pasteSignIn(): boolean {
-  return !isDesktop() || remoteMaild();
+  return !isDesktop();
 }

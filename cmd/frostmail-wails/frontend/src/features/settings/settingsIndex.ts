@@ -37,7 +37,6 @@ export const PANE_LABEL: Record<SettingsPane, string> = {
   snippets: "Snippets",
   rules: "Rules",
   signin: "Sign-In",
-  server: "Server",
 };
 
 /** An account's own rows are in the form of an account that exists. */
@@ -146,12 +145,6 @@ export const SETTINGS: readonly SettingEntry[] = [
     pane: "signin",
     targets: ["oauth-microsoft"],
     words: "oauth client id secret outlook hotmail entra",
-  },
-  {
-    label: "Server: this computer or lodge",
-    pane: "server",
-    targets: ["server"],
-    words: "maild lodge connection address",
   },
 ];
 
