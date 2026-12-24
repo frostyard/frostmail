@@ -275,8 +275,7 @@ func TestPristineAndNewStoreIDRefuseAQueryInThePath(t *testing.T) {
 		if _, err := NewStoreID(ctx, path); err == nil || !strings.Contains(err.Error(), "contains ? or #") {
 			t.Errorf("NewStoreID(%s) = %v; want the path refused", name, err)
 		}
-		// Windows cannot name a file with ?, so Stat fails there with another
-		// error than ErrNotExist: only a Stat that succeeds finds a made file.
+		// Refusing the path must not create a database file.
 		if _, err := os.Stat(path); err == nil {
 			t.Errorf("%s was made", name)
 		}

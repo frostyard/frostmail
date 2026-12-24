@@ -3,7 +3,6 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -146,12 +145,10 @@ func TestExportWritesTheDatabaseBlobsSecretsAndManifest(t *testing.T) {
 	}
 
 	// The files, and their modes.
-	if runtime.GOOS != "windows" {
-		for p, mode := range map[string]os.FileMode{".": 0o700, "blobs": 0o700, "secrets.json": 0o600, "frostmail.db": 0o600, "MANIFEST": 0o600} {
-			fi, err := os.Stat(filepath.Join(f.dir, p))
-			if err != nil || fi.Mode().Perm() != mode {
-				t.Errorf("%s: mode %v, %v; want %v", p, fi, err, mode)
-			}
+	for p, mode := range map[string]os.FileMode{".": 0o700, "blobs": 0o700, "secrets.json": 0o600, "frostmail.db": 0o600, "MANIFEST": 0o600} {
+		fi, err := os.Stat(filepath.Join(f.dir, p))
+		if err != nil || fi.Mode().Perm() != mode {
+			t.Errorf("%s: mode %v, %v; want %v", p, fi, err, mode)
 		}
 	}
 	db, err := store.Open(t.Context(), filepath.Join(f.dir, "frostmail.db"))
@@ -279,9 +276,6 @@ func TestExportCheckRefuses(t *testing.T) {
 			}
 		}, "secrets.json does not parse"},
 		"secrets others can read": {func(t *testing.T, dir string) {
-			if runtime.GOOS == "windows" {
-				t.Skip("Windows has no file modes")
-			}
 			if err := os.Chmod(filepath.Join(dir, "secrets.json"), 0o644); err != nil {
 				t.Fatal(err)
 			}

@@ -149,7 +149,7 @@ describe("Ctrl+Alt+F", () => {
     expect(findField()).toBeNull();
   });
 
-  it("is not the same key with AltGr, which Windows sends as Ctrl+Alt", async () => {
+  it("ignores an AltGr press even when Ctrl and Alt are reported", async () => {
     await setup();
     const before = document.activeElement;
     const event = withAltGraph(

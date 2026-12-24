@@ -1,6 +1,7 @@
 # 0064 — Attach the candidate's Windows installer to each release
 
-- **Status:** Accepted (Brian, 2026-12-04: "Accept both now", of this
+- **Status:** Superseded by [0072](0072-build-the-desktop-app-only-for-linux.md)
+- **Previous status:** Accepted (Brian, 2026-12-04: "Accept both now", of this
   ADR and plan 0018, with his answers to the plan's 5 questions). It was
   revised that day, before acceptance, for the Wails client and
   Frostmail's own installer

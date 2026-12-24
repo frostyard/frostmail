@@ -1,9 +1,8 @@
-//go:build !windows
+//go:build linux
 
 package main
 
-// This test needs a real data lock, which internal/datalock makes a no-op on
-// Windows.
+// This test needs the real data lock from internal/datalock.
 
 import (
 	"bytes"

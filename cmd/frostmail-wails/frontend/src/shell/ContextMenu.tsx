@@ -46,7 +46,7 @@ export function toNative(items: MenuEntry[]): NativeEntry[] {
 
 /** nativeMenus reports whether menus are the desktop's own here. */
 export function nativeMenus(): boolean {
-  return isDesktop() && !/\bWindows\b/.test(navigator.userAgent);
+  return isDesktop();
 }
 
 /** ContextMenu shows items at x, y: the desktop's menu in the desktop app, the kit's elsewhere. */

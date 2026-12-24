@@ -12,7 +12,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -62,7 +61,7 @@ func newImportFixture(t *testing.T) importFixture {
 	// its own.
 	configHome := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", configHome)
-	t.Setenv("APPDATA", configHome)
+
 	return importFixture{export: f, data: data}
 }
 
@@ -249,11 +248,9 @@ func TestImportIntoAnEmptyDataDirectory(t *testing.T) {
 	if got, err := countBlobs(filepath.Join(f.data, "blobs")); err != nil || got != 2 {
 		t.Errorf("the store holds %d blobs, %v; want 2", got, err)
 	}
-	if runtime.GOOS != "windows" {
-		fi, err := os.Stat(filepath.Join(f.data, "secrets.json"))
-		if err != nil || fi.Mode().Perm() != 0o600 {
-			t.Errorf("secrets.json: %v, %v; want mode 0600", fi, err)
-		}
+	fi, err := os.Stat(filepath.Join(f.data, "secrets.json"))
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Errorf("secrets.json: %v, %v; want mode 0600", fi, err)
 	}
 	source, err := secrets.NewFile(filepath.Join(f.export.dir, "secrets.json")).All()
 	if err != nil {
@@ -452,10 +449,9 @@ func TestImportWithoutAStartKeepsTheOldLine(t *testing.T) {
 // getenvOf is a getenv that answers from m alone.
 func getenvOf(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
-// configEnv names configHome as the config directory on every platform:
-// XDG_CONFIG_HOME on Linux, APPDATA on Windows.
+// configEnv names configHome as the XDG config directory.
 func configEnv(configHome string, more map[string]string) map[string]string {
-	m := map[string]string{"XDG_CONFIG_HOME": configHome, "APPDATA": configHome}
+	m := map[string]string{"XDG_CONFIG_HOME": configHome}
 	for k, v := range more {
 		m[k] = v
 	}
@@ -533,7 +529,7 @@ func TestImportInLodgeModeStartsNoMaild(t *testing.T) {
 	// The import's own environment names the same config, so the check of
 	// the mode below reads the file that the import sees.
 	t.Setenv("XDG_CONFIG_HOME", configHome)
-	t.Setenv("APPDATA", configHome)
+
 	if got := maildStartFor(getenvOf(configEnv(configHome, map[string]string{"FLATPAK_ID": config.AppID}))); !got.lodge || got.start != nil {
 		t.Fatalf("maildStartFor in lodge mode = %+v, want lodge and no start", got)
 	}
@@ -688,9 +684,6 @@ func TestImportRefusesADirectoryThatOverlapsTheStore(t *testing.T) {
 			return filepath.Dir(data)
 		}, "export into a directory that does not hold it"},
 		"a symlink alias of the data directory": {func(t *testing.T, data string) string {
-			if runtime.GOOS == "windows" {
-				t.Skip("Windows needs a privilege for a symlink")
-			}
 			makePristine(t, data)
 			link := filepath.Join(t.TempDir(), "alias")
 			if err := os.Symlink(data, link); err != nil {
@@ -765,8 +758,7 @@ func TestImportRefusesAStorePathWithAQuery(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "contains ? or #") {
 		t.Fatalf("import = %v\n%s", err, out)
 	}
-	// Windows cannot name a file with ?, so Stat fails there with another
-	// error than ErrNotExist: only a Stat that succeeds finds a made file.
+	// The refused import must not create a data directory.
 	if _, err := os.Stat(data); err == nil {
 		t.Errorf("the refused import made %s", data)
 	}

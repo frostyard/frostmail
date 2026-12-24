@@ -1,6 +1,7 @@
 # 0070 — Read the web view out of Wails' window on Windows
 
-- **Status:** Accepted (Brian, 2026-12-03)
+- **Status:** Superseded by [0072](0072-build-the-desktop-app-only-for-linux.md)
+- **Previous status:** Accepted (Brian, 2026-12-03)
 - **Date:** 2026-12-03
 
 ## Context

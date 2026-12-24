@@ -1,7 +1,6 @@
 package main
 
 import (
-	"runtime"
 	"strings"
 	"testing"
 
@@ -24,17 +23,8 @@ func TestDialUsesSocketFlag(t *testing.T) {
 func TestDialDefaultSocket(t *testing.T) {
 	t.Setenv("FROSTMAIL_SOCKET", "")
 	t.Setenv("XDG_RUNTIME_DIR", "")
-	c, _, err := (&rootOptions{}).dial(t.Context())
-	// Linux needs XDG_RUNTIME_DIR; Windows dials the user's own pipe,
-	// where a maild of the user's may answer.
+	_, _, err := (&rootOptions{}).dial(t.Context())
 	want := "XDG_RUNTIME_DIR"
-	if runtime.GOOS == "windows" {
-		if err == nil {
-			_ = c.Close()
-			return
-		}
-		want = `\\.\pipe\frostmail-S-1-`
-	}
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("dial without a socket = %v, want an error naming %s", err, want)
 	}

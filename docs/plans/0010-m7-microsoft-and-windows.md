@@ -1,5 +1,7 @@
 # Plan 0010: M7 Microsoft accounts and Windows
 
+> **2026-12-24:** Historical platform work: Windows and macOS app support is no longer planned. The Microsoft interoperability work stays. See [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md).
+
 M7 makes Frostmail usable by the user's friend: Hotmail mail, contacts and
 calendar, in Frostmail on Windows. It adds the `microsoft` account kind with
 Microsoft sign-in (mail over IMAP and SMTP, contacts and calendars over

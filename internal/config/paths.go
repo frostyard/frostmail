@@ -15,14 +15,13 @@ func InFlatpak(getenv func(string) string) bool { return getenv("FLATPAK_ID") ==
 type Paths struct {
 	DataDir  string // database and blob store; must be on a local filesystem
 	CacheDir string // decoded message parts served to the UI
-	Socket   string // the RPC socket (a named pipe on Windows)
+	Socket   string // the Unix RPC socket
 	DB       string // DataDir/frostmail.db
 	Blobs    string // DataDir/blobs
 }
 
-// Resolve computes Paths from the environment: the XDG base directories on
-// Linux, the user's local app data and a per-user named pipe on Windows
-// (ADR-0038). FROSTMAIL_DATA_DIR, FROSTMAIL_CACHE_DIR and FROSTMAIL_SOCKET
+// Resolve computes Paths from the XDG base directories.
+// FROSTMAIL_DATA_DIR, FROSTMAIL_CACHE_DIR and FROSTMAIL_SOCKET
 // override the defaults, for tests and for running a second maild.
 func Resolve(getenv func(string) string) (Paths, error) {
 	var p Paths

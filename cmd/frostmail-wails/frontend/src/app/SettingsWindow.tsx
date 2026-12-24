@@ -167,7 +167,6 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
         />
         <CloseButton
           onClose={close}
-          edge="2"
           className="flex h-7 w-7 items-center justify-center rounded-md text-secondary hover:bg-selection-inactive"
         />
       </div>

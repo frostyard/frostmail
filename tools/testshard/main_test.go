@@ -140,9 +140,8 @@ func TestRunPrintsTheShard(t *testing.T) {
 
 // weights.txt parses, and each package it names is one of this module's:
 // a renamed or removed package must leave the file, so that the weights
-// stay a record of real packages. The race gate runs on Linux, so the
-// packages are Linux's wherever this test runs (Windows has no scripts
-// package).
+// stay a record of real packages. List packages as the Linux race gate
+// sees them.
 func TestWeightsNameThisModulesPackages(t *testing.T) {
 	weights, err := parseWeights(weightsFile)
 	if err != nil {

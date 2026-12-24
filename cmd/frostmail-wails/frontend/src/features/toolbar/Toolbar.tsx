@@ -6,11 +6,9 @@
 // pane's controls instead, with the message actions in a bar at the foot
 // (docs/specs/ui.md, Narrow windows). The planner's containers decide what
 // each command does. Message actions that do not fit move into a "»" menu
-// from their end, as Mail.app does. On Windows the window controls are
-// Windows' caption buttons, full height at the strip's right edge
-// (ADR-0038).
+// from their end, as Mail.app does.
 
-import { IconButton, type WindowPlatform } from "@frostyard/frostui/react";
+import { IconButton } from "@frostyard/frostui/react";
 import {
   Archive,
   Bell,
@@ -49,7 +47,7 @@ import type { CalendarPane, NarrowPane, PeoplePane, TasksPane } from "../../app/
 import type { CalendarView } from "../../lib/calendarDates";
 import { FLAG_NAMES, flagLabel } from "../../lib/flags";
 import { ContextMenu, type MenuItem } from "../../shell/ContextMenu";
-import { WINDOW_PLATFORM, WindowButtons } from "../../shell/WindowButtons";
+import { WindowButtons } from "../../shell/WindowButtons";
 import { fitItems } from "./fit";
 
 /** ToolbarCommand is what a toolbar control asks for. */
@@ -144,8 +142,6 @@ export interface ToolbarProps {
   windowControls?: boolean;
   /** Draw the Commands button; the web build's (default false). */
   palette?: boolean;
-  /** Whose window buttons to draw (default WINDOW_PLATFORM, the navigator's); tests set it. */
-  platform?: WindowPlatform;
   flagNames?: readonly string[];
   mode?: "mail" | "people" | "calendar" | "tasks";
   calendar?: ToolbarCalendar;
@@ -691,13 +687,11 @@ function ReaderSegment({
   paneWidth,
   todoBar,
   windowControls,
-  platform,
   palette,
 }: {
   paneWidth?: number;
   todoBar?: boolean;
   windowControls: boolean;
-  platform: WindowPlatform;
   palette?: boolean;
   mode: "mail" | "people" | "calendar" | "tasks";
   selection: ToolbarSelection;
@@ -711,11 +705,6 @@ function ReaderSegment({
   onSelect: (id: string) => void;
 }) {
   const fixedPane = mode === "calendar" || mode === "tasks";
-  // Windows draws its caption buttons as the strip's full height, to its right
-  // edge: the segment keeps no right padding, and the row holding them fills
-  // it. Only when it draws them: a browser on Windows has none of its own (the
-  // web build), and Settings then keeps the Linux padding, off the edge.
-  const windows = platform === "windows" && windowControls;
   const { box, row, fit } = useActionFit(mode === "mail");
   const [more, setMore] = useState<{ x: number; y: number } | null>(null);
   const count = fit ? fitItems(fit.available, fit.widths, fit.more, fit.gap) : MESSAGE_ACTION_ORDER.length;
@@ -729,7 +718,7 @@ function ReaderSegment({
     <div
       data-segment={fixedPane ? "pane" : "reader"}
       data-drag-region
-      className={`flex h-full min-w-0 items-center gap-1 ${windows ? "pl-2" : "px-2"} ${fixedPane ? "shrink-0" : "flex-1"}`}
+      className={`flex h-full min-w-0 items-center gap-1 px-2 ${fixedPane ? "shrink-0" : "flex-1"}`}
       style={fixedPane ? { width: `${(paneWidth ?? 320) + 1}px` } : undefined}
     >
       {mode === "mail" && (
@@ -785,20 +774,12 @@ function ReaderSegment({
         // 220 to 120. Below that, the room beside the To-Do Bar button,
         // Settings and the window controls, with the gaps, is all it can
         // give: no width pushes the window controls out of the window.
-        // That room is 168 with the 3 buttons of 28, and 214 with Windows'
-        // 3 caption buttons of 46.
-        <div
-          data-search-slot
-          className={`w-[220px] shrink-[1000] ${windows ? "min-w-[min(120px,calc(100%_-_214px))]" : "min-w-[min(120px,calc(100%_-_168px))]"}`}
-        >
+        // That room is 168 with the 3 buttons of 28.
+        <div data-search-slot className="w-[220px] shrink-[1000] min-w-[min(120px,calc(100%_-_168px))]">
           {search}
         </div>
       )}
-      <div
-        data-window-controls
-        data-drag-region
-        className={`flex shrink-0 items-center gap-1${windows ? " h-full" : ""}`}
-      >
+      <div data-window-controls data-drag-region className="flex shrink-0 items-center gap-1">
         {palette && (
           <IconButton
             label="Commands"
@@ -808,7 +789,7 @@ function ReaderSegment({
           />
         )}
         <IconButton label="Settings" icon={Settings} keys="Ctrl+," onClick={() => onCommand({ kind: "settings" })} />
-        {windowControls && <WindowButtons maximized={maximized} onWindow={onCommand} platform={platform} />}
+        {windowControls && <WindowButtons maximized={maximized} onWindow={onCommand} />}
       </div>
     </div>
   );
@@ -980,7 +961,6 @@ function ToolbarSegments({
         onOpenMenu={onOpenMenu}
         onSelect={onSelect}
         windowControls={props.windowControls ?? true}
-        platform={props.platform ?? WINDOW_PLATFORM}
         palette={props.palette ?? false}
       />
     </>

@@ -101,10 +101,9 @@ type runOptions struct {
 
 // runWith runs maild with args: main gives opts its problem recorder, and
 // tests their hooks.
-func runWith(ctx context.Context, args []string, opts runOptions) (err error) {
+func runWith(ctx context.Context, args []string, opts runOptions) error {
 	fs := flag.NewFlagSet("maild", flag.ContinueOnError)
 	showVersion := fs.Bool("version", false, "print the version and exit")
-	autostart := fs.String("autostart", "", "on or off: start maild when the user signs in to Windows (the per-user Run key), then exit")
 	debug := fs.Bool("debug", false, "log at debug level")
 	lodgeApp := fs.Bool("lodge", false, "also serve lodge's mail app socket: one systemd passes, else /run/lodge/apps/mail.sock "+
 		"or the same under LODGE_ROOT (docs/specs/lodge-app.md)")
@@ -128,14 +127,6 @@ func runWith(ctx context.Context, args []string, opts runOptions) (err error) {
 	if *showBuild {
 		return printBuild(os.Stdout)
 	}
-	switch *autostart {
-	case "":
-	case "on", "off":
-		return setAutostart(*autostart == "on")
-	default:
-		return fmt.Errorf("-autostart is on or off, not %q", *autostart)
-	}
-
 	paths, err := config.Resolve(os.Getenv)
 	if err != nil {
 		return err
@@ -163,17 +154,7 @@ func runWith(ctx context.Context, args []string, opts runOptions) (err error) {
 	if *debug {
 		level = slog.LevelDebug
 	}
-	out, closeLog, err := logOutput(paths.DataDir)
-	if err != nil {
-		return err
-	}
-	defer closeLog()
-	logger := slog.New(slog.NewTextHandler(out, &slog.HandlerOptions{Level: level}))
-	defer func() {
-		if err != nil && out != io.Writer(os.Stderr) {
-			logger.Error("maild stopped", "err", err) // main prints it to stderr too
-		}
-	}()
+	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	crashOutput(opts.problems, logger)
 	// The mode is checked under the lock, before the database opens.
 	if lodge, err := lodgeMode(logger); lodge || err != nil {

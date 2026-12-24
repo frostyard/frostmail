@@ -121,7 +121,7 @@ function TitleStrip({ title, onClose, busy }: { title: string; onClose: () => vo
       <span data-drag-region className="min-w-0 flex-1 truncate text-[13px] font-semibold">
         {title}
       </span>
-      <CloseButton onClose={onClose} disabled={busy} edge="3" className="text-secondary disabled:opacity-40" />
+      <CloseButton onClose={onClose} disabled={busy} className="text-secondary disabled:opacity-40" />
     </div>
   );
 }

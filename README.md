@@ -7,7 +7,7 @@
 
 **A mail client that works like Apple Mail.app.**
 
-Frostmail is a desktop mail client for Linux and Windows, for people who
+Frostmail is a desktop mail client for Linux, for people who
 want Mail.app's way of working without a GNOME or KDE look. It keeps your
 mail, contacts, calendars and tasks in a daemon on your machine, which can
 also serve a phone or a browser on your tailnet through
@@ -33,9 +33,7 @@ also serve a phone or a browser on your tailnet through
   full-text search, and a JSON-RPC socket. [Overview](docs/design/overview.md)
 - **The app** is the Wails client: a React UI in the system's web view,
   with a Go shell on Wails v3, on Linux
-  ([ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md))
-  and Windows
-  ([ADR-0069](docs/adr/0069-make-the-wails-client-the-windows-desktop-app.md)).
+  ([ADR-0072](docs/adr/0072-build-the-desktop-app-only-for-linux.md)).
   The Linux Flatpak starts it since `v0.13.0`, which also holds the NSGo
   client, the app before it, behind `FROSTMAIL_UI=nsgo`. That client is
   gone from the repository, and a Flatpak built from `main` holds the
@@ -77,9 +75,11 @@ flatpak install --user frostyard org.frostyard.Frostmail
 ```
 
 Other ways: each [release](https://github.com/frostyard/frostmail/releases)
-has `frostyard-maild`'s .deb for lodge's host, and the
-[guide](https://frostyard.org/docs/apps/frostmail/) covers the build from
-source and Windows.
+has `frostyard-maild`'s .deb for lodge's host. For a Linux desktop build
+from source, see the Wails build below. If you used an unreleased Windows
+build, keep that install and use its matching `mailctl export` to back up
+your mail before switching. Exports contain secrets: keep them private.
+See [the export and import guide](docs/design/desktop.md#the-flatpaks-own-maild).
 
 ## Remove
 
@@ -123,7 +123,7 @@ make app-run        # nsl: maild plus the built app
 
 ### Try the Wails client
 
-The Wails client ([ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md), [plan 0020](docs/plans/0020-the-wails-client.md)) is the desktop app: a React UI in the system's web view (WebKitGTK on Linux, WebView2 on Windows), with a Go shell on Wails v3, in `cmd/frostmail-wails`. The Flatpak holds it as its app since `v0.13.0`, which also holds the NSGo client behind `FROSTMAIL_UI=nsgo`; a Flatpak built from `main` holds this client alone (plan 0020, After the phases). Lodge's mail app is this UI too, built in its Lodge mode ([ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md), [plan 0021](docs/plans/0021-the-react-ui-in-lodge.md); built and not released): `make web-build`, then `make deb`, builds `frostyard-maild`'s `.deb` with it, and `make lodge-ui-app` stages it as `build/lodge-ui/apps/mail`, the Mail app directory of a test Lodge, where it uses the signed-in Lodge session. On Windows it is the installer's app ([plan 0022](docs/plans/0022-the-wails-client-on-windows.md)): `make windows-installer` builds the installer by hand, and no CI job builds or uploads it until plan 0018. On Linux it needs GTK 4 and WebKitGTK 6.0 with their headers, which the nsl machine has: `make wails-build` builds `build/frostmail-wails`; start maild, then run it. `make wails-shot` runs it on made-up mail under Xvfb and takes pictures into `build/wails-shots`. [The Wails client](docs/design/desktop.md#the-wails-client) says how it works.
+The Wails client ([ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md), [plan 0020](docs/plans/0020-the-wails-client.md)) is the desktop app: a React UI in WebKitGTK, with a Go shell on Wails v3, in `cmd/frostmail-wails`. The Flatpak holds it as its app since `v0.13.0`, which also holds the NSGo client behind `FROSTMAIL_UI=nsgo`; a Flatpak built from `main` holds this client alone (plan 0020, After the phases). Lodge's mail app is this UI too, built in its Lodge mode ([ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md), [plan 0021](docs/plans/0021-the-react-ui-in-lodge.md); built and not released): `make web-build`, then `make deb`, builds `frostyard-maild`'s `.deb` with it, and `make lodge-ui-app` stages it as `build/lodge-ui/apps/mail`, the Mail app directory of a test Lodge, where it uses the signed-in Lodge session. On Linux it needs GTK 4 and WebKitGTK 6.0 with their headers, which the nsl machine has: `make wails-build` builds `build/frostmail-wails`; start maild, then run it. `make wails-shot` runs it on made-up mail under Xvfb and takes pictures into `build/wails-shots`. [The Wails client](docs/design/desktop.md#the-wails-client) says how it works.
 
 The authenticated Firefox test of Lodge's mail app (`dev/lodge/ui-smoke.py`) is described in [the app in Lodge](docs/design/app.md#dev-and-test).
 

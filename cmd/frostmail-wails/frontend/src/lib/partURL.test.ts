@@ -5,12 +5,10 @@ import { isPartURL, pagePartURL, toMaildParts, toPageParts } from "./partURL";
 describe("parts URLs", () => {
   const html = '<p><img src="mailpart://localhost/41/2.png"></p>';
   const linux = { protocol: "wails:", host: "localhost", hostname: "localhost" };
-  const windows = { protocol: "http:", host: "wails.localhost", hostname: "wails.localhost" };
   const browser = { protocol: "https:", host: "lodge.example.ts.net", hostname: "lodge.example.ts.net" };
 
-  it("are the page's own origin in the desktop app, on Linux and on Windows", () => {
+  it("use the Linux desktop page's own origin", () => {
     expect(pagePartURL(linux)).toBe("wails://localhost/mailpart/");
-    expect(pagePartURL(windows)).toBe("http://wails.localhost/mailpart/");
   });
 
   it("stay maild's outside the desktop app", () => {

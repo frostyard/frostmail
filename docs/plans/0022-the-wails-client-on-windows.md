@@ -1,5 +1,7 @@
 # Plan 0022: The Wails client on Windows
 
+> **2026-12-24:** Historical record. The Windows client, installer and live checks have been retired; the Linux reader protections stay. See [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md).
+
 - **Status:** Accepted (Brian, 2026-12-03), with
   [ADR-0069](../adr/0069-make-the-wails-client-the-windows-desktop-app.md)
   (Accepted, Brian, 2026-12-03). Phase 1 is done (2026-12-03): the

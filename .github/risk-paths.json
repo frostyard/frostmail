@@ -68,16 +68,6 @@
       "why": "secrets and credentials: the change of mode that stops and starts maild"
     },
     {
-      "glob": "{packaging/windows/**,scripts/windows-installer.sh,scripts/windows-installer-check.ps1}",
-      "level": "L1",
-      "why": "destructive operations: the Windows installer's NSIS script and macros, which stop processes, remove a previous install, register handlers and can delete the user's mail, and the script of its check"
-    },
-    {
-      "glob": "cmd/frostmail-wails/*.syso",
-      "level": "L1",
-      "why": "publication: a compiled object that the Go linker puts in the Windows program the installer installs, which no person reads"
-    },
-    {
       "glob": "packaging/lodge/**",
       "level": "L1",
       "why": "secrets and credentials: lodge's units that load the sealed secrets key, the key helper and the system user"
@@ -90,7 +80,7 @@
     {
       "glob": "internal/secrets/**",
       "level": "L1",
-      "why": "secrets and credentials: the Secret Service, sealed, DPAPI and file stores of account secrets"
+      "why": "secrets and credentials: the Secret Service, sealed and file stores of account secrets"
     },
     {
       "glob": "internal/oauth/**",
@@ -143,7 +133,7 @@
       "why": "auth: the React UI's Lodge bridge: the shell connection, the socket to maild behind Lodge, and the reader frame on Lodge's content origin"
     },
     {
-      "glob": "cmd/frostmail-wails/{shell.go,assets.go,parts.go,bridge.go,chrome.go,windows.go,native_linux.go,native_windows.go,sink.go}",
+      "glob": "cmd/frostmail-wails/{shell.go,assets.go,parts.go,bridge.go,chrome.go,windows.go,native_linux.go,sink.go}",
       "level": "L1",
       "why": "secrets and credentials: the Wails client's boundary between untrusted mail and the user's data: the shell's calls, the CSP, mail parts and saves, the maild bridge, and what a link may open"
     },

@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build linux
 
 // Package launcher shows the All Inboxes count on the app's launcher icon.
 //

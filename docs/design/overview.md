@@ -27,10 +27,11 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
 ```
 
 - **maild** (`cmd/maild`) wires the store, the broker, the engine and the
-  socket server, and stops cleanly on SIGINT or SIGTERM. Platform code
-  sits in per-OS files behind the same seams (ADR-0038): the socket
-  (`rpcserver`, `api.Dial`), paths (`config`), secrets (`secrets.Open`),
-  notifications (`notify`) and the local zone (`calendar.LocalZone`).
+  socket server, and stops cleanly on SIGINT or SIGTERM. Frostmail targets
+  Linux ([ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md)).
+  The local integration uses a Unix socket (`rpcserver`, `api.Dial`), XDG
+  paths (`config`), the configured secret store (`secrets.Open`), D-Bus
+  notifications (`notify`), and the system zone (`calendar.LocalZone`).
 - **api** is the contract ([ADR-0007](../adr/0007-rpc-contract.md)): generated
   types, services, router and client over the JSON-RPC runtime of lodge's
   kit (`github.com/frostyard/lodge/kit/jsonrpc`), which frostnotes shares.
@@ -39,7 +40,7 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
   `rpc.hello`, runs requests concurrently (up to 32 per connection), answers
   `internal` to a panic or an oversized reply, and delivers events after the
   `events.subscribe` reply. The private socket checks the peer: the kit's
-  `jsonrpc.Listen` on Linux, and on Windows maild's own named pipe.
+  `jsonrpc.Listen` on a private Unix socket.
 - **engine** implements the domains over the store and validates input.
 - **store** is SQLite with a single writer; durable events are written in
   the same transaction as the change ([storage.md](storage.md)).
@@ -113,24 +114,22 @@ may open, and runs as the system user `frostmail`.
 
 | Variable | Default | Used by |
 | --- | --- | --- |
-| `FROSTMAIL_DATA_DIR` | `$XDG_DATA_HOME/frostmail` (`~/.local/share/frostmail`); Windows: `%LOCALAPPDATA%\Frostmail\Data` | maild: `frostmail.db`, `blobs/`, on Windows `logs\` and `secrets.dpapi` |
-| `FROSTMAIL_CACHE_DIR` | `$XDG_CACHE_HOME/frostmail`; Windows: `%LOCALAPPDATA%\Frostmail\Cache` | maild writes `parts/`; the app serves it as `mailpart://` |
-| `FROSTMAIL_SOCKET` | `$XDG_RUNTIME_DIR/frostmail/maild.sock`; Windows: `\\.\pipe\frostmail-<user SID>` | maild, mailctl, the app |
-| `FROSTMAIL_SECRETS=file` | unset | maild: keep secrets in a plain file, not the Secret Service or DPAPI (development, CI), with a warning |
+| `FROSTMAIL_DATA_DIR` | `$XDG_DATA_HOME/frostmail` (`~/.local/share/frostmail`) | maild: `frostmail.db`, `blobs/` |
+| `FROSTMAIL_CACHE_DIR` | `$XDG_CACHE_HOME/frostmail` | maild writes `parts/`; the app serves it as `mailpart://` |
+| `FROSTMAIL_SOCKET` | `$XDG_RUNTIME_DIR/frostmail/maild.sock` | maild, mailctl, the app |
+| `FROSTMAIL_SECRETS=file` | unset | maild: keep secrets in a plain file, not the Secret Service (development, CI), with a warning |
 | `FROSTMAIL_SECRETS=sealed` | unset | maild on a server: seal the secrets in `secrets.sealed` with the key of the systemd credential `frostmail-secrets-key`, never a fallback (Linux only; [ADR-0044](../adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md)) |
 | `FROSTMAIL_INSTANCE=dev` | unset | the desktop app: a single-instance identity of its own, so a development run (`scripts/dev-app.sh`) never hands its arguments to the installed app |
-| `FROSTMAIL_NOTIFIER` | `frostmail-notify.exe` beside maild | maild on Windows: the toast notifier ([desktop.md](desktop.md#windows)) |
-| `FROSTMAIL_APP` | `frostmail` on `PATH`; Windows: `frostmail.exe` beside the notifier | maild on Linux, the notifier on Windows: the app a notification's click runs |
+| `FROSTMAIL_APP` | `frostmail` on `PATH` | maild: the app a notification's click runs |
 | `FROSTMAIL_WEBKIT_SAFE=1` | unset | the app: WebKitGTK CPU-rendering workarounds |
-| `FROSTMAIL_DEVTOOLS_PORT` | unset | the app on Windows: open WebView2's DevTools on this loopback port (the end-to-end tests) |
-| `FROSTMAIL_OPEN_LOG` | unset | the app: append what it would open to this file instead (the end-to-end tests on Windows) |
+| `FROSTMAIL_OPEN_LOG` | unset | the app: append what it would open to this file instead (the live window tests) |
 | `FROSTMAIL_INSECURE_TLS=1` | unset | maild: accept any IMAP certificate (test servers only) |
 | `FROSTMAIL_IT_HOST` | set by `make engine-it` | integration tests |
 | `FROSTMAIL_EXECUTOR_MODEL` | `EXECUTOR_MODEL` in the Makefile | `taskrun` |
 
 `internal/config` resolves the paths for maild, mailctl and the app. The
 socket directory must be private (0700, owned by the user); the socket is
-0600. On Windows the named pipe's DACL grants only the user
+0600
 ([rpc-protocol.md](../specs/rpc-protocol.md#transport)).
 
 ## Status

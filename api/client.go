@@ -27,7 +27,7 @@ type Client struct {
 	*jsonrpc.Client[ErrorCode]
 }
 
-// Dial connects to the maild socket (a named pipe on Windows) and
+// Dial connects to the maild Unix socket and
 // completes rpc.hello.
 func Dial(ctx context.Context, socketPath, clientName string) (*Client, *Hello, error) {
 	conn, err := dialSocket(ctx, socketPath)
@@ -43,7 +43,7 @@ func Dial(ctx context.Context, socketPath, clientName string) (*Client, *Hello, 
 	return c, h, nil
 }
 
-// DialConn connects to the maild socket (a named pipe on Windows) and says
+// DialConn connects to the maild Unix socket and says
 // nothing on it: for a client that speaks JSON-RPC somewhere else, as the
 // Wails client's page does, and sends rpc.hello itself.
 func DialConn(ctx context.Context, socketPath string) (net.Conn, error) {

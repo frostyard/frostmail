@@ -134,8 +134,7 @@ caps responses at 64 KB, and never sends the password anywhere.
     (tests, CI, development). In the Flatpak the user asks for it with
     `flatpak override --user --env=FROSTMAIL_SECRETS=file
     org.frostyard.Frostmail`;
-  - `sealed`: the sealed file store, below (Linux only; on Windows it is an
-    error).
+  - `sealed`: the sealed file store, below.
 - Migration: on start with the Secret Service, every key of an existing
   `secrets.json` is copied in and read back. The file is removed only after
   every key is copied and reads back; when one fails, the file stays as it
@@ -164,13 +163,6 @@ caps responses at 64 KB, and never sends the password anywhere.
   `account.create` with `unavailable`, names the cause and the hint, and adds
   no account. The probe may show the service's prompt (to unlock, or to make
   the default keyring). It runs in every maild, not only in the Flatpak.
-- On Windows (ADR-0038) the store is `secrets.dpapi` beside the database:
-  the same JSON object, sealed for the user with `CryptProtectData`, which
-  only the user's Windows sign-in can unseal and which has no size cap,
-  unlike Credential Manager's 2,560 bytes. `FROSTMAIL_SECRETS=file` keeps
-  the plain file there too, and a plain `secrets.json` left over is moved
-  in on start, as above. Windows has no file modes, so the plain file's
-  0600 check is Unix-only.
 - Keys: `account/<id>/password`, `account/<id>/refresh-token`,
   `oauth/<provider>/client-secret`. Deleting an account deletes its keys.
 - **The sealed store** is for a server (ADR-0041, and

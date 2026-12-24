@@ -91,9 +91,9 @@ func transitions(loc *time.Location, from, to time.Time) []transition {
 	for {
 		_, end := t.ZoneBounds()
 		if !end.IsZero() && !end.After(t) {
-			// Go's rule-based periods (the slim tzdata it embeds and reads
-			// on Windows) end the last day of a leap year before it begins
-			// (Go 1.27): step over that day an hour at a time.
+			// With slim tzdata, Go 1.27's rule-based periods can end the
+			// last day of a leap year before it begins. Step over that day
+			// an hour at a time.
 			end = t.Add(time.Hour)
 		}
 		if end.IsZero() || !end.Before(to) {

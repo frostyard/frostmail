@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -78,16 +77,10 @@ func TestPrintBuildWritesNothingOnError(t *testing.T) {
 func TestPrintMode(t *testing.T) {
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)
-	t.Setenv("APPDATA", cfg) // Windows' place for it
+
 	app := filepath.Join(cfg, "frostmail", "app.json")
 	if err := os.MkdirAll(filepath.Dir(app), 0o700); err != nil {
 		t.Fatal(err)
-	}
-	if runtime.GOOS == "windows" {
-		app = filepath.Join(cfg, "Frostmail", "app.json")
-		if err := os.MkdirAll(filepath.Dir(app), 0o700); err != nil {
-			t.Fatal(err)
-		}
 	}
 	for _, flatpakID := range []string{"", "org.frostyard.Frostmail"} {
 		t.Setenv("FLATPAK_ID", flatpakID)

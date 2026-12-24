@@ -148,8 +148,8 @@ function allowedInTextField(b: Binding): boolean {
 export function commandFor(e: KeyInput, inTextField: boolean): Command | null {
   if (e.metaKey) return null;
   const key = e.key.toLowerCase();
-  // AltGr writes a character: "@" is AltGr+Q on a German keyboard. Windows
-  // sends it as Ctrl+Alt, so its Ctrl and Alt are not the user's.
+  // AltGr writes a character: "@" is AltGr+Q on a German keyboard. Do not
+  // treat Ctrl and Alt flags on that event as a shortcut.
   const altGr = e.getModifierState?.("AltGraph") === true;
   const ctrl = e.ctrlKey && !altGr;
   const alt = e.altKey && !altGr;

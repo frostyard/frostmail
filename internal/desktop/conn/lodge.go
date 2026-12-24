@@ -1,5 +1,5 @@
-// Package conn connects the desktop app to maild: on the local socket or
-// named pipe, or through lodge's /app/mail/api WebSocket
+// Package conn connects the desktop app to maild: on the local Unix
+// socket or through lodge's /app/mail/api WebSocket
 // (docs/design/desktop.md, On a maild behind lodge), and keeps the
 // connection: it reconnects every second and pings lodge, which closes a
 // session after 90 s without a frame. It imports no UI.
@@ -156,7 +156,7 @@ func WriteAppConfig(path string, cfg AppConfig) error {
 }
 
 // Target says which maild to dial: lodge's when Lodge is set, else the
-// local socket or pipe.
+// local Unix socket.
 type Target struct {
 	Socket string
 	Lodge  *Lodge

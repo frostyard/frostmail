@@ -139,9 +139,8 @@ func observed(t *testing.T, o *contentline.Component, loc *time.Location) []time
 	return out
 }
 
-// slimZone loads a zone from Go's own zoneinfo.zip, the slim tzdata Go
-// embeds and reads on Windows, whose later transitions come from a
-// rule.
+// slimZone loads a zone from Go's zoneinfo.zip, whose slim data computes
+// later transitions from a rule.
 func slimZone(t *testing.T, name string) *time.Location {
 	t.Helper()
 	root, err := exec.Command("go", "env", "GOROOT").Output()
@@ -170,7 +169,7 @@ func slimZone(t *testing.T, name string) *time.Location {
 }
 
 // Go's rule-based zone periods end the last day of a leap year before it
-// begins (Go 1.27, found on Windows): the walk steps over it, and still
+// begins (Go 1.27): the walk steps over it, and still
 // finds New York's two changes a year.
 func TestTransitionsWithSlimTzdata(t *testing.T) {
 	loc := slimZone(t, "America/New_York")

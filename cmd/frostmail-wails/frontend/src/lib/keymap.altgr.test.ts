@@ -1,5 +1,5 @@
-// A press with AltGr writes a character. Windows sends it as Ctrl+Alt, and
-// the map binds Ctrl+Alt with letters and digits and lets them through in a
+// A press with AltGr writes a character. An event can also report Ctrl and
+// Alt. The map binds Ctrl+Alt with letters and digits and lets them through in a
 // text field: without the keymap's check, "@" on a German keyboard
 // (AltGr+Q) is safe only because no binding has "@", and a layout whose
 // AltGr press gives a bound key runs a command while the user types.
@@ -34,8 +34,7 @@ describe("a press with AltGr", () => {
   });
 
   it("is the press of its key with no Ctrl and no Alt", () => {
-    // Linux sends AltGr with neither Ctrl nor Alt; Windows with both. Either
-    // way the press is a binding only where the key alone is one.
+    // With or without Ctrl and Alt reported, only the key itself can match.
     expect(commandFor(press("ArrowDown", {}, true), false)).toBe("next");
     expect(commandFor(press("ArrowDown", CTRL_ALT, true), false)).toBe("next");
     expect(commandFor(press("q", CTRL_ALT, true), false)).toBeNull();

@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,7 +60,7 @@ func TestParseLodge(t *testing.T) {
 
 func TestAppConfigAndTarget(t *testing.T) {
 	dir := t.TempDir()
-	env := map[string]string{"XDG_CONFIG_HOME": dir, "HOME": dir, "APPDATA": dir, "FROSTMAIL_SOCKET": "/run/test/maild.sock"}
+	env := map[string]string{"XDG_CONFIG_HOME": dir, "HOME": dir, "FROSTMAIL_SOCKET": "/run/test/maild.sock"}
 	getenv := func(k string) string { return env[k] }
 
 	tgt, err := conn.TargetFrom(getenv)
@@ -69,9 +68,6 @@ func TestAppConfigAndTarget(t *testing.T) {
 		t.Fatalf("no app.json: %+v, %v", tgt, err)
 	}
 	path := filepath.Join(dir, "frostmail", "app.json")
-	if runtime.GOOS == "windows" {
-		path = filepath.Join(dir, "Frostmail", "app.json")
-	}
 	if err := conn.WriteAppConfig(path, conn.AppConfig{Lodge: "https://lodge.example.ts.net/"}); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +75,7 @@ func TestAppConfigAndTarget(t *testing.T) {
 	if string(data) != `{"lodge":"https://lodge.example.ts.net"}`+"\n" {
 		t.Errorf("app.json = %q", data)
 	}
-	if fi, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("app.json's mode = %v, %v", fi.Mode(), err)
 	}
 	if tgt, err = conn.TargetFrom(getenv); err != nil || !tgt.Remote() || tgt.String() != "lodge.example.ts.net" {
@@ -198,9 +194,6 @@ func (f *fakeLodge) drop() {
 }
 
 func TestDialLodgeMovesLinesAsFrames(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake lodge dials maild's Unix socket")
-	}
 	srv := rpctest.Start(t)
 	f := startFakeLodge(t, srv.Socket)
 	l := f.lodge(t)
@@ -237,9 +230,6 @@ func TestDialLodgeMovesLinesAsFrames(t *testing.T) {
 }
 
 func TestSessionReconnectsAndChangesTarget(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake lodge dials maild's Unix socket")
-	}
 	srv := rpctest.Start(t)
 	f := startFakeLodge(t, srv.Socket)
 	l := f.lodge(t)
@@ -297,9 +287,6 @@ func TestSessionReconnectsAndChangesTarget(t *testing.T) {
 
 func TestSessionCountsFailedAttempts(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "maild.sock")
-	if runtime.GOOS == "windows" {
-		t.Skip("a missing pipe starts maild.exe on Windows")
-	}
 	states := make(chan conn.State, 64)
 	s := conn.NewSession(conn.Target{Socket: missing}, conn.Options{Retry: 10 * time.Millisecond,
 		OnChange: func(st conn.State) { states <- st }})
@@ -415,7 +402,7 @@ func TestSaveToUsesATemporaryFileOfItsOwn(t *testing.T) {
 	if err != nil || len(entries) != 2 {
 		t.Errorf("the directory holds %v, %v", entries, err)
 	}
-	if fi, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
+	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("the file's mode = %v, %v", fi.Mode(), err)
 	}
 }

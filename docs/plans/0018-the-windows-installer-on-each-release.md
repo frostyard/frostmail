@@ -1,5 +1,7 @@
 # Plan 0018: The Windows installer on each release
 
+> **2026-12-24:** Cancelled; no phase started. The installer will not enter the release process. See [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md).
+
 - **Status:** Accepted (Brian, 2026-12-04: "Accept both now"), with
   [ADR-0064](../adr/0064-attach-the-candidates-windows-installer-to-each-release.md)
   (Accepted the same day), after his answers to the plan's 5 questions
