@@ -382,7 +382,7 @@ desktop icon.
 
 ## Launcher count
 
-On Linux, the desktop app shows the All Inboxes unread count on its
+The desktop app shows the All Inboxes unread count on its
 launcher icon (parity P-113), in the docks that read Unity's LauncherEntry
 API: KDE Plasma's task manager, Ubuntu's dock, Dash to Dock and Plank.
 GNOME's own dash shows no count.
@@ -440,15 +440,14 @@ While the app runs, it shows an icon in the panel's tray, on Wails' tray (`start
 - **The icon** is `packaging/icons/128x128.png` in color
   (`internal/desktop/icons/tray.png`, a copy that a test keeps equal).
   GNOME's top bar is dark in both modes, so it is never a template icon.
-  On Linux Wails gives the panel its pixels over D-Bus, as a
-  StatusNotifierItem.
+  Wails gives the panel its pixels over D-Bus as a StatusNotifierItem.
 - **Close to tray** is a switch in Settings, off by default, kept as the
   file `close-to-tray` beside `app.json` (`internal/desktop/settings`).
-  With it on, a close of the window hides it, and the app runs on, when a
-  panel hosts the icon: on Linux, when `org.kde.StatusNotifierWatcher`
-  has an owner on the session bus (`internal/desktop/trayhost`, which waits
-  half a second at most); elsewhere always. A second launch, a
-  notification's click and its Reply show a hidden window.
+  With it on, closing the window hides it and leaves the app running only
+  if `org.kde.StatusNotifierWatcher` has an owner on the session bus
+  (`internal/desktop/trayhost` waits at most half a second). A second
+  launch, clicking a notification or choosing its Reply action shows the
+  hidden window.
 - **No tray:** where no panel hosts the icon, a close of the window ends
   the app as before, and Settings shows the switch only while the choice
   is on.
@@ -542,11 +541,9 @@ tailnet.
   Flatpak, the file chooser portal's dialog takes the dialog's place
   ([The Flatpak's own maild](#the-flatpaks-own-maild), Files).
 - **Notifications.** A remote maild has no session bus, so it sends each
-  connected client `message.announced` (above), and the app shows the notes
-  as maild would on this machine:
-  - on Linux, through Wails' notification service
-    (`cmd/frostmail-wails/shell.go`); a click brings the window forward
-    at the message.
+  connected client `message.announced` (above). The app shows the notes
+  through Wails' notification service (`cmd/frostmail-wails/shell.go`);
+  a click brings the window forward at the message.
 
   A calendar reminder raises the reminder window, as with a local maild.
 - **What does not change:** with no `lodge` in `app.json`, the connection,
@@ -749,7 +746,7 @@ since its pages come from a server on that machine.
 **How a web view is given it.** Every address goes to the sink, loopback
 addresses too:
 
-- On Linux `fm_prepare` sets it on the web view's network session
+- `fm_prepare` sets it on the web view's network session
   (`webkit_network_session_set_proxy_settings`: a custom proxy, with no
   host left out), when the shell prepares the window, before its first
   page commits. Wails gives every window WebKit's default network
