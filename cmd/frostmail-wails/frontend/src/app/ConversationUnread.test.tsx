@@ -102,6 +102,38 @@ describe("conversation unread", () => {
     expect(dot(a)).toBeNull();
   });
 
+  it.each(["delivered", "delayed"] as const)(
+    "leaves the Trash reply unread when the stale menu is used after expunge (%s notification)",
+    async (notification) => {
+      const { a, oldA, row, seen, mock } = await setup();
+      await act(async () => {
+        mock.update([a], (m) => {
+          m.summary.flags.seen = false;
+        });
+        mock.update([oldA], (m) => {
+          m.summary.mailboxIds = [FIXTURE.trash];
+        });
+      });
+      fireEvent.contextMenu(row(a) as HTMLElement, { clientX: 50, clientY: 50 });
+      const menu = await screen.findByRole("menu");
+      await waitFor(() => expect(seen(a)).toBe(true));
+      expect(seen(oldA)).toBe(false); // Opening an Inbox row does not read its Trash reply.
+
+      const emit = mock.emit.bind(mock);
+      if (notification === "delayed") mock.emit = () => {};
+      await act(async () => mock.remove([a]));
+      mock.emit = emit;
+      expect(seen(a)).toBeUndefined();
+      expect(row(a) === undefined).toBe(notification === "delivered");
+
+      const read = within(menu).getByRole("menuitem", { name: /^Mark as Read/ });
+      const start = mock.calls.length;
+      await act(async () => fireEvent.click(read));
+      expect(seen(oldA)).toBe(false);
+      expect(mock.calls.slice(start).map((c) => c.method)).not.toContain("message.setFlags");
+    },
+  );
+
   it("keeps the dot when the newest is read or flagged while an older message is unread", async () => {
     const { mock, a, oldA, row, dot, seen, ranges } = await setup();
     await act(async () => mock.call("message.setFlags", { ids: [a], changes: { seen: false } }));

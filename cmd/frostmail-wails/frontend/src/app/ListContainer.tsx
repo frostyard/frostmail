@@ -1,4 +1,3 @@
-import type { MessageSummary } from "../rpc/gen/api";
 // The message list: a virtualized view with selection, keyboard commands
 // and the row context menu (docs/specs/ui.md, Message list and Behavior).
 
@@ -61,7 +60,7 @@ export interface ListHandle {
 }
 
 interface Menu {
-  read: { seen: boolean; rows: MessageSummary[] };
+  readSeen: boolean;
   x: number;
   y: number;
   ids: number[];
@@ -386,10 +385,10 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
         const ids = selected.includes(id) ? selected : [id];
         const rows = selectedSummaries(model, ids);
         // Selecting a row opens the reader, which can clear the dot before
-        // the click. Keep both the offered action and its target.
-        const read = { rows, seen: rows.length === 0 || rows.some(isUnread) };
+        // the click. Keep the offered action and the original message IDs.
+        const readSeen = rows.length === 0 || rows.some(isUnread);
         if (!selected.includes(id)) select([id], id);
-        setMenu({ x, y, ids, read });
+        setMenu({ x, y, ids, readSeen });
       },
       [selected, select, model],
     );
@@ -545,7 +544,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
         {
           kind: "item",
           id: "read",
-          label: menu.read.seen ? "Mark as Read" : "Mark as Unread",
+          label: menu.readSeen ? "Mark as Read" : "Mark as Unread",
           keys: "Ctrl+Shift+U",
           disabled: readOnly,
         },
@@ -606,7 +605,16 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
           const at = id === "remindClear" ? undefined : reminderChoices[Number(id.slice(7))]?.at;
           void remindMessages(client, ids, at).catch((err: unknown) => console.warn("remind messages", err));
         } else if (id === "read") {
-          void markRead(client, ids, menu.read.rows, menu.read.seen, model?.query.threads === true);
+          // A native menu can outlive its rows, and the view may not yet
+          // know about an expunge. Resolve its original targets before
+          // expanding any of them into a conversation.
+          void client.message
+            .summaries({ ids })
+            .then((rows) => {
+              if (rows.length === ids.length)
+                return markRead(client, ids, rows, menu.readSeen, model?.query.threads === true);
+            })
+            .catch((err: unknown) => console.warn("mark read", err));
         } else if (id === "spam") void toggleSpam(client, model, ids, source, mailboxes);
         else if (id === "toggleFlag") void toggleFlag(client, model, ids);
         else if (id === "delete") onDelete(ids);

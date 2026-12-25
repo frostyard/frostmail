@@ -920,6 +920,9 @@ desktop window has a larger minimum width.
     rows' own messages unread, which brings the dot back. With
     Conversations off, both act on the selected messages. The menu keeps
     the read action it offered even if opening the reader changes the dot.
+    When the action is chosen, the app checks that the menu's original
+    messages still exist before changing read flags. If any has been
+    expunged, the menu action does nothing.
     The keyboard shortcut uses the same rule as the toolbar.
     The colors are labeled with the flag names, as the sidebar's are (M5);
     so is the toolbar's Flag menu. A flag glyph's accessible name keeps the
