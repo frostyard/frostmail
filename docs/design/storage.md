@@ -1,14 +1,16 @@
 # Design: storage
 
-Decided in [ADR-0003](../adr/0003-sqlite-store.md). Code: `internal/store`.
+Decided in [ADR-0003](../adr/0003-sqlite-store.md) and
+[ADR-0077](../adr/0077-sync-outbox-handoffs-to-disk.md). Code: `internal/store`.
 
 ## Files
 
 - `$FROSTMAIL_DATA_DIR/frostmail.db` (+ `-wal`, `-shm`): SQLite in WAL mode,
-  `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=5000`, writes with
-  `BEGIN IMMEDIATE`. Must be on a local filesystem.
+  `foreign_keys=ON`, `busy_timeout=5000`, writes with `BEGIN IMMEDIATE`.
+  Ordinary transactions use `synchronous=NORMAL`. Must be on a local filesystem.
 - `$FROSTMAIL_DATA_DIR/blobs/<sha[:2]>/<sha>`: raw RFC 5322 messages, written
-  to a temp file and renamed (M1).
+  to a synced temp file and renamed (M1). The outbox also syncs directory
+  entries for newly built outgoing mail before committing its reference.
 - `$FROSTMAIL_CACHE_DIR/parts/`: decoded parts for `mailpart://`;
   disposable.
 
@@ -65,7 +67,9 @@ lexically. Highlights:
 
 `DB.Tx(ctx, fn)` holds the write mutex, begins, runs `fn`, commits, then
 passes the events `fn` emitted to `DB.OnCommit` (the broker) while still
-holding the mutex, so delivery order equals commit order. `Tx.Emit` inserts
+holding the mutex, so delivery order equals commit order. `DB.TxDurable`
+uses the same mutex and event path, but on a separate `synchronous=FULL`
+connection, so an outbox handoff flushes its WAL frames before returning. `Tx.Emit` inserts
 durable events into `changes` inside the transaction; a rollback drops them.
 Store functions that write take `*Tx` and emit their own events; readers are
 `*DB` methods.

@@ -53,6 +53,9 @@ type Options struct {
 	// (0 when it announced none), once the session is authenticated and
 	// before the size check and MAIL FROM.
 	SizeSeen func(limit int64)
+	// OnAccepted runs synchronously after DATA succeeds, before QUIT.
+	// It must not retry the submission: the server already has the mail.
+	OnAccepted func()
 }
 
 // Envelope is one message's SMTP envelope.
@@ -101,6 +104,10 @@ func Send(ctx context.Context, opts Options, env Envelope, size int64, msg io.Re
 	}
 	if err := w.Close(); err != nil {
 		return fmt.Errorf("smtp DATA: %w", ctxErr(ctx, err))
+	}
+	// Let the caller record acceptance without waiting on another reply.
+	if opts.OnAccepted != nil {
+		opts.OnAccepted()
 	}
 	// The message is accepted; a failed QUIT changes nothing.
 	_ = c.Quit()

@@ -39,6 +39,7 @@ type fakeServer struct {
 	mechs    []string // AUTH mechanisms; nil means PLAIN
 	password string
 	rcptErr  map[string]error // RCPT replies by address
+	dataErr  error            // optional final DATA refusal
 
 	mu   sync.Mutex
 	got  []received
@@ -112,9 +113,12 @@ func (s *fakeSession) Data(r io.Reader) error {
 	_, s.cur.tls = s.conn.TLSConnectionState()
 	s.cur.data = b
 	s.f.mu.Lock()
-	s.f.got = append(s.f.got, s.cur)
+	defer s.f.mu.Unlock()
 	s.f.data++
-	s.f.mu.Unlock()
+	if s.f.dataErr != nil {
+		return s.f.dataErr
+	}
+	s.f.got = append(s.f.got, s.cur)
 	return nil
 }
 
@@ -413,6 +417,33 @@ func TestPermanent(t *testing.T) {
 	for err, want := range cases {
 		if got := Permanent(err); got != want {
 			t.Errorf("Permanent(%v) = %v, want %v", err, got, want)
+		}
+	}
+}
+
+func TestOnAcceptedRunsAfterDATABeforeQUIT(t *testing.T) {
+	for _, reject := range []bool{false, true} {
+		f := &fakeServer{password: "secret"}
+		if reject {
+			f.dataErr = &smtp.SMTPError{Code: 451, Message: "mail not accepted"}
+		}
+		opts := listen(t, f, api.TLSModeInsecure, nil)
+		var trace bytes.Buffer
+		opts.Trace = &trace
+		calls := 0
+		opts.OnAccepted = func() {
+			calls++
+			if len(f.accepted()) != 1 || strings.Contains(trace.String(), "QUIT\r\n") {
+				t.Error("OnAccepted must run after DATA succeeds but before QUIT is sent")
+			}
+		}
+		err := send(t, opts, "bob@x.test")
+		if reject {
+			if code, _ := ReplyCode(err); code != 451 || f.dataCalls() != 1 || calls != 0 {
+				t.Fatalf("refused DATA: error=%v, DATA calls=%d, OnAccepted calls=%d", err, f.dataCalls(), calls)
+			}
+		} else if err != nil || calls != 1 || !strings.Contains(trace.String(), "QUIT\r\n") {
+			t.Fatalf("accepted submission: error=%v, OnAccepted calls=%d, QUIT=%t", err, calls, strings.Contains(trace.String(), "QUIT\r\n"))
 		}
 	}
 }

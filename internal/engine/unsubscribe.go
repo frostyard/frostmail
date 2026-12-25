@@ -117,7 +117,11 @@ func (m messages) Unsubscribe(ctx context.Context, p *api.MessageUnsubscribePara
 	case unsubscribe.Web:
 		out.URL = &info.URL
 	}
-	err = m.DB.Tx(ctx, func(tx *store.Tx) error {
+	write := m.DB.Tx
+	if queued != nil {
+		write = m.DB.TxDurable
+	}
+	err = write(ctx, func(tx *store.Tx) error {
 		if queued != nil {
 			item, err := tx.QueueOutbox(ctx, *queued)
 			if err != nil {
@@ -180,7 +184,7 @@ func (m messages) outboxItem(ctx context.Context, accountID int64, raw *bytes.Bu
 	if m.Blobs == nil {
 		return store.OutboxItem{}, api.Unavailable("the blob store is not running")
 	}
-	blobID, err := m.Blobs.Put(ctx, raw)
+	blobID, err := m.Blobs.PutDurable(ctx, raw)
 	if err != nil {
 		return store.OutboxItem{}, err
 	}
@@ -237,7 +241,7 @@ func (m messages) Redirect(ctx context.Context, p *api.MessageRedirectParams) (*
 	if err != nil {
 		return nil, err
 	}
-	err = m.DB.Tx(ctx, func(tx *store.Tx) error {
+	err = m.DB.TxDurable(ctx, func(tx *store.Tx) error {
 		var err error
 		if item, err = tx.QueueOutbox(ctx, item); err != nil {
 			return err

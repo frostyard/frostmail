@@ -181,3 +181,37 @@ func TestUniqueViolationDetection(t *testing.T) {
 		t.Fatalf("duplicate insert error %v is not a unique violation", err)
 	}
 }
+
+func TestTxDurableUsesFullAndKeepsEventOrder(t *testing.T) {
+	d, events := openTest(t)
+	ctx := t.Context()
+	for _, step := range []struct {
+		name string
+		run  func(context.Context, func(*Tx) error) error
+		mode int
+	}{
+		{"normal", d.Tx, 1},
+		{"durable", d.TxDurable, 2},
+		{"normal after durable", d.Tx, 1},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			before := len(*events)
+			err := step.run(ctx, func(tx *Tx) error {
+				var mode int
+				if err := tx.QueryRowContext(ctx, `PRAGMA synchronous`).Scan(&mode); err != nil {
+					return err
+				}
+				if mode != step.mode {
+					return fmt.Errorf("synchronous=%d, want %d", mode, step.mode)
+				}
+				return tx.Emit(ctx, api.AccountChanged{ID: 1})
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(*events) != before+1 || (*events)[before].Seq != int64(before+1) {
+				t.Fatalf("events after commit: %+v", *events)
+			}
+		})
+	}
+}

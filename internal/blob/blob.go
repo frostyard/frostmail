@@ -98,6 +98,27 @@ func (s *Store) Put(ctx context.Context, r io.Reader) (string, error) {
 	return id, nil
 }
 
+// PutDurable stores an outgoing message before the outbox references it.
+// Put syncs the file's contents before renaming it; also sync each directory
+// in which Put may have published a name. The store's parent must already
+// be established (maild's data directory).
+func (s *Store) PutDurable(ctx context.Context, r io.Reader) (string, error) {
+	id, err := s.Put(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	for _, dir := range []string{filepath.Join(s.dir, id[:2]), s.dir, filepath.Dir(filepath.Clean(s.dir))} {
+		f, err := os.Open(dir)
+		if err != nil {
+			return "", fmt.Errorf("blob: open directory for sync: %w", err)
+		}
+		if err := errors.Join(f.Sync(), f.Close()); err != nil {
+			return "", fmt.Errorf("blob: sync directory: %w", err)
+		}
+	}
+	return id, nil
+}
+
 // Open returns the blob's content. A missing blob returns an error matching
 // fs.ErrNotExist; a malformed id returns ErrInvalidID.
 func (s *Store) Open(id string) (io.ReadCloser, error) {

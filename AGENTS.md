@@ -220,7 +220,9 @@ the desktop platform.
   call it holds is released in a cleanup too, so a failure leaves nothing
   blocked.
 - Every write goes through `store.DB.Tx`; emit durable events with `Tx.Emit`
-  in the same transaction as the change.
+  in the same transaction as the change. Queueing, cancelling, claiming and
+  accepting an outbox message go through `store.DB.TxDurable`, which syncs
+  the commit to disk ([ADR-0077](docs/adr/0077-sync-outbox-handoffs-to-disk.md)).
 - An update of optional fields reads the row inside the `store.DB.Tx` that
   writes it (`IdentityUpdate`, `SnippetUpdate`): a read before the
   transaction can undo a concurrent change.
