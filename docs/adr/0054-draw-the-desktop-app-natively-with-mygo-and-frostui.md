@@ -196,7 +196,7 @@ the React app's structure. Since then:
 
 ## References
 
-- Shapes: [design/app.md](../design/app.md),
+- Shapes: [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md),
   [design/desktop.md](../design/desktop.md),
   [design/rendering.md](../design/rendering.md),
   [design/testing.md](../design/testing.md),

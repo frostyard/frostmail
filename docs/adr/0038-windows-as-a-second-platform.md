@@ -128,7 +128,7 @@ work on Linux only:
 
 - Shapes: [design/desktop.md](../design/desktop.md),
   [design/accounts.md](../design/accounts.md),
-  [design/app.md](../design/app.md),
+  [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md),
   [design/testing.md](../design/testing.md),
   [plans/0010](../plans/0010-m7-microsoft-and-windows.md)
 - Builds on: [ADR-0002](0002-daemon-and-thin-clients.md),

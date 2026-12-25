@@ -42,7 +42,7 @@ func (sb sandbox) syncAccount(t *testing.T) {
 }
 
 // maild's background work reads the store (a view recompute, a reminder
-// pass, lodge's unread badge), so maild waits for it before it closes the
+// pass), so maild waits for it before it closes the
 // database.
 func TestMaildStopsItsBackgroundWorkBeforeClosingTheStore(t *testing.T) {
 	newSandbox(t, false)

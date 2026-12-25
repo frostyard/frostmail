@@ -19,16 +19,9 @@ tasks are not Mail's and are not listed; their parity is
 
 ## Rules
 
-- The Test column is the web build's and maild's. The Desktop test column
-  is the native desktop app's ([plan 0015](../plans/0015-mygo-desktop.md));
-  an empty cell on a Have row is a gap until that plan's parity gate.
-- A Test cell's `.test.ts` and `.test.tsx` names (90 names, in 62 rows)
-  are tests of the React UI (`cmd/frostmail-wails/frontend/src`, by their
-  base names), which `make wails-ui-check` runs. The UI is the web build
-  again since [plan 0021](../plans/0021-the-react-ui-in-lodge.md)'s Phase
-  3; from [plan 0017](../plans/0017-nsgo-as-the-only-client.md)'s Phase
-  3.5 until then the web build was the NSGo client's, and those names
-  named no file.
+- The Test column names the React UI and maild tests. The Desktop test
+  column records historical test names from the removed native clients;
+  it does not report current desktop test coverage.
 - Every row has a status, and Later and Out rows a reason.
 - A row becomes Have only in the change that adds or names its test.
 - Mail.app's ⌘ is Ctrl and ⌥ is Alt; a shortcut Frostmail already uses
@@ -55,7 +48,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-110 | Erase Deleted Items, Erase Junk Mail | Same, after a confirmation | Have | `TestMailboxRolesAndErase`, `Mailboxes.test.tsx` | `TestEraseAsksFirst` |
 | P-111 | On My Mac (local mailboxes) | | Later | Every mailbox is on a server today; needs a local-only kind |  |
 | P-112 | Unread counts in the sidebar | Same, inboxes summed in All Inboxes | Have | `mailboxTree.test.ts` | `TestSidebarUnifiesAndSums` |
-| P-113 | The unread count on the app's icon (the Dock badge) | The All Inboxes count. In lodge, the rail and the home-screen icon (`/health`'s `badge`). On Linux, the desktop app's launcher icon, through Unity's LauncherEntry signal, in the docks that read it (KDE Plasma, Ubuntu's dock, Dash to Dock; not GNOME's dash) ([desktop.md](../design/desktop.md#launcher-count)) | Have | `TestHealthBadge` | `TestUpdateShowsTheCount`, `TestCloseClearsTheBadge`, `TestUnreadChangedFollowsTheInboxesCount` |
+| P-113 | The unread count on the app's icon (the Dock badge) | The All Inboxes unread count. | Have | `TestInboxUnread` | `TestUpdateShowsTheCount`, `TestCloseClearsTheBadge` |
 | P-114 | Erase deleted and junk messages by themselves: never, after a day, a week or a month, per account | Same, by maild, counted from when maild first stored the message in that mailbox; off by default; only the Trash and Junk roles ([ADR-0051](../adr/0051-erase-old-trash-and-junk-when-the-user-asks.md)) | Have | `TestEraseOld`, `TestDovecotEraseOld`, `AccountForm.erase.test.tsx`, `SettingsWindow.erase.test.tsx` | `TestMailboxBehaviorsNameTheMailboxesAndLeaveOutTheRest` |
 | P-115 | Mark All Messages as Read, in a mailbox's menu | Same, by maild for every unread message of the mailbox, without asking | Have | `TestMarkMailboxRead`, `TestMarkMailboxReadRefuses`, `TestMarkReadCommand`, `MarkAllRead.test.tsx` | `TestMarkAllMessagesAsRead` |
 
@@ -89,12 +82,12 @@ tasks are not Mail's and are not listed; their parity is
 | P-306 | Remind Me banner and clock | Same | Have | `ReminderBanner.test.tsx`, `MessageRow.remind.test.tsx`, `RemindMe.test.tsx` | `TestReminderBanner` |
 | P-307 | Print | Same: the reader pane only | Have | `ReaderMore.test.tsx` | `TestPrintGoesToThePage` |
 | P-308 | Save As (raw source) and Export as PDF | Save the .eml; PDF through Print to File | Have | `TestMessageSourceAndSave`, `ReaderMore.test.tsx` | `TestSaveAsWritesTheMessage` |
-| P-309 | Find in the message | Ctrl+F opens a find bar in the reader with a message shown; Ctrl+Alt+F focuses search; the web build leaves Ctrl+F to the browser ([ADR-0052](../adr/0052-find-in-the-message-shown.md)) | Have | `cmd/frostmail-wails/frontend/src/features/reader/findInMessage.test.ts`, `cmd/frostmail-wails/frontend/src/features/reader/FindBar.test.tsx`, `cmd/frostmail-wails/frontend/src/app/Find.test.tsx` | `TestFindCountsAcrossThePages` |
+| P-309 | Find in the message | Ctrl+F opens a find bar in the reader with a message shown; Ctrl+Alt+F focuses search ([ADR-0052](../adr/0052-find-in-the-message-shown.md)) | Have | `cmd/frostmail-wails/frontend/src/features/reader/findInMessage.test.ts`, `cmd/frostmail-wails/frontend/src/features/reader/FindBar.test.tsx`, `cmd/frostmail-wails/frontend/src/app/Find.test.tsx` | `TestFindCountsAcrossThePages` |
 | P-310 | Collapse and expand messages in a conversation | Read messages other than the selected one show as 1 row each; a click, Enter or Space expands one, a click on its header collapses it | Have | `Conversation.collapse.test.tsx` | `TestConversationCollapsesReadMessages` |
 | P-311 | Calendar invitations in mail | The invitation card | Have | `Invitation.test.tsx`, `Invitation.once.test.tsx` | `TestInvitationCard` |
 | P-312 | Add the sender to VIPs, to Contacts | VIPs; Add to Contacts | Have | `ContactPopover.vip.test.tsx`, `VipStar.test.tsx`, `ContactCard.test.tsx` | `TestContactPopover` |
 | P-313 | Data detectors: a date, an address or a flight in a message, offered as an event or a contact | | Later | Needs a detector over the message's text; invitations already make events (P-311) |  |
-| P-315 | Picture attachments shown in the message | A thumbnail in place of the attachment's chip, in the desktop app; the web build shows chips, and a PDF opens in the system's viewer ([#205](https://github.com/frostyard/frostmail/issues/205)) | Have | `TestThumbnailScalesDownToFitAndNeverUp`, `TestThumbnailIsUpright`, `TestThumbnailRefuses`, `TestPreviewable` | `TestPictureAttachmentsShowAsThumbnails` |
+| P-315 | Picture attachments shown in the message | A thumbnail in place of the attachment's chip, in the desktop app; a PDF opens in the system's viewer ([#205](https://github.com/frostyard/frostmail/issues/205)) | Have | `TestThumbnailScalesDownToFitAndNeverUp`, `TestThumbnailIsUpright`, `TestThumbnailRefuses`, `TestPreviewable` | `TestPictureAttachmentsShowAsThumbnails` |
 | P-314 | Add an event that a message carries as a file (a ticket, a booking) to Calendar | Add to Calendar on the card of a published event: the user's own copy, without the sender's organizer, attendees and alarms ([ADR-0059](../adr/0059-add-a-published-event-from-mail-as-the-users-own.md)) | Have | `TestAddFromMessageStoresThePublishedEventAsTheUsersOwn`, `TestAddFromMessageRefuses`, `TestPublishedIsTheUsersOwnEvent`, `InvitationCard.add.test.tsx`, `Invitation.add.test.tsx` | `TestPublishedEventIsAddedFromTheCard` |
 
 ## Acting on messages
@@ -128,11 +121,11 @@ tasks are not Mail's and are not listed; their parity is
 | P-505 | Undo Send, with a delay of Off, 10, 20 or 30 seconds | The toast; the delay a setting in the General pane | Have | `TestUndoCancelsASend`, `TestUndoDelayFollowsTheSetting`, `GeneralPane.test.tsx`, `Outbox.test.tsx` | `TestUndoSendReopensTheDraft` |
 | P-506 | Send Later, with its mailbox, to edit or cancel | An outbox row due at the chosen time, dated then; a Send Later section | Have | `TestSendLater`, `TestSendLaterCanBeEdited`, `ComposeWindow.later.test.tsx`, `SendLater.test.tsx` | `TestSendLaterQueuesForItsTime`, `TestSendLaterShowsNoToast` |
 | P-507 | Message priority | | Later | Rarely used |  |
-| P-508 | Reply quoting the selected text | Same, in the desktop app; the web build quotes the whole message | Have | `TestQuoteHTMLSelectedText`, `TestReplyQuotesTheSelectedText`; `quoteSelection.test.ts`, `commands.quoteSelection.test.ts`, `Palette.test.tsx` (holds the reader selection before its field takes focus, and clears it on close) | `TestReplyQuotesTheSelection`, `TestReplyWithSelectionKeepsOnlyTheSelection` |
+| P-508 | Reply quoting the selected text | Same, in the desktop app | Have | `TestQuoteHTMLSelectedText`, `TestReplyQuotesTheSelectedText`; `quoteSelection.test.ts`, `commands.quoteSelection.test.ts`, `Palette.test.tsx` (holds the reader selection before its field takes focus, and clears it on close) | `TestReplyQuotesTheSelection`, `TestReplyWithSelectionKeepsOnlyTheSelection` |
 | P-509 | Mail Drop, Hide My Email, stationery | | Out | iCloud services and Apple's templates |  |
 | P-510 | Writing Tools, Smart Reply, summaries | | Out | Apple Intelligence. Writing help from the user's own endpoint needs a new ADR, or goes to Porter ([#166](https://github.com/frostyard/frostmail/issues/166)) |  |
-| P-511 | Check Spelling While Typing | The subject and the body, never the address fields; WebKitGTK in the system's languages, the browser's own checker in the web build ([compose-ui.md](compose-ui.md#spelling)) | Have | `ComposeWindow.spellcheck.test.tsx`, `spell::tests` |  |
-| P-512 | S/MIME: sign and encrypt outgoing mail; show a signed or encrypted message's state | | Later | Needs a certificate store, and a decision on where keys live when maild runs in lodge: a new ADR |  |
+| P-511 | Check Spelling While Typing | The subject and the body, never the address fields; WebKitGTK in the system's languages ([compose-ui.md](compose-ui.md#spelling)) | Have | `ComposeWindow.spellcheck.test.tsx`, `spell::tests` |  |
+| P-512 | S/MIME: sign and encrypt outgoing mail; show a signed or encrypted message's state | | Later | Needs a certificate store and a new ADR |  |
 | P-513 | Markup: draw on an image or a PDF attachment before sending | | Later | An image editor in compose; an attachment can be edited outside and attached |  |
 
 ## Search
@@ -164,7 +157,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-802 | Notify for Inbox only, VIPs, Contacts or All Mailboxes | A scope chosen in Settings | Have | `TestNotifyScope`, `GeneralPane.test.tsx` | `TestGeneralNotifyScope` |
 | P-803 | Notify for a smart mailbox | The scope may be one | Have | `TestNotifySmartScope`, `GeneralPane.smart.test.tsx`, `SettingsWindow.smart.test.tsx` | `TestGeneralNotifiesForASmartMailbox` |
 | P-804 | Per account on or off | Same | Have | `TestNotifyOffAnnouncesNothing`, `TestNewMailIsAnnounced` | maild only: no desktop code |
-| P-805 | Archive, Trash and Reply on the notification | Reply, Archive and Trash on a one-message notification of maild's (Linux, D-Bus); the buttons only move a message, never erase one. A lodge client's note only opens ([desktop.md](../design/desktop.md#notifications)) | Have | `TestMailNoteButtons`, `TestNotificationButtonsMoveTheMessage`, `TestNotificationButtonsNeedTheirMailboxes`, `TestMailActions` | `TestReplyToStartsAReply`, `TestMessageArgs` |
+| P-805 | Archive, Trash and Reply on the notification | Reply, Archive and Trash on a one-message notification of maild's (Linux, D-Bus); the buttons only move a message, never erase one. | Have | `TestMailNoteButtons`, `TestNotificationButtonsMoveTheMessage`, `TestNotificationButtonsNeedTheirMailboxes`, `TestMailActions` | `TestReplyToStartsAReply`, `TestMessageArgs` |
 
 ## Categories
 
@@ -182,7 +175,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-954 | Connection Doctor, Activity | `mailctl verify`, the sync state in the sidebar | Have | `TestVerifyAfterACleanSync`, `TestGmailVerify` | `TestConsoleShowsMailActivity` |
 | P-955 | Import Mailboxes, Export Mailbox (mbox) | | Later | Not needed by the user's accounts; the backlog's [#164](https://github.com/frostyard/frostmail/issues/164) |  |
 | P-956 | Mail.app's shortcuts with Ctrl for ⌘ | The keymap; ⌘1–9 favorites are Ctrl+1 and the modules | Have | `keymap.test.ts`, `Shortcuts.test.tsx`, `Undo.test.tsx` | `TestForOutsideTextFields`, `TestForInATextField` |
-| P-958 | The Help menu's search, which finds a menu command by name | The command palette, Ctrl+Shift+P, with each command's shortcut; a Commands button in the web build ([ui.md](ui.md#command-palette)) | Have | `keymap.palette.test.ts`, `CommandPalette.test.tsx`, `Palette.test.tsx`, `Palette.lodge.test.tsx` | `TestPaletteOpensWithBothKeysAndListsBuiltCommands`, `TestItemsNameAndDisable` |
+| P-958 | The Help menu's search, which finds a menu command by name | The command palette, Ctrl+Shift+P, with each command's shortcut ([ui.md](ui.md#command-palette)) | Have | `keymap.palette.test.ts`, `CommandPalette.test.tsx`, `Palette.test.tsx` | `TestPaletteOpensWithBothKeysAndListsBuiltCommands`, `TestItemsNameAndDisable` |
 | P-957 | Fonts and Colors, Viewing settings | Text size (Smaller to Largest) in the General pane, desktop app; the reason it is still Later: text size is built in the desktop app, and the font family, the fixed-width font and the colors come later ([#204](https://github.com/frostyard/frostmail/issues/204)) | Later | `TestSettingsTextSize` | `TestTextScaleAndZoomStyle`, `TestAdaptScalesTheFontAndKeepsTheTheme`, `TestAdaptMultipliesTheDesktopsTextScale`, `TestSummaryRowHeightFollowsTheTextSize`, `TestSummaryRowFollowsTheDesktopsTextScale`, `TestTextSizeScalesTheListAndTellsTheApp`, `TestReaderPageFollowsTheTextSize`, `TestTextSizeChangeEndsTheFind`, `TestGeneralTextSize`, `TestEveryWindowDrawsThroughSized`, `TestTextSizeScalesTheListAndThePage` |
 | P-959 | Exchange accounts (Exchange Web Services) | Microsoft accounts over IMAP, SMTP and Graph; personal accounts only | Out | Exchange Web Services is being retired, and ActiveSync is licensed ([ADR-0039](../adr/0039-microsoft-accounts-over-imap-smtp-and-graph.md)). Work and school Microsoft 365 accounts are Later ([plan 0010](../plans/0010-m7-microsoft-and-windows.md)) |  |
 | P-960 | POP accounts | | Later | The sync engine is IMAP; not needed by the user's accounts |  |

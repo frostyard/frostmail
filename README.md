@@ -9,9 +9,7 @@
 
 Frostmail is a desktop mail client for Linux, for people who
 want Mail.app's way of working without a GNOME or KDE look. It keeps your
-mail, contacts, calendars and tasks in a daemon on your machine. The
-installed desktop app connects only to that daemon. A separate
-[lodge](https://github.com/frostyard/lodge) build serves browsers.
+mail, contacts, calendars and tasks in a daemon on your Linux computer.
 
 **Status:** pre-release. The [roadmap](docs/plans/0002-roadmap.md) says what works and what comes next.
 
@@ -41,9 +39,7 @@ installed desktop app connects only to that daemon. A separate
   The earlier client, on MyGo and frostui, shipped up to `v0.10.0`.
   [Desktop design](docs/design/desktop.md)
 - **mailctl** is a command-line client of the same socket.
-- **Mail in lodge:** lodge serves the same client's web build, which the
-  `.deb` installs. [The app in Lodge](docs/design/app.md),
-  [M8](docs/plans/0011-m8-mail-in-lodge.md)
+
 
 ![The main window in the dark theme: unified inboxes for two accounts,
 flags, threads and an HTML itinerary in the reader](docs/images/main.png)
@@ -64,7 +60,7 @@ and once in the dark one, on made-up mail (`tools/uifixture/showcase`).
 ## Install
 
 Frostmail is on the [Frostyard Flatpak remote](https://github.com/frostyard/flatpak-index),
-with its own maild and mailctl inside; it needs no lodge. Add the remote and
+with its own maild and mailctl. Add the remote and
 Flathub (for the runtime) once, for your user, then install Frostmail and
 update it with `flatpak update`:
 
@@ -74,8 +70,7 @@ flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/fl
 flatpak install --user frostyard org.frostyard.Frostmail
 ```
 
-Other ways: each [release](https://github.com/frostyard/frostmail/releases)
-has `frostyard-maild`'s .deb for lodge's host. For a Linux desktop build
+For a Linux desktop build
 from source, see the Wails build below. If you used an unreleased Windows
 build, keep that install and use its matching `mailctl export` to back up
 your mail before switching. Exports contain secrets: keep them private.
@@ -123,9 +118,7 @@ make app-run        # nsl: maild plus the built app
 
 ### Try the Wails client
 
-The Wails client ([ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md), [plan 0020](docs/plans/0020-the-wails-client.md)) is the desktop app: a React UI in WebKitGTK, with a Go shell on Wails v3, in `cmd/frostmail-wails`. The Flatpak holds it as its app since `v0.13.0`, which also holds the NSGo client behind `FROSTMAIL_UI=nsgo`; a Flatpak built from `main` holds this client alone (plan 0020, After the phases). Lodge's mail app is this UI too, built in its Lodge mode ([ADR-0068](docs/adr/0068-serve-the-react-ui-as-lodges-mail-app.md), [plan 0021](docs/plans/0021-the-react-ui-in-lodge.md); built and not released): `make web-build`, then `make deb`, builds `frostyard-maild`'s `.deb` with it, and `make lodge-ui-app` stages it as `build/lodge-ui/apps/mail`, the Mail app directory of a test Lodge, where it uses the signed-in Lodge session. On Linux it needs GTK 4 and WebKitGTK 6.0 with their headers, which the nsl machine has: `make wails-build` builds `build/frostmail-wails`; start maild, then run it. `make wails-shot` runs it on made-up mail under Xvfb and takes pictures into `build/wails-shots`. [The Wails client](docs/design/desktop.md#the-wails-client) says how it works.
-
-The authenticated Firefox test of Lodge's mail app (`dev/lodge/ui-smoke.py`) is described in [the app in Lodge](docs/design/app.md#dev-and-test).
+The Wails client ([ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md), [plan 0020](docs/plans/0020-the-wails-client.md)) is the desktop app: a React UI in WebKitGTK, with a Go shell on Wails v3, in `cmd/frostmail-wails`. The Flatpak holds it as its app since `v0.13.0`, which also holds the NSGo client behind `FROSTMAIL_UI=nsgo`; a Flatpak built from `main` holds this client alone (plan 0020, After the phases). On Linux it needs GTK 4 and WebKitGTK 6.0 with their headers, which the nsl machine has: `make wails-build` builds `build/frostmail-wails`; start maild, then run it. `make wails-shot` runs it on made-up mail under Xvfb and takes pictures into `build/wails-shots`. [The Wails client](docs/design/desktop.md#the-wails-client) says how it works.
 
 ## Where to go next
 

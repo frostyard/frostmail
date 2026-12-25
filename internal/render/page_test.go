@@ -10,7 +10,7 @@ import (
 )
 
 // TestPageOfTheHostileCorpus wraps each hostile message in the reader's
-// page, as lodge's content route serves it (docs/specs/lodge-app.md), and
+// page and
 // checks that the page adds only its template to what the sanitizer let
 // through: a charset, a color scheme, links into new tabs and the page's
 // style, and no script, form or URL to load.

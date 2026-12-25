@@ -1,10 +1,10 @@
 // A request to open a message waits for a connected window (issue #149):
 // docs/design/desktop.md, One app instance.
-import { CodeNotConnected } from "@frostyard/lodge-client/rpc";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { useUI } from "../data/stores";
 import type { Client } from "../rpc/gen/api";
+import { CodeNotConnected } from "../rpc/session";
 
 /** What the shell says of a launch: a message's id, or the id with whether to reply. */
 type Launch = number | { message: number; reply?: boolean };

@@ -1119,7 +1119,7 @@ text an agent drafts:
 ## References
 
 - Implements: [specs/ui.md](../specs/ui.md) (the window's behaviour, which
-  this plan does not change), [design/app.md](../design/app.md)
+  this plan does not change), [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md)
 - [ADR-0061](../adr/0061-share-the-mail-client-with-nsgo.md),
   [ADR-0062](../adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md);
   [plan 0015](0015-mygo-desktop.md), The window and The Frostyard look

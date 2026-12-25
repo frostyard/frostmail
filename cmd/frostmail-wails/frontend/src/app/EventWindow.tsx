@@ -8,7 +8,6 @@ import { ScopeSheet } from "../features/calendar/ScopeSheet";
 import { ALERT, BUTTON, PRIMARY_BUTTON } from "../features/settings/labels";
 import { changedFields, draftOf, type EventDraft, newDraft, sendsInvitees, validate } from "../lib/eventDraft";
 import { withNotify } from "../lib/notify";
-import { closeFrameWindow } from "../lodge/frameWindow";
 import type { CalendarEvent, Client, EventScope } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
 import { CloseButton } from "../shell/WindowButtons";
@@ -69,7 +68,6 @@ function message(error: unknown): string {
 }
 
 function closeWindow(): void {
-  if (closeFrameWindow()) return;
   if (isDesktop()) void getCurrentWindow().close();
   else window.close();
 }

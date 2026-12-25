@@ -446,7 +446,7 @@ export class MockTransport implements Transport {
           "Content-Type: text/plain; charset=utf-8",
         ].join("\r\n");
         const source = { headers, text: `${headers}\r\n\r\n${m.text}`, truncated: false };
-        // As a maild serving lodge names the message on its content route.
+        // Match the local content URL shape used by the reader.
         return p.content === true ? { ...source, contentPath: `m/mockmac/${m.summary.id}/message.eml` } : source;
       }
       case "message.save":

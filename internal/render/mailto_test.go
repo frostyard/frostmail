@@ -7,9 +7,7 @@ import (
 	"testing"
 )
 
-// These cases come from frostui v0.4.0's mailtoCases and also exercise the
-// web app's openLink. Test the HTML sanitizer, since lodge-content opens
-// links directly without the app's click handler.
+// These sanitizer cases come from frostui v0.4.0's mailtoCases.
 func TestSanitizeMailtoFields(t *testing.T) {
 	data, err := os.ReadFile("testdata/mailto.json")
 	if err != nil {

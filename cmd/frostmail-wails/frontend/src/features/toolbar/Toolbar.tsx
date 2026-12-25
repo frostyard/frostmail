@@ -140,7 +140,7 @@ export interface ToolbarProps {
   narrow?: ToolbarNarrow;
   /** Minimize, Maximize and Close; only the desktop app's windows have them (default true). */
   windowControls?: boolean;
-  /** Draw the Commands button; the web build's (default false). */
+  /** Draw the optional Commands button (default false). */
   palette?: boolean;
   flagNames?: readonly string[];
   mode?: "mail" | "people" | "calendar" | "tasks";
@@ -222,10 +222,10 @@ interface ToolbarButtonProps {
 }
 
 /**
- * ToolbarButton is the toolbar's icon button where lodge-ui's IconButton
+ * ToolbarButton is the toolbar's icon button where the shared IconButton
  * does not fit: a menu button (aria-haspopup), a class of its own (a narrow
  * window's 44px touch bar and its 20px icons), or an icon node that
- * animates. The plain ones are lodge-ui's IconButton.
+ * animates. The plain ones use the shared IconButton.
  */
 function ToolbarButton(props: ToolbarButtonProps) {
   const { label, shortcut, icon, disabled, hasMenu, onClick, className } = props;

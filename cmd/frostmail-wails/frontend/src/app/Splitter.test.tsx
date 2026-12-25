@@ -1,4 +1,4 @@
-// The pane splitters (docs/specs/ui.md, Layout: Panes): lodge-ui's Splitter,
+// The pane splitters (docs/specs/ui.md, Layout: Panes): the shared Splitter,
 // which resizes a pane with the pointer and with the arrow keys, and
 // reports the pane's share of the window.
 import { fireEvent, render, screen } from "@testing-library/react";

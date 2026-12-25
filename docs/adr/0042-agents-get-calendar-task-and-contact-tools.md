@@ -1,12 +1,12 @@
 # 0042 — Agents get calendar, task and contact tools
 
-- **Status:** Accepted (2026-10-21)
+- **Status:** Superseded by [0076](0076-remove-the-server-build.md)
 - **Date:** 2026-10-19
 
 ## Context
 
 `/mcp/mail` serves agents the user's mail and nothing else
-([specs/lodge-app.md](../specs/lodge-app.md#mcp),
+([specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#mcp),
 [plan 0011](../plans/0011-m8-mail-in-lodge.md)'s Phase 5):
 
 - the read tools come with every scope;
@@ -122,7 +122,7 @@ The PIM data is not all the user's own words:
 - **Every answer carries the data notice,** which now names calendar,
   tasks and contacts as well as mail.
 - **Every list and text has a limit,** each tested at its value and one
-  past it ([specs/lodge-app.md](../specs/lodge-app.md#calendar-tasks-and-contacts)).
+  past it ([specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#calendar-tasks-and-contacts)).
 
 ## Consequences
 
@@ -171,7 +171,7 @@ The PIM data is not all the user's own words:
 
 ## References
 
-- Shapes: [specs/lodge-app.md](../specs/lodge-app.md#calendar-tasks-and-contacts), [plan 0012](../plans/0012-calendar-tasks-and-contacts-for-agents.md)
+- Shapes: [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#calendar-tasks-and-contacts), [plan 0012](../plans/0012-calendar-tasks-and-contacts-for-agents.md)
 - Builds on: [ADR-0041](0041-maild-runs-as-a-lodge-app.md), [ADR-0017](0017-sync-contacts-calendars-and-tasks.md), [ADR-0025](0025-maild-keeps-send-later-remind-me-and-undo-send.md), [ADR-0028](0028-mute-and-block-in-maild-undo-in-the-app.md)
 - Related: [ADR-0019](0019-answer-invitations-through-the-server.md), [ADR-0034](0034-invite-from-the-organizers-copy-and-ask-before-telling-invitees.md), [ADR-0035](0035-invite-through-the-providers-scheduling.md), [ADR-0016](0016-sync-a-window-of-recent-mail.md), [ADR-0023](0023-one-condition-language-for-smart-mailboxes-and-rules.md)
 - lodge: [ADR-0006](https://github.com/frostyard/lodge/blob/main/docs/adr/0006-agents-reach-each-app-through-its-own-mcp-endpoint.md), [ADR-0014](https://github.com/frostyard/lodge/blob/main/docs/adr/0014-agents-on-lodges-host-use-a-local-agent-socket.md)

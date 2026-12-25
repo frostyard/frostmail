@@ -505,7 +505,7 @@ record of 2026-11-26.
   Read side by side in the code, the React app's (its paths below are
   under `app/src/`, as on main at `29e5865f`) and the NSGo client's
   (`cmd/frostmail-nsgo`), against
-  [lodge-app.md's web build](../specs/lodge-app.md#the-web-build) as it was.
+  [lodge-app.md's web build](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#the-web-build) as it was.
   None of these was built with the switch; the first 3 are the ones a
   person would miss most. Items 1 and 2 are built since (2026-11-30,
   below).
@@ -621,7 +621,7 @@ record of 2026-11-26.
   the loader in `app/` (`index.html`, `src/nsgo-lodge.ts`) with Vite, into
   `build/web`, which `make deb` installs; `make nsgo-lodge-app` stages the
   same output for the smoke test and CI's NSGo job, so no workflow
-  changes ([design/app.md](../design/app.md)). The React app, its tests
+  changes ([design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md)). The React app, its tests
   and its dependencies are gone from `app/`, which keeps the loader,
   `src/permalink.ts` and its test, on `@frostyard/lodge-client`; `rpcgen`
   writes no TypeScript client. `packaging/deb-check.py` gains `--glob`,
@@ -654,7 +654,7 @@ record of 2026-11-26.
     browser but headless Firefox, a real Lodge host, and CI.
 - **On the owner's Lodge (2026-11-26), a fault the smoke missed.** main's
   snapshot (`0.0.0-28b886a9-snapshot`) was put on the owner's Lodge host,
-  over maild 0.7.0, by hand ([specs/lodge-app.md](../specs/lodge-app.md),
+  over maild 0.7.0, by hand ([specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md),
   Hand deploy). The list drew his 3 accounts, and Archive worked, but
   **a click on a row opened nothing** (the owner's report). The smoke
   had opened its row with `element.click()`; with a WebDriver mouse
@@ -746,4 +746,4 @@ Lodge serves its React app ([Phase 5](#phase-5--frostnotes-xl)).
 - Decisions it changes: [ADR-0054](../adr/0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md),
   [ADR-0061](../adr/0061-share-the-mail-client-with-nsgo.md),
   [ADR-0062](../adr/0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md)
-- Implements: [design/app.md](../design/app.md), [specs/ui.md](../specs/ui.md)
+- Implements: [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md), [specs/ui.md](../specs/ui.md)

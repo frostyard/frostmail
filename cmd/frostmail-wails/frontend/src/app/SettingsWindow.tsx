@@ -22,7 +22,6 @@ import { ServicesSection } from "../features/settings/ServicesSection";
 import { SettingsSearch } from "../features/settings/SettingsSearch";
 import { type SnippetChange, SnippetsPane } from "../features/settings/SnippetsPane";
 import { locateSetting } from "../features/settings/settingsIndex";
-import { closeFrameWindow } from "../lodge/frameWindow";
 import type {
   Account,
   AccountUpdateParams,
@@ -127,7 +126,6 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
     };
   }, [setPane]);
   const close = () => {
-    if (closeFrameWindow()) return;
     if (isDesktop()) void getCurrentWindow().close();
     else window.close();
   };

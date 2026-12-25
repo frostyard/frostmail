@@ -1100,7 +1100,7 @@ An agent's scope must grant `write`.
 
 ### `draft.image`
 
-Name an existing cached image referenced by an img src in the saved draft. Never fetches remote content. The path is relative to the parts cache; only regular image files within that cache and the renderer's size limit are admitted. On Lodge, contentPath names its signed route.
+Name an existing cached image referenced by an img src in the saved draft. Never fetches remote content. The path is relative to the parts cache; only regular image files within that cache and the renderer's size limit are admitted.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1161,7 +1161,7 @@ Callers of this method: `local`.
 
 ### `draft.attachData`
 
-Attach a file by its bytes, for a client that cannot name a path on maild's machine, such as a browser through lodge: in chunks, in order. The first chunk (offset 0, without uploadId) starts an upload of size bytes named filename; each later one names the upload and the offset it continues at. The chunk that completes size attaches the file as draft.attach does, and the result carries it. maild checks the name and the size, names the type from the name and the bytes, and discards an upload its connection leaves unfinished, or that sends nothing for 10 minutes.
+Attach a file by its bytes, for a client that cannot name a path on maild's filesystem, such as in the Flatpak: in chunks, in order. The first chunk (offset 0, without uploadId) starts an upload of size bytes named filename; each later one names the upload and the offset it continues at. The chunk that completes size attaches the file as draft.attach does, and the result carries it. maild checks the name and the size, names the type from the name and the bytes, and discards an upload its connection leaves unfinished, or that sends nothing for 10 minutes.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1572,7 +1572,7 @@ Callers of this method: `local`, `session`, `agent`.
 
 ### `message.byMessageId`
 
-The message a Message-ID names, for lodge's permanent route /message/<Message-ID> (docs/specs/lodge-app.md): among the stored messages with that Message-ID, one in an inbox, else one in neither Trash nor Junk, else any; the earliest stored of those. notFound when none is.
+The message a Message-ID names: among the stored messages with that Message-ID, one in an inbox, else one in neither Trash nor Junk, else any; the earliest stored of those. notFound when none is.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1589,7 +1589,7 @@ A message prepared for the reader, fetching it first if it is not stored locally
 | --- | --- | --- |
 | `id` | `int` |  |
 | `remote` | `bool` (optional) | True requests a one-time load unless the sender is set to never. False suppresses loading. When omitted, only always enables loading, subject to sender checks. |
-| `content` | `bool` (optional) | Also keep the reader's page for maild's lodge content route, and name it in contentPath. |
+| `content` | `bool` (optional) | Reserved; the local daemon ignores it. |
 
 Result: `Rendering`.
 Errors: `notFound`, `unavailable`.
@@ -1672,12 +1672,12 @@ Errors: `notFound`.
 
 ### `message.source`
 
-Raw Source and All Headers: the message as the server holds it, fetched first when it is not stored. Bytes that are not UTF-8 show as U+FFFD. With content, also the message's path on maild's lodge content route, for Save As by download.
+Raw Source and All Headers: the message as the server holds it, fetched first when it is not stored. Bytes that are not UTF-8 show as U+FFFD.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | `int` |  |
-| `content` | `bool` (optional) | Also name the whole message on maild's lodge content route, in contentPath. |
+| `content` | `bool` (optional) | Reserved; the local daemon ignores it. |
 
 Result: `MessageSource`.
 Errors: `notFound`, `unavailable`.
@@ -1758,7 +1758,7 @@ An agent's scope must grant `write`.
 
 ### Event `message.announced` (transient)
 
-New mail and fired Remind Me reminders to announce, sent live to every connected client when maild has no desktop to notify on (no session bus, as behind lodge, docs/specs/lodge-app.md); each client shows the notes itself. Never replayed.
+New mail and fired Remind Me reminders to announce, sent live to every connected client when maild has no desktop to notify on (no session bus); each client can show the notes itself. Never replayed.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1881,7 +1881,7 @@ A message as the server holds it.
 | `headers` | `string` | The header section, up to the blank line. |
 | `text` | `string` | The whole message, at most 2 MB of it. |
 | `truncated` | `bool` | The message is longer than text. |
-| `contentPath` | `string` (optional) | With source's content, on a maild serving lodge: the whole message on maild's content route, as m/<mac>/<blob>/<name>.eml, which downloads with ?download=1 (docs/specs/lodge-app.md). |
+| `contentPath` | `string` (optional) | Reserved; not returned by the local daemon. |
 
 ### Type `Message`
 
@@ -1922,7 +1922,7 @@ A message prepared for the reader.
 | `remote` | `int` | Remote resources left out: not requested, or requested and failed. |
 | `trackers` | `int` | Tracking images removed; they are never loaded. |
 | `remoteImagePolicy` | `RemoteImagePolicy` (optional) | The sender's choice, including default, when the message has non-tracking remote images and a sender address. |
-| `contentPath` | `string` (optional) | With render's content, on a maild serving lodge: the reader's whole page on maild's content route, as r/<token>.html (docs/specs/lodge-app.md). Absent for a message without HTML. |
+| `contentPath` | `string` (optional) | Reserved; not returned by the local daemon. |
 
 ### Type `PartFile`
 
@@ -1934,7 +1934,7 @@ A message part or draft image in the parts cache.
 | `contentType` | `string` | Lowercase type/subtype. |
 | `filename` | `string` | A safe file name: the part's, or one made from its type. |
 | `size` | `int` | Decoded size in bytes. |
-| `contentPath` | `string` (optional) | On a maild serving lodge: the part on maild's content route, as p/<mac>/<path> (docs/specs/lodge-app.md). |
+| `contentPath` | `string` (optional) | Reserved; not returned by the local daemon. |
 
 ### Type `FlagChanges`
 
@@ -2418,7 +2418,7 @@ Errors: `protocolMismatch`.
 
 ### `rpc.ping`
 
-Do nothing; a web client calls it at least every 30 s while visible, so lodge keeps its session.
+Confirm the connection is still live without changing anything.
 
 No params.
 
@@ -2426,7 +2426,7 @@ Result: none (`null`).
 
 ### `rpc.shutdown`
 
-Stop maild as SIGTERM does: it answers, finishes the work in hand, releases the data directory's lock and exits 0. The Flatpak's app and launcher call it to leave local mode and to replace an older build (ADR-0046).
+Stop maild as SIGTERM does: it answers, finishes the work in hand, releases the data directory's lock and exits 0. The Flatpak launcher calls it to replace an older build (ADR-0046).
 
 No params.
 
@@ -2442,20 +2442,20 @@ Server identity, the negotiated protocol, and who the connection serves.
 | `protocol` | `int` | Protocol major version the server speaks. |
 | `server` | `string` | Server name and version, for logs. |
 | `caller` | `CallerKind` (optional) | The connection's caller; absent from a maild older than callers, which serves local only. |
-| `login` | `string` (optional) | A session's tailnet login, from lodge. |
-| `nodeName` | `string` (optional) | A session's tailnet node name, from lodge. |
-| `displayName` | `string` (optional) | A session's display name, when lodge has one. |
+| `login` | `string` (optional) | Reserved; not returned by the local daemon. |
+| `nodeName` | `string` (optional) | Reserved; not returned by the local daemon. |
+| `displayName` | `string` (optional) | Reserved; not returned by the local daemon. |
 | `build` | `string` (optional) | The Flatpak build this maild runs from: the app-commit of its instance, which differs for every build, even of one version. Absent outside the Flatpak (ADR-0046). |
 
 ### Enum `CallerKind`
 
-Who a connection serves (docs/specs/lodge-app.md). A method a connection's caller may not use answers methodNotFound.
+The local daemon serves only the local caller. The other values are reserved.
 
 | Value | Meaning |
 | --- | --- |
 | `local` | maild's private socket: mailctl, and the app on the same machine. |
-| `session` | A browser session through lodge's /app/mail/api. |
-| `agent` | An MCP session through lodge's /mcp/mail. |
+| `session` | Reserved (former browser caller). |
+| `agent` | Reserved (former agent caller). |
 
 ## rule
 
@@ -3042,7 +3042,7 @@ Callers of this method: `local`, `session`, `agent`.
 
 ### `thread.awaitingReply`
 
-Conversations waiting on the user (docs/specs/lodge-app.md, Calendar, tasks and contacts): those whose newest message, leaving out drafts and messages only in Drafts, Trash or Junk, is from someone else to one of its account's identities in To, from no list or no-reply sender, not answered, muted or blocked, in an inbox, and dated between withinDays and waitingDays ago.
+Conversations waiting on the user: those whose newest message, leaving out drafts and messages only in Drafts, Trash or Junk, is from someone else to one of its account's identities in To, from no list or no-reply sender, not answered, muted or blocked, in an inbox, and dated between withinDays and waitingDays ago.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

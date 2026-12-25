@@ -94,7 +94,7 @@ ADR-0054's choice of MyGo and frostui for the desktop.
 ## References
 
 - Shapes: [plan 0017](../plans/0017-nsgo-as-the-only-client.md),
-  [design/app.md](../design/app.md), [specs/ui.md](../specs/ui.md)
+  [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md), [specs/ui.md](../specs/ui.md)
 - Builds on: [ADR-0061](0061-share-the-mail-client-with-nsgo.md),
   [ADR-0062](0062-give-the-nsgo-client-the-frostyard-look-from-the-shared-kit.md)
 - Supersedes: [ADR-0054](0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md)

@@ -148,7 +148,7 @@ export function MessageHeader(props: MessageHeaderProps) {
 export interface AttachmentStripProps {
   parts: Part[];
   onOpen: (part: Part) => void;
-  /** Saves a part to a file, where the reader offers it: a download in lodge, a file the user chooses in the desktop app. */
+  /** Saves a part to a file, where the reader offers it: to a destination the user chooses. */
   onSave?: (part: Part) => void;
   /** In the desktop app: a small picture of an image part, as a data: URL. */
   thumbnail?: (part: Part) => Promise<string>;

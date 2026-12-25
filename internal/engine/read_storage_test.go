@@ -44,17 +44,6 @@ func (c *countingSync) FetchDisplay(context.Context, int64) (string, error) {
 	return "", errors.New("the server is unreachable in this test")
 }
 
-// namedContent is lodge's content route: it names the page, part and source
-// paths a client would get.
-type namedContent struct{}
-
-func (namedContent) KeepPage([]byte) string           { return "page/1" }
-func (namedContent) PartPath(rel string) string       { return "parts/" + rel }
-func (namedContent) SourcePath(_, name string) string { return "source/" + name }
-
-// TestReadReportsAStorageFault: a blob store that cannot stat a message's
-// stored body is a storage error from message.body, message.source and
-// message.render, never "cannot be fetched now", and it starts no fetch.
 func TestReadReportsAStorageFault(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a directory whatever its mode")
@@ -100,7 +89,7 @@ func TestReadReportsAStorageFault(t *testing.T) {
 		t.Fatal(err)
 	}
 	sync := &countingSync{}
-	msgs := New(Deps{DB: db, Blobs: blobs, Sync: sync, Content: namedContent{},
+	msgs := New(Deps{DB: db, Blobs: blobs, Sync: sync,
 		Render: &render.Renderer{Parts: &render.PartsCache{Root: filepath.Join(dir, "parts")}}}).Messages()
 	content := true
 
@@ -109,8 +98,8 @@ func TestReadReportsAStorageFault(t *testing.T) {
 		t.Fatalf("body = %+v, %v; want the stored text", got, err)
 	}
 	src, err := msgs.Source(ctx, &api.MessageSourceParams{ID: stored, Content: &content})
-	if err != nil || src.ContentPath == nil || *src.ContentPath != "source/Unreadable.eml" {
-		t.Fatalf("source = %+v, %v; want its content path", src, err)
+	if err != nil || src.ContentPath != nil {
+		t.Fatalf("source = %+v, %v; want local source without a server content path", src, err)
 	}
 
 	// A directory the user may not search makes the blob's stat fail with

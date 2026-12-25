@@ -1,4 +1,4 @@
-// The connection to maild and the stores it feeds (docs/design/app.md, Data).
+// The connection to maild and the stores it feeds (docs/design/desktop.md, The Wails client).
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 import { Client, type Event, PROTOCOL } from "../rpc/gen/api";

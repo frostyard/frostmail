@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-24",
+  "scope": "Frostmail local-only Flatpak startup and import",
+  "correction": "A launcher preflight timeout is not a refusal. Keep the locked daemon check, and test CLI refusal through the import command with a valid export.",
+  "evidence": "Review of aab51c31: a slow probe suppressed local startup; removing the import refusal did not fail existing tests. The smoke test delays only the probe, and TestImportRefusesLegacyServerSelection checks recovery and unchanged state.",
+  "promoted_to": "packaging/flatpak/smoke-test.sh"
+}

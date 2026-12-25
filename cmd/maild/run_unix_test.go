@@ -165,15 +165,14 @@ func TestSecondMaildOnTheDataDirExits(t *testing.T) {
 	}
 }
 
-// With app.json naming lodge, a Flatpak's maild takes the lock, reads the
-// mode, releases the lock and exits 0 before the database opens or the
-// socket is made. maild never writes app.json.
-func TestFlatpakMaildExitsWhenAppJSONNamesLodge(t *testing.T) {
+// A legacy server selection must refuse Flatpak startup before opening
+// the database or creating the socket, and leave the file intact.
+func TestFlatpakMaildRefusesLegacyServerSelection(t *testing.T) {
 	sb := newSandbox(t, true)
 	const appJSON = `{"lodge":"https://lodge.example.ts.net","other":true}`
 	sb.writeAppJSON(t, appJSON)
-	if err := run(t.Context(), nil); err != nil {
-		t.Fatalf("run = %v; want nil (exit 0)", err)
+	if err := run(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "server mode was removed") {
+		t.Fatalf("run = %v; want the legacy server message", err)
 	}
 	sb.noDatabase(t)
 	sb.release(t)
@@ -199,7 +198,7 @@ func TestFlatpakMaildStopsOnMalformedAppJSON(t *testing.T) {
 }
 
 // Outside the Flatpak, app.json is not read: a maild on the host serves
-// whatever it says (the host's maild is lodge's, or the owner's own).
+// regardless of the desktop’s legacy config.
 func TestHostMaildIgnoresAppJSON(t *testing.T) {
 	sb := newSandbox(t, false)
 	sb.writeAppJSON(t, `{"lodge":"https://lodge.example.ts.net"}`)
@@ -216,24 +215,24 @@ func TestHostMaildIgnoresAppJSON(t *testing.T) {
 	}
 }
 
-// -mode and -build run without the lock, the data directory or the socket.
-func TestModeAndBuildFlags(t *testing.T) {
+// The read-only checks run without the lock, the data directory or the socket.
+func TestConfigAndBuildFlags(t *testing.T) {
 	sb := newSandbox(t, false)
 	sb.writeAppJSON(t, `{"lodge":"https://l.example"}`)
-	for _, args := range [][]string{{"-mode"}, {"-build"}} {
+	for _, args := range [][]string{{"-build"}} {
 		if err := run(t.Context(), args); err != nil {
 			t.Fatalf("run %v = %v", args, err)
 		}
 	}
-	if err := run(t.Context(), []string{"-mode", "-build"}); err == nil {
-		t.Fatal("-mode with -build: want an error")
+	if err := run(t.Context(), []string{"-check-desktop-config"}); err == nil || !strings.Contains(err.Error(), "server mode was removed") {
+		t.Fatalf("expected legacy config rejection, got %v", err)
 	}
 	if _, err := os.Stat(sb.data); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the data directory = %v; want none made", err)
 	}
 	sb.writeAppJSON(t, `nope`)
-	if err := run(t.Context(), []string{"-mode"}); err == nil || !strings.Contains(err.Error(), "app.json") {
-		t.Fatalf("-mode with a malformed file = %v; want an error naming it", err)
+	if err := run(t.Context(), []string{"-check-desktop-config"}); err == nil || !strings.Contains(err.Error(), "app.json") {
+		t.Fatalf("config check with a malformed file = %v; want an error naming it", err)
 	}
 	if err := os.Remove(sb.info); err != nil {
 		t.Fatal(err)

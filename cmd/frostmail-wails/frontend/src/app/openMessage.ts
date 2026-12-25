@@ -4,9 +4,10 @@
 // (docs/design/desktop.md, One app instance). The first launch asks for its
 // request once; later launches arrive as the open-message event, whose
 // payload is the message's id, or the id with reply set.
-import { CodeNotConnected } from "@frostyard/lodge-client/rpc";
+
 import { useMail, useUI } from "../data/stores";
 import type { Client, MessageSummary } from "../rpc/gen/api";
+import { CodeNotConnected } from "../rpc/session";
 import { RPCError } from "../rpc/transport";
 import { invoke, isDesktop } from "../shell/core";
 import { listen } from "../shell/event";

@@ -1,6 +1,7 @@
 # 0048 — Tag each release on its tested candidate's commit
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by
+  [0076](0076-remove-the-server-build.md) for the server package; the Flatpak release gate remains
 - **Date:** 2026-10-29
 
 ## Context
@@ -63,7 +64,7 @@ never a later one.
 
 - Shapes: [plan 0013](../plans/0013-m6-the-standalone-desktop-flatpak.md)
   (Phase 10), [design/desktop.md](../design/desktop.md),
-  [specs/lodge-app.md](../specs/lodge-app.md) (Release)
+  [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md) (Release)
 - Builds on: [ADR-0046](0046-the-desktop-flatpak-carries-its-own-maild.md),
   [ADR-0045](0045-the-desktop-app-builds-as-a-flatpak-in-ci.md),
   [core ADR-0012](https://github.com/frostyard/core/blob/main/docs/adr/0012-svu-versioning-and-rolling-dev-prerelease.md)

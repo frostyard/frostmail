@@ -8,8 +8,7 @@ const pageStyle = `html{color-scheme:light}` +
 	`body{margin:0;padding:20px;background:#fff;color:#000;font:14px/1.45 "Inter Variable",system-ui,sans-serif;overflow-wrap:anywhere}` +
 	`img{max-width:100%;height:auto}`
 
-// Page wraps a rendering's sanitized HTML in the reader's whole page, for
-// lodge's content route (docs/specs/lodge-app.md). Every link targets a new
+// Page wraps sanitized HTML in the reader's page template. Every link targets a new
 // tab: the sanitizer drops base and target from messages (ADR-0036).
 func Page(html string) []byte {
 	var b strings.Builder

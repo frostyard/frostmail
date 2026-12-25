@@ -1,7 +1,7 @@
 // How the desktop draws a window, as far as the app's own title bars follow
 // it (cmd/frostmail-wails, chrome.go): which window buttons a title bar has,
 // the desktop's accent color, and what a double click on a title bar does.
-// A browser, lodge's frame and the tests have none of it and keep the
+// Without the native shell, keep the
 // defaults: the three buttons and the app's own accent.
 import { create } from "zustand";
 

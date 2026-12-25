@@ -12,8 +12,7 @@ the conventions for measurements and shortcuts are those of the reader UI
 
 In a narrow window ([ui.md](ui.md#narrow-windows-m8)) the toolbar's
 buttons are 44 × 44 targets. Minimize and Maximize are the desktop app's
-alone; the web build's Compose has Close only, which returns to the main
-window.
+alone.
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
@@ -168,9 +167,6 @@ window.
   (every recipient field, also in Redirect and the event editor's
   invitees) and the link bar's URL are never checked
   (`spellcheck="false"`): addresses and URLs are not words.
-- In the lodge web build, the browser checks
-  the fields that the attributes allow, in the languages the browser or the
-  system names.
 - WebKitGTK on Linux checks nothing until the app turns it on: the shell
   turns spell checking on in the web context of every window it builds
   and sets the languages
@@ -301,9 +297,7 @@ Named pieces of text kept by maild
 - Attach Files (Ctrl+Shift+A) opens the system file dialog; files dropped
   anywhere on the window are attached as well. Each file shows as being
   attached until maild has stored it.
-- The separate browser build uploads in chunks (`draft.attachData`,
-  `lib/upload.ts`; [lodge-app.md](lodge-app.md#attaching-by-bytes)).
-- The Flatpak also uploads file bytes in chunks: its maild
+- The Flatpak sends file bytes in chunks (`draft.attachData`, `lib/upload.ts`): its maild
   cannot read the paths the window sees outside the sandbox. Attach Files
   clicks the webview's own file input, whose chooser goes through the file
   chooser portal, and drops reach the webview as files (`open_compose`
@@ -363,4 +357,4 @@ Named pieces of text kept by maild
 - Rationale: [ADR-0010](../adr/0010-compose-and-send.md),
   [ADR-0009](../adr/0009-ui-architecture.md)
 - Context: [design/send.md](../design/send.md),
-  [design/app.md](../design/app.md), [ui.md](ui.md)
+  [desktop design](../design/desktop.md#app-windows), [ui.md](ui.md)

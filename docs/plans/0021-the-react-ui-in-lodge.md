@@ -463,8 +463,8 @@ another set as the answers, Brian said: **"Row A only"**.
 - The browser test has no CI run, as `dev/lodge/nsgo-smoke.py` has none:
   it needs Lodge's tools, a geckodriver and a Firefox. It runs by hand,
   as `make lodge-ui-smoke` (Open questions holds Phase 1's answer).
-- [specs/lodge-app.md](../specs/lodge-app.md#the-web-build) and
-  [design/app.md](../design/app.md) describe the React build.
+- [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#the-web-build) and
+  [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md) describe the React build.
   `.github/risk-paths.json` and `.github/dependabot.yml` follow the files
   that moved.
 - **Done when:**
@@ -721,7 +721,7 @@ the 8 observations of the switch's record (attended 0.9 s after the
 return).
 
 **The install,** by hand, as the host's unit is in `/etc`
-([specs/lodge-app.md](../specs/lodge-app.md), Hand deploy, the first
+([specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md), Hand deploy, the first
 case), at 17:40 UTC: the `.deb`'s `maild`, `mailctl` and app directory
 took the place of the installed ones, and `/etc` was left as it is.
 maild was stopped for 17 s. Before it the host had maild
@@ -921,8 +921,8 @@ were (234 MB). The archive of the first install is still there.
 ## References
 
 - Implements: [ADR-0068](../adr/0068-serve-the-react-ui-as-lodges-mail-app.md),
-  [specs/lodge-app.md](../specs/lodge-app.md#the-web-build),
-  [design/app.md](../design/app.md)
+  [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md#the-web-build),
+  [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md)
 - Follows: [plan 0020](0020-the-wails-client.md),
   [plan 0017](0017-nsgo-as-the-only-client.md) (Phase 3.5),
   [plan 0011](0011-m8-mail-in-lodge.md)

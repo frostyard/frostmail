@@ -26,7 +26,7 @@ What the app can reach:
   for the user.
 - In lodge's web build, an HTML body loads from lodge's content origin in
   a frame with no same-origin access
-  ([specs/lodge-app.md](../specs/lodge-app.md)): the app cannot search it.
+  ([specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md)): the app cannot search it.
   The browser's own find (Ctrl+F) searches the whole page, frames too.
 - A conversation shows several messages at once, some collapsed
   ([specs/ui.md](../specs/ui.md#reader)).

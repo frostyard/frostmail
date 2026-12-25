@@ -8,11 +8,8 @@ import (
 	"strings"
 )
 
-// Scope is what an agent's MCP token lets it reach (docs/specs/lodge-app.md,
-// /mcp): every account, or the accounts named, to read, and with ;write and
-// ;send to change and to send. Lodge passes it in Lodge-Scope without
-// reading it; maild's router admits the methods it covers (schema/rpc's
-// scope), and the engine the accounts it names, on the agent's connection.
+// Scope is the retained RPC authorization type for account restrictions
+// and write or send permissions. Local callers do not use it.
 type Scope struct {
 	// All is account=*: every account, those added later included.
 	All bool

@@ -1,4 +1,4 @@
-// Saving attachments, where the reader offers it (lodge's web build).
+// Saving attachments when the reader offers the action.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 

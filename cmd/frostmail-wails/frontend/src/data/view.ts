@@ -1,4 +1,4 @@
-// ViewModel: one maild view as the list sees it (docs/design/app.md, Data).
+// ViewModel: one maild view as the list sees it (docs/design/desktop.md, Live mail views).
 import {
   type Client,
   ErrorCode,
@@ -172,7 +172,7 @@ export class ViewModel {
         return await this.client.view.range({ ...params, live: true });
       } catch (err) {
         if (!(err instanceof RPCError) || err.code !== ErrorCode.invalidParams) throw err;
-        // An older Lodge maild rejects the new optional parameter.
+        // An older maild rejects the new optional parameter.
         this.legacy = true;
       }
     }

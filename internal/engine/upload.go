@@ -18,7 +18,7 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
-// draft.attachData (docs/specs/lodge-app.md, Methods and callers): a file
+// draft.attachData: a file
 // sent as bytes, for a client that cannot name a path on maild's machine.
 // The chunks go to a private temporary file, which becomes a blob and an
 // attachment when the last one is in. An upload belongs to the connection

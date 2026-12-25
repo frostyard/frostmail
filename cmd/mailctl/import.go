@@ -40,11 +40,8 @@ const (
 	// again after the import: its own start waits about 10 s for maild.
 	importStartWait = 60 * time.Second
 	// flatpakLauncher is the Flatpak's launcher, whose --start-maild starts
-	// maild for local imports.
+	// the local daemon without opening a window.
 	flatpakLauncher = "/app/bin/frostmail"
-	// lodgeNote is what an import says in lodge mode, whose maild is
-	// elsewhere: it starts nothing, and it changes no mode.
-	lodgeNote = `This configuration still selects a retired server. The imported accounts stay on this computer. Move app.json aside and reopen Frostmail to use local mail.`
 )
 
 // newImportCmd builds import: place an export in this build's empty store.
@@ -69,13 +66,14 @@ DIR holds the secrets in plain text (secrets.json): remove it once the
 accounts sync. In the Flatpak, import starts maild again with the imported
 accounts, through the launcher (/app/bin/frostmail --start-maild), so open
 windows reconnect; elsewhere, open Frostmail to start maild. An import that
-fails after it stopped maild starts it again too. With a legacy server
-selection, import does not start maild or change app.json. Move app.json
-aside and reopen Frostmail to use the imported local mail.`,
+fails after it stopped maild starts it again too.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if clix.DryRun {
 				return errors.New("import changes the store, so it has no dry run: use export --check DIR")
+			}
+			if err := config.CheckLocalDesktop(os.Getenv); err != nil {
+				return err
 			}
 			return runImport(cmd.Context(), cmd.OutOrStdout(), opts, args[0], importLockWait, maildStartFor(os.Getenv))
 		},
@@ -93,26 +91,12 @@ func runImport(ctx context.Context, w io.Writer, opts *rootOptions, dir string, 
 // window that was open reconnects. It is nil where nothing starts maild.
 type startMaildFunc func(ctx context.Context) error
 
-// maildStart says how an import starts maild again on this machine.
-type maildStart struct {
-	// start starts maild again: nil on the host, whose service manager does,
-	// and in lodge mode, whose maild runs elsewhere.
-	start startMaildFunc
-	// lodge means the retired setting is present; do not start the local daemon.
-	lodge bool
-}
+// maildStart says how an import starts the local daemon again.
+type maildStart struct{ start startMaildFunc }
 
-// maildStartFor is the start and the mode of this machine: the Flatpak's
-// launcher, and nothing on the host. Lodge mode starts nothing, because the
-// launcher's --start-maild starts no maild there. A mode that cannot be read
-// counts as local, as in the launcher.
 func maildStartFor(getenv func(string) string) maildStart {
-	lodge := false
-	if mode, err := config.AppMode(getenv); err == nil {
-		lodge = mode == config.ModeLodge
-	}
-	if lodge || !config.InFlatpak(getenv) {
-		return maildStart{lodge: lodge}
+	if !config.InFlatpak(getenv) {
+		return maildStart{}
 	}
 	return maildStart{start: startFlatpakMaild}
 }
@@ -289,12 +273,9 @@ func importInto(ctx context.Context, w io.Writer, opts *rootOptions, dir string,
 	}
 	fmt.Fprintf(w, "%s holds the secrets in plain text (secrets.json): remove it once the accounts sync.\n", dir)
 	// maild starts on the imported accounts now, where this machine has a
-	// launcher to start it with: an open window reconnects by itself. Lodge
-	// mode starts nothing, and says where the imported mail waits.
-	switch {
-	case start.lodge:
-		fmt.Fprintln(w, lodgeNote)
-	case start.start == nil:
+	// launcher to start it with: an open window reconnects by itself.
+	switch start.start {
+	case nil:
 		fmt.Fprintln(w, "Open Frostmail to start maild with the imported accounts.")
 	default:
 		if err := start.start(ctx); err != nil {

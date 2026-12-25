@@ -74,8 +74,8 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
 - **Before the copy:** `draft.unsaved` lists the drafts no stored message
   of their account holds (by Message-ID) and the Outbox does not hold.
   The Drafts list shows them, marked Not Saved, until their copy arrives
-  ([ui.md](../specs/ui.md#message-list)), so a draft made with sync off,
-  offline, or by an agent through `/mcp/mail` is never out of sight.
+  ([ui.md](../specs/ui.md#message-list)), so a draft made offline or
+  with sync off stays visible.
 - `draft.open` on a message (normally in Drafts) returns the draft with the
   same Message-ID if there is one; otherwise it parses the message into a
   new draft (recipients including Bcc, subject, HTML or text body,
@@ -233,8 +233,7 @@ case-insensitively, ranked by `count` and then `last_seen`.
 ## Compose windows
 
 - The main window opens a compose window for the draft (an existing window
-  for that draft is focused instead); in lodge's web app, the route
-  `/compose/<draftId>` ([specs/lodge-app.md](../specs/lodge-app.md)).
+  for that draft is focused instead).
 - The compose UI: identity menu (when the account has several), To, Cc and
   Bcc fields with address tokens and suggestions, subject, a TipTap editor
   with a formatting bar, an attachment strip, Send, and close (which keeps the

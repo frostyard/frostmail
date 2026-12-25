@@ -147,7 +147,7 @@ not decide.
 
 - Shapes: [plan 0020](../plans/0020-the-wails-client.md),
   [design/desktop.md](../design/desktop.md#the-wails-client),
-  [design/app.md](../design/app.md), [specs/ui.md](../specs/ui.md)
+  [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md), [specs/ui.md](../specs/ui.md)
 - Builds on: [ADR-0002](0002-daemon-and-thin-clients.md),
   [ADR-0005](0005-html-mail-rendering.md),
   [ADR-0009](0009-ui-architecture.md),

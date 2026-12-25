@@ -72,7 +72,7 @@ describe("Save As in the desktop app", () => {
     expect(calls("message.source")).toEqual([]);
   });
 
-  it("does nothing in a browser outside lodge, which has no file to write", async () => {
+  it("does nothing without the native file-saving shell", async () => {
     const { client, id, calls } = setup();
     shell.state.desktop = false;
     await saveMessage(client, id, "Lunch");

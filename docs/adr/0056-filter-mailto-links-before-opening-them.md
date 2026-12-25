@@ -45,7 +45,7 @@ client interprets the retained address and fields.
 
 ## References
 
-- Shapes: [app design](../design/app.md), [rendering design](../design/rendering.md),
-  [lodge app spec](../specs/lodge-app.md), [UI spec](../specs/ui.md).
+- Shapes: [app design](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md), [rendering design](../design/rendering.md),
+  [lodge app spec](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md), [UI spec](../specs/ui.md).
 - Builds on: [ADR-0036](0036-reader-links-open-as-new-window-requests.md),
   [ADR-0041](0041-maild-runs-as-a-lodge-app.md).

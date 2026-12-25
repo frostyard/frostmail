@@ -168,7 +168,7 @@ func TestAttended(t *testing.T) {
 	if got := <-changes; !got || !srv.RPC.Attended() {
 		t.Errorf("after the app subscribed: change %v, attended %v", got, srv.RPC.Attended())
 	}
-	// The debug line that dev/lodge/ui-smoke.py follows attendance by.
+	// The debug line reports the number of attended apps.
 	if got := logged.String(); !strings.Contains(got, `msg="attended apps" count=1`) {
 		t.Errorf("no line of the count after the app subscribed:\n%s", got)
 	}

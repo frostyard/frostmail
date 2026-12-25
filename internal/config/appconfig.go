@@ -8,46 +8,32 @@ import (
 	"os"
 )
 
-// Mode says which maild a desktop uses: the local one, or the one behind
-// a retired server (see docs/design/desktop.md, The Flatpak’s own maild).
-type Mode string
-
-// The two modes.
-const (
-	ModeLocal Mode = "local"
-	ModeLodge Mode = "lodge"
-)
-
-// ReadMode reads the mode from the app's app.json at path: lodge when it
-// has a non-empty "lodge" string, else local. A missing file is local;
-// unknown keys are ignored; a file that is not valid JSON, or whose "lodge"
-// is not a string, is an error that names the file. The app writes this
-// file; maild only reads it. The desktop no longer writes this selection.
-func ReadMode(path string) (Mode, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return ModeLocal, nil
-	}
-	if err != nil {
-		return "", err
-	}
-	var cfg struct {
-		Lodge string `json:"lodge"`
-	}
-	if err := json.Unmarshal(data, &cfg); err != nil {
-		return "", fmt.Errorf("%s: %w", path, err)
-	}
-	if cfg.Lodge != "" {
-		return ModeLodge, nil
-	}
-	return ModeLocal, nil
-}
-
-// AppMode is ReadMode of the app.json that AppConfigFile names.
-func AppMode(getenv func(string) string) (Mode, error) {
+// CheckLocalDesktop refuses a retired server selection without changing
+// the config file or opening a local mailbox. No file means local use.
+func CheckLocalDesktop(getenv func(string) string) error {
 	path, err := AppConfigFile(getenv)
 	if err != nil {
-		return "", err
+		return err
 	}
-	return ReadMode(path)
+	return checkLocalDesktop(path)
+}
+
+func checkLocalDesktop(path string) error {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var cfg struct {
+		LegacyServer string `json:"lodge"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	if cfg.LegacyServer != "" {
+		return fmt.Errorf("server mode was removed. To use only mail on this computer, move %s aside and reopen Frostmail. No server mail will be moved", path)
+	}
+	return nil
 }

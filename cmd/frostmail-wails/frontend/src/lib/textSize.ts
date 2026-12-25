@@ -1,7 +1,6 @@
 // The desktop app's text size (docs/specs/ui.md, Tokens; P-957): the user's
 // choice in Settings, kept by maild as settings.textSize. The message
-// list's rows and the reader's page draw at the scale; the web build keeps
-// its own size.
+// list's rows and the reader's page draw at the scale.
 import type { Settings, TextSize } from "../rpc/gen/api";
 
 /** TEXT_SIZES are the choices, in the row's order, with the scale each draws at. */

@@ -1,5 +1,5 @@
 .PHONY: help build install install-app flatpak-sources uninstall fmt lint lint-version-check gen gen-check test test-fork engine-it e2e mailtest-seed \
-	verify check race ci vulncheck web-build lodge-package deb deb-check bump svu-version-check app-test app-build app-dev app-run mailtest-up mailtest-reset \
+	verify check race ci vulncheck bump svu-version-check app-test app-build app-dev app-run mailtest-up mailtest-reset \
 	tasks accept task task-verify task-finish clean
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
@@ -136,71 +136,6 @@ zones: ## Regenerate internal/calendar/zones_gen.go from CLDR's pinned windowsZo
 
 app-build: wails-build ## Build the app, the Wails client, into build/frostmail-wails (nsl)
 
-# web-build makes Lodge's mail app in build/web (docs/specs/lodge-app.md, The
-# web build; ADR-0068): the Wails client's React UI, built by Vite in its
-# mode "lodge" for the base /app/mail/, from the frozen lockfile, in the nsl
-# machine. make deb packages it. It is the only web build: the NSGo client's
-# and its loader are gone (plan 0021, Phase 3).
-web-build: ## Build Lodge's mail app, the Wails client's UI in its Lodge mode, into build/web (nsl; docs/specs/lodge-app.md)
-	rm -rf build/web
-	$(IN_NSL) 'cd cmd/frostmail-wails/frontend && pnpm install --frozen-lockfile --silent && pnpm exec vite build --mode lodge --base /app/mail/ --outDir ../../../build/web --emptyOutDir'
-	cp packaging/icons/icon.svg build/web/icon.svg
-
-# lodge-package stages maild as lodge's mail app under LODGE_DESTDIR, in
-# lodge's install layout (docs/specs/lodge-app.md), with
-# packaging/lodge/stage.sh: the manifest with this build's version, the web
-# build when make web-build has made one, maild and mailctl, the units and
-# the sysusers.d entry. It replaces only mail's own files, so LODGE_DESTDIR
-# may be a lodge root other apps share; it refuses an empty one, or /.
-LODGE_DESTDIR ?= build/lodge-root
-lodge-package: build ## Stage maild, its manifest, units and web build for lodge under LODGE_DESTDIR
-	packaging/lodge/stage.sh "$(LODGE_DESTDIR)" "$(VERSION)" build
-
-# deb packages the staged lodge app as dist/frostyard-maild_<DEB_VERSION>_amd64.deb
-# with nFPM (frostyard/core ADR-0011, ADR-0058; packaging/nfpm.yaml). The
-# binaries go in build/deb/bin, apart from build/, so a host build is never
-# reused by accident, and the tree is staged from scratch into build/deb/root
-# with packaging/lodge/stage.sh. A snapshot version starts with 0.0.0- (core
-# ADR-0012); the release passes DEB_VERSION=X.Y.Z, the tag without its v.
-DEB_VERSION ?= 0.0.0-$(COMMIT)-snapshot
-DEB_FILE = dist/frostyard-maild_$(DEB_VERSION)_amd64.deb
-DEB_LDFLAGS = -s -w -X main.version=$(DEB_VERSION) -X main.commit=$(COMMIT)
-deb: ## Build dist/frostyard-maild_<DEB_VERSION>_amd64.deb with nFPM, after make web-build
-	@test -f build/web/index.html || { echo "no web build in build/web: run make web-build first"; exit 1; }
-	rm -rf build/deb
-	mkdir -p build/deb/bin dist
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags '$(DEB_LDFLAGS)' -o build/deb/bin/ ./cmd/maild ./cmd/mailctl
-	cp -R build/web build/deb/bin/web
-	packaging/lodge/stage.sh build/deb/root "$(DEB_VERSION)" build/deb/bin
-	chmod -R u=rwX,go=rX build/deb/root
-	DEB_VERSION='$(DEB_VERSION)' nfpm package -p deb -f packaging/nfpm.yaml -t dist/
-	$(MAKE) --no-print-directory deb-check DEB_VERSION='$(DEB_VERSION)'
-
-# The web build is the React UI's (make web-build): its page, 1 stylesheet,
-# its scripts and its fonts under assets/. The page must load them under
-# /app/mail/, where Lodge serves the app: the desktop's build has the same
-# file names, and its page names them at the root (--page). The NSGo client's web build that
-# it replaced left nsgo.json beside the page and a Wasm program and NSGo's
-# scripts in assets/; none may come back (ADR-0068).
-DEB_WEB = /usr/share/lodge/apps/mail/web
-deb-check: ## Check the .deb that make deb built (metadata, /usr only, root-owned, payload, key unit, the React web build)
-	packaging/deb-check.py "$(DEB_FILE)" frostyard-maild "$(DEB_VERSION)" \
-		--exec /usr/bin/maild --exec /usr/bin/mailctl --exec /usr/libexec/frostmail/make-secrets-key \
-		--file /usr/lib/systemd/system/frostmail.socket --file /usr/lib/systemd/system/frostmail.service \
-		--file /usr/lib/systemd/system/frostmail-secrets-key.service \
-		--file /usr/lib/sysusers.d/frostmail.conf \
-		--file $(DEB_WEB)/index.html --file $(DEB_WEB)/icon.svg \
-		--page $(DEB_WEB)/index.html /app/mail/ \
-		--glob '$(DEB_WEB)/assets/index-*.js' --glob '$(DEB_WEB)/assets/index-*.css' \
-		--glob '$(DEB_WEB)/assets/*.woff2' \
-		--absent '$(DEB_WEB)/nsgo.json' --absent '$(DEB_WEB)/*.wasm' \
-		--absent '$(DEB_WEB)/assets/nsgo.*.js' --absent '$(DEB_WEB)/assets/wasm_exec.*.js' \
-		--line /usr/lib/systemd/system/frostmail-secrets-key.service ConditionPathExists=!/etc/credstore.encrypted/frostmail-secrets-key \
-		--line /usr/lib/systemd/system/frostmail-secrets-key.service Type=oneshot \
-		--line /usr/lib/systemd/system/frostmail.service Requires=frostmail-secrets-key.service \
-		--line /usr/lib/systemd/system/frostmail.service After=frostmail-secrets-key.service \
-		--manifest /usr/share/lodge/apps/mail/app.json
-
 svu-version-check:
 	@test -n "$(SVU_VERSION)" || { echo "mise.toml pins no svu"; exit 1; }
 	@command -v "$(SVU)" >/dev/null 2>&1 || { \
@@ -212,8 +147,7 @@ svu-version-check:
 
 # bump is the only sanctioned way to tag a release (core ADR-0012): the tag
 # starts .github/workflows/release.yml. It tags the commit of a tested
-# candidate (plan 0013, Phase 10), never a later commit of main, so the .deb
-# and the Flatpak of a release hold the same code (Brian, T492a). It runs
+# candidate, never a later commit of main. It runs
 # `make verify` in the candidate's worktree, so the recipe calls `make`, not
 # `$(MAKE)`: a recipe line that holds $(MAKE) is executed even under make -n,
 # and this target pushes a tag. The temporary worktree is a new path, so mise
@@ -304,7 +238,7 @@ clean: ## Remove build output
 # machine (dev/nsl/provision.sh), as the loader's do, and CI runs them with
 # IN_NSL='sh -c'. The UI builds into frontend/dist, which the Go program
 # embeds.
-.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-test wails-live wails-shot readme-pictures lodge-ui-app lodge-ui-smoke
+.PHONY: wails-ui wails-ui-check wails-ui-fmt wails-build wails-test wails-live wails-shot readme-pictures
 WAILS := cmd/frostmail-wails
 WAILS_UI = cd $(WAILS)/frontend && pnpm install --frozen-lockfile --silent
 wails-ui: ## Build the Wails client's UI into cmd/frostmail-wails/frontend/dist (nsl)
@@ -333,26 +267,6 @@ wails-test: ## Vet and test the Wails client's Go shell (nsl)
 # is built first: the target works from a clean checkout.
 wails-live: wails-ui ## Run the Wails client's tests with its live ones, in a real GTK 4 window under Xvfb (nsl)
 	$(IN_NSL) 'scripts/wails-live.sh'
-
-# make web-build's output staged as Lodge's app directory, for
-# dev/lodge/ui-smoke.py (plan 0021; ADR-0068). CI's job "App UI (make
-# ui-check)", a required check, builds it, beside the snapshot .deb's.
-LODGE_UI_STAGE := build/lodge-ui
-lodge-ui-app: web-build ## Stage make web-build's output as Lodge's mail app in build/lodge-ui (nsl)
-	rm -rf $(LODGE_UI_STAGE)
-	mkdir -p $(LODGE_UI_STAGE)/apps/mail
-	cp -R build/web $(LODGE_UI_STAGE)/apps/mail/web
-	cp packaging/lodge/app.json $(LODGE_UI_STAGE)/apps/mail/
-
-# The browser test of that build: a disposable Lodge, headless Firefox, the
-# fixture mail. LODGE_TOOLS is a directory with lodge/{lodge-e2e,lodgectl,shell},
-# geckodriver and firefox/firefox; no script of this repository makes it,
-# so the test runs by hand, on the host. It follows attendance through a
-# hidden tab, which takes minutes. With DEB=FILE it runs on what that .deb
-# installs (make deb), maild included, in place of the staged build.
-lodge-ui-smoke: ## Drive the web build in a disposable Lodge in headless Firefox (host; LODGE_TOOLS=DIR, DEB=FILE for a .deb)
-	@test -n "$(LODGE_TOOLS)" || { echo "lodge-ui-smoke: set LODGE_TOOLS to the directory of Lodge's test tools" >&2; exit 2; }
-	python3 dev/lodge/ui-smoke.py $(LODGE_TOOLS) $(if $(DEB),--deb $(DEB),--staged $(LODGE_UI_STAGE)/apps/mail) --attendance
 
 # Pictures of the client on made-up mail (tools/uifixture's showcase), into
 # build/wails-shots. STEPS names a shell fragment of presses and pictures

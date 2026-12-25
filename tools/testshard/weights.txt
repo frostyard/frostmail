@@ -17,7 +17,6 @@
 115	github.com/frostyard/frostmail/internal/pimsync
 114	github.com/frostyard/frostmail/internal/engine
 111	github.com/frostyard/frostmail/cmd/mailctl
-37	github.com/frostyard/frostmail/internal/lodge
 21	github.com/frostyard/frostmail/tools/uifixture
 15	github.com/frostyard/frostmail/scripts
 12	github.com/frostyard/frostmail/internal/oauth

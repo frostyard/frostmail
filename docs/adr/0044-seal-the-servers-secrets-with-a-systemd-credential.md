@@ -1,7 +1,8 @@
 # 0044 — On a server, maild seals its secrets file with a key from a systemd credential
 
 - **Status:** Accepted (Brian, 2026-10-24); amended in part by
-  [0047](0047-make-the-secrets-key-at-first-start.md)
+  [0047](0047-make-the-secrets-key-at-first-start.md); superseded in part by
+  [0076](0076-remove-the-server-build.md) for the packaged service; the sealed store remains
 - **Date:** 2026-10-24
 
 ## Context
@@ -114,7 +115,7 @@ Facts that shape the choice:
 - maild gains a sealed file store (about the size of the DPAPI one), a
   test with a key in a temporary credentials directory, and the refusal
   above. `packaging/lodge/frostmail.service`,
-  [specs/lodge-app.md](../specs/lodge-app.md) and
+  [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md) and
   [design/accounts.md](../design/accounts.md#secrets) change with it, and
   the move script accepts `FROSTMAIL_SECRETS=sealed`.
 - The secrets exist in plain text twice during the move: in the export on
@@ -147,6 +148,6 @@ Facts that shape the choice:
 
 ## References
 
-- Shapes: [plan 0011](../plans/0011-m8-mail-in-lodge.md#phase-7--the-users-mail-moves-to-lodges-host), [design/accounts.md](../design/accounts.md#secrets), [specs/lodge-app.md](../specs/lodge-app.md), `packaging/lodge/frostmail.service`, `scripts/move-mail-to-lodge.sh`
+- Shapes: [plan 0011](../plans/0011-m8-mail-in-lodge.md#phase-7--the-users-mail-moves-to-lodges-host), [design/accounts.md](../design/accounts.md#secrets), [specs/lodge-app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/specs/lodge-app.md), `packaging/lodge/frostmail.service`, `scripts/move-mail-to-lodge.sh`
 - Builds on: [ADR-0011](0011-sign-in-and-credentials.md), [ADR-0038](0038-windows-as-a-second-platform.md), [ADR-0039](0039-microsoft-accounts-over-imap-smtp-and-graph.md), [ADR-0041](0041-maild-runs-as-a-lodge-app.md)
 - systemd: [systemd-creds(1)](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html), [systemd.exec(5), Credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials)

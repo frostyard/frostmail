@@ -1,5 +1,4 @@
 // Reply takes only plain text from marked reader bodies (ADR-0053).
-import { IN_LODGE } from "../../lodge/lodge";
 
 /** QuoteSelection identifies the message and the plain text to quote. */
 export interface QuoteSelection {
@@ -26,7 +25,7 @@ export interface QuoteSelectionOptions {
 /** readQuoteSelection reads the desktop reader only; no DOM nodes leave it. */
 export function readQuoteSelection({
   doc = document,
-  web = IN_LODGE,
+  web = false,
   active = doc.activeElement,
 }: QuoteSelectionOptions = {}): QuoteSelection | null {
   if (web) return null;

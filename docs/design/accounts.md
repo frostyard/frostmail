@@ -64,7 +64,7 @@ caps responses at 64 KB, and never sends the password anywhere.
   fails. `invalid_grant` makes the account `unauthorized` with "Sign in
   again" in the sidebar and settings.
 - **A sign-in also finishes from a pasted address** when the browser
-  cannot reach maild's loopback, as behind lodge (ADR-0043).
+  cannot reach maild's loopback.
   `account.finishSignIn {url}` takes the address the provider sent the
   browser to. maild reads its `state` and finds the waiting sign-in by a
   constant-time comparison. The address's scheme, host, port and path
@@ -130,7 +130,7 @@ caps responses at 64 KB, and never sends the password anywhere.
   - unset: the Secret Service when the session bus offers it, else the
     file store with a warning. **In the Flatpak there is no file
     fallback** (`NoFallback`): see below;
-  - `file`: the plain file store, with a warning that a server seals it
+  - `file`: the plain file store, with a warning that it is unencrypted
     (tests, CI, development). In the Flatpak the user asks for it with
     `flatpak override --user --env=FROSTMAIL_SECRETS=file
     org.frostyard.Frostmail`;
@@ -165,10 +165,10 @@ caps responses at 64 KB, and never sends the password anywhere.
   the default keyring). It runs in every maild, not only in the Flatpak.
 - Keys: `account/<id>/password`, `account/<id>/refresh-token`,
   `oauth/<provider>/client-secret`. Deleting an account deletes its keys.
-- **The sealed store** is for a server (ADR-0041, and
-  [ADR-0044](../adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md),
-  accepted 2026-10-24, built): `FROSTMAIL_SECRETS=sealed`, which
-  `frostmail.service` sets.
+- **The sealed store** remains available when `FROSTMAIL_SECRETS=sealed`
+  is set explicitly. Frostmail no longer ships a service that selects it.
+  [ADR-0044](../adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md)
+  records the original design.
   - `internal/secrets/sealed.go`: the file store's JSON object, sealed
     with AES-256-GCM as `secrets.sealed` beside the database, mode 0600,
     written like `secrets.json` (a temporary file, synced, renamed). The
@@ -176,8 +176,7 @@ caps responses at 64 KB, and never sends the password anywhere.
     write, then the ciphertext and its tag; the magic is also the
     additional data.
   - The key is 32 raw bytes, the systemd credential `frostmail-secrets-key`
-    (`LoadCredentialEncrypted=` in the unit), which maild reads from
-    `$CREDENTIALS_DIRECTORY`.
+    which maild reads from `$CREDENTIALS_DIRECTORY`.
   - **No silent fallback.** maild refuses to start (it exits with the
     error) when the credentials directory or the key is missing, the key is
     not 32 bytes, or the key does not open an existing `secrets.sealed`.
@@ -190,28 +189,15 @@ caps responses at 64 KB, and never sends the password anywhere.
     Service. maild reads the sealed file first, so a plain file never moves
     into a file that nothing opens.
   - `mailctl export` with `sealed` reads `secrets.sealed`, then a plain
-    leftover, and never writes. It needs `$CREDENTIALS_DIRECTORY` to hold
-    the key, so it runs as a service with the unit's
-    `LoadCredentialEncrypted=`; it fails without the key.
+    leftover, and never writes. It needs the same key in
+    `$CREDENTIALS_DIRECTORY` and fails without it.
   - **The key is not in a backup of the data directory.** A restore
     onto another host cannot open `secrets.sealed`: move it aside, and each
     account shows "Sign in again".
-  - The key is made at first start by `frostmail-secrets-key.service`, a
-    oneshot that `frostmail.service` requires
-    ([ADR-0047](../adr/0047-make-the-secrets-key-at-first-start.md)); it
-    skips when the key exists.
-  - `scripts/seal-mail-secrets.sh` (as root, on lodge's host) can make the
-    key earlier and lets maild seal an existing `secrets.json`: dry run by default,
-    a backup of the plain file and a manifest, `--rollback`. The move
-    script (`scripts/move-mail-to-lodge.sh`) accepts `file` and `sealed`.
-  - `FROSTMAIL_SECRETS=file` stays for a server without systemd
-    credentials, and for CI and development.
 - **Moving to another maild.** `mailctl export DIR`, with maild stopped,
   reads every account's keys and the OAuth clients' secrets from whichever
   store maild uses, without changing it, and writes them to
   `DIR/secrets.json` (0600) beside a copy of the database and the blobs.
-  `scripts/move-mail-to-lodge.sh` uses it to move the desktop's mail to
-  lodge's host ([plan 0011](../plans/0011-m8-mail-in-lodge.md), Phase 7).
   `mailctl import DIR` places such an export into an empty store, with a
   new store id, and places `secrets.json` as the store's plain file; the
   next maild moves it into its own store, as above. The Flatpak's move from

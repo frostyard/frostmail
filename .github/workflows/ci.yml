@@ -187,12 +187,7 @@ jobs:
       - name: The shell's tests, and the live tests in a window
         run: make wails-test wails-live IN_NSL='sh -c'
 
-  # The app's UI, the React UI of cmd/frostmail-wails/frontend, which is
-  # Lodge's mail app (ADR-0068): its lint, types and tests, and its build in
-  # the Lodge mode, staged as Lodge's app directory. The name is the
-  # required check that the loader's job had; make ui-check went with the
-  # loader (plan 0021, Phase 3). No job runs the build in a browser:
-  # dev/lodge/ui-smoke.py needs Lodge's test tools, and runs by hand.
+  # Keep the required UI check for the desktop frontend.
   ui:
     name: App UI (make ui-check)
     runs-on: ubuntu-24.04
@@ -210,34 +205,3 @@ jobs:
       - run: corepack enable
       - name: Biome, typecheck and Vitest
         run: make wails-ui-check IN_NSL='sh -c'
-      - name: Build the UI for Lodge and stage it as Lodge's mail app
-        run: make lodge-ui-app IN_NSL='sh -c'
-
-  deb:
-    name: Snapshot .deb (make deb)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          install: true
-          install_args: nfpm
-          cache: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      # pnpm comes from corepack, pinned with its hash by the UI's package.json
-      # (cmd/frostmail-wails/frontend), whose frozen lockfile the build installs.
-      - run: corepack enable
-      - name: Web build (the React UI in its Lodge mode)
-        run: make web-build IN_NSL='sh -c'
-      - name: The snapshot .deb (deb-check runs inside)
-        run: make deb

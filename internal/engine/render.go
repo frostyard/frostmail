@@ -49,11 +49,6 @@ func (m messages) Render(ctx context.Context, p *api.MessageRenderParams) (*api.
 	if r.HasRemoteImages && address != "" {
 		out.RemoteImagePolicy = &policy
 	}
-	if p.Content != nil && *p.Content && m.Content != nil && r.HTML != "" {
-		if path := m.Content.KeepPage(render.Page(r.HTML)); path != "" {
-			out.ContentPath = &path
-		}
-	}
 	return out, nil
 }
 
@@ -108,9 +103,5 @@ func (m messages) Part(ctx context.Context, p *api.MessagePartParams) (*api.Part
 		return nil, err
 	}
 	out := &api.PartFile{Path: f.Path, ContentType: f.ContentType, Filename: f.Filename, Size: f.Size}
-	if m.Content != nil {
-		path := m.Content.PartPath(f.Path)
-		out.ContentPath = &path
-	}
 	return out, nil
 }

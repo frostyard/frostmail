@@ -9,7 +9,6 @@ import { useUI } from "../data/stores";
 import { CommandPalette } from "../features/palette/CommandPalette";
 import type { QuoteSelection } from "../features/reader/quoteSelection";
 import { type Command, paletteItems } from "../lib/keymap";
-import { IN_LODGE } from "../lodge/lodge";
 
 /** PaletteContainerProps takes the main window's dispatch, the palette's run. */
 export interface PaletteContainerProps {
@@ -47,7 +46,7 @@ export function PaletteContainer(props: PaletteContainerProps) {
           : Number(person);
   return (
     <CommandPalette
-      items={paletteItems(module, count, { web: IN_LODGE })}
+      items={paletteItems(module, count)}
       onRun={(command) => {
         pending.current = { command, quote: useUI.getState().paletteQuote };
         useUI.getState().openPalette(false);

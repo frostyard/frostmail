@@ -15,7 +15,6 @@ import { isValidAddress } from "../lib/addressParse";
 import { appLocale } from "../lib/calendarDates";
 import { sendChoices } from "../lib/later";
 import { uploadFile } from "../lib/upload";
-import { closeFrameWindow } from "../lodge/frameWindow";
 import type { Client, Draft, DraftAttachment, DraftContent, Identity } from "../rpc/gen/api";
 import { filesAsBytes } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
@@ -74,7 +73,6 @@ function message(err: unknown): string {
 }
 
 function closeWindow(): void {
-  if (closeFrameWindow()) return;
   if (isDesktop()) void getCurrentWindow().close();
   else window.close();
 }

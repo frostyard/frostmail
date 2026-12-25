@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { ReminderPanel } from "../features/calendar/ReminderPanel";
 import { zoned } from "../lib/calendarDates";
-import { closeFrameWindow } from "../lodge/frameWindow";
 import type { Reminder } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
 import { getCurrentWindow } from "../shell/window";
@@ -12,7 +11,6 @@ import { openOccurrenceInMain } from "./reminders";
 import { useCalendarColors, useCalendarFrame } from "./useCalendar";
 
 function closeWindow() {
-  if (closeFrameWindow()) return;
   if (isDesktop())
     void getCurrentWindow()
       .close()

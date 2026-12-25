@@ -1,18 +1,6 @@
-# Release (frostyard/core ADR-0011, ADR-0012, ADR-0053): a v* tag, made by
-# `make bump CANDIDATE=vX.Y.Z-rc.N` on a tested candidate's commit, builds
-# frostyard-maild_X.Y.Z_amd64.deb, attests it and attaches it to the GitHub
-# release. The build job runs third-party npm code, so it has no write token
-# and no id-token; the release job runs none of it.
-#
-# The candidate job refuses a tag that is not the commit of a vX.Y.Z-rc.N tag
-# (ADR-0048): the .deb of a release and the Flatpak that Promote copies from
-# that candidate hold the same code (Brian, T492a, 2026-10-29). release.yml
-# builds and publishes no Flatpak.
-#
-# A pre-release tag vX.Y.Z-rc.N publishes only the Flatpak candidate
-# (.github/workflows/flatpak.yml, plan 0013, Phase 8): it builds no .deb and
-# makes no GitHub release. Without the !v*-* exclusion the tag check below
-# fails the run.
+# Publish release notes for the tested candidate’s commit. The Flatpak
+# artifact and its attestation are built at the candidate tag; Promote
+# verifies that artifact and copies its digest without rebuilding.
 name: Release
 
 on:
@@ -24,10 +12,6 @@ permissions: {}
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  NODE_VERSION: "24.24.0"
-  COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
   candidate:
@@ -72,73 +56,24 @@ jobs:
           echo "candidate=$candidate" >>"$GITHUB_OUTPUT"
           echo "::notice::$TAG is the commit of the candidate $candidate"
 
-  build:
-    name: Build the .deb (make deb)
+  release:
+    name: Publish release notes
     needs: candidate
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The candidate job refused a tag on any other commit; this refuses a
-      # checkout that is not that commit, so the .deb holds the candidate's code.
-      - name: The checkout is the candidate's commit
-        env:
-          COMMIT: ${{ needs.candidate.outputs.commit }}
-        run: |
-          set -euo pipefail
-          head=$(git rev-parse HEAD)
-          if [[ $head != "$COMMIT" ]]; then
-            echo "the checkout is $head, not the candidate's commit $COMMIT" >&2
-            exit 1
-          fi
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
-        with:
-          install: true
-          install_args: nfpm
-          cache: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      # pnpm comes from corepack, pinned with its hash by the UI's package.json
-      # (cmd/frostmail-wails/frontend), whose frozen lockfile the build installs.
-      - run: corepack enable
-      - name: Web build
-        run: make web-build IN_NSL='sh -c'
-      - name: The .deb (deb-check runs inside)
-        run: make deb DEB_VERSION="${GITHUB_REF_NAME#v}"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: deb
-          path: dist/*.deb
-          if-no-files-found: error
-          retention-days: 7
-
-  release:
-    name: Attest and release
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: write
-      id-token: write
-      attestations: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: deb
-          path: dist
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: dist/*.deb
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.deb --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+          COMMIT: ${{ needs.candidate.outputs.commit }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ $(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha) != "$COMMIT" ]]; then
+            echo "the release tag no longer names the checked candidate commit" >&2
+            exit 1
+          fi
+          gh release create "$TAG" --verify-tag --generate-notes --title "$TAG"

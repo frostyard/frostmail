@@ -1,4 +1,4 @@
-// The app's stores (docs/design/app.md, Data): what maild reports about
+// The app's stores (docs/design/desktop.md): what maild reports about
 // accounts, mailboxes and sync, and the window's UI state.
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -12,7 +12,6 @@ import { flagLabel } from "../lib/flags";
 import { buildSidebar, vipGroups } from "../lib/mailboxTree";
 import type { Module } from "../lib/modules";
 import type { TasksSource } from "../lib/taskText";
-import { STORAGE_PREFIX } from "../lodge/lodge";
 import type {
   Account,
   BlockedSender,
@@ -321,8 +320,7 @@ export const useUI = create<UIState & UIActions>()(
         }),
     }),
     {
-      // lodge's apps share one origin's storage (lodge/lodge.ts).
-      name: `${STORAGE_PREFIX}frostmail.ui`,
+      name: "frostmail.ui",
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
         sidebarVisible: s.sidebarVisible,

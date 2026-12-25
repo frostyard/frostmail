@@ -9,7 +9,7 @@ import (
 
 // closeToTrayFile, beside app.json, says this computer closes the main
 // window to the tray. The file exists = on; it is this computer's
-// preference, not maild's, which lodge shares with every client.
+// preference, not a setting in the mail store.
 const closeToTrayFile = "close-to-tray"
 
 func closeToTrayOn(configFile string) bool {

@@ -18,7 +18,6 @@ import { step, viewTitle } from "../lib/calendarDates";
 import { searchSubtitle } from "../lib/calendarSearch";
 import { formatCount } from "../lib/format";
 import { buildSidebar } from "../lib/mailboxTree";
-import { IN_LODGE } from "../lodge/lodge";
 import { isDesktop } from "../shell/core";
 import { getCurrentWindow } from "../shell/window";
 import {
@@ -325,7 +324,6 @@ export function ToolbarContainer(props: ToolbarContainerProps) {
       {...capture}
       narrow={props.narrow}
       windowControls={isDesktop()}
-      palette={IN_LODGE}
       mode={ui.module}
       people={{ canCreate: Boolean(props.people?.writableBooks.length) && ui.peopleEditing === null }}
       tasks={

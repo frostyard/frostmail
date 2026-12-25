@@ -18,7 +18,6 @@ import (
 	"github.com/frostyard/frostmail/internal/discover"
 	"github.com/frostyard/frostmail/internal/engine"
 	"github.com/frostyard/frostmail/internal/events"
-	"github.com/frostyard/frostmail/internal/lodge"
 	"github.com/frostyard/frostmail/internal/mailsync"
 	"github.com/frostyard/frostmail/internal/notify"
 	"github.com/frostyard/frostmail/internal/oauth"
@@ -61,9 +60,6 @@ type Options struct {
 	// Unsubscriber, when set, sends one-click unsubscribe requests
 	// (engine.Deps.Unsubscriber); tests pass a fake.
 	Unsubscriber engine.Unsubscriber
-	// Lodge, when set, serves reader pages and parts for lodge's content
-	// route, as maild --lodge does (Server.Content).
-	Lodge bool
 	// Broadcast announces new mail to connected clients
 	// (message.announced), as a maild without a session bus does; it
 	// replaces Sync's Announce.
@@ -97,7 +93,6 @@ type Server struct {
 	Router  *api.Router
 	Parts   *render.PartsCache
 	OAuth   *oauth.Manager
-	Content *lodge.Content // nil unless Options.Lodge was set
 	// Activity is the server's activity hub (ADR-0055), shared by sync,
 	// PIM, OAuth and the engine as in maild.
 	Activity *activity.Hub
@@ -157,17 +152,9 @@ func StartWith(t testing.TB, o Options) *Server {
 	srv.Activity = activity.New(nil)
 	srv.OAuth = &oauth.Manager{DB: db, Secrets: sec, Log: log, Endpoints: o.OAuthEndpoints,
 		Refreshed: func(id int64, err error) { srv.Activity.Record(activity.Refreshed(id, err)) }}
-	if o.Lodge {
-		if srv.Content, err = lodge.NewContent(srv.Parts, srv.Blobs); err != nil {
-			t.Fatal(err)
-		}
-	}
 	deps := engine.Deps{DB: db, Secrets: sec, Log: log, Blobs: srv.Blobs, Views: views,
 		Render: &render.Renderer{Parts: srv.Parts}, UndoDelay: undo, OAuth: srv.OAuth, Discovery: o.Discovery,
 		Unsubscriber: o.Unsubscriber, Activity: srv.Activity}
-	if srv.Content != nil {
-		deps.Content = srv.Content
-	}
 	if o.PIM != nil {
 		cfg := *o.PIM
 		cfg.Tokens = srv.OAuth
@@ -271,8 +258,7 @@ func StartWith(t testing.TB, o Options) *Server {
 // cleanup does the same; Stop is for restarting on the same DataDir.
 func (s *Server) Stop() { s.stop() }
 
-// DialAs serves a connection as caller, as lodge's /api does for a
-// session, and completes rpc.hello on it; the client closes when the test
+// DialAs serves a connection as caller, and completes rpc.hello on it; the client closes when the test
 // ends.
 func (s *Server) DialAs(t testing.TB, caller api.Caller) (*api.Client, *api.Hello) {
 	t.Helper()

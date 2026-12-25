@@ -14,6 +14,9 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 
 ## Index
 
+ADRs and dated plans record the decisions made at the time. The design and
+spec sections describe the current app.
+
 ### Decisions (ADRs)
 
 - [0001 — Record architecture decisions](adr/0001-record-architecture-decisions.md)
@@ -56,14 +59,14 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0038 — Windows is a second platform, with maild and the app as on Linux](adr/0038-windows-as-a-second-platform.md) (Superseded by [0072](adr/0072-build-the-desktop-app-only-for-linux.md))
 - [0039 — Microsoft accounts: mail over IMAP and SMTP, contacts and calendars over Graph](adr/0039-microsoft-accounts-over-imap-smtp-and-graph.md)
 - [0040 — Store Graph's events and contacts as iCalendar and vCard derived from its JSON](adr/0040-graph-events-and-contacts-as-derived-sources.md)
-- [0041 — maild runs as a lodge app](adr/0041-maild-runs-as-a-lodge-app.md) (Superseded in part by [0075](adr/0075-use-only-the-local-mail-daemon.md) for the desktop app’s server connection only)
-- [0042 — Agents get calendar, task and contact tools](adr/0042-agents-get-calendar-task-and-contact-tools.md)
+- [0041 — maild runs as a lodge app](adr/0041-maild-runs-as-a-lodge-app.md) (Superseded by [0076](adr/0076-remove-the-server-build.md))
+- [0042 — Agents get calendar, task and contact tools](adr/0042-agents-get-calendar-task-and-contact-tools.md) (Superseded by [0076](adr/0076-remove-the-server-build.md))
 - [0043 — Finish an OAuth sign-in with a pasted address when the browser cannot reach maild](adr/0043-finish-a-sign-in-with-a-pasted-address.md)
-- [0044 — On a server, maild seals its secrets file with a key from a systemd credential](adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md)
+- [0044 — On a server, maild seals its secrets file with a key from a systemd credential](adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md) (Superseded in part by [0076](adr/0076-remove-the-server-build.md) for the packaged service; the sealed store remains)
 - [0045 — The desktop app builds as a Flatpak in CI](adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md)
 - [0046 — The desktop Flatpak carries its own maild; lodge is a connection the user chooses](adr/0046-the-desktop-flatpak-carries-its-own-maild.md) (Superseded in part by [0075](adr/0075-use-only-the-local-mail-daemon.md) for the desktop app’s server connection only)
-- [0047 — The .deb makes the secrets key at first start](adr/0047-make-the-secrets-key-at-first-start.md)
-- [0048 — Tag each release on its tested candidate's commit](adr/0048-tag-each-release-on-its-tested-candidates-commit.md)
+- [0047 — The .deb makes the secrets key at first start](adr/0047-make-the-secrets-key-at-first-start.md) (Superseded by [0076](adr/0076-remove-the-server-build.md))
+- [0048 — Tag each release on its tested candidate's commit](adr/0048-tag-each-release-on-its-tested-candidates-commit.md) (Superseded in part by [0076](adr/0076-remove-the-server-build.md) for the server package; the Flatpak release gate remains)
 - [0049 — Record problems in the local journal](adr/0049-record-problems-in-the-local-journal.md)
 - [0050 — Warn when the provider's sender checks fail](adr/0050-warn-when-the-providers-sender-checks-fail.md) (Accepted)
 - [0051 — maild erases old Trash and Junk mail when the user asks](adr/0051-erase-old-trash-and-junk-when-the-user-asks.md) (Accepted)
@@ -72,7 +75,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0054 — Draw the desktop app natively with MyGo and frostui](adr/0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md) (Superseded by 0063)
 - [0055 — maild streams its background activity as typed entries with no free text](adr/0055-maild-streams-its-activity-as-typed-entries.md) (Accepted)
 - [0056 — Filter mailto links before opening them](adr/0056-filter-mailto-links-before-opening-them.md)
-- [0057 — Name cached draft images on Lodge's content route](adr/0057-name-cached-draft-images-on-lodges-content-route.md) (Proposed)
+- [0057 — Name cached draft images on Lodge's content route](adr/0057-name-cached-draft-images-on-lodges-content-route.md) (Superseded by [0076](adr/0076-remove-the-server-build.md))
 - [0058 — Pin MyGo's quote-depth fix from the owner's fork](adr/0058-pin-mygo-quote-depth-from-the-owners-fork.md) (Accepted)
 - [0059 — Add a published event from mail as the user's own event](adr/0059-add-a-published-event-from-mail-as-the-users-own.md) (Proposed)
 - [0060 — Close to the tray is an opt-in setting; the tray icon shows while the app runs](adr/0060-close-to-the-tray-is-an-opt-in-setting.md) (Accepted)
@@ -83,7 +86,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0065 — Delete a draft's server copy only when its content proves it](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md) (Accepted)
 - [0066 — Draw the desktop app in a Wails window](adr/0066-draw-the-desktop-app-in-a-wails-window.md) (Accepted)
 - [0067 — The Flatpak takes the Wails client's UI as built files](adr/0067-the-flatpak-takes-the-ui-as-built-files.md) (Accepted)
-- [0068 — Serve the React UI as Lodge's mail app](adr/0068-serve-the-react-ui-as-lodges-mail-app.md) (Accepted)
+- [0068 — Serve the React UI as Lodge's mail app](adr/0068-serve-the-react-ui-as-lodges-mail-app.md) (Superseded by [0076](adr/0076-remove-the-server-build.md))
 - [0069 — Make the Wails client the Windows desktop app](adr/0069-make-the-wails-client-the-windows-desktop-app.md) (Superseded by [0072](adr/0072-build-the-desktop-app-only-for-linux.md))
 - [0070 — Read the web view out of Wails' window on Windows](adr/0070-read-the-web-view-out-of-wails-window-on-windows.md) (Superseded by [0072](adr/0072-build-the-desktop-app-only-for-linux.md))
 - [0071 — Give every web view a proxy that sends nothing on](adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md) (Accepted)
@@ -91,6 +94,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0073 — Own the web UI primitives](adr/0073-own-the-web-ui-primitives.md) (Accepted)
 - [0074 — Own the local mail runtime](adr/0074-own-the-local-mail-runtime.md) (Accepted)
 - [0075 — Use only the local mail daemon](adr/0075-use-only-the-local-mail-daemon.md) (Accepted)
+- [0076 — Remove the server build](adr/0076-remove-the-server-build.md) (Accepted)
 
 ### Design
 
@@ -99,7 +103,6 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [Storage](design/storage.md)
 - [Sync engine](design/sync.md)
 - [Message rendering](design/rendering.md)
-- [The app in Lodge](design/app.md): the React UI's web build and its bridge to lodge's shell
 - [Drafts and sending](design/send.md)
 - [Accounts, sign-in and providers](design/accounts.md)
 - [Running on the desktop](design/desktop.md)
@@ -119,7 +122,6 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [People, calendar and tasks UI](specs/pim-ui.md): the module bar, the People module, the contact card (M4.5)
 - [Mail.app parity](specs/parity.md): every Mail feature, its status and its test (M5)
 - [Condition editor and smart mailboxes](specs/organize-ui.md): the editor rules share, the smart mailbox sheet (M5)
-- [maild as a lodge app](specs/lodge-app.md): what maild installs for lodge and serves on its app socket, the web build (M8), and agents' calendar, task and contact tools (M8.5)
 
 ### Plans
 
@@ -143,7 +145,7 @@ Org-wide decisions that bind this repository: [org-adrs.md](org-adrs.md).
 - [0018 — The Windows installer on each release](plans/0018-the-windows-installer-on-each-release.md): cancelled before implementation ([ADR-0072](adr/0072-build-the-desktop-app-only-for-linux.md)).
 - [0019 — Prove a draft copy before deleting it](plans/0019-prove-a-draft-copy-before-deleting-it.md): tag every Drafts copy, then delete a copy only when its Message-ID and tag match on the server ([ADR-0065](adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md), Accepted, Brian, 2026-12-02; #449); done (2026-12-04): Phase 1 done (2026-12-02); Phase 2 closed (2026-12-04) without 1 piece of its "Done when" evidence, accepted by Brian's merge of #518 ([the plan's Phase 2 Dovecot check](plans/0019-prove-a-draft-copy-before-deleting-it.md#phase-2-dovecot-check-2026-12-04) names it); #449 stays open for its no-UIDPLUS discard control
 - [0020 — The Wails client](plans/0020-the-wails-client.md): the React UI restored, with a Go shell on Wails v3 beside the NSGo client ([ADR-0066](adr/0066-draw-the-desktop-app-in-a-wails-window.md)); its 4 phases are done or closed (2026-12-03): Phase 1 built and merged, Phase 2 closed on Brian's word without its evidence (2026-12-02; the plan's Phase 2 names what is missing), and Phase 3 done (2026-12-02): 12 of its comparison's 15 rows built, and rows 6, 7 and 13 left out on Brian's word; Phase 4 closed on Brian's word without its evidence (2026-12-03; the plan's Phase 4 names what is missing): `v0.13.0` is the first release whose Flatpak holds this client (ADR-0067, merged in #482), and Brian reported that its clean-install gate passed in a fresh VM
-- [0021 — The React UI in Lodge](plans/0021-the-react-ui-in-lodge.md): the Wails client's React UI as Lodge's mail app, in place of the NSGo web build ([ADR-0068](adr/0068-serve-the-react-ui-as-lodges-mail-app.md), Accepted, Brian, 2026-12-03); Phase 1, the build in a disposable Lodge, is done (2026-12-03, its browser test `dev/lodge/ui-smoke.py` passed 2 times); Phase 2, the comparison, is done (2026-12-03; Brian chose "Row A only" to be built before the switch); Phase 3 is built and not released (2026-12-03): row A, and the switch, after which `make web-build` and the `.deb` hold the React UI and the NSGo web build is gone; Phase 4, on the owner's Lodge, is closed (2026-12-03) on Brian's word, without some of its "Done when" evidence (the plan's Phase 4, Closed on the owner's word, names each missing piece)
+- [0021 — Historical web client rollout](plans/0021-the-react-ui-in-lodge.md)
 - [0022 — The Wails client on Windows](plans/0022-the-wails-client-on-windows.md): historical record of the retired Windows client and its tests ([ADR-0072](adr/0072-build-the-desktop-app-only-for-linux.md)).
 
 ## Conventions

@@ -92,29 +92,6 @@ type Deps struct {
 	NewUID func() (string, error)
 	// uploads holds draft.attachData's uploads in progress (New makes it).
 	uploads *uploads
-	// Content keeps reader pages and names parts and messages for lodge's content route
-	// (docs/specs/lodge-app.md); nil when maild serves no lodge socket,
-	// which leaves contentPath out.
-	Content Content
-}
-
-// Content is what the engine needs of lodge's content route
-// (lodge.Content).
-type Content interface {
-	// KeepPage keeps a reader page and returns its content path, or "".
-	KeepPage(page []byte) string
-	// PartPath is the content path of a parts cache path.
-	PartPath(rel string) string
-	// SourcePath is the content path of a stored message's blob, saved as name.
-	SourcePath(blobID, name string) string
-}
-
-// newUID is a name for a new object (NewUID).
-func (d Deps) newUID() (string, error) {
-	if d.NewUID != nil {
-		return d.NewUID()
-	}
-	return newUUID()
 }
 
 // Engine owns the domain services.
@@ -527,4 +504,12 @@ func (m mailboxes) Erase(ctx context.Context, p *api.MailboxEraseParams) (int64,
 	}
 	n, err := m.Sync.EraseMailbox(ctx, p.ID)
 	return int64(n), opError(err)
+}
+
+// newUID is a name for a new object (NewUID).
+func (d Deps) newUID() (string, error) {
+	if d.NewUID != nil {
+		return d.NewUID()
+	}
+	return newUUID()
 }

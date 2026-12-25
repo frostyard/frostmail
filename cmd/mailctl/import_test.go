@@ -55,10 +55,8 @@ func newImportFixture(t *testing.T) importFixture {
 	data := filepath.Join(t.TempDir(), "data")
 	t.Setenv("FROSTMAIL_DATA_DIR", data)
 	t.Setenv("FROSTMAIL_SOCKET", filepath.Join(t.TempDir(), "maild.sock")) // nothing answers
-	// The app's own app.json decides what an import says of maild's start
-	// (maildStartFor): the fixture has none, so the developer's, which can
-	// name their lodge, never reaches a test. A test of lodge mode writes
-	// its own.
+	// Isolate the desktop config from the developer's settings. Tests that
+	// need a config write their own app.json.
 	configHome := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", configHome)
 
@@ -450,106 +448,12 @@ func TestImportWithoutAStartKeepsTheOldLine(t *testing.T) {
 func getenvOf(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
 // configEnv names configHome as the XDG config directory.
-func configEnv(configHome string, more map[string]string) map[string]string {
-	m := map[string]string{"XDG_CONFIG_HOME": configHome}
-	for k, v := range more {
-		m[k] = v
-	}
-	return m
-}
-
-// writeAppJSON writes body as the app's app.json, the file that the Server
-// pane writes, where config.AppConfigFile looks for it under configHome.
-func writeAppJSON(t *testing.T, configHome, body string) {
-	t.Helper()
-	path, err := config.AppConfigFile(getenvOf(configEnv(configHome, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// writeMode writes an app.json with the given lodge value under configHome.
-func writeMode(t *testing.T, configHome, lodge string) {
-	t.Helper()
-	body := "{}"
-	if lodge != "" {
-		body = `{"lodge":"` + lodge + `"}`
-	}
-	writeAppJSON(t, configHome, body)
-}
-
-// Only this app's Flatpak in local mode has a launcher that starts maild
-// again: on the host, and in another application's Flatpak, nothing starts,
-// and lodge mode starts nothing either, because the launcher does not there.
-// A mode that cannot be read counts as local.
 func TestMaildStartFor(t *testing.T) {
-	for name, tc := range map[string]struct {
-		flatpakID string
-		lodge     string // "" for no app.json, "-" for one that is not JSON
-		wantStart bool
-		wantLodge bool
-	}{
-		"the host":                                     {},
-		"another application's Flatpak":                {flatpakID: "org.example.Other"},
-		"the Frostmail Flatpak":                        {flatpakID: config.AppID, wantStart: true},
-		"the host in lodge mode":                       {lodge: "wss://lodge.test", wantLodge: true},
-		"the Frostmail Flatpak in lodge mode":          {flatpakID: config.AppID, lodge: "wss://lodge.test", wantLodge: true},
-		"the Frostmail Flatpak with a broken app.json": {flatpakID: config.AppID, lodge: "-", wantStart: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			configHome := t.TempDir()
-			if tc.lodge == "-" {
-				writeAppJSON(t, configHome, "{not json")
-			} else if tc.lodge != "" {
-				writeMode(t, configHome, tc.lodge)
-			}
-			got := maildStartFor(getenvOf(configEnv(configHome, map[string]string{"FLATPAK_ID": tc.flatpakID})))
-			if (got.start != nil) != tc.wantStart {
-				t.Errorf("the start = %v, want one: %v", got.start, tc.wantStart)
-			}
-			if got.lodge != tc.wantLodge {
-				t.Errorf("lodge = %v, want %v", got.lodge, tc.wantLodge)
-			}
-		})
-	}
-}
-
-// In lodge mode the maild runs elsewhere, so import starts none, says where
-// the imported accounts wait, changes no mode, and exits 0.
-func TestImportInLodgeModeStartsNoMaild(t *testing.T) {
-	f := newImportFixture(t)
-	configHome := t.TempDir()
-	writeMode(t, configHome, "wss://lodge.test")
-	// The import's own environment names the same config, so the check of
-	// the mode below reads the file that the import sees.
-	t.Setenv("XDG_CONFIG_HOME", configHome)
-
-	if got := maildStartFor(getenvOf(configEnv(configHome, map[string]string{"FLATPAK_ID": config.AppID}))); !got.lodge || got.start != nil {
-		t.Fatalf("maildStartFor in lodge mode = %+v, want lodge and no start", got)
-	}
-	var calls int
-	start := startMaildFunc(func(context.Context) error { calls++; return nil })
-	var out bytes.Buffer
-	if err := importInto(t.Context(), &out, &rootOptions{}, f.export.dir, 5*time.Second, time.Now(), maildStart{start: start, lodge: true}); err != nil {
-		t.Fatalf("import = %v\n%s", err, out.String())
-	}
-	if calls != 0 {
-		t.Errorf("the start ran %d times in lodge mode, want 0", calls)
-	}
-	if !strings.Contains(out.String(), "Move app.json aside and reopen Frostmail to use local mail.") || strings.Contains(out.String(), "Settings, Server") {
-		t.Errorf("the import does not say where the imported accounts wait:\n%s", out.String())
-	}
-	if strings.Contains(out.String(), "maild started with the imported accounts") || strings.Contains(out.String(), "Open Frostmail to start maild") {
-		t.Errorf("the import says that maild started, and lodge mode starts none:\n%s", out.String())
-	}
-	if mode, err := config.AppMode(os.Getenv); err != nil || mode != config.ModeLodge {
-		t.Errorf("the mode = %q, %v; want lodge, unchanged", mode, err)
+	for _, id := range []string{"", "org.example.Other", config.AppID} {
+		get := getenvOf(map[string]string{"FLATPAK_ID": id})
+		if got := maildStartFor(get); (got.start != nil) != (id == config.AppID) {
+			t.Errorf("unexpected restart behavior for Flatpak ID %q", id)
+		}
 	}
 }
 
@@ -647,6 +551,44 @@ func TestPlaceImportPutsTheStoreBack(t *testing.T) {
 	}
 	if after := snapshotTree(t, data); !maps.Equal(before, after) {
 		t.Errorf("the store changed:\n before: %v\n after: %v", before, after)
+	}
+}
+
+func TestImportRefusesLegacyServerSelection(t *testing.T) {
+	f := newImportFixture(t)
+	t.Setenv("FLATPAK_ID", config.AppID)
+	path, err := config.AppConfigFile(os.Getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const original = `{"lodge":"https://retired.example.test","unrelated":true}`
+	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := snapshotTree(t, f.export.dir)
+	srv := rpctest.Start(t)
+	t.Setenv("FROSTMAIL_SOCKET", srv.Socket)
+	out, err := runMailctl(t, "import", f.export.dir)
+	if err == nil || !strings.Contains(err.Error(), "server mode was removed") ||
+		!strings.Contains(err.Error(), path) || strings.Contains(err.Error()+out, "retired.example.test") {
+		t.Fatalf("import = %v\n%s; want recovery guidance without the old address", err, out)
+	}
+	select {
+	case <-srv.Stopped():
+		t.Error("import stopped the running daemon")
+	default:
+	}
+	if _, err := os.Stat(f.data); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("import touched %s: %v", f.data, err)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != original {
+		t.Errorf("app.json changed: %q, %v", got, err)
+	}
+	if after := snapshotTree(t, f.export.dir); !maps.Equal(before, after) {
+		t.Error("import changed its source")
 	}
 }
 

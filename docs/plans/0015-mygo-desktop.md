@@ -489,7 +489,7 @@ unless that pipe listed only fixture accounts.
   ([plan 0011, Phase 6](../plans/0011-m8-mail-in-lodge.md#phase-6--the-desktop-app-as-a-lodge-client-planner-medium));
   reconnecting every second; one connection shared by the windows.
 - **Live data** (`internal/desktop/live`, no MyGo import): the view model
-  of [design/app.md](../design/app.md#data) in Go (sparse rows, pages of
+  of [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md) in Go (sparse rows, pages of
   100, deltas, generations, `message.changed` refreshes), the mail store
   (accounts, mailboxes, sync, outbox, VIPs, blocked, settings, smart
   mailboxes, rules), the UI state, and the event fan-out; updates reach
@@ -965,7 +965,7 @@ change landed in MyGo v0.9.1, which frostmail now requires
 - Manual passes: GNOME and KDE (Wayland and X11), Windows 11 on
   `frostmail-win11`, Orca on Linux and Narrator on Windows.
 - Delete `app/src-tauri`, the Tauri transport and the desktop-only code of
-  `app/src`; rewrite [design/app.md](../design/app.md),
+  `app/src`; rewrite [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md),
   [design/desktop.md](../design/desktop.md),
   [design/testing.md](../design/testing.md) and AGENTS.md's map.
 - **Done when:** the PR is ready for review with no gap list, and a
@@ -1178,7 +1178,7 @@ in `uikit` (see Phases 5 and 6 for the remaining differences).
   [specs/settings-ui.md](../specs/settings-ui.md),
   [specs/organize-ui.md](../specs/organize-ui.md),
   [specs/search.md](../specs/search.md), [specs/parity.md](../specs/parity.md)
-- Designs it changes: [design/app.md](../design/app.md),
+- Designs it changes: [design/app.md](https://github.com/frostyard/frostmail/blob/b4db12e0ff841217a9c7c638c34865c0272d245b/docs/design/app.md),
   [design/desktop.md](../design/desktop.md),
   [design/rendering.md](../design/rendering.md),
   [design/testing.md](../design/testing.md)

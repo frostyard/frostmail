@@ -35,9 +35,8 @@ func (c rpcConn) Notify(ev Event) error {
 	return c.Conn.Notify(EventMethod, env)
 }
 
-// Caller is who a connection serves (docs/specs/lodge-app.md). Login,
-// NodeName, DisplayName and Session come from lodge for a session; Token
-// and Scope for an agent, whose scope the engine enforces.
+// Caller describes the identity carried by a request. The desktop daemon
+// serves local callers on its Unix socket.
 type Caller struct {
 	Kind        CallerKind
 	Login       string

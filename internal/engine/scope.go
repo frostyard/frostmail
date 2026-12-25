@@ -8,9 +8,8 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
-// An agent's scope (docs/specs/lodge-app.md, /mcp) is enforced here, on the
-// connection its MCP tools use, never by the tools alone: the methods an
-// agent may call (schema/rpc's callers) answer for its accounts only, and
+// For requests with an agent caller in the context, the engine enforces
+// the retained RPC account restriction. Methods answer for its accounts only, and
 // another account's messages, threads and mailboxes do not exist for it,
 // nor do its calendars, task lists and address books, or their events,
 // tasks and contacts (ADR-0042).

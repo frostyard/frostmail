@@ -184,7 +184,7 @@ func cleanAttributes(name string, n *html.Node, resolve imageResolver) []html.At
 }
 
 // linkURL keeps absolute http, https and mailto URLs. Mailto fields follow
-// ADR-0056, including links opened directly by lodge's content-origin frame.
+// ADR-0056 before the reader offers a link to the system browser.
 func linkURL(href string) string {
 	u, err := url.Parse(strings.TrimSpace(href))
 	if err != nil || !linkSchemes[strings.ToLower(u.Scheme)] {

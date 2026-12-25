@@ -24,7 +24,7 @@ export interface GeneralPaneProps {
   error?: string;
   onChange: (change: SettingsSetParams) => void;
   onUnblock?: (address: string) => void;
-  /** In a browser: whether it may show notifications, and asking it to (docs/specs/lodge-app.md). */
+  /** Optional notification permission control. */
   browser?: { permission: NotificationPermission; onAllow: () => void };
   /**
    * In the desktop app: this computer's choice of closing the main window to
@@ -33,7 +33,7 @@ export interface GeneralPaneProps {
    * panel does, or while the choice is on and can be turned off.
    */
   tray?: { on: boolean; hosted: boolean; onChange: (on: boolean) => void };
-  /** In the desktop app: the Text size row (P-957). The web build keeps its own text size. */
+  /** Show the desktop Text size row (P-957). */
   textSize?: boolean;
 }
 

@@ -23,7 +23,6 @@ import (
 	"time"
 	_ "time/tzdata" // calendars need every zone, whatever the sandbox ships (ADR-0018)
 
-	"github.com/frostyard/lodge/kit/lodgeapp"
 	"github.com/frostyard/std/problems"
 
 	"github.com/frostyard/frostmail/api"
@@ -35,7 +34,6 @@ import (
 	"github.com/frostyard/frostmail/internal/engine"
 	"github.com/frostyard/frostmail/internal/events"
 	"github.com/frostyard/frostmail/internal/httprec"
-	"github.com/frostyard/frostmail/internal/lodge"
 	"github.com/frostyard/frostmail/internal/mailsync"
 	"github.com/frostyard/frostmail/internal/notify"
 	"github.com/frostyard/frostmail/internal/oauth"
@@ -105,9 +103,7 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	fs := flag.NewFlagSet("maild", flag.ContinueOnError)
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	debug := fs.Bool("debug", false, "log at debug level")
-	lodgeApp := fs.Bool("lodge", false, "also serve lodge's mail app socket: one systemd passes, else /run/lodge/apps/mail.sock "+
-		"or the same under LODGE_ROOT (docs/specs/lodge-app.md)")
-	showMode := fs.Bool("mode", false, "print local or lodge, which maild the desktop uses (app.json), and exit")
+	checkConfig := fs.Bool("check-desktop-config", false, "check that the desktop has no legacy server selection and exit")
 	showBuild := fs.Bool("build", false, "print the Flatpak build of this instance (app-commit in /.flatpak-info) and exit")
 	logPath := fs.String("log", "", "Linux: after maild takes the data directory's lock, move FILE to FILE.1 when it is larger "+
 		"than 1 MiB, and append maild's output (stdout and stderr) to FILE")
@@ -118,11 +114,8 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 		fmt.Printf("maild %s (%s)\n", version, commit)
 		return nil
 	}
-	if *showMode && *showBuild {
-		return errors.New("-mode and -build print one thing each; give one")
-	}
-	if *showMode {
-		return printMode(os.Stdout)
+	if *checkConfig {
+		return config.CheckLocalDesktop(os.Getenv)
 	}
 	if *showBuild {
 		return printBuild(os.Stdout)
@@ -156,9 +149,11 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	crashOutput(opts.problems, logger)
-	// The mode is checked under the lock, before the database opens.
-	if lodge, err := lodgeMode(logger); lodge || err != nil {
-		return err
+	// Check under the lock, before opening the Flatpak’s database.
+	if config.InFlatpak(os.Getenv) {
+		if err := config.CheckLocalDesktop(os.Getenv); err != nil {
+			return err
+		}
 	}
 	// rpc.shutdown, like SIGTERM, ends ctx: everything below stops in order.
 	ctx, shutdown := context.WithCancel(ctx)
@@ -176,9 +171,6 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 		}
 		_ = db.Close()
 	}()
-	// The gate keeps work that outlives its caller (lodge's unread badge
-	// runs in a goroutine of its own) from reading the store once it closes.
-	gate := newStoreGate()
 	broker := events.NewBroker(db)
 	views := view.NewManager(db, logger)
 	db.OnCommit = func(evs []api.EventEnvelope) {
@@ -237,7 +229,7 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	open := openInApp(logger)
 	desktop, err := notify.OpenDesktop(ctx, logger, open)
 	if err != nil {
-		// Behind lodge, or with no session bus: each connected client shows
+		// With no session bus: each connected client shows
 		// new mail itself (message.announced).
 		logger.Info("no desktop notifications; announcing new mail to connected clients", "err", err)
 		desktop = nil
@@ -276,25 +268,13 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	if opts.listener != nil {
 		opts.listener(ln)
 	}
-	// lodge's app socket opens once the store is, so a maild that answers
-	// lodge is serving.
-	var lodgeLn *lodgeapp.Listener
-	var content *lodge.Content
-	if *lodgeApp {
-		if lodgeLn, err = lodge.Listen(); err != nil {
-			return fmt.Errorf("lodge socket: %w", err)
-		}
-		if content, err = lodge.NewContent(parts, blobs); err != nil {
-			return err
-		}
-	}
 	var sched *reminders.Scheduler // the app coming or going checks reminders
 	srv := rpcserver.New(rpcserver.Options{Name: "maild " + version, Broker: broker, Activity: hub, Logger: logger,
 		OnAttended: func(bool) { sched.Kick() }, Build: serverBuild(logger), Shutdown: shutdown})
-	eng := engine.New(withContent(engine.Deps{
+	eng := engine.New(engine.Deps{
 		DB: db, Secrets: sec, Log: logger, Sync: syncer, Blobs: blobs, Views: views, Render: renderer, UndoDelay: undo, Activity: hub,
 		OAuth: tokens, PIM: pim, Unsubscriber: unsubscribe.New(),
-	}, content))
+	})
 	sched = newReminders(ctx, db, eng.Calendar(), srv, desktop, open, syncer.FireReminders, syncer.EraseOld, logger)
 	services := api.Services{
 		RPC: srv, Events: srv, Account: eng.Accounts(), Mailbox: eng.Mailboxes(),
@@ -311,7 +291,7 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	if err != nil {
 		return err
 	}
-	// Background work: a view recompute, a reminder pass and lodge's socket
+	// Background work: a view recompute and a reminder pass
 	// read the store, and the shutdown defer below joins them.
 	var bg sync.WaitGroup
 	background := func(name string, run func()) {
@@ -328,18 +308,13 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 		})
 	}
 	// Stop the workers, then wait for every one of them, before the store
-	// closes: a view recompute, a reminder pass, a sync actor, a PIM pass and
-	// lodge's badge all read it, and so do the agents' calls over /mcp, whose
-	// connections outlive lodge's socket. An error return can come while ctx
-	// is live, so cancel it here, before any Wait.
-	agents := new(lodge.Agents)
+	// closes. An error return can come while ctx is live, so cancel it here,
+	// before any Wait.
 	defer func() {
 		shutdown()
 		syncer.Wait()
 		pim.Wait()
 		bg.Wait()
-		agents.Close()
-		gate.close()
 	}()
 	background("views", func() { views.Run(ctx) })
 	background("reminders", func() { sched.Run(ctx) })
@@ -355,17 +330,6 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 		if err := pim.Start(ctx); err != nil {
 			return err
 		}
-	}
-	if lodgeLn != nil {
-		lsrv := lodge.NewServer(lodge.Options{Ctx: ctx, Version: version, RPC: srv, Router: router, Content: content, Log: logger,
-			// lodge's rail badge: the sidebar's Inboxes count (lodge ADR-0020).
-			Unread: unreadGated(gate, db.InboxUnread), Agents: agents})
-		background("lodge", func() {
-			if err := lsrv.Serve(ctx, lodgeLn); err != nil {
-				logger.Error("lodge socket stopped", "err", err)
-			}
-		})
-		logger.Info("serving lodge's mail app", "socket", lodgeLn.Addr().String())
 	}
 	logger.Info("maild started", "version", version, "socket", paths.Socket, "db", paths.DB)
 	if opts.serving != nil {
@@ -389,16 +353,6 @@ func crashOutput(rec *problems.Recorder, logger *slog.Logger) {
 	if err := rec.CrashOutput(); err != nil {
 		logger.Warn("keep crash reports for problem records", "err", err)
 	}
-}
-
-// withContent gives the engine lodge's content route when maild serves
-// one, and nothing otherwise: a nil *lodge.Content must stay a nil
-// interface.
-func withContent(d engine.Deps, c *lodge.Content) engine.Deps {
-	if c != nil {
-		d.Content = c
-	}
-	return d
 }
 
 // newReminders fires calendar reminders (docs/design/pim.md, Reminders):

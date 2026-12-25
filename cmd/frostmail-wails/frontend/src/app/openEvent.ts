@@ -1,12 +1,10 @@
 // Opening events in the event editor window (docs/specs/pim-ui.md, Event
-// editor window). In the app each event gets its own Tauri window, labeled
+// editor window). In the app each event gets its own Wails window, labeled
 // event-<id> (event-<id>-<occurrence> for one occurrence of a series,
 // event-new-<n> for a new event), which learns what it edits from an
-// initialization script; in a browser (the dev gateway) it opens in a new
-// tab at #/event/<id>?recurrenceId=… or #/event/new?….
+// initialization script.
 
 import { addDays, instantAt, zoned } from "../lib/calendarDates";
-import { openFrameWindow } from "../lodge/frameWindow";
 import { maildKey } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 
@@ -62,22 +60,12 @@ function toHash(target: EditorTarget): string {
   return `#/event/new?${q}`;
 }
 
-/** eventRoute is a target's route in lodge: /event/<id>?… or /event/new?…. */
-export function eventRoute(target: EditorTarget): string {
-  return toHash(target).slice(1);
-}
-
-/** eventFromRoute is the target a lodge route names, or null. */
-export function eventFromRoute(route: string): EditorTarget | null {
-  return fromHash(`#${route}`);
-}
-
 /** editorTarget returns what this window edits, or null when it is not an event editor. */
 export function editorTarget(): EditorTarget | null {
   return window.__frostmailEvent ?? fromHash(window.location.hash);
 }
 
-/** windowLabel is the editor window's Tauri label for a target. */
+/** windowLabel is the editor window's label for a target. */
 export function windowLabel(target: EditorTarget, now = Date.now()): string {
   if (target.kind === "new") return `event-new-${now}`;
   const occurrence = target.recurrenceId.replace(/[^A-Za-z0-9]+/g, "-").replace(/-+$/, "");
@@ -86,7 +74,6 @@ export function windowLabel(target: EditorTarget, now = Date.now()): string {
 
 /** openEvent shows an event (or a new one) in its editor window, focusing the window that already shows it. */
 export async function openEvent(target: EditorTarget, title = ""): Promise<void> {
-  if (openFrameWindow({ kind: "event", target })) return;
   const label = windowLabel(target);
   if (isDesktop()) {
     // The editor compares every connection with the maild that owns the

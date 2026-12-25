@@ -80,5 +80,5 @@ small, independently testable pieces with exact contracts. Lists reach
 
 ## References
 
-- Implements: [specs/ui.md](../specs/ui.md), [design/app.md](../design/app.md)
+- Implements: [specs/ui.md](../specs/ui.md), [live mail views](../design/desktop.md#live-mail-views)
 - Related: [ADR-0005](0005-html-mail-rendering.md) (reader isolation)
