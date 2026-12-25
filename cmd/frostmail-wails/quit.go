@@ -90,8 +90,8 @@ func (h *host) composeWindows() []string {
 // quit ends the app from the tray or Ctrl+Q, once every compose window has
 // answered that its draft is saved (quitWait). A window whose save failed,
 // or that does not answer in quitTimeout, keeps the app open and comes
-// forward: it shows the error and still holds the edits, and the user
-// closes it, which asks before losing them, or quits again.
+// forward. A responsive editor shows the error and asks before losing edits
+// on close. An unresponsive editor can still be closed from the desktop.
 func (h *host) quit() {
 	q := newQuitWait(h.composeWindows())
 	h.mu.Lock()

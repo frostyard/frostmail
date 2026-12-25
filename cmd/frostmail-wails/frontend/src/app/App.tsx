@@ -2,7 +2,7 @@
 // window's draft, an event editor, the reminders, or the settings window
 // (docs/design/desktop.md).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type Connect, Session } from "../data/session";
 import { useMail } from "../data/stores";
 import { isDesktop } from "../shell/core";
@@ -61,6 +61,9 @@ function LeftMaild(props: { text: string }) {
 export function App(props: { connect: Connect }) {
   useHash();
   const target = composeTarget();
+  // Session can remount its children after reconnecting. A fresh draft
+  // edited before that reconnect is no longer eligible for auto-discard.
+  const touched = useRef(false);
   const event = editorTarget();
   const settings = isSettingsWindow();
   // Wails starts this window hidden; show it once the page has rendered
@@ -89,7 +92,7 @@ export function App(props: { connect: Connect }) {
       left={<LeftMaild text={target !== null ? LEFT_DRAFT : LEFT_EVENT} />}
     >
       {target !== null ? (
-        <ComposeWindow draftId={target.draftId} fresh={target.fresh} />
+        <ComposeWindow draftId={target.draftId} fresh={target.fresh} touched={touched} />
       ) : event !== null ? (
         <EventWindow target={event} />
       ) : isRemindersWindow() ? (

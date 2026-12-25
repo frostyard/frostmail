@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Compose keyboard reference",
+  "correction": "Ctrl+W follows the same draft handling as the toolbar and native Close. Describe both discarding a fresh, untouched draft and preserving edited or reopened drafts.",
+  "evidence": "Review of 7615dfe7 for #611: the Ctrl+W row claimed Close always keeps the draft, contradicting the Saving and sending section and the compose keyboard tests.",
+  "promoted_to": "docs/specs/compose-ui.md"
+}

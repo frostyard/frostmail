@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Quit with multiple compose windows",
+  "correction": "A repeated Quit event must share the current close's result, not report failure while the draft is being saved or discarded. A manual close, send or delete in progress must still let Quit learn whether the draft was saved.",
+  "evidence": "Review of 13781adc for #611: Wails broadcasts each window's Quit event to every editor. Two live editors both answered false before their successful saves; two fresh replies could do the same before discard.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.quit.test.tsx and cmd/frostmail-wails/live_compose_close_test.go"
+}

@@ -181,12 +181,20 @@ alone.
 ### Saving and sending
 
 - Each edit updates the draft (`draft.update`) at most every 500 ms and on
-  close; maild saves the server copy after 5 seconds of quiet. Closing the
-  window keeps the draft; Delete Draft (Ctrl+Backspace) discards it, at
-  once when it is empty and after a confirmation otherwise.
-- The desktop app closes a window only once its last save has ended, and
-  waits for a snippet still loading first. When that save fails, the
-  window stays open and says "The draft was not saved", with a sheet
+  close; maild saves the server copy after 5 seconds of quiet. Closing a
+  fresh compose window (including Reply, Reply All and Forward) discards
+  the draft if the user did not edit its content or start attaching a file.
+  Prefilled content such as recipients, quotes and forwarded attachments
+  is not an edit; opening and focusing the editor does not start autosave.
+  A changed or reopened draft is kept. Delete Draft (Ctrl+Backspace)
+  discards it, at once when it is empty and after a confirmation otherwise.
+- Closing from the compose toolbar, Ctrl+W or the desktop follows the
+  same draft handling. The app waits for pending attachments and inline
+  picture reads before saving or discarding. An already absent draft counts
+  as discarded. If the page does not acknowledge a desktop close request
+  within three seconds, the window closes without saving or discarding
+  anything further. Quit also settles each compose window.
+  When that save fails, the window stays open and says "The draft was not saved", with a sheet
   "Close without saving?" (Close Anyway, Keep Open); closing again tries
   the save again. Pasted pictures are kept while the draft's HTML stays
   within 8 MiB in all; remote pictures are never kept.
@@ -341,7 +349,7 @@ Named pieces of text kept by maild
 | Ctrl+Shift+A | Attach Files |
 | Ctrl+Shift+B | Show or hide the Bcc field |
 | Ctrl+Backspace | Delete Draft |
-| Ctrl+W | Close the window (keeps the draft) |
+| Ctrl+W | Close the window (discards a fresh, untouched draft; keeps edited or reopened drafts) |
 | Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K | Bold, Italic, Underline, Link |
 
 ## Rules

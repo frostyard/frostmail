@@ -228,6 +228,12 @@ func ask(t *testing.T, script string) string {
 	if !ok {
 		t.Fatal("no main window")
 	}
+	return askIn(t, w, script)
+}
+
+// askIn is ask for a window other than the main one.
+func askIn(t *testing.T, w application.Window, script string) string {
+	t.Helper()
 	live.mu.Lock()
 	live.next++
 	id := strconv.Itoa(live.next)

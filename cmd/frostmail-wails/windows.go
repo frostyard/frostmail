@@ -167,9 +167,19 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 			w.OnWindowEvent(event, observe)
 		}
 	}
+	var composeClose func(*application.WindowEvent)
+	if s.role.Compose != nil {
+		composeClose = h.watchComposeClose(w, *s.role.Compose)
+	}
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if e.IsCancelled() {
 			return
+		}
+		if composeClose != nil {
+			composeClose(e)
+			if e.IsCancelled() {
+				return
+			}
 		}
 		if s.keeper != nil {
 			s.keeper.flush()
@@ -227,8 +237,8 @@ func (h *host) closed(name string) {
 	quitting := h.quitting
 	h.mu.Unlock()
 	if quitting != nil {
-		// A window that closed has nothing left to save: its own close
-		// asked before losing anything.
+		// A window that closed no longer holds up Quit, including an
+		// unresponsive editor closed explicitly from the desktop.
 		quitting.answer(name, true)
 	}
 	for _, w := range with {

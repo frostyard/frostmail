@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Draft lifecycle documentation",
+  "correction": "The send design describes the same close behavior as the compose spec: edited or reopened drafts are kept, but untouched fresh drafts are discarded even when prefilled.",
+  "evidence": "Review blocked 36f522db because docs/design/send.md still said Close always keeps the draft, contradicting docs/specs/compose-ui.md and the guarded behavior.",
+  "promoted_to": "docs/design/send.md"
+}
