@@ -424,9 +424,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   replaces “No Messages” with “Mail could not be fetched” when the relevant
   account cannot sync. All Inboxes and combined mailboxes name each failing
   account, including those without downloaded folders. The list explains the
-  failure in plain language from `SyncStatus.errorClass`, not raw server text,
-  and “Open Account Settings” opens Settings on Accounts. The notice stays
-  during a retry of the same sync actor and disappears when sync succeeds;
+  failure in plain language from `SyncStatus.errorClass`, not raw server text.
+  Internal or unclassified failures do not direct the user to the mail server
+  or provider. “Open Account Settings” opens Settings on Accounts. The notice
+  stays during a retry of the same sync actor and disappears when sync succeeds;
   cached message rows and not-yet-saved drafts still show normally.
 - **Filter bar** (M4.5): a 32-high strip at the top of the list column,
   `--bg-window` with a 1px `--separator` bottom, 12px side padding, a

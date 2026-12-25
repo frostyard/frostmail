@@ -473,8 +473,14 @@ func TestMissingPasswordOfASyncedAccountStillStops(t *testing.T) {
 	}
 	h.waitFor(10*time.Second, "the missing password to be reported as a stop", func(_ api.EventEnvelope, ev api.Event) bool {
 		p, ok := ev.(api.SyncProgress)
-		return ok && p.Status.AccountID == h.acct && p.Status.Phase == api.SyncPhaseUnauthorized && p.Status.Error != nil &&
-			strings.Contains(*p.Status.Error, "no password is stored")
+		if !ok || p.Status.AccountID != h.acct || p.Status.Phase != api.SyncPhaseUnauthorized || p.Status.Error == nil ||
+			!strings.Contains(*p.Status.Error, "no password is stored") {
+			return false
+		}
+		if p.Status.ErrorClass == nil || *p.Status.ErrorClass != api.ErrorClassAuth {
+			t.Errorf("missing stored password: sync error class = %v, want auth", p.Status.ErrorClass)
+		}
+		return true
 	})
 	if n := stoppedFor(records(), h.acct); n == 0 {
 		t.Errorf("no \"sync stopped\" record for a synced account that lost its password: %+v", records())
@@ -485,6 +491,18 @@ func TestMissingPasswordOfASyncedAccountStillStops(t *testing.T) {
 	}
 	if !acct.NeedsReauth {
 		t.Error("the account carries no sign-in mark, want one: the sync stopped")
+	}
+
+	// Restore the secret without account.setPassword, which would replace the
+	// failed actor. A manual sync recovers on the same actor and clears its error.
+	if err := h.srv.Secrets.Set(ctx, secrets.AccountPassword(h.acct), imapxtest.Password); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.c.Sync().Now(ctx, &api.SyncNowParams{AccountID: h.acct}); err != nil {
+		t.Fatal(err)
+	}
+	if s := h.waitPhase(api.SyncPhaseIdle); s.ErrorClass != nil {
+		t.Errorf("recovered sync error class = %q, want none", *s.ErrorClass)
 	}
 }
 

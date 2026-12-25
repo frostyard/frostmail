@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Frostmail mail-fetch failure notice and sync status",
+  "correction": "Do not blame the mail server for an internal or unclassified sync failure. Guard the auth class for missing credentials and expired grants, and verify that a successful pass clears the class on the same actor.",
+  "evidence": "Blocking review of e72d33ac found misleading advice after a keyring-read failure and no regression guard for auth classification or recovery. The Mail window tests fail with the old copy. The missing-password Go test fails when the auth override or the recovery clear is removed.",
+  "promoted_to": "docs/specs/ui.md"
+}
