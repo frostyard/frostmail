@@ -54,11 +54,24 @@ describe("incoming mail failures in the empty list", () => {
     ["offline", "network", /couldn’t reach the mail server.*check your internet connection/i],
     [
       "offline",
-      "internal",
-      /couldn’t finish checking for mail\. If your keyring is locked, unlock it, then try again\.$/,
+      "secretstore",
+      /couldn’t access your saved sign-in details\. If you use a keyring, make sure it’s running and unlocked, then try again\.$/,
     ],
-    ["offline", undefined, /couldn’t finish checking for mail\. Try again in a moment\.$/],
-    ["failed", undefined, /couldn’t finish checking for mail\. Try again in a moment\.$/],
+    [
+      "offline",
+      "internal",
+      /couldn’t finish checking for mail\. Check the account settings and the connection, then try again\.$/,
+    ],
+    [
+      "offline",
+      undefined,
+      /couldn’t finish checking for mail\. Check the account settings and the connection, then try again\.$/,
+    ],
+    [
+      "failed",
+      undefined,
+      /couldn’t finish checking for mail\. Check the account settings and the connection, then try again\.$/,
+    ],
   ] as const)(
     "explains the first sync failure (%s, %s) even before INBOX exists",
     async (phase, errorClass, reason) => {

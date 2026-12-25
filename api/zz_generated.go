@@ -983,14 +983,16 @@ const (
 	ErrorClassQuota ErrorClass = "quota"
 	// The server answered something maild could not use.
 	ErrorClassProtocol ErrorClass = "protocol"
-	// maild's own failure.
+	// No more specific cause was identified.
 	ErrorClassInternal ErrorClass = "internal"
+	// Sync could not access credentials in the local secret store.
+	ErrorClassSecretstore ErrorClass = "secretstore"
 )
 
 // Valid reports whether v is one of the declared values.
 func (v ErrorClass) Valid() bool {
 	switch v {
-	case ErrorClassNetwork, ErrorClassTimeout, ErrorClassTLS, ErrorClassAuth, ErrorClassRefused, ErrorClassQuota, ErrorClassProtocol, ErrorClassInternal:
+	case ErrorClassNetwork, ErrorClassTimeout, ErrorClassTLS, ErrorClassAuth, ErrorClassRefused, ErrorClassQuota, ErrorClassProtocol, ErrorClassInternal, ErrorClassSecretstore:
 		return true
 	}
 	return false

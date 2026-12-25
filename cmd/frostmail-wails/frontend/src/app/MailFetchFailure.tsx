@@ -17,15 +17,16 @@ function failureReason(account: Account, status: SyncStatus | undefined): string
     case "network":
     case "timeout":
       return "Frostmail couldn’t reach the mail server. Check your internet connection and the incoming mail server settings.";
-    case "internal":
-      return "Frostmail couldn’t finish checking for mail. If your keyring is locked, unlock it, then try again.";
-    case "offline":
-    case "failed":
-      return "Frostmail couldn’t finish checking for mail. Try again in a moment.";
+    case "secretstore":
+      return "Frostmail couldn’t access your saved sign-in details. If you use a keyring, make sure it’s running and unlocked, then try again.";
     case "refused":
     case "quota":
     case "protocol":
       return "Frostmail couldn’t finish checking for mail. Check the incoming mail server settings or contact your mail provider.";
+    default:
+      if (status?.errorClass || error === "offline" || error === "failed") {
+        return "Frostmail couldn’t finish checking for mail. Check the account settings and the connection, then try again.";
+      }
   }
 }
 

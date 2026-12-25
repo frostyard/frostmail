@@ -66,7 +66,8 @@ enums:
       - {name: refused, doc: "The server refused the request (an SMTP 5xx, an HTTP 4xx, an IMAP NO)."}
       - {name: quota, doc: "A quota or a limit was reached."}
       - {name: protocol, doc: "The server answered something maild could not use."}
-      - {name: internal, doc: "maild's own failure."}
+      - {name: internal, doc: "No more specific cause was identified."}
+      - {name: secretstore, doc: "Sync could not access credentials in the local secret store."}
   - name: ImapCode
     doc: The IMAP response codes maild tells apart (RFC 5530); other is any other code.
     values:

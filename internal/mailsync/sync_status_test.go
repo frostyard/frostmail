@@ -1,18 +1,25 @@
 package mailsync_test
 
 import (
+	"bufio"
+	"context"
+	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
+	"github.com/frostyard/frostmail/internal/rpctest"
+	"github.com/frostyard/frostmail/internal/secrets"
 )
 
 func TestFirstSyncFailureReportsErrorClass(t *testing.T) {
@@ -50,6 +57,110 @@ func TestFirstSyncFailureReportsErrorClass(t *testing.T) {
 				t.Fatalf("sync.status = %v, %v; want one account", ss, err)
 			}
 			assertClass(ss[0])
+		})
+	}
+}
+
+func TestInterruptedIMAPReplyKeepsFailureClassDuringRetry(t *testing.T) {
+	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	accept := func() *net.TCPConn {
+		t.Helper()
+		if err := ln.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		conn, err := ln.AcceptTCP()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		return conn
+	}
+
+	cfg := testConfig
+	cfg.MinBackoff = time.Minute // retry on demand, not on a racing timer
+	opts := imapAddress(ln.Addr().(*net.TCPAddr).AddrPort(), api.TLSModeInsecure)
+	h := newHarnessWith(t, opts, imapxtest.Password, cfg)
+	first := accept()
+	if err := first.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(first, "* OK [CAPABILITY IMAP4rev1] ready\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := bufio.NewReader(first).ReadString('\n'); err != nil {
+		t.Fatal(err)
+	}
+	// Reset the connection mid-response. The IMAP parser wraps this read
+	// error as opaque text, so it is unknown, not a secret-store failure.
+	if _, err := io.WriteString(first, "* "); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.SetLinger(0); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := api.ErrorClassInternal
+	assertClass := func(s api.SyncStatus) {
+		t.Helper()
+		if s.ErrorClass == nil || *s.ErrorClass != want {
+			t.Errorf("%s sync status = %+v, want error class %q", s.Phase, s, want)
+		}
+	}
+	assertClass(h.waitPhase(api.SyncPhaseOffline))
+
+	ctx := t.Context()
+	if err := h.c.Sync().Now(ctx, &api.SyncNowParams{AccountID: h.acct}); err != nil {
+		t.Fatal(err)
+	}
+	_ = accept() // keep the retry waiting for its greeting until cleanup
+	assertClass(h.waitPhase(api.SyncPhaseConnecting))
+	ss, err := h.c.Sync().Status(ctx, &api.SyncStatusParams{AccountID: &h.acct})
+	if err != nil || len(ss) != 1 || ss[0].Phase != api.SyncPhaseConnecting {
+		t.Fatalf("retry sync.status = %v, %v; want one connecting account", ss, err)
+	}
+	assertClass(ss[0])
+}
+
+type unreadablePassword struct {
+	secrets.Store
+	cause error
+}
+
+func (s unreadablePassword) Get(ctx context.Context, key string) (string, error) {
+	if strings.HasSuffix(key, "/password") {
+		return "", fmt.Errorf("read password: %w", s.cause)
+	}
+	return s.Store.Get(ctx, key)
+}
+
+func TestSyncDistinguishesSecretStoreFailures(t *testing.T) {
+	for _, cause := range []error{secrets.ErrNoKeyring, secrets.ErrDismissed, secrets.ErrUnavailable, secrets.ErrUnseal} {
+		t.Run(cause.Error(), func(t *testing.T) {
+			sec := unreadablePassword{Store: secrets.NewFile(filepath.Join(t.TempDir(), "secrets.json")), cause: cause}
+			cfg := testConfig
+			srv := rpctest.StartWith(t, rpctest.Options{Sync: &cfg, Secrets: sec})
+			c, ctx := srv.Dial(t), t.Context()
+			if _, err := c.Events().Subscribe(ctx, nil); err != nil {
+				t.Fatal(err)
+			}
+			opts := closedIMAPAddress(t)
+			server := api.ServerConfig{Host: opts.Host, Port: int64(opts.Port), TLS: opts.TLS, Username: opts.Username}
+			a, err := c.Account().Create(ctx, &api.AccountCreateParams{
+				Kind: api.AccountKindIMAP, Email: "test@mailtest.test", Auth: api.AuthKindPassword, IMAP: &server, SMTP: &server,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := &harness{t: t, srv: srv, c: c, acct: a.ID}
+			if s := h.waitPhase(api.SyncPhaseOffline); s.ErrorClass == nil || *s.ErrorClass != api.ErrorClassSecretstore {
+				t.Errorf("sync status = %+v, want a secret-store failure", s)
+			}
 		})
 	}
 }

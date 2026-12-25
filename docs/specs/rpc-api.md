@@ -552,7 +552,8 @@ What kind of failure, read from the error's type, never from its text.
 | `refused` | The server refused the request (an SMTP 5xx, an HTTP 4xx, an IMAP NO). |
 | `quota` | A quota or a limit was reached. |
 | `protocol` | The server answered something maild could not use. |
-| `internal` | maild's own failure. |
+| `internal` | No more specific cause was identified. |
+| `secretstore` | Sync could not access credentials in the local secret store. |
 
 ### Enum `ImapCode`
 

@@ -145,9 +145,15 @@ func (a *actor) phase(p api.SyncPhase, err error) {
 		if err != nil {
 			text := err.Error()
 			s.Error = &text
-			class, _, _ := activity.Classify(err)
-			if p == api.SyncPhaseUnauthorized {
+			var class api.ErrorClass
+			switch {
+			case p == api.SyncPhaseUnauthorized:
 				class = api.ErrorClassAuth // also covers missing credentials and expired grants
+			case errors.Is(err, secrets.ErrNoKeyring), errors.Is(err, secrets.ErrDismissed),
+				errors.Is(err, secrets.ErrUnavailable), errors.Is(err, secrets.ErrUnseal):
+				class = api.ErrorClassSecretstore
+			default:
+				class, _, _ = activity.Classify(err)
 			}
 			s.ErrorClass = &class
 		}
