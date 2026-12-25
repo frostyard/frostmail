@@ -10,19 +10,21 @@ import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { ComposeWindow } from "./ComposeWindow";
 
-async function setup(signatureHtml = "") {
+async function setup(signatureHtml = "", freshReply = false) {
   const mock = new MockTransport(mockData({ inbox: 1, now: new Date("2026-11-07T12:00:00Z"), snippets: [] }));
   const client = new Client(mock);
-  const draft = await client.draft.create({ kind: "new" });
-  await client.draft.update({
-    id: draft.id,
-    content: { ...draft.content, subject: "Hi", html: "<p>Body</p>", to: [{ name: "Bob", address: "bob@x.test" }] },
-  });
+  const draft = await client.draft.create(freshReply ? { kind: "reply", sourceId: 1 } : { kind: "new" });
+  if (!freshReply) {
+    await client.draft.update({
+      id: draft.id,
+      content: { ...draft.content, subject: "Hi", html: "<p>Body</p>", to: [{ name: "Bob", address: "bob@x.test" }] },
+    });
+  }
   if (signatureHtml !== "") await client.identity.update({ id: draft.content.identityId, signatureHtml });
-  vi.spyOn(window, "close").mockImplementation(() => {});
+  const close = vi.spyOn(window, "close").mockImplementation(() => {});
   render(
     <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
-      <ComposeWindow draftId={draft.id} fresh={false} />
+      <ComposeWindow draftId={draft.id} fresh={freshReply} />
     </Session>,
   );
   await screen.findByRole("toolbar", { name: "Compose" });
@@ -36,7 +38,7 @@ async function setup(signatureHtml = "") {
     const last = updates.at(-1)?.params as { content: DraftContent } | undefined;
     return last?.content.html ?? "";
   };
-  return { mock, menuItems, lastSaved };
+  return { mock, menuItems, lastSaved, client, draft, close };
 }
 
 /** A 2 by 2 PNG's first bytes: enough for its type and size to be read. */
@@ -76,6 +78,31 @@ describe("the compose window's Insert menu", () => {
       expect(body.querySelector('img[alt="chart.png"]')?.getAttribute("src") ?? "").toMatch(/^data:image\/png;base64,/),
     );
     await waitFor(() => expect(lastSaved()).toContain('src="data:image/png;base64,'));
+  });
+
+  it("waits for a pending inline image before closing a fresh reply", async () => {
+    const user = userEvent.setup();
+    const { client, draft, close } = await setup("", true);
+    const file = new File([png() as BlobPart], "chart.png", { type: "image/png" });
+    const read = file.arrayBuffer();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reading = vi.spyOn(file, "arrayBuffer").mockImplementation(async () => {
+      await held;
+      return read;
+    });
+    try {
+      fireEvent.change(screen.getByLabelText("Image to insert"), { target: { files: [file] } });
+      expect(reading).toHaveBeenCalledTimes(1);
+      await user.click(screen.getByRole("button", { name: "Close" }));
+      expect(close).not.toHaveBeenCalled();
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect((await client.draft.get({ id: draft.id })).content.html).toContain('src="data:image/png;base64,');
   });
 
   it("takes the first of 2 images picked together and refuses the second, when both would overfill the draft", async () => {

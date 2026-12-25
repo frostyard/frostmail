@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Closing a compose window after draft removal",
+  "correction": "When discarding a draft, treat a typed maild notFound reply as success. Do not suppress another deletion failure.",
+  "evidence": "Review blocked 36f522db: removing a draft's account while the untouched compose window was open made repeated desktop closes and Ctrl+W leave the window open. The live window and frontend regressions reproduce the failure with a notFound reply to draft.delete.",
+  "promoted_to": "cmd/frostmail-wails/live_compose_close_test.go and cmd/frostmail-wails/frontend/src/app/ComposeWindow.test.tsx"
+}

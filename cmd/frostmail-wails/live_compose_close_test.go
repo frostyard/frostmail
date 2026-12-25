@@ -18,8 +18,9 @@ import (
 // closeDraftRPC supplies a fresh reply and observes its writes across the
 // real socket without needing IMAP or a running maild process.
 type closeDraftRPC struct {
-	updates atomic.Int32
-	deletes atomic.Int32
+	alreadyGone bool
+	updates     atomic.Int32
+	deletes     atomic.Int32
 }
 
 func (r *closeDraftRPC) Dispatch(_ context.Context, method string, _ jsontext.Value) (any, error) {
@@ -35,6 +36,9 @@ func (r *closeDraftRPC) Dispatch(_ context.Context, method string, _ jsontext.Va
 		return struct{}{}, nil
 	case "draft.delete":
 		r.deletes.Add(1)
+		if r.alreadyGone {
+			return nil, api.NotFound("draft 1 does not exist")
+		}
 		return nil, nil
 	default:
 		return []any{}, nil
@@ -42,8 +46,14 @@ func (r *closeDraftRPC) Dispatch(_ context.Context, method string, _ jsontext.Va
 }
 
 func TestNativeCloseOfUntouchedReply(t *testing.T) {
+	t.Run("discard", func(t *testing.T) { testNativeCloseOfUntouchedReply(t, false) })
+	t.Run("already gone", func(t *testing.T) { testNativeCloseOfUntouchedReply(t, true) })
+}
+
+func testNativeCloseOfUntouchedReply(t *testing.T, alreadyGone bool) {
+	t.Helper()
 	ready(t)
-	rpc := &closeDraftRPC{}
+	rpc := &closeDraftRPC{alreadyGone: alreadyGone}
 	server := jsonrpc.NewServer[api.ErrorCode](jsonrpc.ServerOptions{})
 	srv := rpctest.Serve(t, func(ctx context.Context, ln net.Listener) error { return server.Serve(ctx, ln, rpc, nil) })
 	socket := live.host.getenv("FROSTMAIL_SOCKET")

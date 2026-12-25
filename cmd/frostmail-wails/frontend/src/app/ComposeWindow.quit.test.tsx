@@ -63,7 +63,7 @@ async function setup(fresh = false) {
   await waitFor(() => expect(shell.handlers.has("frostmail:quitting")).toBe(true));
   const quit = () => shell.handlers.get("frostmail:quitting")?.({ payload: null });
   const answers = () => shell.invoke.mock.calls.filter(([cmd]) => cmd === "quit_saved").map(([, args]) => args);
-  return { mock, quit, answers, client };
+  return { mock, quit, answers, client, draft };
 }
 
 describe("Quit with an open compose window", () => {
@@ -152,6 +152,13 @@ describe("Quit with an open compose window", () => {
     await waitFor(() => expect(answers()).toEqual([{ ok: true }]));
     expect(mock.calls.filter((c) => c.method === "draft.update")).toEqual([]);
     expect(await client.draft.unsaved({})).toEqual([]);
+  });
+
+  it("allows Quit when the untouched reply was already removed", async () => {
+    const { client, draft, quit, answers } = await setup(true);
+    await client.draft.delete({ id: draft.id });
+    quit();
+    await waitFor(() => expect(answers()).toEqual([{ ok: true }]));
   });
 
   it("answers at once when nothing is unsaved", async () => {

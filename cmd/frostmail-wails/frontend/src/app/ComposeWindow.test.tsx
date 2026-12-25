@@ -3,9 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
-import { Client, type DraftContent, type DraftKind } from "../rpc/gen/api";
+import { Client, type DraftContent, type DraftKind, ErrorCode } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
+import { RPCError } from "../rpc/transport";
 import { ComposeWindow, SAVE_MS } from "./ComposeWindow";
 
 async function setup(
@@ -141,6 +142,31 @@ describe("ComposeWindow", () => {
     await user.click(button("Close"));
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(calls("draft.delete")).toHaveLength(1);
+  });
+
+  it("closes an untouched reply whose draft is already gone", async () => {
+    const user = userEvent.setup();
+    const { calls, client, close, draft } = await setup({ kind: "reply", fresh: true });
+    // The open editor still has its contents, but another client deleted the draft.
+    await client.draft.delete({ id: draft.id });
+    await user.click(button("Close"));
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    expect(calls("draft.delete")).toHaveLength(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not treat another draft deletion error as an already discarded draft", async () => {
+    const user = userEvent.setup();
+    const { mock, close } = await setup({ kind: "reply", fresh: true });
+    const original = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) =>
+      method === "draft.delete"
+        ? Promise.reject(new RPCError(ErrorCode.unavailable, "maild is away"))
+        : original(method, params),
+    );
+    await user.click(button("Close"));
+    expect((await screen.findByRole("alert")).textContent).toContain("maild is away");
+    expect(close).not.toHaveBeenCalled();
   });
 
   it.each(["reply", "replyall", "forward"] as const)(

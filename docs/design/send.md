@@ -236,8 +236,11 @@ case-insensitively, ranked by `count` and then `last_seen`.
   for that draft is focused instead).
 - The compose UI: identity menu (when the account has several), To, Cc and
   Bcc fields with address tokens and suggestions, subject, a TipTap editor
-  with a formatting bar, an attachment strip, Send, and close (which keeps the
-  draft; Delete Draft discards it).
+  with a formatting bar, an attachment strip, Send, and close. Closing
+  (including on Quit) keeps edited and reopened drafts, but discards a
+  fresh draft with no user edits or added attachments. Prefilled replies,
+  reply-alls and forwards are still untouched. A draft maild already
+  removed counts as discarded. Delete Draft discards a draft explicitly.
 - Each window has its own bridge connection to maild; closing the window
   closes it.
 

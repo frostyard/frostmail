@@ -189,8 +189,9 @@ alone.
   reopened draft is kept. Delete Draft (Ctrl+Backspace) discards it, at once
   when it is empty and after a confirmation otherwise.
 - Closing from the compose toolbar, Ctrl+W or the desktop follows the
-  same draft handling. The app waits for pending attachments and for the
-  draft to be saved or discarded. Quit also settles each compose window.
+  same draft handling. The app waits for pending attachments and inline
+  picture reads before saving or discarding. An already absent draft counts
+  as discarded. Quit also settles each compose window.
   When that save fails, the window stays open and says "The draft was not saved", with a sheet
   "Close without saving?" (Close Anyway, Keep Open); closing again tries
   the save again. Pasted pictures are kept while the draft's HTML stays

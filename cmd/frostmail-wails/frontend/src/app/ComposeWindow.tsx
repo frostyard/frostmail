@@ -15,7 +15,15 @@ import { isValidAddress } from "../lib/addressParse";
 import { appLocale } from "../lib/calendarDates";
 import { sendChoices } from "../lib/later";
 import { uploadFile } from "../lib/upload";
-import type { Client, Draft, DraftAttachment, DraftContent, Identity } from "../rpc/gen/api";
+import {
+  type Client,
+  type Draft,
+  type DraftAttachment,
+  type DraftContent,
+  ErrorCode,
+  type Identity,
+} from "../rpc/gen/api";
+import { RPCError } from "../rpc/transport";
 import { filesAsBytes } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 import { ask, open as openFiles } from "../shell/dialog";
@@ -78,6 +86,15 @@ async function closeWindow(): Promise<void> {
   else window.close();
 }
 
+async function discardDraft(client: Client, id: number): Promise<void> {
+  try {
+    await client.draft.delete({ id });
+  } catch (err) {
+    // The account or draft may have been removed while its editor was open.
+    if (!(err instanceof RPCError && err.code === ErrorCode.notFound)) throw err;
+  }
+}
+
 function basename(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
@@ -110,7 +127,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dirty = useRef(false);
   const closing = useRef(false);
-  const attaching = useRef(new Set<Promise<void>>());
+  const pendingChanges = useRef(new Set<Promise<void>>());
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -232,10 +249,10 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
         })
         .catch((err: unknown) => setError(`${filename} was not attached: ${message(err)}`))
         .finally(() => {
-          attaching.current.delete(job);
+          pendingChanges.current.delete(job);
           setPending((p) => p.filter((x) => x.key !== key));
         });
-      attaching.current.add(job);
+      pendingChanges.current.add(job);
     },
     [touched],
   );
@@ -355,7 +372,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
       }
       clearTimeout(timer.current);
       dirty.current = false;
-      await client.draft.delete({ id });
+      await discardDraft(client, id);
       await closeWindow();
     } catch (err) {
       setError(message(err));
@@ -373,9 +390,9 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
         // The recipient fields commit typed text on blur, even on a keyboard
         // or native close that didn't click away from the field first.
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-        while (attaching.current.size > 0) await Promise.all(attaching.current);
+        while (pendingChanges.current.size > 0) await Promise.all(pendingChanges.current);
         if (props.fresh && !touched.current) {
-          await client.draft.delete({ id });
+          await discardDraft(client, id);
           // During Quit, close a successfully discarded window too: another
           // editor can still refuse to quit, and this draft no longer exists.
           await closeWindow();
@@ -595,15 +612,17 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = "";
-          if (!file || !editor) return;
+          if (!file || !editor || closing.current) return;
           // The image goes into the text as the draft holds it: a data: URL.
-          inlineImage(file)
+          const job = inlineImage(file)
             .then((src) => {
               // The draft is measured now, with the image in it: it may have
               // changed, or taken another image, while this file was read.
               setError(insertImage(editor, src, file.name, MAX_DRAFT_BYTES) ? "" : TOO_LARGE_DRAFT);
             })
-            .catch((err: unknown) => setError(message(err)));
+            .catch((err: unknown) => setError(message(err)))
+            .finally(() => pendingChanges.current.delete(job));
+          pendingChanges.current.add(job);
         }}
       />
       <ComposeAttachments

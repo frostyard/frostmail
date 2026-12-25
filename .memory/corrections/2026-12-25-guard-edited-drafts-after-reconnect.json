@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Compose draft retention across reconnects",
+  "correction": "Guard the touched state outside the remounted composer with a test through App. Edit and autosave a fresh reply, lose the connection, reload it from the same maild, and check that closing still keeps it in Drafts.",
+  "evidence": "Review blocked 36f522db: removing the App-to-ComposeWindow touched prop did not fail the old suite and let a reply saved before reconnect be deleted. The App test fails on the empty Drafts result without this handoff.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/App.compose.test.tsx"
+}
