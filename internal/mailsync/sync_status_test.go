@@ -83,7 +83,14 @@ func TestInterruptedIMAPReplyKeepsFailureClassDuringRetry(t *testing.T) {
 	cfg := testConfig
 	cfg.MinBackoff = time.Minute // retry on demand, not on a racing timer
 	opts := imapAddress(ln.Addr().(*net.TCPAddr).AddrPort(), api.TLSModeInsecure)
-	h := newHarnessWith(t, opts, imapxtest.Password, cfg)
+	h := newHarnessWith(t, opts, "", cfg)
+	// Let the original actor wait for a password before storing one, so only
+	// the replacement actor can reach the listener.
+	h.waitPhase(api.SyncPhaseUnauthorized)
+	ctx := t.Context()
+	if err := h.c.Account().SetPassword(ctx, &api.AccountSetPasswordParams{ID: h.acct, Password: imapxtest.Password}); err != nil {
+		t.Fatal(err)
+	}
 	first := accept()
 	if err := first.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -114,7 +121,6 @@ func TestInterruptedIMAPReplyKeepsFailureClassDuringRetry(t *testing.T) {
 	}
 	assertClass(h.waitPhase(api.SyncPhaseOffline))
 
-	ctx := t.Context()
 	if err := h.c.Sync().Now(ctx, &api.SyncNowParams{AccountID: h.acct}); err != nil {
 		t.Fatal(err)
 	}
