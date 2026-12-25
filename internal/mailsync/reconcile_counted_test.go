@@ -110,9 +110,47 @@ func TestReconcileCountedFirstSyncAddsNoNewMail(t *testing.T) {
 		t.Fatalf("MailboxSynced reports %d added messages, want 2", added)
 	}
 
+	arrivalsSince := func(since int64) (int64, []int64) {
+		t.Helper()
+		events, err := h.db.ChangesSince(t.Context(), since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var arrived []int64
+		for _, env := range events {
+			ev, err := api.DecodeEvent(env.Event, env.Data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if change, ok := ev.(api.MessageChanged); ok {
+				arrived = append(arrived, change.Arrived...)
+			}
+			since = env.Seq
+		}
+		return since, arrived
+	}
+	seq, arrived := arrivalsSince(0)
+	if len(arrived) != 0 {
+		t.Fatalf("first sync tagged historical mail as arrivals: %v", arrived)
+	}
 	appendMessage(t, mem, "Three", "three")
 	if n := h.reconcile(t); n != 1 {
 		t.Fatalf("a pass with one new message reported %d, want 1", n)
+	}
+	seq, arrived = arrivalsSince(seq)
+	if len(arrived) != 1 {
+		t.Fatalf("incremental sync arrival IDs: %v, want one", arrived)
+	}
+	rows, err := h.db.Summaries(t.Context(), arrived)
+	if err != nil || len(rows) != 1 || rows[0].Subject != "Three" {
+		t.Fatalf("incremental arrival: %v, %v", rows, err)
+	}
+
+	// An external copy can acquire a new UID, but is not new mail.
+	appendMessage(t, mem, "One", "one")
+	h.reconcile(t)
+	if _, got := arrivalsSince(seq); len(got) != 0 {
+		t.Fatalf("copy of a known message tagged as an arrival: %v", got)
 	}
 }
 

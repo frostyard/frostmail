@@ -97,6 +97,10 @@ func (d *DB) ViewIDs(ctx context.Context, f ViewFilter) ([]int64, error) {
 	if err != nil {
 		return nil, fmt.Errorf("view ids: %w", err)
 	}
+	return queryIDs(ctx, d.db, "view ids", viewIDsSQL(f, where), args...)
+}
+
+func viewIDsSQL(f ViewFilter, where string) string {
 	query := `SELECT m.id FROM messages m WHERE ` + where + ` ORDER BY ` + orderOf(f)
 	if f.Threads {
 		// A thread's row is its newest message; threads go in the order of
@@ -105,7 +109,7 @@ func (d *DB) ViewIDs(ctx context.Context, f ViewFilter) ([]int64, error) {
 			` ORDER BY ` + viewOrder + `) AS rn FROM messages m WHERE ` + where + `) t` +
 			` JOIN messages m ON m.id = t.id WHERE t.rn = 1 ORDER BY ` + orderOf(f)
 	}
-	return queryIDs(ctx, d.db, "view ids", query, args...)
+	return query
 }
 
 // CountView counts the messages f lists, and the unread ones among them;

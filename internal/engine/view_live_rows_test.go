@@ -185,3 +185,91 @@ func TestViewDeltaDistinguishesExpungeFromMove(t *testing.T) {
 		})
 	}
 }
+
+func TestViewDeltaIdentifiesOnlyArrivingRepresentatives(t *testing.T) {
+	for _, name := range []string{"arrival", "moved_in", "copy", "known_copy", "moved_out_with_arrival"} {
+		t.Run(name, func(t *testing.T) {
+			srv := rpctest.Start(t)
+			c := srv.Dial(t)
+			ctx := t.Context()
+			ids := conversation(t, srv, c)
+			sums, err := c.Message().Summaries(ctx, &api.MessageSummariesParams{IDs: ids})
+			if err != nil || len(sums) != 4 {
+				t.Fatalf("fixture: %v, %v", sums, err)
+			}
+			inbox, archive := sums[0].MailboxIDs[0], sums[3].MailboxIDs[0]
+			account, old := sums[1].AccountID, ids[1]
+			v, err := c.View().Open(ctx, &api.ViewOpenParams{Query: api.ViewQuery{Role: ptr(api.MailboxRoleInbox), Threads: ptr(true), Unread: ptr(true)}})
+			if err != nil || v.Count != 2 {
+				t.Fatalf("open: %v, %v", v, err)
+			}
+			var reply int64
+			if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+				// The opened representative has been read, but the Unread view
+				// still keeps it. That must not prevent arrival classification.
+				if _, err := tx.ChangeFlags(ctx, []int64{old}, store.FlagChange{Seen: ptr(true)}); err != nil {
+					return err
+				}
+				if name == "moved_in" {
+					reply = ids[3]
+					if _, err := tx.ExecContext(ctx, `UPDATE message_mailbox SET mailbox_id = ?, uid = 4 WHERE message_id = ?`, inbox, reply); err != nil {
+						return err
+					}
+					return tx.Emit(ctx, api.MessageChanged{AccountID: account, IDs: []int64{old, reply}})
+				}
+				if name == "moved_out_with_arrival" {
+					if _, err := tx.ExecContext(ctx, `UPDATE message_mailbox SET mailbox_id = ?, uid = 2 WHERE message_id = ?`, archive, old); err != nil {
+						return err
+					}
+				}
+				msgid := "reply@x"
+				if name == "known_copy" {
+					msgid = "d@x"
+				}
+				when := time.Date(2026, 10, 5, 9, 0, 0, 0, time.UTC)
+				newIDs, err := tx.InsertHeaders(ctx, account, inbox, []store.MessageHeader{
+					{UID: 4, InternalDate: when, Date: when, MessageID: msgid, InReplyTo: "a@x", Subject: "Re: Plan"},
+				})
+				if err != nil {
+					return err
+				}
+				reply = newIDs[0]
+				if _, err := tx.AssignThreads(ctx, account, newIDs); err != nil {
+					return err
+				}
+				change := api.MessageChanged{AccountID: account, IDs: []int64{old, reply}}
+				if name != "copy" {
+					change.Arrived = newIDs
+				}
+				return tx.Emit(ctx, change)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var want []api.ViewArrival
+			if name == "arrival" {
+				want = []api.ViewArrival{{PreviousID: old, ID: reply, Index: 0}}
+			}
+			timeout := time.After(5 * time.Second)
+			for {
+				select {
+				case env := <-c.Notifications():
+					ev, err := api.DecodeEvent(env.Event, env.Data)
+					d, ok := ev.(api.ViewDelta)
+					if err != nil || !ok || d.ID != v.ID || len(d.Ops) == 0 {
+						continue
+					}
+					if !slices.Equal(d.Arrivals, want) {
+						t.Fatalf("view arrivals = %v, want %v", d.Arrivals, want)
+					}
+					rows, err := c.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, End: 2})
+					if err != nil || len(rows) != 2 || rows[0].ID != reply {
+						t.Fatalf("the changed conversation should lead with %d: %v, %v", reply, rows, err)
+					}
+					return
+				case <-timeout:
+					t.Fatal("no structural view delta")
+				}
+			}
+		})
+	}
+}

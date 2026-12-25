@@ -1988,6 +1988,11 @@ export interface MessageAnnounced {
 export interface MessageChanged {
   accountId: number;
   ids: number[];
+  /**
+   * Subset of ids newly received by incremental sync, not an initial sync,
+   * historical backfill, or a change to an existing message.
+   */
+  arrived?: number[];
 }
 
 /** Messages no longer exist locally. */
@@ -3358,6 +3363,17 @@ export interface ViewOp {
   count: number;
 }
 
+/**
+ * A new arrival displaced a conversation's previous representative, which
+ * still meets the view's filters.
+ */
+export interface ViewArrival {
+  previousId: number;
+  id: number;
+  /** The new representative's index after the delta's ops. */
+  index: number;
+}
+
 /** Params of view.open. */
 export interface ViewOpenParams {
   query: ViewQuery;
@@ -3399,6 +3415,11 @@ export interface ViewDelta {
   rows?: MessageSummary[];
   /** IDs removed from this view because the messages no longer exist. */
   expunged?: number[];
+  /**
+   * Conversation representatives replaced by arrivals, not by moves or filter
+   * changes.
+   */
+  arrivals?: ViewArrival[];
 }
 
 /**

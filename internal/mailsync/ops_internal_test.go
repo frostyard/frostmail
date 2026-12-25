@@ -86,11 +86,11 @@ func TestGmailBatchThatMovesOneMessageTwiceFails(t *testing.T) {
 		return store.MessageHeader{UID: uid, GmMsgID: 111, GmThrID: 900, Subject: "Twice", MessageID: "twice@mail.gmail.com",
 			From: store.Address{Name: "Ann", Addr: "ann@gmail.com"}, Date: at, InternalDate: at}
 	}
-	added, err := e.a.insertGmail(ctx, all, true, []store.MessageHeader{header(10)}, false)
+	added, err := e.a.insertGmail(ctx, all, true, []store.MessageHeader{header(10)}, false, 0)
 	if err != nil || len(added) != 1 {
 		t.Fatalf("the first insert = %v, %v", added, err)
 	}
-	_, err = e.a.insertGmail(ctx, all, true, []store.MessageHeader{header(20), header(21)}, false)
+	_, err = e.a.insertGmail(ctx, all, true, []store.MessageHeader{header(20), header(21)}, false, 0)
 	if !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("the batch = %v, want ErrNotFound for the UID left with no message", err)
 	}

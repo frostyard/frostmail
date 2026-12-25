@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "Follow only a newly received reply that displaces a still-matching representative, as identified by maild. An inserted row is not evidence of arrival. Delete, Archive and Move retain the ordinary positional fallback even when they expose an older conversation member.",
+  "evidence": "Review of 4899e81c found that deleting the selected representative in a 400-message Inbox selected its unseen older member near row 300. ConversationArrival.test.tsx guards Delete twice, Archive and Move; TestViewDeltaIdentifiesOnlyArrivingRepresentatives guards arrival provenance at the RPC boundary.",
+  "promoted_to": "docs/specs/ui.md"
+}

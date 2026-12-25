@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "When an arriving reply replaces the selected conversation's row, follow the conversation to the new representative rather than opening the old index while inserted rows are still loading.",
+  "evidence": "Review of the conversation unread work reproduced an unrelated row being selected and marked read. ConversationArrival.test.tsx reproduces both effects on v0.13.0 and unpatched main in the newest-first Unread view.",
+  "promoted_to": "docs/specs/ui.md"
+}

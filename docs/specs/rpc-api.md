@@ -1773,6 +1773,7 @@ Messages were added or changed (flags, mailbox, fetched body).
 | --- | --- | --- |
 | `accountId` | `int` |  |
 | `ids` | `[]int` |  |
+| `arrived` | `[]int` (optional) | Subset of ids newly received by incremental sync, not an initial sync, historical backfill, or a change to an existing message. |
 
 ### Event `message.removed` (durable)
 
@@ -3158,6 +3159,7 @@ A view's rows changed. Apply ops before updating cached rows by ID; fetch insert
 | `ops` | `[]ViewOp` |  |
 | `rows` | `[]MessageSummary` (optional) | Updated rows previously fetched with live ranges. |
 | `expunged` | `[]int` (optional) | IDs removed from this view because the messages no longer exist. |
+| `arrivals` | `[]ViewArrival` (optional) | Conversation representatives replaced by arrivals, not by moves or filter changes. |
 
 ### Type `Condition`
 
@@ -3225,6 +3227,16 @@ One step of a delta; apply a delta's ops in order.
 | `op` | `ViewOpKind` |  |
 | `at` | `int` |  |
 | `count` | `int` |  |
+
+### Type `ViewArrival`
+
+A new arrival displaced a conversation's previous representative, which still meets the view's filters.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `previousId` | `int` |  |
+| `id` | `int` |  |
+| `index` | `int` | The new representative's index after the delta's ops. |
 
 ### Enum `ViewOpKind`
 

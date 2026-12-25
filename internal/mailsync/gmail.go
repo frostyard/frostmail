@@ -162,13 +162,17 @@ func (a *actor) reconcileGmail(ctx context.Context, conn conn, mb store.Mailbox)
 	}
 	slices.Reverse(added)
 	total := len(added)
+	var arrivalUID uint32
+	if ok && allMail {
+		arrivalUID = st.UIDNext
+	}
 	for start := 0; start < len(added); start += a.m.cfg.Chunk {
 		chunk := added[start:min(start+a.m.cfg.Chunk, len(added))]
 		headers, err := conn.FetchGmailHeaders(ctx, chunk)
 		if err != nil {
 			return err
 		}
-		added, err := a.insertGmail(ctx, mb, allMail, headers, ok && allMail && !a.acct.ReadOnly)
+		added, err := a.insertGmail(ctx, mb, allMail, headers, ok && allMail && !a.acct.ReadOnly, arrivalUID)
 		if err != nil {
 			return err
 		}
@@ -210,7 +214,7 @@ func (a *actor) reconcileGmail(ctx context.Context, conn conn, mb store.Mailbox)
 // insertGmail stores new headers of a synced folder, threads and indexes
 // the new messages, announces what changed, and returns the messages it
 // created.
-func (a *actor) insertGmail(ctx context.Context, mb store.Mailbox, allMail bool, headers []store.MessageHeader, waiting bool) ([]int64, error) {
+func (a *actor) insertGmail(ctx context.Context, mb store.Mailbox, allMail bool, headers []store.MessageHeader, waiting bool, arrivalUID uint32) ([]int64, error) {
 	if len(headers) == 0 {
 		return nil, nil
 	}
@@ -238,10 +242,11 @@ func (a *actor) insertGmail(ctx context.Context, mb store.Mailbox, allMail bool,
 		if _, err := tx.AssignGmailThreads(ctx, a.acct.ID, ids); err != nil {
 			return err
 		}
-		if err := indexCreated(ctx, tx, mb.ID, headers, r.Added); err != nil {
+		arrived, err := indexCreated(ctx, tx, mb.ID, headers, r.Added, arrivalUID)
+		if err != nil {
 			return err
 		}
-		return a.announce(ctx, tx, ids, append([]int64{mb.ID}, r.Mailboxes...))
+		return a.announce(ctx, tx, ids, append([]int64{mb.ID}, r.Mailboxes...), arrived...)
 	})
 	return added, applied(ctx, err)
 }
@@ -308,9 +313,9 @@ func (a *actor) removeGmail(ctx context.Context, mb store.Mailbox, uids []uint32
 }
 
 // announce emits message.changed and mailbox.changed for each mailbox once.
-func (a *actor) announce(ctx context.Context, tx *store.Tx, msgs, mailboxes []int64) error {
+func (a *actor) announce(ctx context.Context, tx *store.Tx, msgs, mailboxes []int64, arrived ...int64) error {
 	if len(msgs) > 0 {
-		if err := tx.Emit(ctx, api.MessageChanged{AccountID: a.acct.ID, IDs: msgs}); err != nil {
+		if err := tx.Emit(ctx, api.MessageChanged{AccountID: a.acct.ID, IDs: msgs, Arrived: arrived}); err != nil {
 			return err
 		}
 	}

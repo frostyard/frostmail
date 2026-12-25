@@ -594,6 +594,36 @@ func TestGmailLabelChangesArrive(t *testing.T) {
 	eq(t, "mailboxes announced", e.changedMailboxes(e.drain()), []string{"INBOX", "Work", gAll, "[Gmail]/Starred"})
 }
 
+func TestGmailArrivalMarkers(t *testing.T) {
+	e := newGmailEnv(t)
+	g := e.g
+	archived := g.add(gAll, "Archived", 0)
+	restored := g.add(gTrash, "Trashed", archived.thread)
+	arrivals := func() []int64 {
+		var ids []int64
+		for _, event := range e.drain() {
+			if change, ok := event.(api.MessageChanged); ok {
+				ids = append(ids, change.Arrived...)
+			}
+		}
+		return ids
+	}
+	e.pass()
+	if got := arrivals(); len(got) != 0 {
+		t.Fatalf("initial sync arrivals = %v, want none", got)
+	}
+
+	g.label(archived, []string{`\Inbox`}, nil)
+	g.place(restored, gAll)
+	g.label(restored, []string{`\Inbox`}, nil)
+	g.add(gAll, "Re: Archived", archived.thread, `\Inbox`)
+	g.add(gAll, "Sent", archived.thread, `\Sent`)
+	e.pass()
+	if got, want := arrivals(), []int64{e.id("Re: Archived")}; !slices.Equal(got, want) {
+		t.Fatalf("incremental sync arrivals = %v, want only %v", got, want)
+	}
+}
+
 func TestGmailTrashKeepsTheMessage(t *testing.T) {
 	e := newGmailEnv(t)
 	g := e.g

@@ -113,6 +113,12 @@ types:
       - {name: op, type: ViewOpKind}
       - {name: at, type: int}
       - {name: count, type: int}
+  - name: ViewArrival
+    doc: A new arrival displaced a conversation's previous representative, which still meets the view's filters.
+    fields:
+      - {name: previousId, type: int}
+      - {name: id, type: int}
+      - {name: index, type: int, doc: "The new representative's index after the delta's ops."}
 methods:
   - name: open
     doc: Open a view; deltas follow on this connection without events.subscribe.
@@ -155,3 +161,4 @@ events:
       - {name: ops, type: "[]ViewOp"}
       - {name: rows, type: "[]MessageSummary", optional: true, doc: "Updated rows previously fetched with live ranges."}
       - {name: expunged, type: "[]int", optional: true, doc: "IDs removed from this view because the messages no longer exist."}
+      - {name: arrivals, type: "[]ViewArrival", optional: true, doc: "Conversation representatives replaced by arrivals, not by moves or filter changes."}

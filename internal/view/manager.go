@@ -43,6 +43,7 @@ type view struct {
 
 	mu      sync.Mutex // orders range snapshots with their delta notifications
 	ids     []int64
+	seq     int64           // durable log cursor of the current snapshot
 	watched map[int64]int64 // live range IDs and their last published unread counts
 }
 
@@ -84,13 +85,13 @@ func (m *Manager) Open(ctx context.Context, conn api.Conn, f store.ViewFilter) (
 	m.mu.Lock()
 	version := m.commitVersion
 	m.mu.Unlock()
-	ids, err := m.db.ViewIDs(ctx, f)
+	ids, seq, _, err := m.db.ViewSnapshot(ctx, f, nil, 0)
 	if err != nil {
 		return 0, 0, err
 	}
 	m.mu.Lock()
 	m.nextID++
-	v := &view{id: m.nextID, conn: conn, filter: f, ids: ids, watched: map[int64]int64{}}
+	v := &view{id: m.nextID, conn: conn, filter: f, ids: ids, seq: seq, watched: map[int64]int64{}}
 	m.views[v.id] = v
 	// A commit can land between reading the snapshot and registering it.
 	raced := version != m.commitVersion
@@ -279,7 +280,7 @@ func (m *Manager) update(ctx context.Context, v *view, changed map[int64]bool) e
 		// Rows read while the view is open stay (api.ViewQuery).
 		f.Keep = v.ids
 	}
-	ids, err := m.db.ViewIDs(ctx, f)
+	ids, seq, arrivals, err := m.db.ViewSnapshot(ctx, f, v.ids, v.seq)
 	if err != nil {
 		return err
 	}
@@ -289,7 +290,7 @@ func (m *Manager) update(ctx context.Context, v *view, changed map[int64]bool) e
 	if !open {
 		return nil
 	}
-	delta := api.ViewDelta{ID: v.id, Count: int64(len(ids)), Ops: Diff(v.ids, ids)}
+	delta := api.ViewDelta{ID: v.id, Count: int64(len(ids)), Ops: Diff(v.ids, ids), Arrivals: arrivals}
 	if len(delta.Ops) > 0 && delta.Ops[0].Op == api.ViewOpKindRemove {
 		// A deletion can commit after this pass drains the event batch but
 		// before ViewIDs reads it. Classify departures from storage, not the
@@ -344,7 +345,7 @@ func (m *Manager) update(ctx context.Context, v *view, changed map[int64]bool) e
 		}
 		batches = append(batches, rows)
 	}
-	v.ids = ids
+	v.ids, v.seq = ids, seq
 	clear(v.watched)
 	for _, id := range watched {
 		v.watched[id] = counts[id]
@@ -352,7 +353,7 @@ func (m *Manager) update(ctx context.Context, v *view, changed map[int64]bool) e
 	for _, rows := range batches {
 		delta.Rows = rows
 		m.notify(v, delta)
-		delta.Ops, delta.Expunged = nil, nil
+		delta.Ops, delta.Expunged, delta.Arrivals = nil, nil, nil
 	}
 	if len(delta.Ops) > 0 || len(delta.Expunged) > 0 {
 		m.notify(v, delta)

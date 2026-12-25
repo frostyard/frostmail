@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "Resolve the original message IDs of a read action when a context menu is used. If any is gone, do not expand cached rows into conversations or write read flags.",
+  "evidence": "Delivery review reproduced a stale Inbox menu marking an older Trash message read on main but not on v0.13.0. ConversationUnread.test.tsx reproduces the write with both delivered and delayed expunge notifications.",
+  "promoted_to": "docs/specs/ui.md"
+}

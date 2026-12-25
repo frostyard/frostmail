@@ -4,7 +4,9 @@ import {
   ErrorCode,
   type Event,
   type MessageSummary,
+  type ViewArrival,
   type ViewDelta,
+  type ViewOp,
   type ViewQuery,
   type ViewRangeParams,
 } from "../rpc/gen/api";
@@ -15,6 +17,12 @@ export const PAGE = 100;
 // Pages kept on either side of the requested window; farther rows are
 // dropped and fetched again if they come back into view.
 const KEEP_PAGES = 20;
+
+function shiftedIndex(i: number, op: ViewOp): number {
+  if (i < op.at) return i;
+  if (op.op === "insert") return i + op.count;
+  return i >= op.at + op.count ? i - op.count : -1;
+}
 
 /**
  * ViewModel keeps a view's count and a sparse window of rows. It opens the
@@ -39,6 +47,7 @@ export class ViewModel {
   private version = 0;
   private closed = false;
   private early: ViewDelta[] = [];
+  private selectedThread: { id: number; arrival?: ViewArrival } | null = null;
   private readonly listeners = new Set<(expunged: readonly number[]) => void>();
   private readonly unsubscribe: () => void;
 
@@ -64,6 +73,20 @@ export class ViewModel {
   indexOf(id: number): number {
     for (const [i, r] of this.rows) if (r.id === id) return i;
     return -1;
+  }
+
+  /** Watch a single selected representative, not an explicitly revealed message. */
+  watchSelection(id: number | undefined): void {
+    if (this.selectedThread?.id === id) return;
+    this.selectedThread = id !== undefined && this.query.threads ? { id } : null;
+  }
+
+  /** The arriving reply's ID, null while loading it, or undefined if there was no arrival. */
+  replacementFor(id: number): number | null | undefined {
+    const selection = this.selectedThread;
+    if (selection?.id !== id || !selection.arrival) return undefined;
+    const { id: reply, index } = selection.arrival;
+    return this.row(index)?.id === reply ? reply : null;
   }
 
   /** ensure asks for rows [start, end) and remembers them as the visible window. */
@@ -127,14 +150,24 @@ export class ViewModel {
 
   private applyDelta(d: ViewDelta): void {
     this.generation++;
+    const selection = this.selectedThread;
     for (const op of d.ops) {
       const next = new Map<number, MessageSummary>();
       for (const [i, row] of this.rows) {
-        if (op.op === "insert") next.set(i >= op.at ? i + op.count : i, row);
-        else if (i < op.at) next.set(i, row);
-        else if (i >= op.at + op.count) next.set(i - op.count, row);
+        const at = shiftedIndex(i, op);
+        if (at >= 0) next.set(at, row);
       }
       this.rows = next;
+    }
+    if (selection) {
+      const previous = selection.arrival;
+      const arrival = d.arrivals?.find((r) => r.previousId === (previous?.id ?? selection.id));
+      if (arrival) selection.arrival = arrival;
+      else if (previous) {
+        let index = previous.index;
+        for (const op of d.ops) index = shiftedIndex(index, op);
+        selection.arrival = index < 0 ? undefined : { ...previous, index };
+      }
     }
     if (d.rows?.length) this.replaceRows(d.rows);
     this.total = d.count;
@@ -143,6 +176,15 @@ export class ViewModel {
     this.loading.clear();
     this.notify(d.expunged);
     this.ensure(...this.window);
+    this.fetchSelectionPage();
+  }
+
+  private fetchSelectionPage(): void {
+    const selection = this.selectedThread;
+    if (this.closed || !selection?.arrival || this.replacementFor(selection.id) !== null) return;
+    const p = Math.floor(selection.arrival.index / PAGE);
+    // Fetch the proven replacement even outside the visible window.
+    if (!this.loading.has(p)) void this.fetchPage(p);
   }
 
   private async fetchPage(p: number): Promise<void> {
@@ -216,7 +258,13 @@ export class ViewModel {
   private evict(): void {
     const lo = (Math.floor(this.window[0] / PAGE) - KEEP_PAGES) * PAGE;
     const hi = (Math.ceil(this.window[1] / PAGE) + KEEP_PAGES) * PAGE;
-    for (const i of this.rows.keys()) if (i < lo || i >= hi) this.rows.delete(i);
+    const selection = this.selectedThread;
+    for (const [i, row] of this.rows) {
+      // Keep the selected representative and its replacement even if the
+      // reply landed in an offscreen page.
+      if (row.id === selection?.id || row.id === selection?.arrival?.id) continue;
+      if (i < lo || i >= hi) this.rows.delete(i);
+    }
   }
 
   private notify(expunged: readonly number[] = []): void {

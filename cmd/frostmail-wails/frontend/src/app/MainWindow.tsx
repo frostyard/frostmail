@@ -626,8 +626,21 @@ function useMailModel(client: Client) {
   const query = useListQuery();
   const model = useView(query);
   useEffect(() => model?.ensure(0, 50), [model]);
-  // Handle structural deltas before the list falls back to a neighbour.
-  useEffect(() => model?.subscribe(clearExpungedSelection), [model]);
+  // Follow the store synchronously: a delta can arrive before the list
+  // renders the user's new selection.
+  useEffect(() => {
+    if (!model) return;
+    const watch = ({ selected, revealing }: ReturnType<typeof useUI.getState>) =>
+      model.watchSelection(selected.length === 1 && revealing === null ? selected[0] : undefined);
+    watch(useUI.getState());
+    const unwatch = useUI.subscribe(watch);
+    // Handle structural deltas before the list falls back to a neighbour.
+    const unsubscribe = model.subscribe(clearExpungedSelection);
+    return () => {
+      unsubscribe();
+      unwatch();
+    };
+  }, [model]);
   // A revealed older message may not be a row of the view at all.
   useEffect(
     () =>
