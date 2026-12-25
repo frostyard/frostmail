@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -14,14 +15,14 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
-func newSizeDraft(t *testing.T, dataDir string) (*rpctest.Server, *api.Client, *api.Draft) {
+func newSizeDraft(t *testing.T, dataDir string, bodySize int) (*rpctest.Server, *api.Client, *api.Draft) {
 	t.Helper()
 	srv := rpctest.StartWith(t, rpctest.Options{DataDir: dataDir})
 	c := srv.Dial(t)
 	dr := newDraft(t, c)
 	content := dr.Content
 	content.To = []api.Address{{Address: "ada@example.com"}}
-	content.HTML = "<p>" + strings.Repeat("x", 2048) + "</p>"
+	content.HTML = "<p>" + strings.Repeat("x", bodySize) + "</p>"
 	updated, err := c.Draft().Update(t.Context(), &api.DraftUpdateParams{ID: dr.ID, Content: content})
 	if err != nil {
 		t.Fatal(err)
@@ -39,31 +40,33 @@ func setSizeForCurrentSMTP(t *testing.T, tx *store.Tx, accountID, size int64) er
 
 func TestDraftSendKnownSMTPSize(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		limit int64
-		allow bool
+		name      string
+		limit     int64
+		bodySize  int
+		wantError string
 	}{
-		{"over", 1_000, false},
-		{"under", 10_000_000, true},
+		{"over", 1_000, 2048, `the message is [2-9][0-9]{3} B, larger than the server's 1000 B limit`},
+		{"over-mb", 1_000_000, 1_000_000, `the message is 2\.[0-9] MB, larger than the server's 1\.0 MB limit`},
+		{"under", 10_000_000, 2048, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dataDir := t.TempDir()
-			srv, c, dr := newSizeDraft(t, dataDir)
+			srv, c, dr := newSizeDraft(t, dataDir, tc.bodySize)
 			if err := srv.DB.Tx(t.Context(), func(tx *store.Tx) error {
 				return setSizeForCurrentSMTP(t, tx, dr.AccountID, tc.limit)
 			}); err != nil {
 				t.Fatal(err)
 			}
 			item, err := c.Draft().Send(t.Context(), &api.DraftSendParams{ID: dr.ID})
-			if tc.allow {
+			if tc.wantError == "" {
 				if err != nil || item.State != api.OutboxStateQueued {
 					t.Fatalf("draft.send = %+v, %v; want queued", item, err)
 				}
 			} else {
 				if code(err) != api.CodeInvalidParams {
 					t.Errorf("draft.send = %v, want invalidParams", err)
-				} else if !strings.Contains(err.Error(), "the message is 0.0 MB, larger than the server's 0.0 MB limit") {
-					t.Errorf("size error = %v, want sizes in MB with 1 decimal", err)
+				} else if !regexp.MustCompile(tc.wantError).MatchString(err.Error()) {
+					t.Errorf("size error = %v, want it to match %q", err, tc.wantError)
 				}
 				if _, statErr := os.Stat(filepath.Join(dataDir, "blobs")); !errors.Is(statErr, os.ErrNotExist) {
 					t.Errorf("refused message created a blob directory: %v", statErr)
@@ -73,7 +76,7 @@ func TestDraftSendKnownSMTPSize(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.allow {
+			if tc.wantError == "" {
 				if len(rows) != 1 || rows[0].DraftID != dr.ID || rows[0].State != "queued" {
 					t.Errorf("outbox = %+v, want 1 queued row for the draft", rows)
 				}
@@ -91,7 +94,7 @@ func TestDraftSendAttachmentSizeFallback(t *testing.T) {
 			name = "known"
 		}
 		t.Run(name, func(t *testing.T) {
-			srv, c, dr := newSizeDraft(t, t.TempDir())
+			srv, c, dr := newSizeDraft(t, t.TempDir(), 2048)
 			blobID, err := srv.Blobs.Put(t.Context(), strings.NewReader("attachment"))
 			if err != nil {
 				t.Fatal(err)
@@ -121,7 +124,7 @@ func TestDraftSendAttachmentSizeFallback(t *testing.T) {
 }
 
 func TestOutboxRescheduleKnownSMTPSize(t *testing.T) {
-	srv, c, dr := newSizeDraft(t, t.TempDir())
+	srv, c, dr := newSizeDraft(t, t.TempDir(), 2048)
 	at := time.Now().Add(time.Hour).Truncate(time.Millisecond)
 	item, err := c.Draft().Send(t.Context(), &api.DraftSendParams{ID: dr.ID, SendAt: &at})
 	if err != nil {

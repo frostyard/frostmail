@@ -813,14 +813,22 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time) (built,
 	}
 	// The server's SIZE when known, else 25 MB of attachments (send.md).
 	if acct.SMTPMaxSize > 0 && int64(buf.Len()) > acct.SMTPMaxSize {
-		return built{}, api.InvalidParams("the message is %.1f MB, larger than the server's %.1f MB limit",
-			float64(buf.Len())/1e6, float64(acct.SMTPMaxSize)/1e6)
+		return built{}, api.InvalidParams("the message is %s, larger than the server's %s limit",
+			formatSMTPSize(int64(buf.Len())), formatSMTPSize(acct.SMTPMaxSize))
 	}
 	blobID, err := d.Blobs.Put(ctx, &buf)
 	if err != nil {
 		return built{}, err
 	}
 	return built{blobID: blobID, ident: ident, recipients: m.Envelope()}, nil
+}
+
+func formatSMTPSize(size int64) string {
+	const megabyte = 1_000_000
+	if size < megabyte {
+		return fmt.Sprintf("%d B", size)
+	}
+	return fmt.Sprintf("%.1f MB", float64(size)/megabyte)
 }
 
 // checkSendable refuses a draft without recipients or with an address that
