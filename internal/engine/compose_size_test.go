@@ -47,6 +47,8 @@ func TestDraftSendKnownSMTPSize(t *testing.T) {
 	}{
 		{"over", 1_000, 2048, `the message is [2-9][0-9]{3} B, larger than the server's 1000 B limit`},
 		{"over-mb", 1_000_000, 1_000_000, `the message is 2\.[0-9] MB, larger than the server's 1\.0 MB limit`},
+		// The encoded draft and this limit would both display as 2.1 MB.
+		{"over-same-mb", 2_079_999, 1_000_000, `the message is 20[89][0-9]{4} B, larger than the server's 2079999 B limit`},
 		{"under", 10_000_000, 2048, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "SMTP size-limit errors",
+  "correction": "Show exact byte counts when the built message and server limit would otherwise display as the same rounded size.",
+  "evidence": "Review blocked c093e542 because a draft larger than a megabyte-scale limit could report the same MB value for both sizes. The draft.send RPC regression failed before the follow-up fix with 2.1 MB versus 2.1 MB.",
+  "promoted_to": "internal/engine/compose_size_test.go"
+}

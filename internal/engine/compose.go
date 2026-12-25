@@ -812,9 +812,14 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time) (built,
 		return built{}, err
 	}
 	// The server's SIZE when known, else 25 MB of attachments (send.md).
-	if acct.SMTPMaxSize > 0 && int64(buf.Len()) > acct.SMTPMaxSize {
-		return built{}, api.InvalidParams("the message is %s, larger than the server's %s limit",
-			formatSMTPSize(int64(buf.Len())), formatSMTPSize(acct.SMTPMaxSize))
+	size, limit := int64(buf.Len()), acct.SMTPMaxSize
+	if limit > 0 && size > limit {
+		messageSize, serverLimit := formatSMTPSize(size), formatSMTPSize(limit)
+		// Rounding to MB can hide a small overage. Show exact bytes then.
+		if messageSize == serverLimit {
+			messageSize, serverLimit = fmt.Sprintf("%d B", size), fmt.Sprintf("%d B", limit)
+		}
+		return built{}, api.InvalidParams("the message is %s, larger than the server's %s limit", messageSize, serverLimit)
 	}
 	blobID, err := d.Blobs.Put(ctx, &buf)
 	if err != nil {
