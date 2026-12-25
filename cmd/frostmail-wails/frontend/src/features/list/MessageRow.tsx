@@ -88,6 +88,7 @@ export function MessageRow(props: MessageRowProps) {
   const contrast = selected && focused;
   const secondary = contrast ? "text-accent-contrast" : "text-secondary";
   const subject = message.subject.trim();
+  const draft = message.flags.draft;
   // (No Subject) is tertiary, which has no contrast on the accent row.
   const subjectTone = subject === "" && !contrast && "text-tertiary";
   const lines = props.previewLines ?? PREVIEW_LINES;
@@ -112,7 +113,7 @@ export function MessageRow(props: MessageRowProps) {
       style={lines === PREVIEW_LINES ? undefined : { height: rowHeight(lines) }}
       className={joinClasses(
         "group relative h-[84px] pt-2 pb-2 pr-3",
-        props.photo === undefined ? "pl-6" : "pl-16",
+        props.photo === undefined || draft ? "pl-6" : "pl-16",
         contrast && "bg-accent text-accent-contrast",
         selected && !contrast && "bg-selection-inactive",
       )}
@@ -123,7 +124,7 @@ export function MessageRow(props: MessageRowProps) {
       }}
     >
       {!selected && <div className="absolute bottom-0 left-6 right-0 h-px bg-separator" />}
-      {props.photo !== undefined && (
+      {!draft && props.photo !== undefined && (
         <div
           data-avatar
           aria-hidden="true"
@@ -141,10 +142,10 @@ export function MessageRow(props: MessageRowProps) {
       )}
 
       <div className="flex items-center gap-1">
-        {props.vip && (
+        {!draft && props.vip && (
           <Star size={10} role="img" aria-label="VIP" className={joinClasses("shrink-0 fill-current", secondary)} />
         )}
-        <span className="text-list-sender truncate flex-1">{displayName(message.from)}</span>
+        <span className="text-list-sender truncate flex-1">{draft ? "Draft" : displayName(message.from)}</span>
         <span className={joinClasses("flex shrink-0 items-center gap-1", onAction && "group-hover:hidden")}>
           {message.muted && (
             <span role="img" aria-label="Muted" title="Muted" className={joinClasses("shrink-0", secondary)}>
@@ -201,7 +202,7 @@ export function MessageRow(props: MessageRowProps) {
         <span className={joinClasses("text-list-subject truncate flex-1", subjectTone)}>
           {subject === "" ? "(No Subject)" : subject}
         </span>
-        {showThreadCount && message.threadCount > 1 && (
+        {!draft && showThreadCount && message.threadCount > 1 && (
           <span
             role="img"
             aria-label={`${message.threadCount} messages`}
@@ -220,7 +221,7 @@ export function MessageRow(props: MessageRowProps) {
         </div>
       )}
 
-      {isUnread(message) && (
+      {!draft && isUnread(message) && (
         <span
           role="img"
           aria-label="Unread"

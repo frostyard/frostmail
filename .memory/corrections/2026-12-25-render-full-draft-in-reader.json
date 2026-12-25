@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "A Draft badge and an optional Continue Writing action are additions to the ordinary reader. Do not replace the recipients, full body or attachments of an open draft with a preview, including when its send is scheduled.",
+  "evidence": "The third review block found that a preview-only card made the contents of a scheduled draft unreadable without cancelling its send. Desktop regressions check full bodies beyond the preview, To and Cc, and attachments with and without Continue Writing; the live window reads a full saved draft through maild.",
+  "promoted_to": "docs/specs/ui.md"
+}

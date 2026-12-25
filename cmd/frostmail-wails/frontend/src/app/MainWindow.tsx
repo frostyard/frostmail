@@ -26,6 +26,7 @@ import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";
 import { archiveMailbox, compose, getMail, moveMessages, toggleFlag, toggleRead, toggleSpam } from "./commands";
 import { watchBadge, watchShellCommands } from "./desktop";
+import { watchDraftSelection } from "./draftSelection";
 import { FirstRun, useOpenSettingsOnFirstRun } from "./FirstRun";
 import { ListContainer, type ListHandle } from "./ListContainer";
 import { calendarPane, isNarrow, narrowPane, peoplePane, tasksPane, useNarrow } from "./narrow";
@@ -663,6 +664,7 @@ export function MainWindow() {
   const calendar = useCalendar();
   const tasks = useTasks();
   const model = useMailModel(client);
+  useEffect(() => watchDraftSelection(client, model), [client, model]);
   const handles: WindowHandles = {
     ask,
     list: useRef<ListHandle>(null),

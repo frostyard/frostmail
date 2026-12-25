@@ -28,6 +28,7 @@ import { previewLines, rowHeight } from "../lib/listPreview";
 import { isVip, vipSet } from "../lib/vips";
 import type { Client } from "../rpc/gen/api";
 import { ContextMenu, type MenuItem } from "../shell/ContextMenu";
+import { Sheet } from "../ui/Sheet";
 import {
   applyRules,
   archiveMailbox,
@@ -49,7 +50,7 @@ import {
   toggleFlag,
   toggleSpam,
 } from "./commands";
-import { openCompose, openDraftMessage } from "./compose";
+import { DRAFT_OUTBOX_HELP, openCompose, openDraftMessage } from "./compose";
 import { useTextScale } from "./useTextScale";
 import { draftsScope, useUnsavedDrafts } from "./useUnsavedDrafts";
 
@@ -166,6 +167,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
     } = useUI();
     const scroller = useRef<HTMLDivElement>(null);
     const [menu, setMenu] = useState<Menu | null>(null);
+    const [draftNotice, setDraftNotice] = useState<string | null>(null);
     const [redirectSheet, setRedirectSheet] = useState<{ id: number; subject: string } | null>(null);
     const [reminderSheet, setReminderSheet] = useState<{ ids: number[]; initial: Date } | null>(null);
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -375,7 +377,13 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
         const row = model?.row(model.indexOf(id));
         const drafts = new Set(mailboxes.filter((mb) => mb.role === "drafts").map((mb) => mb.id));
         if (!row?.mailboxIds.some((mb) => drafts.has(mb))) return;
-        void openDraftMessage(client, id).catch((err: unknown) => console.warn("open draft", err));
+        void openDraftMessage(client, id)
+          .then((opened) => {
+            if (!opened) setDraftNotice(DRAFT_OUTBOX_HELP);
+          })
+          .catch(() =>
+            setDraftNotice("The saved copy could not be opened. Select the current copy in Drafts and try again."),
+          );
       },
       [model, mailboxes, client],
     );
@@ -653,6 +661,23 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
         onFocus={() => setFocus("list")}
         className="h-full overflow-y-auto bg-window outline-none"
       >
+        {draftNotice && (
+          <Sheet
+            title="Could not open draft"
+            description={draftNotice}
+            role="alertdialog"
+            portal
+            onClose={() => setDraftNotice(null)}
+          >
+            <button
+              type="button"
+              className="rounded border border-separator px-4 py-1.5 text-accent"
+              onClick={() => setDraftNotice(null)}
+            >
+              OK
+            </button>
+          </Sheet>
+        )}
         <UnsavedDraftsSection drafts={unsaved.drafts} error={unsaved.error} now={now} onOpen={openUnsaved} />
         {model?.error ? (
           <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center text-secondary">

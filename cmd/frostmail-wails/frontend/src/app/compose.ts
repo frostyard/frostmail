@@ -73,8 +73,18 @@ export async function composeTo(client: Client, address: string, name = ""): Pro
   await openCompose(d.id, true);
 }
 
-/** openDraftMessage opens a message from a Drafts mailbox as a draft. */
-export async function openDraftMessage(client: Client, messageId: number): Promise<void> {
+/** How to edit a copy whose send is already queued. */
+export const DRAFT_OUTBOX_HELP =
+  "This draft has a queued, in-progress, or completed send. To change a queued message, choose Edit in Send Later or Outbox first.";
+
+/** Open the copy as on maild. Return false without opening if its send is pending. */
+export async function openDraftMessage(client: Client, messageId: number): Promise<boolean> {
+  // Outbox state changes independently of message-list rows. Check at the
+  // point of opening, including when a stale card still has its button.
+  const [current] = await client.message.summaries({ ids: [messageId] });
+  if (!current) throw new Error("the saved copy is no longer available");
+  if (current.editableDraft === false) return false;
   const d = await client.draft.open({ messageId });
   await openCompose(d.id);
+  return true;
 }

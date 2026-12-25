@@ -81,7 +81,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   new draft (recipients including Bcc, subject, HTML or text body,
   attachments) that keeps the Message-ID and adopts the message as its
   server copy, with the tag read from the message's own header (untagged
-  when there is none), so the next save replaces it.
+  when there is none), so the next save replaces it. This lookup still
+  returns the draft after a failed send, and `draft.send` replaces the
+  failed Outbox item with the newly built message. Summary editability is
+  separate: the desktop uses it to avoid offering ordinary editing while
+  a previously built send is queued, sending, or already accepted.
 
 ## Replies and forwards
 

@@ -1659,6 +1659,7 @@ export interface Flags {
   flagged: boolean;
   answered: boolean;
   forwarded: boolean;
+  /** The message has the Draft flag or is in a Drafts mailbox. */
   draft: boolean;
   /**
    * 0 for none, 1-7 for Mail.app's flag colors (stored as $MailFlagBit0-2).
@@ -1686,7 +1687,20 @@ export interface MessageSummary {
   hasAttachments: boolean;
   /** Size in bytes on the server. */
   size: number;
-  /** Messages in the thread across every mailbox; 1 for a message alone. */
+  /**
+   * A saved draft copy’s Message-ID, stable across saves within its
+   * account.
+   */
+  draftMessageId?: string;
+  /**
+   * Present for saved drafts: false when the copy is queued, sending, or
+   * already accepted; true for editable copies, including failed sends.
+   */
+  editableDraft?: boolean;
+  /**
+   * Non-draft messages in the thread across every mailbox; 1 for a draft or a
+   * message alone.
+   */
   threadCount: number;
   /** When a pending Remind Me reminder brings the message back. */
   remindAt?: string /* RFC 3339 */;
@@ -3319,7 +3333,11 @@ export interface ViewQuery {
    * Messages in mailboxes with this role in any account, such as every inbox.
    */
   role?: MailboxRole;
-  /** One row per thread: its newest message that matches. */
+  /**
+   * One row per thread with matching non-draft mail, represented by its
+   * newest matching non-draft message. Matching drafts and unthreaded
+   * messages each keep their own row.
+   */
   threads?: boolean;
   /** Conditions every listed message also meets. */
   conditions?: Conditions;

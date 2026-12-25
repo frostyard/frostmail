@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "Following a replacement of the selected draft copy continues the same reader, not a new open. Preserve expanded messages and do not mark mail read.",
+  "evidence": "The saved-drafts regression opens and expands messages, marks another message unread, then replaces the selected draft. For immediate and delayed replacements it checks the updated draft body, the same expanded delivered article, and no additional read writes.",
+  "promoted_to": "docs/specs/ui.md"
+}

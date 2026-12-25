@@ -33,7 +33,7 @@ types:
       - {name: flagged, type: bool}
       - {name: answered, type: bool}
       - {name: forwarded, type: bool}
-      - {name: draft, type: bool}
+      - {name: draft, type: bool, doc: "The message has the Draft flag or is in a Drafts mailbox."}
       - {name: flagColor, type: int, doc: "0 for none, 1-7 for Mail.app's flag colors (stored as $MailFlagBit0-2)."}
   - name: MessageSummary
     doc: A row of a message list.
@@ -49,7 +49,9 @@ types:
       - {name: flags, type: Flags}
       - {name: hasAttachments, type: bool}
       - {name: size, type: int, doc: "Size in bytes on the server."}
-      - {name: threadCount, type: int, doc: "Messages in the thread across every mailbox; 1 for a message alone."}
+      - {name: draftMessageId, type: string, optional: true, doc: "A saved draft copy’s Message-ID, stable across saves within its account."}
+      - {name: editableDraft, type: bool, optional: true, doc: "Present for saved drafts: false when the copy is queued, sending, or already accepted; true for editable copies, including failed sends."}
+      - {name: threadCount, type: int, doc: "Non-draft messages in the thread across every mailbox; 1 for a draft or a message alone."}
       - {name: remindAt, type: time, optional: true, doc: "When a pending Remind Me reminder brings the message back."}
       - {name: muted, type: bool, optional: true, doc: "Present and true when the message's conversation is muted (ADR-0028)."}
       - {name: threadUnread, type: int, optional: true, doc: "In a threaded view row: the unread messages of the row's conversation within the view's scope, the view's unread condition aside (0 when none). Absent elsewhere, as in message.summaries."}

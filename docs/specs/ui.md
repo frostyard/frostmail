@@ -352,7 +352,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Line 2:** subject 13/400 truncated ("(No Subject)" in
   `--text-tertiary` when empty). In conversation mode with `threadCount > 1`,
   a badge at the right: 16 high, 5px horizontal padding, 8px radius, 10/600
-  `--badge-text` on `--badge-bg`, showing the count.
+  `--badge-text` on `--badge-bg`, showing the count of non-draft messages.
+  A saved draft has its own row even in conversation mode. It reads
+  “Draft” instead of showing a sender, with no conversation badge or unread
+  dot, and does not replace or bump the conversation's row.
 - **Lines 3–4:** preview 12/16 `--text-secondary`, clamped to 2 lines.
 - **Preview lines** (P-211): the General pane's List preview
   ([settings-ui.md](settings-ui.md), `settings.previewLines`) sets how
@@ -402,6 +405,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   account's arrive. When maild cannot list them, the heading stands over a
   line saying so (`role="alert"`) in place of an empty list. A Drafts list
   with no message but these shows no empty text.
+- A selected saved draft follows its replacement in Drafts using the
+  account and Message-ID, not the previous row's position. Double-click
+  or Enter on a saved Drafts row opens its draft; if a send is queued,
+  sending or already accepted, the app explains why it can't open the
+  draft and where to edit a queued send instead.
 - **Empty:** "No Messages" centered, 15/400 `--text-secondary`. With a
   filter (below) it names the filter and the source it narrows, titled as
   the toolbar titles it: "No Unread Messages in All Inboxes", "No Flagged
@@ -459,12 +467,31 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Conversation:** the messages of the selected message's thread, newest at
   the top, as a stack separated by 1px `--separator` lines. Messages that are
   in Trash are omitted unless the selected one is.
+  - **Saved drafts:** A message flagged Draft or held in a Drafts mailbox
+    is shown above the delivered timeline, labeled “Draft” visibly and in
+    its accessible name. It uses the same collapsed and expanded reader as
+    any other message, including the full body, recipients and attachments
+    when open, even if its send is queued or scheduled. Drafts don't count
+    toward the delivered-message limit and aren't marked read. A saved or
+    failed draft with `editableDraft` offers “Continue Writing” to open
+    the same draft in Compose. A copy queued, sending, or lingering after
+    acceptance doesn't offer ordinary editing. The reader follows changes
+    to the copy and its Outbox state without reselecting the conversation.
   - **Expanded and collapsed** (P-310, as Mail.app and Gmail show a
     conversation): a conversation of 1 message shows it expanded. In a
     conversation of 2 or more, the selected message and each message that
     was unread when the conversation opened show expanded; every other
-    message shows collapsed. What is expanded stays expanded while the
-    conversation is open, also when opening marks it read (Behavior).
+    message shows collapsed. An expanded message stays expanded across
+    refreshes of the same stored copy. Saving the selected draft keeps the
+    conversation open and preserves expansion and read state as the copy
+    changes. Other replacement draft copies start collapsed unless the
+    normal expansion rules open them.
+  - **Read state:** Mark-on-open applies to delivered mail when the reader
+    window is visible. A reply arriving in an open conversation is shown
+    without being marked seen; opening its collapsed row marks it read.
+    Refreshes never change read state, including after Mark as Unread. If
+    a refresh fails, keep showing the open conversation until another
+    refresh succeeds.
   - **A collapsed message** is 1 row, a button (`aria-expanded="false"`)
     named by the sender's name and the long date ("Ann Smith, October 7,
     2026 at 9:41 AM"), 10 / 20 padding, at least 44 high: a 24px avatar
@@ -858,10 +885,13 @@ desktop window has a larger minimum width.
 - **Source:** the sidebar selects the source of the list: a mailbox, All
   Inboxes (role inbox, every account) or Flagged (flagged, every account).
   Searching replaces the source until the search is cleared.
-- **Conversation mode** is on by default: one row per thread (its newest
-  message in the source), with the badge, and the dot while any of its
-  messages in the source is unread (Gutter).
-- **Opening** a message (selecting exactly one) marks every message the
+- **Conversation mode** is on by default. A thread's newest matching
+  non-draft message represents it. Matching drafts and unthreaded messages
+  each keep their own row. The conversation badge counts non-draft
+  messages; the dot reflects unread non-drafts in the source (Gutter).
+- **Opening** a message (selecting exactly one in a visible window) skips
+  drafts, which do not count toward the limit, and leaves read-only
+  accounts unchanged. For the remaining mail it marks what the
   reader then shows seen at once: the whole conversation, up to the first 20.
 - **Selection** follows the selected IDs through deltas. Only a newly
   received reply identified by maild as displacing the selected conversation's
@@ -1113,7 +1143,7 @@ hold, since maild has finished that request.
 | Ctrl+1 | All Inboxes | anywhere |
 | Ctrl+Alt+S | toggle sidebar | anywhere |
 | Tab / Shift+Tab | next / previous pane | anywhere |
-| Enter, double-click | open a message in Drafts as a draft | list |
+| Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | anywhere but a text field |
 | Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | Ctrl+R: not in a text field |
 | Ctrl+Shift+F | forward the selection | anywhere |

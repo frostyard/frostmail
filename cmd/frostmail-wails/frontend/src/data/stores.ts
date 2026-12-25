@@ -123,6 +123,8 @@ export interface UIState {
   listFilter: ListFilter;
   /** Selected message IDs; the first is the one the reader shows. */
   selected: number[];
+  /** Reader continuity across a selected draft's saved copies, valid only for this selection. */
+  draftReader: { key: number; copyId: number; selection: number[] } | null;
   /**
    * The message a reveal must keep selected, with its own summary: the list
    * may never load its row (docs/specs/ui.md, Follow Up).
@@ -232,6 +234,7 @@ const initialUI: UIState = {
   searchScope: "all",
   listFilter: "all",
   selected: [],
+  draftReader: null,
   revealing: null,
   anchor: null,
   focus: "list",
@@ -291,7 +294,15 @@ export const useUI = create<UIState & UIActions>()(
       setConversations: (conversations) => set({ conversations }),
       setContactPhotos: (contactPhotos) => set({ contactPhotos }),
       select: (selected, anchor) =>
-        set((s) => ({ selected, revealing: null, anchor: anchor === undefined ? s.anchor : anchor })),
+        set((s) => ({
+          selected,
+          draftReader:
+            s.draftReader?.selection === s.selected && selected.length === 1 && s.selected[0] === selected[0]
+              ? { ...s.draftReader, selection: selected }
+              : null,
+          revealing: null,
+          anchor: anchor === undefined ? s.anchor : anchor,
+        })),
       setRevealing: (revealing) => set({ revealing }),
       setFocus: (focus) => set({ focus }),
       toggleSidebar: () => set((s) => ({ sidebarVisible: !s.sidebarVisible })),
@@ -309,6 +320,7 @@ export const useUI = create<UIState & UIActions>()(
           search: initialUI.search,
           searchDraft: initialUI.searchDraft,
           selected: initialUI.selected,
+          draftReader: null,
           anchor: initialUI.anchor,
           revealing: initialUI.revealing,
           mailboxesOpen: initialUI.mailboxesOpen,
@@ -340,11 +352,22 @@ export const useUI = create<UIState & UIActions>()(
   ),
 );
 
+// A saved draft can be expunged before sync reports its replacement.
+const expungeHandlers = new Set<(ids: readonly number[]) => boolean>();
+
+/** Hold the current selection if a handler is following a replacement copy. */
+export function onSelectionExpunged(handle: (ids: readonly number[]) => boolean): () => void {
+  expungeHandlers.add(handle);
+  return () => expungeHandlers.delete(handle);
+}
+
 /** An expunge must not turn a multi-selection into an open reader. */
 export function clearExpungedSelection(ids: readonly number[]): void {
   if (ids.length === 0) return;
   const ui = useUI.getState();
-  if (ui.selected.some((id) => ids.includes(id))) ui.select([], null);
+  if (!ui.selected.some((id) => ids.includes(id))) return;
+  for (const handle of expungeHandlers) if (handle(ids)) return;
+  ui.select([], null);
 }
 
 /** sourceKey is the sidebar key of a source (lib/mailboxTree.ts). */

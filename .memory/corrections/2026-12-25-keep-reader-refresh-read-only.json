@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "Conversation refreshes are read-only and keep the last successful view on a transient failure. Opening delivered mail in the visible reader, not the arrival of an event, is what marks it seen.",
+  "evidence": "The third review block reproduced new replies becoming read in a hidden window. Desktop regressions check visible and hidden refreshes, hidden automatic reselection, failure and recovery, and a toolbar Mark as Unread surviving a refresh.",
+  "promoted_to": "docs/specs/ui.md"
+}

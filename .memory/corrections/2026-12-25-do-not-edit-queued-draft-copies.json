@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "A saved copy owned by the Outbox must not offer Continue Writing or open for ordinary editing; cancel a queued send before editing it.",
+  "evidence": "Review blocked 13bd1aeb: opening and editing a scheduled copy did not change its already-built outgoing message. The reader and the draft.open socket regressions cover the Outbox state and cancel transition.",
+  "promoted_to": "docs/specs/ui.md"
+}
