@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Compose window draft lifecycle",
+  "correction": "Do not treat the editor's automatically appended trailing paragraph as a user edit. When a fresh compose window closes, wait for attachments and discard the draft if no user changed it; desktop close and Quit must not bypass this decision.",
+  "evidence": "The live GTK/WebKit reply opened with a quote and issued draft.update on focus, then native Close issued no draft.delete. UI regressions reproduced the write for Reply, Reply All and Forward without any editing.",
+  "promoted_to": "cmd/frostmail-wails/live_compose_close_test.go and cmd/frostmail-wails/frontend/src/app/ComposeWindow.test.tsx"
+}

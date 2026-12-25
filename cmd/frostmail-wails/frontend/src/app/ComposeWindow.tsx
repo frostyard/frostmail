@@ -19,7 +19,7 @@ import type { Client, Draft, DraftAttachment, DraftContent, Identity } from "../
 import { filesAsBytes } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 import { ask, open as openFiles } from "../shell/dialog";
-import { FILES_DROPPED, listen, QUITTING } from "../shell/event";
+import { COMPOSE_CLOSE, composeCloseState, FILES_DROPPED, listen, QUITTING } from "../shell/event";
 import { getCurrentWindow } from "../shell/window";
 import {
   activeFormats,
@@ -42,10 +42,11 @@ export const SAVE_MS = 500;
 const ATTACHMENT_LIMIT = 25_000_000;
 
 /** ComposeWindow loads a draft and edits it. */
-export function ComposeWindow(props: { draftId: number; fresh: boolean }) {
+export function ComposeWindow(props: { draftId: number; fresh: boolean; touched?: { current: boolean } }) {
   const client = useClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failure, setFailure] = useState("");
+  const localTouched = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -65,15 +66,15 @@ export function ComposeWindow(props: { draftId: number; fresh: boolean }) {
       </div>
     );
   }
-  return <Composer client={client} initial={draft} fresh={props.fresh} />;
+  return <Composer client={client} initial={draft} fresh={props.fresh} touched={props.touched ?? localTouched} />;
 }
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function closeWindow(): void {
-  if (isDesktop()) void getCurrentWindow().close();
+async function closeWindow(): Promise<void> {
+  if (isDesktop()) await composeCloseState("finish");
   else window.close();
 }
 
@@ -82,8 +83,8 @@ function basename(path: string): string {
 }
 
 /** Composer edits one loaded draft. */
-function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
-  const { client, initial } = props;
+function Composer(props: { client: Client; initial: Draft; fresh: boolean; touched: { current: boolean } }) {
+  const { client, initial, touched } = props;
   const snippets = useSnippets();
   const id = initial.id;
   const [content, setContent] = useState<DraftContent>(initial.content);
@@ -97,6 +98,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const [error, setError] = useState("");
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [closingWindow, setClosingWindow] = useState(false);
   const [sendLater, setSendLater] = useState<Date | null>(null);
   // The send the attachment reminder holds back; `at` is the user's Send Later choice.
   const [reminder, setReminder] = useState<{ at?: Date } | null>(null);
@@ -107,7 +109,8 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const latest = useRef(content);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dirty = useRef(false);
-  const touched = useRef(false);
+  const closing = useRef(false);
+  const attaching = useRef(new Set<Promise<void>>());
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -152,28 +155,19 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), SAVE_MS);
     },
-    [flush],
+    [flush, touched],
   );
 
-  // Save what is left when the window goes away. When the app is about to
-  // quit, the shell asks first and waits for this window's answer: whether
-  // maild holds what the window shows (cmd/frostmail-wails, quit.go). On a
-  // failed save the shell does not quit, and the window stays with its
-  // edits and the error.
+  // The managed desktop close paths wait for the save below. Pagehide and
+  // unmount remain a best effort fallback for edits if the page goes away.
   useEffect(() => {
     const onHide = () => void flush();
     window.addEventListener("pagehide", onHide);
-    const quitting = isDesktop()
-      ? listen<unknown>(QUITTING, () => {
-          void saved().then((ok) => invoke("quit_saved", { ok }).catch((err: unknown) => console.warn("quit", err)));
-        })
-      : null;
     return () => {
       window.removeEventListener("pagehide", onHide);
-      void quitting?.then((off) => off());
       void flush();
     };
-  }, [flush, saved]);
+  }, [flush]);
 
   const editor = useEditor({
     extensions: composeExtensions(),
@@ -182,7 +176,11 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     editorProps: {
       attributes: { "aria-label": "Message body", class: "compose-body", spellcheck: "true" },
     },
-    onUpdate: ({ editor: e }) => change({ html: toMailHTML(e.getHTML()) }),
+    onUpdate: ({ editor: e, transaction }) => {
+      // On focus, StarterKit may append an empty paragraph after quoted
+      // mail. Only the edit itself, not that appended maintenance, is input.
+      if (transaction.docChanged) change({ html: toMailHTML(e.getHTML()) });
+    },
   });
   const active = useEditorState({ editor, selector: ({ editor: e }) => (e ? activeFormats(e) : {}) }) ?? {};
 
@@ -222,20 +220,31 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
     recipients.length > 0 &&
     recipients.every((a) => isValidAddress(a.address));
 
+  const attach = useCallback(
+    (filename: string, start: () => Promise<DraftAttachment>) => {
+      if (closing.current) return;
+      const key = `${Date.now()}-${Math.random()}`;
+      setPending((p) => [...p, { key, filename }]);
+      const job = start()
+        .then((a) => {
+          touched.current = true;
+          setAttachments((list) => [...list, a]);
+        })
+        .catch((err: unknown) => setError(`${filename} was not attached: ${message(err)}`))
+        .finally(() => {
+          attaching.current.delete(job);
+          setPending((p) => p.filter((x) => x.key !== key));
+        });
+      attaching.current.add(job);
+    },
+    [touched],
+  );
+
   const attachPaths = useCallback(
     (paths: string[]) => {
-      for (const path of paths) {
-        const key = `${Date.now()}-${Math.random()}`;
-        touched.current = true;
-        setPending((p) => [...p, { key, filename: basename(path) }]);
-        client.draft
-          .attach({ id, path })
-          .then((a) => setAttachments((list) => [...list, a]))
-          .catch((err: unknown) => setError(`${basename(path)} was not attached: ${message(err)}`))
-          .finally(() => setPending((p) => p.filter((x) => x.key !== key)));
-      }
+      for (const path of paths) attach(basename(path), () => client.draft.attach({ id, path }));
     },
-    [client, id],
+    [attach, client, id],
   );
 
   // The webview sends the file's bytes when maild cannot read a path this
@@ -243,17 +252,9 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   // (docs/specs/compose-ui.md, Attachments).
   const attachFiles = useCallback(
     (files: File[]) => {
-      for (const file of files) {
-        const key = `${Date.now()}-${Math.random()}`;
-        touched.current = true;
-        setPending((p) => [...p, { key, filename: file.name }]);
-        uploadFile(client, id, file)
-          .then((a) => setAttachments((list) => [...list, a]))
-          .catch((err: unknown) => setError(`${file.name} was not attached: ${message(err)}`))
-          .finally(() => setPending((p) => p.filter((x) => x.key !== key)));
-      }
+      for (const file of files) attach(file.name, () => uploadFile(client, id, file));
     },
-    [client, id],
+    [attach, client, id],
   );
 
   // Host desktop drops attach by path. The Flatpak and the separate browser
@@ -294,7 +295,8 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
 
   const sendNow = useCallback(
     async (at?: Date) => {
-      if (!canSend) return;
+      if (!canSend || closing.current) return;
+      closing.current = true;
       setBusy(true);
       setError("");
       try {
@@ -306,10 +308,12 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
           return;
         }
         await client.draft.send(at ? { id, sendAt: at.toISOString() } : { id });
-        closeWindow();
+        await closeWindow();
       } catch (err) {
         setError(message(err));
         setBusy(false);
+      } finally {
+        closing.current = false;
       }
     },
     [canSend, saved, client, id],
@@ -340,36 +344,81 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   );
 
   const discard = useCallback(async () => {
-    if (!isEmpty()) {
-      const sure = isDesktop()
-        ? await ask("This draft will be deleted.", { title: "Delete Draft?", kind: "warning", okLabel: "Delete" })
-        : window.confirm("Delete this draft?");
-      if (!sure) return;
-    }
-    clearTimeout(timer.current);
-    dirty.current = false;
+    if (closing.current) return;
+    closing.current = true;
     try {
+      if (!isEmpty()) {
+        const sure = isDesktop()
+          ? await ask("This draft will be deleted.", { title: "Delete Draft?", kind: "warning", okLabel: "Delete" })
+          : window.confirm("Delete this draft?");
+        if (!sure) return;
+      }
+      clearTimeout(timer.current);
+      dirty.current = false;
       await client.draft.delete({ id });
-      closeWindow();
+      await closeWindow();
     } catch (err) {
       setError(message(err));
+    } finally {
+      closing.current = false;
     }
   }, [isEmpty, client, id]);
 
-  const close = useCallback(async () => {
-    if (props.fresh && !touched.current) {
-      clearTimeout(timer.current);
-      await client.draft.delete({ id }).catch(() => {});
-    } else if (!(await saved())) {
-      // Closing would lose what maild did not take: the user says so first.
-      const text = "The latest changes to this draft were not saved. Close the window and lose them?";
-      const lose = isDesktop()
-        ? await ask(text, { title: "Close Without Saving?", kind: "warning", okLabel: "Close" })
-        : window.confirm(text);
-      if (!lose) return;
-    }
-    closeWindow();
-  }, [props.fresh, client, id, saved]);
+  const close = useCallback(
+    async (quitting = false): Promise<boolean> => {
+      if (closing.current) return false;
+      closing.current = true;
+      setClosingWindow(true);
+      try {
+        // The recipient fields commit typed text on blur, even on a keyboard
+        // or native close that didn't click away from the field first.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        while (attaching.current.size > 0) await Promise.all(attaching.current);
+        if (props.fresh && !touched.current) {
+          await client.draft.delete({ id });
+          // During Quit, close a successfully discarded window too: another
+          // editor can still refuse to quit, and this draft no longer exists.
+          await closeWindow();
+          return true;
+        }
+        if (!(await saved())) {
+          if (quitting) return false;
+          // Closing would lose what maild did not take: the user says so first.
+          const text = "The latest changes to this draft were not saved. Close the window and lose them?";
+          const lose = isDesktop()
+            ? await ask(text, { title: "Close Without Saving?", kind: "warning", okLabel: "Close" })
+            : window.confirm(text);
+          if (!lose) return false;
+        }
+        if (!quitting) await closeWindow();
+        return true;
+      } catch (err) {
+        setError(message(err));
+        return false;
+      } finally {
+        closing.current = false;
+        setClosingWindow(false);
+      }
+    },
+    [props.fresh, client, id, saved, touched],
+  );
+
+  useEffect(() => {
+    if (!isDesktop()) return;
+    const warn = (err: unknown) => console.warn("compose window close", err);
+    const requested = listen<number>(COMPOSE_CLOSE, ({ payload }) => {
+      if (payload === id) void close();
+    });
+    const quitting = listen<unknown>(QUITTING, () => {
+      void close(true).then((ok) => invoke("quit_saved", { ok }).catch(warn));
+    });
+    void composeCloseState("watch").catch(warn);
+    return () => {
+      void requested.then((off) => off());
+      void quitting.then((off) => off());
+      void composeCloseState("unwatch").catch(warn);
+    };
+  }, [id, close]);
 
   const onCommand = useCallback(
     (cmd: ComposeCommand) => {
@@ -439,7 +488,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean }) {
   const suggest = useMemo(() => (prefix: string) => client.address.suggest({ prefix, limit: 8 }), [client]);
 
   return (
-    <div className="flex h-full flex-col bg-window text-primary">
+    <div className="flex h-full flex-col bg-window text-primary" inert={closingWindow}>
       <ComposeToolbar
         subject={content.subject}
         canSend={canSend}

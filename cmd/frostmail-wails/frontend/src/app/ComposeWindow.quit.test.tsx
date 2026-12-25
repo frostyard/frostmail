@@ -2,7 +2,7 @@
 // asks each compose window before the app quits, and the window answers
 // once maild holds what it shows, or that it does not. The app quits only
 // on the first answer from every window.
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -25,6 +25,7 @@ vi.mock("../shell/core", async (importOriginal) => ({
 }));
 vi.mock("../shell/event", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../shell/event")>()),
+  composeCloseState: async () => {},
   listen: async (name: string, handler: (event: { payload: unknown }) => void) => {
     shell.handlers.set(name, handler);
     return () => shell.handlers.delete(name);
@@ -49,19 +50,20 @@ afterEach(() => {
   shell.handlers.clear();
 });
 
-async function setup() {
+async function setup(fresh = false) {
   const mock = new MockTransport(mockData({ inbox: 1, now: new Date("2026-10-07T12:00:00Z") }));
-  const draft = await new Client(mock).draft.create({ kind: "new" });
+  const client = new Client(mock);
+  const draft = await client.draft.create(fresh ? { kind: "reply", sourceId: 1 } : { kind: "new" });
   render(
     <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
-      <ComposeWindow draftId={draft.id} fresh={false} />
+      <ComposeWindow draftId={draft.id} fresh={fresh} />
     </Session>,
   );
   await screen.findByRole("toolbar", { name: "Compose" });
   await waitFor(() => expect(shell.handlers.has("frostmail:quitting")).toBe(true));
   const quit = () => shell.handlers.get("frostmail:quitting")?.({ payload: null });
   const answers = () => shell.invoke.mock.calls.filter(([cmd]) => cmd === "quit_saved").map(([, args]) => args);
-  return { mock, quit, answers };
+  return { mock, quit, answers, client };
 }
 
 describe("Quit with an open compose window", () => {
@@ -115,6 +117,41 @@ describe("Quit with an open compose window", () => {
     await waitFor(() => expect(answers()).toEqual([{ ok: false }]));
     expect((await screen.findByRole("alert")).textContent).toContain("The draft was not saved: maild is away");
     expect(subject.value).toBe("Keep me");
+  });
+
+  it("keeps a reply with only a file attached, waiting for that attachment before Quit", async () => {
+    const { client, mock, quit, answers } = await setup(true);
+    const original = mock.call.bind(mock);
+    let releaseFile = () => {};
+    const file = new Promise<void>((resolve) => {
+      releaseFile = resolve;
+    });
+    const attach = vi.fn(async (params: unknown) => {
+      await file;
+      return original("draft.attach", params);
+    });
+    vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) =>
+      method === "draft.attach" ? attach(params) : original(method, params),
+    );
+    try {
+      await act(() => shell.handlers.get("frostmail:files-dropped")?.({ payload: ["/tmp/notes.txt"] }));
+      expect(attach).toHaveBeenCalledTimes(1);
+      await act(quit);
+      expect(answers()).toEqual([]);
+    } finally {
+      releaseFile();
+    }
+    await waitFor(() => expect(answers()).toEqual([{ ok: true }]));
+    expect((await client.draft.unsaved({}))[0]?.attachments.map((a) => a.filename)).toEqual(["notes.txt"]);
+    expect(mock.calls.filter((c) => c.method === "draft.update" || c.method === "draft.delete")).toEqual([]);
+  });
+
+  it("discards an untouched reply before answering Quit", async () => {
+    const { client, mock, quit, answers } = await setup(true);
+    quit();
+    await waitFor(() => expect(answers()).toEqual([{ ok: true }]));
+    expect(mock.calls.filter((c) => c.method === "draft.update")).toEqual([]);
+    expect(await client.draft.unsaved({})).toEqual([]);
   });
 
   it("answers at once when nothing is unsaved", async () => {

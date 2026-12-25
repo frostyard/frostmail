@@ -181,12 +181,17 @@ alone.
 ### Saving and sending
 
 - Each edit updates the draft (`draft.update`) at most every 500 ms and on
-  close; maild saves the server copy after 5 seconds of quiet. Closing the
-  window keeps the draft; Delete Draft (Ctrl+Backspace) discards it, at
-  once when it is empty and after a confirmation otherwise.
-- The desktop app closes a window only once its last save has ended, and
-  waits for a snippet still loading first. When that save fails, the
-  window stays open and says "The draft was not saved", with a sheet
+  close; maild saves the server copy after 5 seconds of quiet. Closing a
+  fresh compose window (including Reply, Reply All and Forward) discards
+  the draft if no content was edited or file attached. Prefilled content
+  such as recipients, quotes and forwarded attachments is not an edit;
+  opening and focusing the editor does not start autosave. A changed or
+  reopened draft is kept. Delete Draft (Ctrl+Backspace) discards it, at once
+  when it is empty and after a confirmation otherwise.
+- Closing from the compose toolbar, Ctrl+W or the desktop follows the
+  same draft handling. The app waits for pending attachments and for the
+  draft to be saved or discarded. Quit also settles each compose window.
+  When that save fails, the window stays open and says "The draft was not saved", with a sheet
   "Close without saving?" (Close Anyway, Keep Open); closing again tries
   the save again. Pasted pictures are kept while the draft's HTML stays
   within 8 MiB in all; remote pictures are never kept.

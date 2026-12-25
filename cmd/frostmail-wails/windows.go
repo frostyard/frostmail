@@ -167,9 +167,19 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 			w.OnWindowEvent(event, observe)
 		}
 	}
+	var composeClose func(*application.WindowEvent)
+	if s.role.Compose != nil {
+		composeClose = h.watchComposeClose(w, *s.role.Compose)
+	}
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if e.IsCancelled() {
 			return
+		}
+		if composeClose != nil {
+			composeClose(e)
+			if e.IsCancelled() {
+				return
+			}
 		}
 		if s.keeper != nil {
 			s.keeper.flush()

@@ -3,15 +3,20 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
-import { Client, type DraftContent } from "../rpc/gen/api";
+import { Client, type DraftContent, type DraftKind } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { ComposeWindow, SAVE_MS } from "./ComposeWindow";
 
-async function setup(opts: { fresh?: boolean; content?: Partial<DraftContent> } = {}) {
+async function setup(
+  opts: { fresh?: boolean; content?: Partial<DraftContent>; kind?: DraftKind; alias?: boolean } = {},
+) {
   const mock = new MockTransport(mockData({ inbox: 3, now: new Date("2026-10-07T12:00:00Z") }), { undoMs: 50 });
   const client = new Client(mock);
-  const draft = await client.draft.create({ kind: "new" });
+  const draft = await client.draft.create(opts.kind ? { kind: opts.kind, sourceId: 1 } : { kind: "new" });
+  const alias = opts.alias
+    ? await client.identity.create({ accountId: draft.accountId, email: "alias@example.test" })
+    : undefined;
   if (opts.content) await client.draft.update({ id: draft.id, content: { ...draft.content, ...opts.content } });
   const close = vi.spyOn(window, "close").mockImplementation(() => {});
   render(
@@ -21,7 +26,7 @@ async function setup(opts: { fresh?: boolean; content?: Partial<DraftContent> } 
   );
   await screen.findByRole("toolbar", { name: "Compose" });
   const calls = (method: string) => mock.calls.filter((c) => c.method === method);
-  return { mock, client, draft, close, calls };
+  return { mock, client, draft, close, calls, alias };
 }
 
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -136,6 +141,59 @@ describe("ComposeWindow", () => {
     await user.click(button("Close"));
     await waitFor(() => expect(close).toHaveBeenCalled());
     expect(calls("draft.delete")).toHaveLength(1);
+  });
+
+  it.each(["reply", "replyall", "forward"] as const)(
+    "discards an untouched %s instead of listing it in Drafts",
+    async (kind) => {
+      const user = userEvent.setup();
+      const { client, calls, close, draft } = await setup({ kind, fresh: true });
+      expect((await client.draft.unsaved({})).map((d) => d.id)).toContain(draft.id);
+      // A click in the body, without any editing, is not draft content.
+      await user.click(screen.getByRole("textbox", { name: "Message body" }));
+      await user.click(button("Close"));
+      await waitFor(() => expect(close).toHaveBeenCalled());
+      expect(calls("draft.update")).toHaveLength(0);
+      expect(await client.draft.unsaved({})).toEqual([]);
+    },
+  );
+
+  it("keeps a reply with only a recipient typed before Ctrl+W", async () => {
+    const user = userEvent.setup();
+    const { client, close } = await setup({ kind: "reply", fresh: true });
+    await user.type(screen.getByRole("combobox", { name: "Cc" }), "new@example.test");
+    await user.keyboard("{Control>}w{/Control}");
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect((await client.draft.unsaved({}))[0]?.content.cc).toContainEqual({ name: "", address: "new@example.test" });
+  });
+
+  it("keeps a reply with only the subject edited and autosaved", async () => {
+    const user = userEvent.setup();
+    const { client, calls, close, draft } = await setup({ kind: "reply", fresh: true });
+    await user.type(screen.getByRole("textbox", { name: "Subject" }), " tomorrow");
+    await waitFor(() => expect(calls("draft.update")).toHaveLength(1), { timeout: SAVE_MS * 4 });
+    await user.click(button("Close"));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect((await client.draft.unsaved({}))[0]?.content.subject).toBe(`${draft.content.subject} tomorrow`);
+  });
+
+  it("keeps a forward with only the body edited", async () => {
+    const user = userEvent.setup();
+    const { client, close } = await setup({ kind: "forward", fresh: true });
+    await user.type(screen.getByRole("textbox", { name: "Message body" }), "Please read.");
+    await user.click(button("Close"));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect((await client.draft.unsaved({}))[0]?.content.html).toContain("Please read.");
+  });
+
+  it("keeps a reply all with only the sender changed", async () => {
+    const user = userEvent.setup();
+    const { client, close, alias } = await setup({ kind: "replyall", fresh: true, alias: true });
+    expect(alias).toBeDefined();
+    await user.selectOptions(await screen.findByRole("combobox", { name: "From" }), String(alias?.id));
+    await user.click(button("Close"));
+    await waitFor(() => expect(close).toHaveBeenCalled());
+    expect((await client.draft.unsaved({}))[0]?.content.identityId).toBe(alias?.id);
   });
 
   it("keeps a reopened draft closed untouched, saving pending edits first", async () => {
