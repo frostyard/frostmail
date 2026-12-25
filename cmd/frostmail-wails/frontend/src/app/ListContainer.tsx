@@ -254,10 +254,19 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
       const found = selected.map((id) => model.indexOf(id)).filter((i) => i >= 0);
       if (found.length > 0) {
         lastIndex.current = Math.min(...found);
+        if (selected.length === 1 && revealing === null) model.watchSelection(selected[0]);
         return;
       }
       // A revealed message stays selected while the list has not loaded its row.
       if (revealing !== null && selected.includes(revealing.id)) return;
+      const id = selected.length === 1 ? selected[0] : undefined;
+      const replacement = id === undefined ? undefined : model.replacementFor(id);
+      // The old representative can vanish before the reply's summary arrives.
+      if (replacement === null) return;
+      if (replacement !== undefined) {
+        select([replacement], replacement);
+        return;
+      }
       if (model.count === 0) {
         select([], null);
         return;

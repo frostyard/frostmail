@@ -863,9 +863,12 @@ desktop window has a larger minimum width.
   messages in the source is unread (Gutter).
 - **Opening** a message (selecting exactly one) marks every message the
   reader then shows seen at once: the whole conversation, up to the first 20.
-- **Selection** follows the selected IDs through deltas. If a selected row
-  disappears, the row that took its index is selected (the one below), or the
-  last row if it was last.
+- **Selection** follows the selected IDs through deltas. When an arriving
+  reply replaces the row for the selected conversation, the selection follows
+  that conversation to its new row. It does not open a neighbouring row
+  while the new representative is loading. If a selected row disappears
+  without a replacement, the row that took its index is selected (the one
+  below), or the last row if it was last, except on expunge (see Message list).
 - **Search:** the field filters as typed after 250 ms of no typing. A scope
   bar under the toolbar (28 high) offers "All Mailboxes" (default) and the
   current mailbox, and at its right a Save button (12/16 `--accent`, no

@@ -172,6 +172,63 @@ describe("ViewModel ordering", () => {
     expect([0, 1, 2, 3].map((i) => vm.row(i)?.id)).toEqual([4, 1, 2, 3]);
   });
 
+  it("looks for a replacement outside the loaded window and drops overtaken replies", async () => {
+    const t = new ManualTransport();
+    const vm = new ViewModel(new Client(t), { threads: true });
+    vm.ensure(0, 10);
+    t.take("view.open").resolve({ id: 7, count: 205 });
+    await settle();
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({ ...row(i + 1), threadId: i + 1 }));
+    t.take("view.range").resolve(firstPage);
+    await settle();
+    vm.watchSelection(2);
+
+    const moveRepresentative = (at: number) =>
+      t.send({
+        event: "view.delta",
+        data: {
+          id: 7,
+          count: 205,
+          ops: [
+            { op: "remove", at, count: 1 },
+            { op: "insert", at: 201, count: 1 },
+          ],
+        },
+      });
+    const fillVisible = () => {
+      const page = t.take("view.range");
+      expect(page.params).toMatchObject({ start: 0 });
+      page.resolve([...firstPage.slice(0, 1), ...firstPage.slice(2), row(101)]);
+    };
+    moveRepresentative(1);
+    expect(vm.replacementFor(2)).toBeNull();
+    fillVisible();
+    const stale = t.take("view.range");
+    expect(stale.params).toMatchObject({ start: 200 });
+    await settle();
+    expect(vm.replacementFor(2)).toBeNull();
+
+    moveRepresentative(201);
+    stale.resolve([{ ...row(206), threadId: 2, viewIndex: 201 }]);
+    await settle();
+    expect(vm.replacementFor(2)).toBeNull();
+    const current = t.take("view.range");
+    expect(current.params).toMatchObject({ start: 200 });
+    const tail = [201, 207, 203, 204, 205].map((id, i) => ({ ...row(id), threadId: id, viewIndex: 200 + i }));
+    current.resolve(tail.map((r) => (r.id === 207 ? { ...r, threadId: 2 } : r)));
+    await settle();
+    expect(vm.replacementFor(2)).toBe(207);
+
+    // A true departure with an unrelated insert still permits the fallback.
+    vm.watchSelection(207);
+    moveRepresentative(201);
+    expect(vm.replacementFor(207)).toBeNull();
+    t.take("view.range").resolve(tail.map((r) => (r.id === 207 ? { ...r, id: 208, threadId: 208 } : r)));
+    await settle();
+    expect(vm.replacementFor(207)).toBeUndefined();
+    vm.close();
+  });
+
   it("applies a delta that arrived before the view.open reply", async () => {
     const t = new ManualTransport();
     const vm = new ViewModel(new Client(t), {});
