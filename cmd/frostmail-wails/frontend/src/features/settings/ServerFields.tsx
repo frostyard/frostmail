@@ -5,6 +5,7 @@
 import type { ChangeEvent } from "react";
 
 import type { ServerConfig, TLSMode } from "../../rpc/gen/api";
+import { AccountFieldError, type AccountFieldIssue, accountFieldErrorAttrs } from "./AccountFieldError";
 import { FIELD, GRID, LABEL, TLS_LABEL, TLS_MODES } from "./labels";
 
 /** ServerFieldsProps are the server fields' inputs. */
@@ -16,6 +17,7 @@ export interface ServerFieldsProps {
   value: ServerConfig;
   onChange: (v: ServerConfig) => void;
   disabled?: boolean;
+  fieldIssue?: AccountFieldIssue | null;
 }
 
 const DEFAULT_PORTS: Record<"imap" | "smtp", Record<TLSMode, number>> = {
@@ -56,7 +58,7 @@ function SecuritySelect(props: { id: string; value: TLSMode; onChange: (tls: TLS
 
 /** ServerFields edits one server's host, port, security and user name. */
 export function ServerFields(props: ServerFieldsProps) {
-  const { id, legend, value, onChange, disabled } = props;
+  const { id, legend, value, onChange, disabled, fieldIssue } = props;
   return (
     <fieldset className={GRID} disabled={disabled}>
       <legend className="mb-2 text-[13px] leading-[18px] font-semibold">{legend}</legend>
@@ -65,6 +67,7 @@ export function ServerFields(props: ServerFieldsProps) {
       </label>
       <input
         id={`${id}-host`}
+        {...accountFieldErrorAttrs(`${id}-host`, fieldIssue)}
         type="text"
         className={FIELD}
         autoComplete="off"
@@ -72,11 +75,13 @@ export function ServerFields(props: ServerFieldsProps) {
         value={value.host}
         onChange={(event: ChangeEvent<HTMLInputElement>) => onChange({ ...value, host: event.target.value })}
       />
+      <AccountFieldError field={`${id}-host`} issue={fieldIssue} />
       <label className={LABEL} htmlFor={`${id}-port`}>
         Port:
       </label>
       <input
         id={`${id}-port`}
+        {...accountFieldErrorAttrs(`${id}-port`, fieldIssue)}
         type="number"
         min={1}
         max={65535}
@@ -86,6 +91,7 @@ export function ServerFields(props: ServerFieldsProps) {
           onChange({ ...value, port: Number.parseInt(event.target.value, 10) || 0 })
         }
       />
+      <AccountFieldError field={`${id}-port`} issue={fieldIssue} />
       <label className={LABEL} htmlFor={`${id}-tls`}>
         Security:
       </label>
@@ -95,6 +101,7 @@ export function ServerFields(props: ServerFieldsProps) {
       </label>
       <input
         id={`${id}-username`}
+        {...accountFieldErrorAttrs(`${id}-username`, fieldIssue)}
         type="text"
         className={FIELD}
         autoComplete="off"
@@ -102,6 +109,7 @@ export function ServerFields(props: ServerFieldsProps) {
         value={value.username}
         onChange={(event: ChangeEvent<HTMLInputElement>) => onChange({ ...value, username: event.target.value })}
       />
+      <AccountFieldError field={`${id}-username`} issue={fieldIssue} />
     </fieldset>
   );
 }

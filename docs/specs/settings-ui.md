@@ -318,7 +318,10 @@ interface AccountFormProps {
 ```
 
 - A `form` (`flex h-full flex-1 flex-col overflow-y-auto px-6 py-5`);
-  submitting it prevents the default and calls `onSubmit`.
+  submitting it prevents the default and calls `onSubmit`. If maild rejects
+  the email address, server, port or user name, the form focuses that
+  field and shows a plain-language error just below it, associated with
+  the field. Other request errors still use the form alert.
 - An `h2` (`mb-4 text-[15px] leading-5 font-semibold`): "Add Account" in
   add mode; in edit mode the display name, or the email when the trimmed
   name is empty.
@@ -342,7 +345,8 @@ interface AccountFormProps {
   servers…` (`text-secondary`); found with source `none`: `No settings
   found; enter the servers below.` (`text-secondary`); found otherwise:
   `Found settings for this address.` (`text-secondary`); failed: the
-  message (`text-flag-1`); idle: no span.
+  message (`text-flag-1`); idle: no span. The status wraps when space is
+  tight; the button keeps its label on one line.
 - **Changing the kind** to `microsoft` sets auth to `oauth2`, and to
   anything but `gmail` or `microsoft` sets it to `password`; it also sets
   `services` to the new kind's defaults (`defaultServices`).

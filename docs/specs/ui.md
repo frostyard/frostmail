@@ -116,7 +116,8 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   on empty toolbar space toggles maximize.
   - Over the sidebar: sidebar toggle.
   - Over the list: the source title (13/600) above a subtitle (11/400
-    secondary): "1,234 messages, 12 unread", or "Searching…", or "N results".
+    secondary): "1,234 messages, 12 unread", or "Searching…", "1 result" or
+    "N results".
     The desktop app shows the list's count once, at the status bar's end,
     and its subtitle is the source's unread count ("12 unread"), none
     while it has none or during a search (frostyard/frostmail#270).

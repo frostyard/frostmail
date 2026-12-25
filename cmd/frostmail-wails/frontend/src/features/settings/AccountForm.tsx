@@ -8,6 +8,7 @@ import { type ChangeEvent, type FormEvent, type ReactNode, useEffect, useId, use
 
 import { pasteSignIn } from "../../app/settings";
 import type { AccountKind, AuthKind, DiscoverySource, ServerConfig, ServiceKind } from "../../rpc/gen/api";
+import { AccountFieldError, type AccountFieldIssue, accountFieldErrorAttrs } from "./AccountFieldError";
 import { ALERT, BUTTON, FIELD, GRID, KIND_LABEL, LABEL, PRIMARY_BUTTON } from "./labels";
 import { ServerFields } from "./ServerFields";
 
@@ -73,6 +74,7 @@ export interface AccountFormProps {
   busy: boolean;
   /** The last request's error. */
   error: string | null;
+  fieldIssue?: AccountFieldIssue | null;
   onSubmit: () => void;
   onCancel: () => void;
   services?: ReactNode;
@@ -118,11 +120,16 @@ function FindSettingsRow(props: { email: string; discovery: DiscoveryState; busy
   const status = discoveryStatus(props.discovery);
   const disabled = props.busy || props.discovery.kind === "finding" || !EMAIL_RE.test(props.email.trim());
   return (
-    <div className="col-start-2 flex items-center gap-2">
-      <button type="button" className={BUTTON} disabled={disabled} onClick={props.onDiscover}>
+    <div className="col-start-2 flex min-w-0 items-center gap-2">
+      <button
+        type="button"
+        className={`${BUTTON} shrink-0 whitespace-nowrap`}
+        disabled={disabled}
+        onClick={props.onDiscover}
+      >
         Find Settings
       </button>
-      {status && <span className={`text-[12px] leading-4 ${status.tone}`}>{status.text}</span>}
+      {status && <span className={`min-w-0 wrap-anywhere text-[12px] leading-4 ${status.tone}`}>{status.text}</span>}
     </div>
   );
 }
@@ -251,9 +258,11 @@ function IdentityRows(props: AccountFormProps) {
         autoComplete="off"
         spellCheck={false}
         readOnly={mode === "edit"}
+        {...accountFieldErrorAttrs("account-email", props.fieldIssue)}
         value={value.email}
         onChange={(event: ChangeEvent<HTMLInputElement>) => onChange({ ...value, email: event.target.value })}
       />
+      <AccountFieldError field="account-email" issue={props.fieldIssue} />
       {mode === "add" && (
         <FindSettingsRow
           email={value.email}
@@ -329,7 +338,7 @@ function KindRows(props: AccountFormProps) {
   );
 }
 
-function ServerRows(props: { value: AccountFormValue; onChange: (v: AccountFormValue) => void; busy: boolean }) {
+function ServerRows(props: Pick<AccountFormProps, "value" | "onChange" | "busy" | "fieldIssue">) {
   return (
     <>
       <div className="mt-5" data-setting="account-servers">
@@ -339,6 +348,7 @@ function ServerRows(props: { value: AccountFormValue; onChange: (v: AccountFormV
           value={props.value.imap}
           onChange={(imap: ServerConfig) => props.onChange({ ...props.value, imap })}
           disabled={props.busy}
+          fieldIssue={props.fieldIssue}
         />
       </div>
       <div className="mt-5">
@@ -348,6 +358,7 @@ function ServerRows(props: { value: AccountFormValue; onChange: (v: AccountFormV
           value={props.value.smtp}
           onChange={(smtp: ServerConfig) => props.onChange({ ...props.value, smtp })}
           disabled={props.busy}
+          fieldIssue={props.fieldIssue}
         />
       </div>
     </>
@@ -582,9 +593,17 @@ function FormAlert({ text }: { text: string }) {
 
 /** AccountForm edits a new or an existing account. */
 export function AccountForm(props: AccountFormProps) {
-  const { mode, value, onChange, busy, error } = props;
+  const { mode, value, onChange, busy, error, fieldIssue } = props;
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!fieldIssue) return;
+    const input = ref.current?.querySelector<HTMLInputElement>(`#${fieldIssue.field}`);
+    input?.scrollIntoView?.({ block: "center" });
+    input?.focus({ preventScroll: true });
+  }, [fieldIssue]);
   return (
     <form
+      ref={ref}
       className="flex h-full flex-1 flex-col overflow-y-auto px-6 py-5 narrow:min-h-0 narrow:px-4"
       onSubmit={(event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -609,7 +628,7 @@ export function AccountForm(props: AccountFormProps) {
           />
         )}
       </div>
-      <ServerRows value={value} onChange={onChange} busy={busy} />
+      <ServerRows value={value} onChange={onChange} busy={busy} fieldIssue={fieldIssue} />
       <div className="mt-5 flex flex-col gap-2" data-setting="account-options">
         <OptionRow
           text="Read only: never change anything on the server"

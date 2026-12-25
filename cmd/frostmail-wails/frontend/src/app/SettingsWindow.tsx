@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useClient } from "../data/session";
 import { useMail } from "../data/stores";
 import { newRuleDraft, type RuleDraft, RuleSheet } from "../features/organize/RuleSheet";
+import { type AccountFieldIssue, accountFieldIssue } from "../features/settings/AccountFieldError";
 import {
   AccountForm,
   type AccountFormValue,
@@ -545,6 +546,7 @@ function AccountsPane() {
   const [selected, setSelected] = useState<number | "new" | null>(null);
   const [value, setValue] = useState<AccountFormValue>(emptyAccount);
   const [discovery, setDiscovery] = useState<DiscoveryState>({ kind: "idle" });
+  const [fieldIssue, setFieldIssue] = useState<AccountFieldIssue | null>(null);
   // The sign-in this window started, while it waits: its account, and
   // whether that account was signed in before. Only that sign-in can finish
   // from a pasted address (ADR-0043).
@@ -593,6 +595,7 @@ function AccountsPane() {
       setSelected(next);
       setWaiting((current) => (current?.id === next ? current : null));
       setError(null);
+      setFieldIssue(null);
       setDiscovery({ kind: "idle" });
       const a = accounts.find((x) => x.id === next);
       setValue(a ? accountValue(a) : emptyAccount());
@@ -638,6 +641,7 @@ function AccountsPane() {
 
   const discover = () =>
     run(async () => {
+      setFieldIssue(null);
       setDiscovery({ kind: "finding" });
       try {
         const email = value.email.trim();
@@ -658,9 +662,21 @@ function AccountsPane() {
       }
     });
 
+  const save = (write: () => Promise<void>) =>
+    run(async () => {
+      setFieldIssue(null);
+      try {
+        await write();
+      } catch (err) {
+        const issue = accountFieldIssue(err);
+        if (!issue) throw err;
+        setFieldIssue(issue);
+      }
+    });
+
   const submit = () => {
     if (selected === "new") {
-      void run(async () => {
+      void save(async () => {
         const a = await client.account.create({
           kind: value.kind,
           email: value.email.trim(),
@@ -689,7 +705,7 @@ function AccountsPane() {
         if (serviceError) throw new Error(serviceError);
       });
     } else if (account) {
-      void run(async () => {
+      void save(async () => {
         const update: AccountUpdateParams = {
           id: account.id,
           displayName: value.displayName,
@@ -747,7 +763,10 @@ function AccountsPane() {
         <AccountForm
           mode={selected === "new" ? "add" : "edit"}
           value={value}
-          onChange={setValue}
+          onChange={(next) => {
+            setFieldIssue(null);
+            setValue(next);
+          }}
           discovery={discovery}
           onDiscover={() => void discover()}
           signedIn={account?.signedIn ?? false}
@@ -768,6 +787,7 @@ function AccountsPane() {
           }
           busy={busy}
           error={error}
+          fieldIssue={fieldIssue}
           onSubmit={submit}
           onCancel={() => select(accounts[0]?.id ?? "new")}
         />

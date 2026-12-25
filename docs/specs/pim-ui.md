@@ -235,7 +235,7 @@ Settings, window controls); `Toolbar`'s `mode` is `"people"`:
 
 - over the sidebar: the sidebar toggle;
 - over the list: the title ("All Contacts", or the book's name), the
-  subtitle ("1 contact", "N contacts", or "N results" while searching),
+  subtitle ("1 contact", "N contacts", or "1 result" or "N results" while searching),
   **New Contact** (`UserPlus`, "New Contact (Ctrl+N)"; disabled when no
   address book can take one), and **New Message** as in Mail, addressed to
   the selected person's first email, or blank without a selection;
