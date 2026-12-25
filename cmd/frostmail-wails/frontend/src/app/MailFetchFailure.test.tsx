@@ -93,6 +93,22 @@ describe("incoming mail failures in the empty list", () => {
     },
   );
 
+  it("keeps search and filter empty states distinct from mail fetch failures", async () => {
+    setup({ ...mockData(), messages: [] }, [{ ...base, phase: "offline", errorClass: "network" }]);
+    const list = await messages();
+    expect(await list.findByRole("heading", { name: heading })).toBeTruthy();
+
+    act(() => useUI.getState().commitSearch("no such message"));
+    expect(await list.findByText("No Messages")).toBeTruthy();
+    expect(list.queryByRole("heading", { name: heading })).toBeNull();
+
+    act(() => useUI.getState().clearSearch());
+    expect(await list.findByRole("heading", { name: heading })).toBeTruthy();
+    act(() => useUI.getState().setListFilter("unread"));
+    expect(await list.findByText("No Unread Messages in All Inboxes")).toBeTruthy();
+    expect(list.queryByRole("heading", { name: heading })).toBeNull();
+  });
+
   it("explains expired sign-in in a previously synced empty Inbox, then clears on recovery", async () => {
     const data = mockData();
     const accounts = data.accounts.map((account) => ({ ...account, auth: "oauth2" as const }));
