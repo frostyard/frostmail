@@ -1,7 +1,6 @@
 package engine_test
 
 import (
-	"errors"
 	"testing"
 	"time"
 
@@ -10,7 +9,7 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
-func TestDraftCopyInOutboxCannotBeOpenedForEditing(t *testing.T) {
+func TestDraftCopyEditabilityAndFailedSendRetry(t *testing.T) {
 	srv := rpctest.Start(t)
 	ctx := t.Context()
 	c := srv.Dial(t)
@@ -55,31 +54,38 @@ func TestDraftCopyInOutboxCannotBeOpenedForEditing(t *testing.T) {
 
 	check := func(state string, editable bool) {
 		t.Helper()
-		// Use the same two RPC paths the reader uses: thread summaries for
-		// the offer, and draft.open to recheck at the time of the click.
+		// Use the same summaries as the reader and the activation check.
 		rows, err := c.Thread().Messages(ctx, &api.ThreadMessagesParams{ID: threadID})
 		if err != nil || len(rows) != 1 || rows[0].ID != copyID || !rows[0].Flags.Draft {
 			t.Fatalf("%s: wrong draft copy: %+v, %v", state, rows, err)
 		}
-		if got := rows[0].EditableDraft != nil && *rows[0].EditableDraft; got != editable {
-			t.Errorf("%s: editableDraft = %v, want %v", state, got, editable)
+		if got := rows[0].EditableDraft; got == nil || *got != editable {
+			t.Errorf("%s: editableDraft = %v, want explicit %v", state, got, editable)
 		}
+		if got := rows[0].DraftMessageID; got == nil || *got != stored.MessageID {
+			t.Errorf("%s: wrong stable draft identity: %v", state, got)
+		}
+		sums, err := c.Message().Summaries(ctx, &api.MessageSummariesParams{IDs: []int64{copyID}})
+		if err != nil || len(sums) != 1 || sums[0].EditableDraft == nil || *sums[0].EditableDraft != editable {
+			t.Errorf("%s: activation summaries = %+v, %v; want editability %v", state, sums, err, editable)
+		}
+	}
+	open := func() {
+		t.Helper()
 		opened, err := c.Draft().Open(ctx, &api.DraftOpenParams{MessageID: copyID})
-		if editable {
-			if err != nil || opened.ID != draft.ID {
-				t.Errorf("%s: open = %+v, %v; want existing draft %d", state, opened, err, draft.ID)
-			}
-		} else if !errors.Is(err, api.ErrConflict) {
-			t.Errorf("%s: open = %+v, %v; want an outbox conflict", state, opened, err)
+		if err != nil || opened.ID != draft.ID {
+			t.Fatalf("open = %+v, %v; want existing draft %d", opened, err, draft.ID)
 		}
 	}
 	check("saved", true)
+	open()
 	at := time.Now().Add(time.Hour)
 	queued, err := c.Draft().Send(ctx, &api.DraftSendParams{ID: draft.ID, SendAt: &at})
 	if err != nil || !queued.Scheduled || queued.State != api.OutboxStateQueued {
 		t.Fatalf("queue scheduled send: %+v, %v", queued, err)
 	}
 	check("Send Later", false)
+	open() // the desktop gates the action; the daemon RPC is unchanged
 	if d, err := c.Outbox().Cancel(ctx, &api.OutboxCancelParams{ID: queued.ID}); err != nil || d.ID != draft.ID {
 		t.Fatalf("cancel scheduled send: %+v, %v", d, err)
 	}
@@ -104,6 +110,20 @@ func TestDraftCopyInOutboxCannotBeOpenedForEditing(t *testing.T) {
 	}
 	move("queued", "sending", false)
 	check("sending", false)
+	if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		return tx.FailOutbox(ctx, queued.ID, "test refusal")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("failed", true)
+	open()
+	retried, err := c.Draft().Send(ctx, &api.DraftSendParams{ID: draft.ID})
+	if err != nil || retried.ID == queued.ID || retried.State != api.OutboxStateQueued {
+		t.Fatalf("send after reopening failed copy: %+v, %v", retried, err)
+	}
+	queued = retried
+	check("queued after failure", false)
+	move("queued", "sending", false)
 	// Acceptance removes the local draft, but the server copy can linger
 	// until the next sync. It must not be adopted as a new draft.
 	move("sending", "accepted", true)

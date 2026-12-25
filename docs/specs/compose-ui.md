@@ -328,7 +328,10 @@ Named pieces of text kept by maild
   account's that can send. With no account that can send, Compose names
   none, and the draft it opens cannot be sent. Whether From should list every account's
   addresses, as Mail's does, is not decided (frostmail#495).
-- Opening a message in a Drafts mailbox opens it in a compose window.
+- Double-click or Enter on a saved message in a Drafts mailbox opens its
+  draft in a compose window, including after a failed send. If the copy
+  is queued, sending or already accepted, the app shows why it can't be
+  opened; use Edit in Send Later or Outbox to change a queued send.
 
 ### Keyboard (compose window)
 

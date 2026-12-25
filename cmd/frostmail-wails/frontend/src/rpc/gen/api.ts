@@ -1303,8 +1303,7 @@ export interface DraftClient {
   create(params: DraftCreateParams): Promise<Draft>;
   /**
    * Turn a message in a Drafts mailbox into a draft, or return the draft it
-   * already is. An Outbox copy conflicts; cancel a queued send before
-   * editing.
+   * already is.
    */
   open(params: DraftOpenParams): Promise<Draft>;
   /** One draft. */
@@ -1689,8 +1688,13 @@ export interface MessageSummary {
   /** Size in bytes on the server. */
   size: number;
   /**
-   * Present and true when the saved draft has no outbox entry and can be
-   * opened for editing.
+   * A saved draft copy’s Message-ID, stable across saves within its
+   * account.
+   */
+  draftMessageId?: string;
+  /**
+   * Present for saved drafts: false when the copy is queued, sending, or
+   * already accepted; true for editable copies, including failed sends.
    */
   editableDraft?: boolean;
   /**

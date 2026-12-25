@@ -350,7 +350,8 @@ type Summary struct {
 	Flags          Flags
 	HasAttachments bool
 	Size           int64
-	EditableDraft  bool      // a saved draft the Outbox does not own
+	EditableDraft  bool      // false while a send is pending or accepted
+	DraftMessageID string    // a saved copy keeps its Message-ID across saves
 	ThreadCount    int64     // non-drafts in the thread; 1 for a standalone row
 	RemindAt       time.Time // a pending Remind Me reminder; zero for none
 	Muted          bool      // the conversation is muted (ADR-0028)
@@ -367,8 +368,12 @@ func (s Summary) API() api.MessageSummary {
 	if s.Muted {
 		muted = &s.Muted
 	}
+	var draftMessageID *string
+	if s.DraftMessageID != "" {
+		draftMessageID = &s.DraftMessageID
+	}
 	var editableDraft *bool
-	if s.EditableDraft {
+	if s.Flags.Draft {
 		editableDraft = &s.EditableDraft
 	}
 	return api.MessageSummary{
@@ -377,6 +382,7 @@ func (s Summary) API() api.MessageSummary {
 		Subject: s.Subject, From: api.Address{Name: s.From.Name, Address: s.From.Addr}, Date: s.Date,
 		Preview: s.Preview, HasAttachments: s.HasAttachments, Size: s.Size,
 		ThreadCount: s.ThreadCount, EditableDraft: editableDraft,
+		DraftMessageID: draftMessageID,
 		Flags: api.Flags{
 			Seen: s.Flags.Seen, Flagged: s.Flags.Flagged, Answered: s.Flags.Answered,
 			Forwarded: s.Flags.Forwarded, Draft: s.Flags.Draft, FlagColor: int64(s.Flags.Color),
@@ -415,13 +421,25 @@ type Location struct {
 const summaryCols = `id, account_id, thread_id, subject, from_name, from_addr,
 	date_hdr, internal_date, preview, has_attachments, size,
 	seen, flagged, answered, forwarded, ` + summaryDraft + `, deleted, flag_color, keywords_json,
-	CASE WHEN thread_id IS NULL OR ` + summaryDraft + ` THEN 1
-	ELSE MAX(1, (SELECT COUNT(*) FROM messages m WHERE m.thread_id = messages.thread_id
-		AND m.deleted = 0 AND NOT ` + viewDraft + `)) END,
+	CASE WHEN ` + summaryDraft + ` THEN 1 ELSE COALESCE(thread_sizes.mail_count, 1) END,
 	(SELECT r.remind_at FROM message_reminders r WHERE r.message_id = messages.id),
 	COALESCE((SELECT t.muted FROM threads t WHERE t.id = messages.thread_id), 0),
 	CASE WHEN ` + summaryDraft + ` THEN NOT EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = messages.account_id
-		AND o.msgid_hdr <> '' AND o.msgid_hdr = messages.msgid_hdr) ELSE 0 END`
+		AND o.state <> 'failed' AND o.msgid_hdr <> '' AND o.msgid_hdr = messages.msgid_hdr) ELSE 0 END,
+	CASE WHEN ` + summaryDraft + ` THEN messages.msgid_hdr ELSE '' END`
+
+// summaryQuery counts each requested thread once, even when the caller
+// reads every reply in that thread. The IDs are constrained before grouping
+// so that a page of list rows does not recount the rest of the mailbox.
+func summaryQuery(cols, predicate string) string {
+	return `WITH wanted AS MATERIALIZED (SELECT id, thread_id FROM messages WHERE id ` + predicate + `),
+		thread_sizes AS MATERIALIZED (
+			SELECT m.thread_id AS tid, COUNT(*) AS mail_count FROM messages m
+			WHERE m.thread_id IN (SELECT DISTINCT thread_id FROM wanted WHERE thread_id IS NOT NULL)
+			AND m.deleted = 0 AND NOT ` + viewDraft + ` GROUP BY m.thread_id
+		) SELECT ` + cols + ` FROM messages LEFT JOIN thread_sizes ON thread_sizes.tid = messages.thread_id
+		WHERE id IN (SELECT id FROM wanted)`
+}
 
 // rowScanner is satisfied by *sql.Rows and *sql.Row.
 type rowScanner interface {
@@ -444,7 +462,7 @@ func scanSummary(row rowScanner, extra ...any) (Summary, error) {
 	dest := append([]any{&s.ID, &s.AccountID, &threadID, &s.Subject, &s.From.Name, &s.From.Addr,
 		&dateHdr, &internal, &s.Preview, &s.HasAttachments, &s.Size,
 		&s.Flags.Seen, &s.Flags.Flagged, &s.Flags.Answered, &s.Flags.Forwarded,
-		&s.Flags.Draft, &s.Flags.Deleted, &s.Flags.Color, &keywords, &s.ThreadCount, &remindAt, &s.Muted, &s.EditableDraft}, extra...)
+		&s.Flags.Draft, &s.Flags.Deleted, &s.Flags.Color, &keywords, &s.ThreadCount, &remindAt, &s.Muted, &s.EditableDraft, &s.DraftMessageID}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return Summary{}, err
 	}
@@ -516,7 +534,7 @@ func (d *DB) Summaries(ctx context.Context, ids []int64) ([]Summary, error) {
 		args[i] = id
 	}
 	placeholders := inPlace(len(ids))
-	rows, err := d.db.QueryContext(ctx, `SELECT `+summaryCols+` FROM messages WHERE id IN (`+placeholders+`)`, args...)
+	rows, err := d.db.QueryContext(ctx, summaryQuery(summaryCols, `IN (`+placeholders+`)`), args...)
 	if err != nil {
 		return nil, fmt.Errorf("summaries: %w", err)
 	}
@@ -653,7 +671,7 @@ func (d *DB) completeMessage(ctx context.Context, m MessageDetail) (MessageDetai
 // ErrNotFound.
 func (d *DB) GetMessage(ctx context.Context, id int64) (MessageDetail, error) {
 	m, err := scanMessageDetail(d.db.QueryRowContext(ctx,
-		`SELECT `+messageDetailCols+` FROM messages WHERE id = ?`, id))
+		summaryQuery(messageDetailCols, `= ?`), id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return MessageDetail{}, ErrNotFound
 	}
@@ -678,7 +696,7 @@ func (d *DB) GetMessages(ctx context.Context, ids []int64) ([]MessageDetail, err
 		return nil, fmt.Errorf("get messages: %w", err)
 	}
 	const inIDs = `(SELECT value FROM json_each(?))`
-	rows, err := d.db.QueryContext(ctx, `SELECT `+messageDetailCols+` FROM messages WHERE id IN `+inIDs, string(in))
+	rows, err := d.db.QueryContext(ctx, summaryQuery(messageDetailCols, `IN `+inIDs), string(in))
 	if err != nil {
 		return nil, fmt.Errorf("get messages: %w", err)
 	}

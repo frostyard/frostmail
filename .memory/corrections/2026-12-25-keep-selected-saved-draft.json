@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "If sync replaces the selected saved draft copy, follow its stable identity instead of clearing selection or choosing its old list position. A later user selection takes precedence.",
+  "evidence": "The second review block found that saving the selected Drafts row emptied the reader. The MainWindow tests deliver removal and insertion separately, then verify the replacement row and reader, and verify that an intervening user selection is not overwritten.",
+  "promoted_to": "docs/specs/ui.md"
+}

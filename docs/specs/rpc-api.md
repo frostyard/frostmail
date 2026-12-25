@@ -1076,14 +1076,14 @@ An agent's scope must grant `write`.
 
 ### `draft.open`
 
-Turn a message in a Drafts mailbox into a draft, or return the draft it already is. An Outbox copy conflicts; cancel a queued send before editing.
+Turn a message in a Drafts mailbox into a draft, or return the draft it already is.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `messageId` | `int` |  |
 
 Result: `Draft`.
-Errors: `notFound`, `unavailable`, `conflict`.
+Errors: `notFound`, `unavailable`.
 
 ### `draft.get`
 
@@ -1822,7 +1822,8 @@ A row of a message list.
 | `flags` | `Flags` |  |
 | `hasAttachments` | `bool` |  |
 | `size` | `int` | Size in bytes on the server. |
-| `editableDraft` | `bool` (optional) | Present and true when the saved draft has no outbox entry and can be opened for editing. |
+| `draftMessageId` | `string` (optional) | A saved draft copy’s Message-ID, stable across saves within its account. |
+| `editableDraft` | `bool` (optional) | Present for saved drafts: false when the copy is queued, sending, or already accepted; true for editable copies, including failed sends. |
 | `threadCount` | `int` | Non-draft messages in the thread across every mailbox; 1 for a draft or a message alone. |
 | `remindAt` | `time` (optional) | When a pending Remind Me reminder brings the message back. |
 | `muted` | `bool` (optional) | Present and true when the message's conversation is muted (ADR-0028). |

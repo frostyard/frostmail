@@ -405,6 +405,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   account's arrive. When maild cannot list them, the heading stands over a
   line saying so (`role="alert"`) in place of an empty list. A Drafts list
   with no message but these shows no empty text.
+- A selected saved draft follows its replacement in Drafts using the
+  account and Message-ID, not the previous row's position. Double-click
+  or Enter on a saved Drafts row opens its draft; if a send is queued,
+  sending or already accepted, the app explains why it can't open the
+  draft and where to edit a queued send instead.
 - **Empty:** "No Messages" centered, 15/400 `--text-secondary`. With a
   filter (below) it names the filter and the source it narrows, titled as
   the toolbar titles it: "No Unread Messages in All Inboxes", "No Flagged
@@ -463,17 +468,17 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   the top, as a stack separated by 1px `--separator` lines. Messages that are
   in Trash are omitted unless the selected one is.
   - **Saved drafts:** A message flagged Draft or held in a Drafts mailbox
-    is an unsent draft. It appears above the timeline in a separate card,
-    labeled “Draft” in visible text and in the card's accessible name.
-    “Continue Writing” opens that same draft in Compose. Drafts show a
-    subject and preview, not a received-message header, and don't count
-    toward the visible message limit or get marked read with the thread.
-    Maild supplies `editableDraft` for copies not owned by the Outbox.
-    A queued copy (including Send Later) still has its ordinary reader
-    presentation but no Continue Writing action. Editing a queued send
-    starts by cancelling it from the Outbox. Maild rechecks this when a
-    copy is opened. The reader follows changes to the saved copy and its
-    Outbox state without requiring the conversation to be reselected.
+    is an unsent draft. It appears above the timeline in a separate card
+    with the subject and preview, not a received-message header. The card
+    says “Draft” in visible text and in its accessible name.
+    Drafts don't count toward the visible message limit and aren't marked
+    read with the thread. Maild identifies editable copies with
+    `editableDraft`: a saved or failed draft offers “Continue Writing” to
+    open the same draft in Compose. Queued (including Send Later), sending
+    and lingering post-acceptance copies stay labeled “Draft” without
+    offering ordinary editing. The card explains that a queued send can
+    be changed using Edit in Send Later or Outbox. The reader follows
+    changes to the copy and its Outbox state without reselecting the conversation.
   - **Expanded and collapsed** (P-310, as Mail.app and Gmail show a
     conversation): a conversation of 1 message shows it expanded. In a
     conversation of 2 or more, the selected message and each message that
@@ -1119,7 +1124,7 @@ hold, since maild has finished that request.
 | Ctrl+1 | All Inboxes | anywhere |
 | Ctrl+Alt+S | toggle sidebar | anywhere |
 | Tab / Shift+Tab | next / previous pane | anywhere |
-| Enter, double-click | open a message in Drafts as a draft | list |
+| Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | anywhere but a text field |
 | Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | Ctrl+R: not in a text field |
 | Ctrl+Shift+F | forward the selection | anywhere |

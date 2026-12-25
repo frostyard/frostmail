@@ -51,7 +51,7 @@ import { invoke, isDesktop } from "../shell/core";
 import { printPage } from "../shell/print";
 import { ContactCardContainer } from "./ContactCardContainer";
 import { remindMessages } from "./commands";
-import { openDraftMessage } from "./compose";
+import { DRAFT_OUTBOX_HELP, openDraftMessage } from "./compose";
 import { saveMessage } from "./saveMessage";
 import { useCalendarFrame } from "./useCalendar";
 import { useTextScale } from "./useTextScale";
@@ -343,15 +343,14 @@ function Conversation({
   const collapsible = items.mail.length > 1;
   return (
     <div className="divide-y divide-separator">
-      {items.drafts.map((s) =>
-        s.editableDraft ? (
-          <ConversationDraft key={s.id} summary={s} onResume={() => openDraftMessage(client, s.id)} />
-        ) : (
-          // The Outbox owns this copy (or this maild cannot attest that it
-          // is editable). Show the read-only message, never a resume offer.
-          <ConversationMessage key={s.id} summary={s} onAddress={onAddress} moreRequest={moreRequest} />
-        ),
-      )}
+      {items.drafts.map((s) => (
+        <ConversationDraft
+          key={s.id}
+          summary={s}
+          blockedReason={DRAFT_OUTBOX_HELP}
+          onResume={() => openDraftMessage(client, s.id)}
+        />
+      ))}
       {shown.map((s) =>
         !collapsible || expanded.has(s.id) ? (
           <ConversationMessage

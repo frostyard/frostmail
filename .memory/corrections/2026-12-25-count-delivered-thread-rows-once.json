@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "When reading message summaries, count delivered members once per requested thread, not once for each returned message.",
+  "evidence": "The second review block measured a large slowdown opening a 1,000-message thread. The long-conversation store test checks every returned count with both flag-only and role-only drafts; BenchmarkConversationSummaries measures the batch at 300 and 1,000 messages.",
+  "promoted_to": ""
+}

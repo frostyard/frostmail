@@ -2,18 +2,26 @@
 import { useState } from "react";
 import type { MessageSummary } from "../../rpc/gen/api";
 
-export function ConversationDraft({ summary, onResume }: { summary: MessageSummary; onResume: () => Promise<void> }) {
+export function ConversationDraft({
+  summary,
+  blockedReason,
+  onResume,
+}: {
+  summary: MessageSummary;
+  blockedReason: string;
+  onResume: () => Promise<boolean>;
+}) {
   const [opening, setOpening] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const subject = summary.subject.trim() || "(No Subject)";
 
   async function resume() {
     setOpening(true);
-    setError(false);
+    setError(null);
     try {
-      await onResume();
+      if (!(await onResume())) setError(blockedReason);
     } catch {
-      setError(true);
+      setError("Could not open this draft. Try again, or look for it in Drafts.");
     } finally {
       setOpening(false);
     }
@@ -26,19 +34,24 @@ export function ConversationDraft({ summary, onResume }: { summary: MessageSumma
           <p className="text-reader-meta font-semibold text-secondary">Draft</p>
           <p className="break-words text-list-subject">{subject}</p>
         </div>
-        <button
-          type="button"
-          className="rounded border border-separator bg-window px-3 py-1.5 text-reader-meta text-accent disabled:opacity-50"
-          disabled={opening}
-          onClick={() => void resume()}
-        >
-          Continue Writing
-        </button>
+        {summary.editableDraft === true && (
+          <button
+            type="button"
+            className="rounded border border-separator bg-window px-3 py-1.5 text-reader-meta text-accent disabled:opacity-50"
+            disabled={opening}
+            onClick={() => void resume()}
+          >
+            Continue Writing
+          </button>
+        )}
       </div>
       {summary.preview && <p className="mt-1 line-clamp-2 text-list-preview text-secondary">{summary.preview}</p>}
+      {summary.editableDraft === false && !error && (
+        <p className="mt-2 text-reader-meta text-secondary">{blockedReason}</p>
+      )}
       {error && (
         <p role="alert" className="mt-2 text-reader-meta text-secondary">
-          Could not open this draft. Try again, or look for it in Drafts.
+          {error}
         </p>
       )}
     </article>

@@ -336,11 +336,22 @@ export const useUI = create<UIState & UIActions>()(
   ),
 );
 
+// A saved draft can be expunged before sync reports its replacement.
+const expungeHandlers = new Set<(ids: readonly number[]) => boolean>();
+
+/** Hold the current selection if a handler is following a replacement copy. */
+export function onSelectionExpunged(handle: (ids: readonly number[]) => boolean): () => void {
+  expungeHandlers.add(handle);
+  return () => expungeHandlers.delete(handle);
+}
+
 /** An expunge must not turn a multi-selection into an open reader. */
 export function clearExpungedSelection(ids: readonly number[]): void {
   if (ids.length === 0) return;
   const ui = useUI.getState();
-  if (ui.selected.some((id) => ids.includes(id))) ui.select([], null);
+  if (!ui.selected.some((id) => ids.includes(id))) return;
+  for (const handle of expungeHandlers) if (handle(ids)) return;
+  ui.select([], null);
 }
 
 /** sourceKey is the sidebar key of a source (lib/mailboxTree.ts). */

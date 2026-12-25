@@ -455,9 +455,14 @@ export class MockTransport implements Transport {
           throw new RPCError(ErrorCode.invalidParams, `"${String(p.path)}" is not an absolute path`);
         return null;
       case "message.byMessageId": {
-        // The mock's Message-IDs are mock-<id>@mock.test (get).
-        const id = /^<?mock-([0-9]+)@mock\.test>?$/.exec(String(p.messageId ?? "").trim())?.[1];
-        const m = id === undefined ? undefined : this.messages.get(Number(id));
+        // Saved drafts may carry an explicit stable Message-ID across copies.
+        const messageId = String(p.messageId ?? "")
+          .trim()
+          .replace(/^<|>$/g, "");
+        const id = /^mock-([0-9]+)@mock\.test$/.exec(messageId)?.[1];
+        const m =
+          [...this.messages.values()].find((copy) => copy.summary.draftMessageId === messageId) ??
+          (id === undefined ? undefined : this.messages.get(Number(id)));
         if (!m) throw new RPCError(ErrorCode.notFound, `no message has the Message-ID "${String(p.messageId)}"`);
         return m.summary;
       }

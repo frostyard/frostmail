@@ -142,26 +142,49 @@ it("reopens the replacement copy and refreshes the open conversation after sendi
   expect(screen.getByRole("article", { name: "Saturday plans" })).toBeTruthy();
 });
 
-it("shows a queued copy as ordinary mail and only offers editing again after cancelling the send", async () => {
+it("labels a queued copy as unsent and offers editing again when the send fails or is cancelled", async () => {
   const { mock, saved, opened } = savedConversation();
   const draftButton = () => screen.queryByRole("button", { name: "Continue Writing" });
   await screen.findByRole("button", { name: "Continue Writing" });
   // The server reclassifies the copy when the outbox changes, without a
   // message.changed event for that unchanged copy.
-  const editability = (editable: boolean) => {
+  const outbox = (state: "queued" | "failed", deleted = false) => {
     const stored = mock.message(saved.summary.id);
     if (!stored) throw new Error("saved copy is missing");
-    stored.summary.editableDraft = editable || undefined;
+    stored.summary.editableDraft = state === "failed" || deleted;
     mock.emit({
       event: "outbox.changed",
-      data: { accountId: stored.summary.accountId, id: 100, state: "queued", deleted: editable },
+      data: { accountId: stored.summary.accountId, id: 100, state, deleted },
     });
   };
-  act(() => editability(false));
-  expect(await screen.findByRole("article", { name: "Planned reply" })).toBeTruthy();
+  act(() => outbox("queued"));
+  const unsent = screen.getByRole("article", { name: "Draft: Planned reply" });
+  expect(within(unsent).getByText("Draft")).toBeTruthy();
+  await within(unsent).findByText(/choose Edit in Send Later or Outbox/);
+  expect(screen.queryByRole("article", { name: "Planned reply" })).toBeNull();
   expect(draftButton()).toBeNull();
   expect(opened).not.toHaveBeenCalled();
   expect(mock.calls.some((c) => c.method === "draft.open")).toBe(false);
-  act(() => editability(true));
+  act(() => outbox("failed"));
+  fireEvent.click(await screen.findByRole("button", { name: "Continue Writing" }));
+  await waitFor(() => expect(opened).toHaveBeenCalledOnce());
+  act(() => outbox("queued"));
+  await within(screen.getByRole("article", { name: "Draft: Planned reply" })).findByText(
+    /choose Edit in Send Later or Outbox/,
+  );
+  act(() => outbox("queued", true));
   expect(await screen.findByRole("button", { name: "Continue Writing" })).toBeTruthy();
+});
+
+it("checks a stale Continue Writing action when the copy is queued before the reader refreshes", async () => {
+  const { mock, saved, opened } = savedConversation();
+  const button = await screen.findByRole("button", { name: "Continue Writing" });
+  const stored = mock.message(saved.summary.id);
+  if (!stored) throw new Error("saved copy is missing");
+  // No event yet: the summary requested on activation sees the new state first.
+  stored.summary.editableDraft = false;
+  fireEvent.click(button);
+  expect((await screen.findByRole("alert")).textContent).toMatch(/choose Edit in Send Later or Outbox/);
+  expect(opened).not.toHaveBeenCalled();
+  expect(mock.calls.some((c) => c.method === "draft.open")).toBe(false);
 });

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "A failed send is still an editable saved draft. Keep draft.open compatible and gate the desktop's ordinary Resume and Drafts row activation on whether the built send is still pending or already accepted.",
+  "evidence": "The second review block found that failed sends could not be edited or cancelled. The socket test reopens and resends a failed draft. The desktop tests cover visible and accessible unsent presentation, a stale Resume button, and what double-click and Enter do on Drafts rows.",
+  "promoted_to": "docs/specs/ui.md"
+}
