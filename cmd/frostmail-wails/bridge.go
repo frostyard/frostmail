@@ -4,8 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
+	"os"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -22,11 +25,14 @@ const bridgeStream = "maild"
 // dialTimeout bounds one dial of maild.
 const dialTimeout = 15 * time.Second
 
+var errStoreTooNew = errors.New("mail store was written by a newer Frostmail")
+
 // greeting is the stream's first frame: the maild the window reached, or
 // why it reached none. Every later frame is one line of maild's.
 type greeting struct {
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitzero"`
+	OK          bool   `json:"ok"`
+	Error       string `json:"error,omitzero"`
+	StoreTooNew bool   `json:"storeTooNew,omitzero"`
 	// Flatpak says the app runs in its Flatpak, whose maild cannot read
 	// the paths the window sees (ADR-0046, Files in the sandbox).
 	Flatpak bool `json:"flatpak"`
@@ -39,7 +45,7 @@ func (h *host) handleMaild(c *application.StreamConn) {
 	defer func() { _ = c.Close() }()
 	nc, id, err := h.connect(c.Context())
 	if err != nil {
-		_ = c.SendJSON(greeting{Error: err.Error()})
+		_ = c.SendJSON(greeting{Error: err.Error(), StoreTooNew: errors.Is(err, errStoreTooNew)})
 		return
 	}
 	defer h.forget(id)
@@ -95,6 +101,9 @@ func (h *host) connect(ctx context.Context) (net.Conn, uint64, error) {
 	defer cancel()
 	nc, err := api.DialConn(dctx, socket)
 	if err != nil {
+		if (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)) && storeTooNew(socket) {
+			return nil, 0, errStoreTooNew
+		}
 		return nil, 0, err
 	}
 	h.mu.Lock()
@@ -107,6 +116,12 @@ func (h *host) connect(ctx context.Context) (net.Conn, uint64, error) {
 	id := h.nextID
 	h.conns[id] = func() { _ = nc.Close() }
 	return nc, id, nil
+}
+
+// storeTooNew reports a startup refusal without opening the mail database.
+func storeTooNew(socket string) bool {
+	info, err := os.Lstat(config.StoreTooNewMarker(socket))
+	return err == nil && info.Mode().IsRegular() && info.Size() == 0
 }
 
 // forget drops a connection that ended, and closes it.

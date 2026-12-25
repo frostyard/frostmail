@@ -480,10 +480,13 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   A window opens it for its connection to maild. The shell dials the maild
   over the local Unix socket after `conn.Socket` checks the saved settings.
   The greeting reports whether the window is in the Flatpak, or why the
-  connection failed. Every later frame is one line of
-  maild's, and every frame the page sends is one line for maild. The shell
-  parses none of them. Each window has a stream of its own, so each has
-  its own connection and its own views. The stream's end is the
+  connection failed. If the socket is absent or refused and maild's last
+  start refused a newer mail store, the shell sees its empty marker next
+  to the socket and the window shows update or backup restore advice. The
+  next maild start clears the marker under the data lock. Every later
+  frame is one line of maild's, and every frame the page sends is one line
+  for maild. The shell parses none of them. Each window has its own
+  stream, connection and views. The stream's end is the
   connection's; the page's session then connects again. A local socket
   that ends under a window, by maild's close or a failed read, is the
   problem record `bridge.socket_lost`.

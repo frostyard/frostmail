@@ -44,6 +44,7 @@ import { listen } from "../shell/event";
 import { CloseButton } from "../shell/WindowButtons";
 import { getCurrentWindow } from "../shell/window";
 import { browserNotifications } from "./announce";
+import { connectionText } from "./connectionText";
 import { openInBrowser } from "./settings";
 import { paneFrom, type SettingsPane, useSettingsPane } from "./settingsPane";
 import { useSnippets } from "./useSnippets";
@@ -189,8 +190,11 @@ function PaneContent({ pane, offline }: { pane: SettingsPane; offline: boolean }
 /** OfflinePane is a pane without a maild: the main window's connecting text. */
 function OfflinePane() {
   const connection = useMail((s) => s.connection);
-  const text = connection.state === "lost" ? `Reconnecting to maild… (${connection.reason})` : "Connecting to maild…";
-  return <div className="flex h-full items-center justify-center text-empty text-secondary">{text}</div>;
+  return (
+    <div className="flex h-full items-center justify-center text-empty text-secondary">
+      {connectionText(connection)}
+    </div>
+  );
 }
 
 function message(err: unknown): string {

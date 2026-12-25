@@ -29,7 +29,11 @@ import type {
 } from "../rpc/gen/api";
 
 /** Connection is the state of the link to maild. */
-export type Connection = { state: "connecting" } | { state: "ready" } | { state: "lost"; reason: string };
+export type Connection =
+  | { state: "connecting" }
+  | { state: "ready" }
+  | { state: "lost"; reason: string }
+  | { state: "store-too-new" };
 
 /** MailState mirrors maild's accounts, mailboxes and sync status. */
 export interface MailState {
