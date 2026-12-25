@@ -3193,7 +3193,7 @@ Which messages a view lists, newest first unless sort says otherwise. Every fiel
 | `flagged` | `bool` (optional) | true: flagged only; false: unflagged only. Unlike unread, a row whose flag changes leaves at once: flagging is deliberate, and the Tasks module's Flagged Mail completes a message by unflagging it. |
 | `hasAttachments` | `bool` (optional) | true: only messages with attachments; false: only those without. |
 | `role` | `MailboxRole` (optional) | Messages in mailboxes with this role in any account, such as every inbox. |
-| `threads` | `bool` (optional) | One row per thread: its newest message that matches. |
+| `threads` | `bool` (optional) | One row per thread with matching non-draft mail, represented by its newest matching non-draft message. Matching drafts and unthreaded messages each keep their own row. |
 | `conditions` | `Conditions` (optional) | Conditions every listed message also meets. |
 | `smartMailboxId` | `int` (optional) | The messages of a smart mailbox, which the view follows as it is edited. |
 | `filter` | `Conditions` (optional) | More conditions, which must also hold: the filter bar's, beside a source's own. |

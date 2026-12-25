@@ -3328,7 +3328,11 @@ export interface ViewQuery {
    * Messages in mailboxes with this role in any account, such as every inbox.
    */
   role?: MailboxRole;
-  /** One row per thread: its newest message that matches. */
+  /**
+   * One row per thread with matching non-draft mail, represented by its
+   * newest matching non-draft message. Matching drafts and unthreaded
+   * messages each keep their own row.
+   */
   threads?: boolean;
   /** Conditions every listed message also meets. */
   conditions?: Conditions;

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "Document threaded views as grouping matching non-draft mail only, distinguish visible mark-on-open from refresh, and describe expansion as belonging to a stored message copy rather than following draft replacement.",
+  "evidence": "The wording review on 491d264e found three rows for a threaded conversation containing two drafts and observed that a replaced draft copy did not inherit its predecessor's expansion. The existing store and reader regressions cover independent draft rows and read state.",
+  "promoted_to": "docs/specs/ui.md"
+}

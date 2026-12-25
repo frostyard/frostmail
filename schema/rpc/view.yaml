@@ -91,7 +91,7 @@ types:
       - {name: flagged, type: bool, optional: true, doc: "true: flagged only; false: unflagged only. Unlike unread, a row whose flag changes leaves at once: flagging is deliberate, and the Tasks module's Flagged Mail completes a message by unflagging it."}
       - {name: hasAttachments, type: bool, optional: true, doc: "true: only messages with attachments; false: only those without."}
       - {name: role, type: MailboxRole, optional: true, doc: "Messages in mailboxes with this role in any account, such as every inbox."}
-      - {name: threads, type: bool, optional: true, doc: "One row per thread: its newest message that matches."}
+      - {name: threads, type: bool, optional: true, doc: "One row per thread with matching non-draft mail, represented by its newest matching non-draft message. Matching drafts and unthreaded messages each keep their own row."}
       - {name: conditions, type: Conditions, optional: true, doc: "Conditions every listed message also meets."}
       - {name: smartMailboxId, type: int, optional: true, doc: "The messages of a smart mailbox, which the view follows as it is edited."}
       - {name: filter, type: Conditions, optional: true, doc: "More conditions, which must also hold: the filter bar's, beside a source's own."}

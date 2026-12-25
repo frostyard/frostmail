@@ -481,8 +481,9 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     conversation): a conversation of 1 message shows it expanded. In a
     conversation of 2 or more, the selected message and each message that
     was unread when the conversation opened show expanded; every other
-    message shows collapsed. What is expanded stays expanded while the
-    conversation is open, also when opening marks it read (Behavior).
+    message shows collapsed. An expanded message stays expanded across
+    refreshes of the same stored copy. A replacement draft copy starts
+    collapsed unless the normal expansion rules open it.
   - **Read state:** Mark-on-open applies to delivered mail when the reader
     window is visible. A reply arriving in an open conversation is shown
     without being marked seen; opening its collapsed row marks it read.
@@ -882,10 +883,13 @@ desktop window has a larger minimum width.
 - **Source:** the sidebar selects the source of the list: a mailbox, All
   Inboxes (role inbox, every account) or Flagged (flagged, every account).
   Searching replaces the source until the search is cleared.
-- **Conversation mode** is on by default: one row per thread (its newest
-  message in the source), with the badge, and the dot while any of its
-  messages in the source is unread (Gutter).
-- **Opening** a message (selecting exactly one) marks every message the
+- **Conversation mode** is on by default. A thread's newest matching
+  non-draft message represents it. Matching drafts and unthreaded messages
+  each keep their own row. The conversation badge counts non-draft
+  messages; the dot reflects unread non-drafts in the source (Gutter).
+- **Opening** a message (selecting exactly one in a visible window) skips
+  drafts, which do not count toward the limit, and leaves read-only
+  accounts unchanged. For the remaining mail it marks what the
   reader then shows seen at once: the whole conversation, up to the first 20.
 - **Selection** follows the selected IDs through deltas. If a selected row
   disappears, the row that took its index is selected (the one below), or the

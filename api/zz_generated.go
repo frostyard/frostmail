@@ -5944,7 +5944,9 @@ type ViewQuery struct {
 	HasAttachments *bool `json:"hasAttachments,omitzero"`
 	// Messages in mailboxes with this role in any account, such as every inbox.
 	Role *MailboxRole `json:"role,omitzero"`
-	// One row per thread: its newest message that matches.
+	// One row per thread with matching non-draft mail, represented by its newest
+	// matching non-draft message. Matching drafts and unthreaded messages each
+	// keep their own row.
 	Threads *bool `json:"threads,omitzero"`
 	// Conditions every listed message also meets.
 	Conditions *Conditions `json:"conditions,omitzero"`
