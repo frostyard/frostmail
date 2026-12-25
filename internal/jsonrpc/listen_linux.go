@@ -27,11 +27,7 @@ func Listen(path string, log *slog.Logger) (net.Listener, error) {
 
 // ListenWith is Listen with options.
 func ListenWith(path string, opts ListenOptions) (net.Listener, error) {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("socket directory: %w", err)
-	}
-	if err := checkPrivateDir(dir); err != nil {
+	if err := PrepareSocketDir(path); err != nil {
 		return nil, err
 	}
 	if _, err := os.Lstat(path); err == nil {
@@ -58,6 +54,16 @@ func ListenWith(path string, opts ListenOptions) (net.Listener, error) {
 	}
 	ln.SetUnlinkOnClose(true)
 	return &private{UnixListener: ln, log: opts.Logger, uid: os.Getuid()}, nil
+}
+
+// PrepareSocketDir creates the socket's directory if needed and checks
+// that it is private before the caller can write in it.
+func PrepareSocketDir(path string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("socket directory: %w", err)
+	}
+	return checkPrivateDir(dir)
 }
 
 func checkPrivateDir(dir string) error {

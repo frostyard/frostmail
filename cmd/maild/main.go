@@ -34,6 +34,7 @@ import (
 	"github.com/frostyard/frostmail/internal/engine"
 	"github.com/frostyard/frostmail/internal/events"
 	"github.com/frostyard/frostmail/internal/httprec"
+	"github.com/frostyard/frostmail/internal/jsonrpc"
 	"github.com/frostyard/frostmail/internal/mailsync"
 	"github.com/frostyard/frostmail/internal/notify"
 	"github.com/frostyard/frostmail/internal/oauth"
@@ -136,6 +137,13 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 		return err
 	}
 	defer release()
+	marker := config.StoreTooNewMarker(paths.Socket)
+	markerDirErr := jsonrpc.PrepareSocketDir(paths.Socket)
+	if markerDirErr == nil {
+		if err := os.Remove(marker); err != nil && !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("clear the store startup marker", "err", err)
+		}
+	}
 	// -log keeps maild's output in a file. It runs here, after the lock: only
 	// the maild that holds the data directory rotates that log.
 	if *logPath != "" {
@@ -162,6 +170,14 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	if err != nil {
 		if errors.Is(err, store.ErrMigrate) && ctx.Err() == nil {
 			opts.problems.Error(codeMigrateFailed, err)
+			var newer *store.SchemaTooNewError
+			if errors.As(err, &newer) {
+				// There is no RPC socket yet. Signal just the reason, not
+				// the log or database contents. O_EXCL refuses symlinks.
+				if err := markStoreTooNew(marker, markerDirErr); err != nil {
+					logger.Warn("mark the newer mail store", "err", err)
+				}
+			}
 		}
 		return err
 	}
@@ -338,6 +354,18 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	err = srv.Serve(ctx, ln, router)
 	logger.Info("maild stopped")
 	return err
+}
+
+// markStoreTooNew only writes into a socket directory that passed its check.
+func markStoreTooNew(marker string, dirErr error) error {
+	if dirErr != nil {
+		return dirErr
+	}
+	f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 // crashOutput has the Go runtime keep a crash report of this maild, which

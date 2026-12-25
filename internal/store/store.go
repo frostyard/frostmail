@@ -47,6 +47,13 @@ func (e migrateError) Error() string        { return e.err.Error() }
 func (e migrateError) Unwrap() error        { return e.err }
 func (e migrateError) Is(target error) bool { return target == ErrMigrate }
 
+// SchemaTooNewError means maild refused a store last opened by a newer build.
+type SchemaTooNewError struct{ Current, Supported int }
+
+func (e *SchemaTooNewError) Error() string {
+	return fmt.Sprintf("migrate: database schema %d is newer than this maild (%d)", e.Current, e.Supported)
+}
+
 // TimeFormat is how times are stored: UTC, fixed width, lexically sortable.
 const TimeFormat = "2006-01-02T15:04:05.000Z"
 
@@ -160,7 +167,7 @@ func (d *DB) migrate(ctx context.Context) error {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	if current > len(ms) {
-		return fmt.Errorf("migrate: database schema %d is newer than this maild (%d)", current, len(ms))
+		return &SchemaTooNewError{Current: current, Supported: len(ms)}
 	}
 	for _, m := range ms[current:] {
 		tx, err := d.db.BeginTx(ctx, nil)

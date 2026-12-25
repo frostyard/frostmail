@@ -20,6 +20,10 @@ type Paths struct {
 	Blobs    string // DataDir/blobs
 }
 
+// StoreTooNewMarker names the empty file maild leaves by its socket when
+// it refuses a newer store. The next start clears it under the data lock.
+func StoreTooNewMarker(socket string) string { return socket + ".store-too-new" }
+
 // Resolve computes Paths from the XDG base directories.
 // FROSTMAIL_DATA_DIR, FROSTMAIL_CACHE_DIR and FROSTMAIL_SOCKET
 // override the defaults, for tests and for running a second maild.

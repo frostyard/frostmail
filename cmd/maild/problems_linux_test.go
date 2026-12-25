@@ -14,6 +14,7 @@ import (
 
 	"github.com/frostyard/std/problems"
 
+	"github.com/frostyard/frostmail/internal/config"
 	"github.com/frostyard/frostmail/internal/problemrec"
 	"github.com/frostyard/frostmail/internal/problemstest"
 	"github.com/frostyard/frostmail/internal/secrets"
@@ -21,9 +22,13 @@ import (
 )
 
 // A database whose schema is newer than this maild stops it, and records
-// store.migrate_failed with the error's text.
+// store.migrate_failed with the error's text. It also leaves the marker
+// the desktop can see without an RPC connection.
 func TestMigrateFailureRecordsStoreMigrateFailed(t *testing.T) {
 	sb := newSandbox(t, false)
+	// On first startup even the socket's directory can be missing.
+	socket := filepath.Join(filepath.Dir(sb.socket), "first-start", "maild.sock")
+	t.Setenv("FROSTMAIL_SOCKET", socket)
 	if err := os.MkdirAll(sb.data, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -50,6 +55,28 @@ func TestMigrateFailureRecordsStoreMigrateFailed(t *testing.T) {
 		t.Errorf("MESSAGE = %q, want %q", rec.Message(), err)
 	}
 	j.None(t)
+
+	marker := config.StoreTooNewMarker(socket)
+	info, err := os.Stat(marker)
+	if err != nil {
+		t.Fatalf("newer store marker: %v", err)
+	}
+	if !info.Mode().IsRegular() || info.Size() != 0 || info.Mode().Perm() != 0o600 {
+		t.Fatalf("newer store marker is not an empty private file: %v", info)
+	}
+
+	// An unrelated migration failure on the next start must not leave the
+	// old explanation in the window.
+	if err := os.WriteFile(filepath.Join(sb.data, "frostmail.db"), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = runWith(t.Context(), nil, runOptions{})
+	if !errors.Is(err, store.ErrMigrate) || strings.Contains(err.Error(), "newer than this maild") {
+		t.Fatalf("run = %v, want an unrelated migration failure", err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale newer store marker: stat error = %v", err)
+	}
 }
 
 // With FROSTMAIL_SECRETS=sealed, a key that cannot unseal the store stops

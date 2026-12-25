@@ -11,6 +11,7 @@ import { ActivityWindow } from "./ActivityWindow";
 import { isActivityWindow } from "./activity";
 import { ComposeWindow } from "./ComposeWindow";
 import { composeTarget } from "./compose";
+import { connectionText } from "./connectionText";
 import { EventWindow } from "./EventWindow";
 import { MainWindow } from "./MainWindow";
 import { editorTarget } from "./openEvent";
@@ -22,12 +23,10 @@ import { isSettingsWindow } from "./settings";
 /** Connecting fills the window while it has no maild. */
 export function Connecting() {
   const connection = useMail((s) => s.connection);
-  const lost = connection.state === "lost";
-  const text = lost ? `Reconnecting to maild… (${connection.reason})` : "Connecting to maild…";
   return (
     <div data-drag-region className="flex h-full items-center justify-center bg-window text-empty text-secondary">
       <span role="status" className="max-w-lg select-text p-4 text-center">
-        {text}
+        {connectionText(connection)}
       </span>
     </div>
   );
