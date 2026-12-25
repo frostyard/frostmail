@@ -552,7 +552,8 @@ What kind of failure, read from the error's type, never from its text.
 | `refused` | The server refused the request (an SMTP 5xx, an HTTP 4xx, an IMAP NO). |
 | `quota` | A quota or a limit was reached. |
 | `protocol` | The server answered something maild could not use. |
-| `internal` | maild's own failure. |
+| `internal` | No more specific cause was identified. |
+| `secretstore` | Sync could not access credentials in the local secret store. |
 
 ### Enum `ImapCode`
 
@@ -2906,6 +2907,7 @@ One account's sync state.
 | `done` | `int` | Progress within the phase; 0 with total 0 when unknown. |
 | `total` | `int` |  |
 | `error` | `string` (optional) |  |
+| `errorClass` | `ErrorClass` (optional) | The latest sync failure, retained while retrying and cleared when sync succeeds. |
 | `lastSyncAt` | `time` (optional) | When every mailbox was last reconciled. |
 
 ### Enum `SyncPhase`

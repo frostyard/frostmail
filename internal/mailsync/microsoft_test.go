@@ -13,6 +13,7 @@ import (
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 	"github.com/frostyard/frostmail/internal/oauth"
 	"github.com/frostyard/frostmail/internal/rpctest"
+	"github.com/frostyard/frostmail/internal/secrets"
 	"github.com/frostyard/frostmail/internal/smtpx/smtpxtest"
 	"github.com/frostyard/frostmail/internal/store"
 )
@@ -117,6 +118,26 @@ func TestOutlookTransientLoginRetries(t *testing.T) {
 	got, err := h.c.Account().Get(t.Context(), &api.AccountGetParams{ID: h.acct})
 	if err != nil || !got.SignedIn {
 		t.Fatalf("account = %+v, %v; want signed in", got, err)
+	}
+}
+
+func TestExpiredGrantReportsAuth(t *testing.T) {
+	h := newMicrosoftHarness(t)
+	ctx := t.Context()
+	// The test token endpoint refuses this stored grant with invalid_grant.
+	if err := h.srv.Secrets.Set(ctx, secrets.RefreshToken(h.acct), "expired"); err != nil {
+		t.Fatal(err)
+	}
+	h.srv.OAuth.Invalidate(h.acct)
+	if err := h.srv.Sync.Restart(ctx, h.acct); err != nil {
+		t.Fatal(err)
+	}
+	status := h.waitPhase(api.SyncPhaseUnauthorized)
+	if status.Error == nil || !strings.Contains(*status.Error, "invalid_grant") {
+		t.Fatalf("sync did not report the refused grant: %+v", status)
+	}
+	if status.ErrorClass == nil || *status.ErrorClass != api.ErrorClassAuth {
+		t.Errorf("expired grant: sync error class = %v, want auth", status.ErrorClass)
 	}
 }
 

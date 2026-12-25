@@ -474,8 +474,8 @@ export type DraftCopyKeptReason = "notproven" | "untagged" | "legacyop";
 export const DraftCopyKeptReasonValues: readonly DraftCopyKeptReason[] = ["notproven", "untagged", "legacyop"];
 
 /** What kind of failure, read from the error's type, never from its text. */
-export type ErrorClass = "network" | "timeout" | "tls" | "auth" | "refused" | "quota" | "protocol" | "internal";
-export const ErrorClassValues: readonly ErrorClass[] = ["network", "timeout", "tls", "auth", "refused", "quota", "protocol", "internal"];
+export type ErrorClass = "network" | "timeout" | "tls" | "auth" | "refused" | "quota" | "protocol" | "internal" | "secretstore";
+export const ErrorClassValues: readonly ErrorClass[] = ["network", "timeout", "tls", "auth", "refused", "quota", "protocol", "internal", "secretstore"];
 
 /**
  * The IMAP response codes maild tells apart (RFC 5530); other is any other
@@ -3024,6 +3024,11 @@ export interface SyncStatus {
   done: number;
   total: number;
   error?: string;
+  /**
+   * The latest sync failure, retained while retrying and cleared when sync
+   * succeeds.
+   */
+  errorClass?: ErrorClass;
   /** When every mailbox was last reconciled. */
   lastSyncAt?: string /* RFC 3339 */;
 }

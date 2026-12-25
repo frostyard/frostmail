@@ -421,6 +421,16 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   Flagged, a "Show All Flagged" button in the same style, 12px after it,
   opens Flagged with the filter set to All, since flagged mail filed away
   is not in the source.
+- **Mail fetch failure:** An empty, unfiltered mailbox list outside search
+  replaces “No Messages” with “Mail could not be fetched” when the relevant
+  account cannot sync. All Inboxes and combined mailboxes name each failing
+  account, including those without downloaded folders. The list explains the
+  failure in plain language from `SyncStatus.errorClass`, not raw server text.
+  Only known secret-store failures suggest checking the keyring. Unknown
+  failures suggest checking the account settings and the connection, without
+  blaming either. “Open Account Settings” opens Settings on Accounts. The
+  notice stays during a retry of the same sync actor and disappears when
+  sync succeeds; cached message rows and not-yet-saved drafts still show normally.
 - **Filter bar** (M4.5): a 32-high strip at the top of the list column,
   `--bg-window` with a 1px `--separator` bottom, 12px side padding, a
   `toolbar` named "Filter messages" holding four buttons 22 high, 4px apart,

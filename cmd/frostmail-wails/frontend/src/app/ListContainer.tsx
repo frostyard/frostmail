@@ -51,6 +51,7 @@ import {
   toggleSpam,
 } from "./commands";
 import { DRAFT_OUTBOX_HELP, openCompose, openDraftMessage } from "./compose";
+import { MailFetchFailure, mailFetchFailures } from "./MailFetchFailure";
 import { useTextScale } from "./useTextScale";
 import { draftsScope, useUnsavedDrafts } from "./useUnsavedDrafts";
 
@@ -144,6 +145,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
     const client = useClient();
     const mailboxes = useMail((s) => s.mailboxes);
     const accounts = useMail((s) => s.accounts);
+    const sync = useMail((s) => s.sync);
     const rules = useMail((s) => s.rules);
     const flagNames = useMail((s) => s.settings?.flagNames);
     const vips = useMail((s) => s.vips);
@@ -203,6 +205,10 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
       void openCompose(id).catch((err: unknown) => console.warn("open draft", err));
     }, []);
     const unsavedShown = unsaved.drafts.length > 0 || unsaved.error !== null;
+    const fetchFailures =
+      model?.ready && count === 0 && !unsavedShown && search === "" && listFilter === "all"
+        ? mailFetchFailures(source, mailboxes, accounts, sync)
+        : [];
     // The toolbar's subtitle counts them; none once the list is gone.
     const unsavedCount = unsaved.drafts.length;
     useEffect(() => {
@@ -684,6 +690,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
             <span className="text-empty">Messages could not be loaded</span>
             <span className="text-[12px]">{model.error}</span>
           </div>
+        ) : fetchFailures.length > 0 ? (
+          <MailFetchFailure failures={fetchFailures} />
         ) : model?.ready && count === 0 ? (
           unsavedShown ? null : (
             <div className="flex h-full flex-col items-center justify-center gap-1 text-empty text-secondary">

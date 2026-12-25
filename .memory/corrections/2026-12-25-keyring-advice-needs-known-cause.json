@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Frostmail sync failure classification and retries",
+  "correction": "Show keyring advice only for typed secret-store failures. Use neutral advice for unknown errors, and assert that the same actor retains the failure class while retrying.",
+  "evidence": "Blocking review of 78be9982 found that go-imap can turn read failures into opaque text, which got keyring advice. A reset during an IMAP reply now exercises the unknown class. Clearing the class at the start of a retry fails both its sync.progress and sync.status assertions.",
+  "promoted_to": "docs/specs/ui.md"
+}
