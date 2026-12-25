@@ -65,6 +65,10 @@ function useMaximized() {
   return maximized;
 }
 
+function resultCount(count: number) {
+  return `${formatCount(count)} ${count === 1 ? "result" : "results"}`;
+}
+
 function mailTitle(model: ViewModel | null) {
   const ui = useUI.getState();
   const mail = useMail.getState();
@@ -72,7 +76,7 @@ function mailTitle(model: ViewModel | null) {
   const searching = ui.search !== "";
   const count = model?.ready ? model.count : null;
   if (searching) {
-    return { title: "Search", subtitle: count === null ? "Searching…" : `${formatCount(count)} results` };
+    return { title: "Search", subtitle: count === null ? "Searching…" : resultCount(count) };
   }
   const src = ui.source;
   const title = sourceTitle(src, { ...mail, flagNames: mail.settings?.flagNames });
@@ -128,7 +132,7 @@ function useToolbarData(model: ViewModel | null, people?: PeopleData) {
   const count = people?.people.length ?? 0;
   const title = ui.peopleBook === "all" ? "All Contacts" : (people?.books[ui.peopleBook]?.name ?? "");
   const subtitle = ui.peopleSearch
-    ? `${formatCount(count)} results`
+    ? resultCount(count)
     : `${formatCount(count)} ${count === 1 ? "contact" : "contacts"}`;
   return { title, subtitle, selection, archive, moveTargets, syncing };
 }
