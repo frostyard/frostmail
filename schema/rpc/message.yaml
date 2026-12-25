@@ -49,6 +49,7 @@ types:
       - {name: flags, type: Flags}
       - {name: hasAttachments, type: bool}
       - {name: size, type: int, doc: "Size in bytes on the server."}
+      - {name: editableDraft, type: bool, optional: true, doc: "Present and true when the saved draft has no outbox entry and can be opened for editing."}
       - {name: threadCount, type: int, doc: "Non-draft messages in the thread across every mailbox; 1 for a draft or a message alone."}
       - {name: remindAt, type: time, optional: true, doc: "When a pending Remind Me reminder brings the message back."}
       - {name: muted, type: bool, optional: true, doc: "Present and true when the message's conversation is muted (ADR-0028)."}

@@ -468,6 +468,12 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     “Continue Writing” opens that same draft in Compose. Drafts show a
     subject and preview, not a received-message header, and don't count
     toward the visible message limit or get marked read with the thread.
+    Maild supplies `editableDraft` for copies not owned by the Outbox.
+    A queued copy (including Send Later) still has its ordinary reader
+    presentation but no Continue Writing action. Editing a queued send
+    starts by cancelling it from the Outbox. Maild rechecks this when a
+    copy is opened. The reader follows changes to the saved copy and its
+    Outbox state without requiring the conversation to be reselected.
   - **Expanded and collapsed** (P-310, as Mail.app and Gmail show a
     conversation): a conversation of 1 message shows it expanded. In a
     conversation of 2 or more, the selected message and each message that

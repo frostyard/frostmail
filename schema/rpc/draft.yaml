@@ -61,11 +61,11 @@ methods:
     callers: [local, session, agent]
     scope: write
   - name: open
-    doc: Turn a message in a Drafts mailbox into a draft, or return the draft it already is.
+    doc: Turn a message in a Drafts mailbox into a draft, or return the draft it already is. An Outbox copy conflicts; cancel a queued send before editing.
     params:
       - {name: messageId, type: int}
     result: Draft
-    errors: [notFound, unavailable]
+    errors: [notFound, unavailable, conflict]
   - name: get
     doc: One draft.
     params:

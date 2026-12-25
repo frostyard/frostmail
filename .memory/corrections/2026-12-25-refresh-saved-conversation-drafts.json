@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "Refresh an open conversation on draft-copy replacement, removal and delivery, without reopening old messages or undoing a manual unread choice.",
+  "evidence": "Review blocked 13bd1aeb: saving created a new message ID while the reader kept offering the deleted ID; sending left the old Draft card in place. The reader regression resumes twice and checks the removed draft and arriving reply.",
+  "promoted_to": "docs/specs/ui.md"
+}

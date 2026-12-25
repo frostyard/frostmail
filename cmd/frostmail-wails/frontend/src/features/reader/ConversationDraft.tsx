@@ -1,11 +1,8 @@
 // A saved draft belongs to the conversation, but not to its mail timeline.
 import { useState } from "react";
-import { openDraftMessage } from "../../app/compose";
-import { useClient } from "../../data/session";
 import type { MessageSummary } from "../../rpc/gen/api";
 
-export function ConversationDraft({ summary }: { summary: MessageSummary }) {
-  const client = useClient();
+export function ConversationDraft({ summary, onResume }: { summary: MessageSummary; onResume: () => Promise<void> }) {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState(false);
   const subject = summary.subject.trim() || "(No Subject)";
@@ -14,7 +11,7 @@ export function ConversationDraft({ summary }: { summary: MessageSummary }) {
     setOpening(true);
     setError(false);
     try {
-      await openDraftMessage(client, summary.id);
+      await onResume();
     } catch {
       setError(true);
     } finally {

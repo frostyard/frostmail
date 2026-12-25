@@ -2205,7 +2205,8 @@ type DraftService interface {
 	// (or the first account), or a reply, reply-all or forward of a message.
 	Create(ctx context.Context, p *DraftCreateParams) (*Draft, error)
 	// Open implements draft.open. Turn a message in a Drafts mailbox into a
-	// draft, or return the draft it already is.
+	// draft, or return the draft it already is. An Outbox copy conflicts; cancel
+	// a queued send before editing.
 	Open(ctx context.Context, p *DraftOpenParams) (*Draft, error)
 	// Get implements draft.get. One draft.
 	Get(ctx context.Context, p *DraftGetParams) (*Draft, error)
@@ -3033,6 +3034,9 @@ type MessageSummary struct {
 	HasAttachments bool   `json:"hasAttachments"`
 	// Size in bytes on the server.
 	Size int64 `json:"size"`
+	// Present and true when the saved draft has no outbox entry and can be opened
+	// for editing.
+	EditableDraft *bool `json:"editableDraft,omitzero"`
 	// Non-draft messages in the thread across every mailbox; 1 for a draft or a
 	// message alone.
 	ThreadCount int64 `json:"threadCount"`

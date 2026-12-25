@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "Test the explicit conversation Mark as Read action with an unread saved draft and an unread delivered member; only the delivered member changes.",
+  "evidence": "Review blocked 13bd1aeb after restoring commands.ts to main left all UI tests green. The regression checks the stored flags and the exact message.setFlags target.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/commands.draft.test.ts"
+}

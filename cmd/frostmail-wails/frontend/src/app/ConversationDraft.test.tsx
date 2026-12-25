@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
-import type { Draft } from "../rpc/gen/api";
+import { Client, type Draft } from "../rpc/gen/api";
 import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { MAX_CONVERSATION, ReaderContainer } from "./ReaderContainer";
@@ -22,6 +22,7 @@ it("keeps saved drafts outside the message window and resumes the copy that was 
       id,
       subject,
       mailboxIds: [mailbox],
+      ...(draft || mailbox === FIXTURE.drafts ? { editableDraft: true } : {}),
       threadId: 501,
       date: new Date(Date.UTC(2026, 10, 1, id)).toISOString(),
       flags: { ...original.summary.flags, seen: id <= MAX_CONVERSATION, draft },
@@ -70,4 +71,97 @@ it("keeps saved drafts outside the message window and resumes the copy that was 
   ]);
   expect(resumed).toBeDefined();
   expect(opened.mock.calls[0]?.[0]).toMatch(new RegExp(`#/compose/${resumed?.id}$`));
+});
+
+function savedConversation() {
+  const data = mockData({ inbox: 2 });
+  const seed = data.messages[0];
+  if (!seed) throw new Error("no fixture message");
+  const copy = (id: number, subject: string, text: string, draft = true) => ({
+    ...seed,
+    text,
+    html: "",
+    summary: {
+      ...seed.summary,
+      id,
+      threadId: 999,
+      subject,
+      preview: text,
+      date: new Date(Date.UTC(2026, 10, 1, id)).toISOString(),
+      mailboxIds: [draft ? FIXTURE.drafts : FIXTURE.sent],
+      editableDraft: draft || undefined,
+      flags: { ...seed.summary.flags, draft, seen: true },
+    },
+  });
+  const original = copy(10, "Saturday plans", "How about Saturday?", false);
+  const saved = copy(11, "Planned reply", "First draft text");
+  data.messages = [original, saved];
+  const mock = new MockTransport(data, { undoMs: 0 });
+  const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  useUI.getState().select([original.summary.id], original.summary.id);
+  render(
+    <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
+      <ReaderContainer />
+    </Session>,
+  );
+  return { copy, saved, mock, opened };
+}
+
+it("reopens the replacement copy and refreshes the open conversation after sending or removing a draft", async () => {
+  const { copy, saved, mock, opened } = savedConversation();
+  const start = await screen.findByRole("button", { name: "Continue Writing" });
+  expect(screen.getByText("First draft text")).toBeTruthy();
+  fireEvent.click(start);
+  await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+  const savedAgain = copy(12, "Planned reply", "Edited draft text");
+  act(() => {
+    mock.add([savedAgain]);
+    mock.remove([saved.summary.id]);
+  });
+  await screen.findByText("Edited draft text");
+  expect(screen.queryByText("First draft text")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Continue Writing" }));
+  await waitFor(() => expect(opened).toHaveBeenCalledTimes(2));
+  expect(mock.calls.filter((c) => c.method === "draft.open").map((c) => c.params)).toEqual([
+    { messageId: saved.summary.id },
+    { messageId: savedAgain.summary.id },
+  ]);
+
+  // Send from the draft just opened. The mock outbox does not simulate
+  // sync; deliver the two stored-message changes separately as maild can.
+  const target = String(opened.mock.calls[1]?.[0]).match(/#\/compose\/(\d+)$/)?.[1];
+  if (!target) throw new Error("the resumed draft did not open in Compose");
+  const c = new Client(mock);
+  await act(async () => c.draft.send({ id: Number(target) }));
+  await waitFor(async () => expect(await c.outbox.list({})).toEqual([]));
+  act(() => mock.remove([savedAgain.summary.id]));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Continue Writing" })).toBeNull());
+  act(() => mock.add([copy(13, "Sent reply", "Delivered reply text", false)]));
+  await screen.findByText("Delivered reply text");
+  expect(screen.queryByRole("article", { name: /^Draft:/ })).toBeNull();
+  expect(screen.getByRole("article", { name: "Saturday plans" })).toBeTruthy();
+});
+
+it("shows a queued copy as ordinary mail and only offers editing again after cancelling the send", async () => {
+  const { mock, saved, opened } = savedConversation();
+  const draftButton = () => screen.queryByRole("button", { name: "Continue Writing" });
+  await screen.findByRole("button", { name: "Continue Writing" });
+  // The server reclassifies the copy when the outbox changes, without a
+  // message.changed event for that unchanged copy.
+  const editability = (editable: boolean) => {
+    const stored = mock.message(saved.summary.id);
+    if (!stored) throw new Error("saved copy is missing");
+    stored.summary.editableDraft = editable || undefined;
+    mock.emit({
+      event: "outbox.changed",
+      data: { accountId: stored.summary.accountId, id: 100, state: "queued", deleted: editable },
+    });
+  };
+  act(() => editability(false));
+  expect(await screen.findByRole("article", { name: "Planned reply" })).toBeTruthy();
+  expect(draftButton()).toBeNull();
+  expect(opened).not.toHaveBeenCalled();
+  expect(mock.calls.some((c) => c.method === "draft.open")).toBe(false);
+  act(() => editability(true));
+  expect(await screen.findByRole("button", { name: "Continue Writing" })).toBeTruthy();
 });

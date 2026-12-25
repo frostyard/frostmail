@@ -51,6 +51,7 @@ import { invoke, isDesktop } from "../shell/core";
 import { printPage } from "../shell/print";
 import { ContactCardContainer } from "./ContactCardContainer";
 import { remindMessages } from "./commands";
+import { openDraftMessage } from "./compose";
 import { saveMessage } from "./saveMessage";
 import { useCalendarFrame } from "./useCalendar";
 import { useTextScale } from "./useTextScale";
@@ -216,7 +217,7 @@ function Conversation({
   // A message's entry is used once: the message takes it when it runs the
   // request (onMoreTaken), so a later mount does not replay it.
   const moreFrom = useRef(new Map<number, number>());
-  const opened = useRef(false);
+  const seenMail = useRef(new Set<number>());
   useEffect(() => {
     if (!moreRequest || moreRequest.count <= lastMoreRequest.current) return;
     lastMoreRequest.current = moreRequest.count;
@@ -227,41 +228,111 @@ function Conversation({
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const [s] = await client.message.summaries({ ids: [id] });
-      if (!s || cancelled) return;
-      let rows = [s];
-      if (s.threadId !== 0) rows = await client.thread.messages({ id: s.threadId });
-      const trash = new Set(trashKey === "" ? [] : trashKey.split(",").map(Number));
-      const inTrash = (r: MessageSummary) => r.mailboxIds.some((mb) => trash.has(mb));
-      rows = rows.filter((r) => r.id === id || !inTrash(r) || inTrash(s)).reverse();
-      if (cancelled) return;
-      const draftMailboxes = new Set(draftsKey === "" ? [] : draftsKey.split(",").map(Number));
-      const mail: MessageSummary[] = [];
-      const drafts: MessageSummary[] = [];
-      for (const row of rows) {
-        (row.flags.draft || row.mailboxIds.some((mb) => draftMailboxes.has(mb)) ? drafts : mail).push(row);
+    let loading = false;
+    let pending = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let accountId: number | undefined;
+    let known = new Map<number, MessageSummary>();
+    const trash = new Set(trashKey === "" ? [] : trashKey.split(",").map(Number));
+    const draftMailboxes = new Set(draftsKey === "" ? [] : draftsKey.split(",").map(Number));
+    const readOnly = new Set(readOnlyKey === "" ? [] : readOnlyKey.split(",").map(Number));
+    const inTrash = (r: MessageSummary) => r.mailboxIds.some((mb) => trash.has(mb));
+    const isDraft = (r: MessageSummary) => r.flags.draft || r.mailboxIds.some((mb) => draftMailboxes.has(mb));
+
+    const soon = () => {
+      pending = true;
+      if (!cancelled && !loading && timer === undefined) {
+        // One save or send can remove a copy and add another in separate
+        // notifications. Read the latest membership, not the event order.
+        timer = setTimeout(() => {
+          timer = undefined;
+          void load();
+        }, 50);
       }
-      setItems({ mail, drafts });
-      // Only the first load decides what opens expanded: a reload (Trash or
-      // a read-only account changed) keeps what the user expanded or collapsed.
-      if (!opened.current) {
-        opened.current = true;
-        const unread = mail.filter((r) => !r.flags.seen).map((r) => r.id);
+    };
+    const load = async () => {
+      pending = false;
+      loading = true;
+      try {
+        const [s] = await client.message.summaries({ ids: [id] });
+        if (cancelled) return;
+        if (!s) {
+          known.clear();
+          setItems(null);
+          setError(null);
+          return;
+        }
+        accountId = s.accountId;
+        const rows = s.threadId === 0 ? [s] : await client.thread.messages({ id: s.threadId });
+        if (cancelled) return;
+        known = new Map(rows.map((r) => [r.id, r]));
+        const mail: MessageSummary[] = [];
+        const drafts: MessageSummary[] = [];
+        for (const row of [...rows].reverse()) {
+          if (row.id === id || !inTrash(row) || inTrash(s)) (isDraft(row) ? drafts : mail).push(row);
+        }
+        setError(null);
+        setItems({ mail, drafts });
+        // Expand and mark newly shown mail, not old mail the user may have
+        // collapsed or deliberately marked unread since opening the reader.
+        const unread = mail.filter((r) => !r.flags.seen && !seenMail.current.has(r.id)).map((r) => r.id);
+        const newlyUnread = new Set(unread);
+        const unseen = mail
+          .slice(0, MAX_CONVERSATION)
+          .filter((r) => newlyUnread.has(r.id) && !readOnly.has(r.accountId));
+        for (const row of mail) seenMail.current.add(row.id);
         if (unread.length > 0) setExpanded((previous) => new Set([...previous, ...unread]));
+        if (unseen.length > 0) {
+          void client.message.setFlags({ ids: unseen.map((r) => r.id), changes: { seen: true } }).catch(() => {});
+        }
+      } catch (err: unknown) {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        loading = false;
+        if (pending) soon();
       }
-      // What the reader shows is read (docs/specs/ui.md, Behavior).
-      const readOnly = new Set(readOnlyKey === "" ? [] : readOnlyKey.split(",").map(Number));
-      const unseen = mail
-        .slice(0, MAX_CONVERSATION)
-        .filter((r) => !r.flags.seen && !readOnly.has(r.accountId))
-        .map((r) => r.id);
-      if (unseen.length > 0) void client.message.setFlags({ ids: unseen, changes: { seen: true } }).catch(() => {});
-    })().catch((err: unknown) => {
-      if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+    };
+    const off = client.transport.onEvent((event) => {
+      if (accountId !== undefined && "accountId" in event.data && event.data.accountId !== accountId) return;
+      if (event.event === "outbox.changed") {
+        if (loading || [...known.values()].some(isDraft)) soon();
+      } else if (event.event === "message.removed") {
+        if (loading || event.data.ids.some((message) => message === id || known.has(message))) soon();
+      } else if (event.event === "message.changed") {
+        const ids = event.data.ids;
+        if (
+          ids.some((message) => {
+            const row = known.get(message);
+            return !row || isDraft(row);
+          })
+        ) {
+          soon();
+        } else {
+          // Ordinary flag changes (including our own mark-read) do not
+          // reload the thread. A known row can still move into Drafts.
+          void client.message
+            .summaries({ ids })
+            .then((rows) => {
+              if (cancelled) return;
+              if (
+                rows.some((row) => {
+                  const before = known.get(row.id);
+                  return (
+                    before && (isDraft(row) || inTrash(row) !== inTrash(before) || row.threadId !== before.threadId)
+                  );
+                })
+              )
+                soon();
+            })
+            .catch(() => {});
+        }
+      }
     });
+    void load();
     return () => {
       cancelled = true;
+      clearTimeout(timer);
+      off();
     };
   }, [client, id, trashKey, readOnlyKey, draftsKey]);
 
@@ -272,9 +343,15 @@ function Conversation({
   const collapsible = items.mail.length > 1;
   return (
     <div className="divide-y divide-separator">
-      {items.drafts.map((s) => (
-        <ConversationDraft key={s.id} summary={s} />
-      ))}
+      {items.drafts.map((s) =>
+        s.editableDraft ? (
+          <ConversationDraft key={s.id} summary={s} onResume={() => openDraftMessage(client, s.id)} />
+        ) : (
+          // The Outbox owns this copy (or this maild cannot attest that it
+          // is editable). Show the read-only message, never a resume offer.
+          <ConversationMessage key={s.id} summary={s} onAddress={onAddress} moreRequest={moreRequest} />
+        ),
+      )}
       {shown.map((s) =>
         !collapsible || expanded.has(s.id) ? (
           <ConversationMessage

@@ -350,6 +350,7 @@ type Summary struct {
 	Flags          Flags
 	HasAttachments bool
 	Size           int64
+	EditableDraft  bool      // a saved draft the Outbox does not own
 	ThreadCount    int64     // non-drafts in the thread; 1 for a standalone row
 	RemindAt       time.Time // a pending Remind Me reminder; zero for none
 	Muted          bool      // the conversation is muted (ADR-0028)
@@ -366,12 +367,16 @@ func (s Summary) API() api.MessageSummary {
 	if s.Muted {
 		muted = &s.Muted
 	}
+	var editableDraft *bool
+	if s.EditableDraft {
+		editableDraft = &s.EditableDraft
+	}
 	return api.MessageSummary{
 		RemindAt: remindAt, Muted: muted,
 		ID: s.ID, AccountID: s.AccountID, MailboxIDs: s.MailboxIDs, ThreadID: s.ThreadID,
 		Subject: s.Subject, From: api.Address{Name: s.From.Name, Address: s.From.Addr}, Date: s.Date,
 		Preview: s.Preview, HasAttachments: s.HasAttachments, Size: s.Size,
-		ThreadCount: s.ThreadCount,
+		ThreadCount: s.ThreadCount, EditableDraft: editableDraft,
 		Flags: api.Flags{
 			Seen: s.Flags.Seen, Flagged: s.Flags.Flagged, Answered: s.Flags.Answered,
 			Forwarded: s.Flags.Forwarded, Draft: s.Flags.Draft, FlagColor: int64(s.Flags.Color),
@@ -404,12 +409,9 @@ type Location struct {
 	UID         uint32
 }
 
-// summaryCols are the columns scanSummary reads, in order. The last three
-// are the number of non-draft messages in the thread (at least 1; a draft
-// itself is a standalone row), its
-// pending reminder's time or NULL, and whether its thread is muted. It is
-// written against the unaliased messages table, as every query using it
-// does.
+// summaryCols are the columns scanSummary reads, in order, against the
+// unaliased messages table. The outbox also keeps sent entries: a copy that
+// still lingers in Drafts after acceptance must not be opened as a new draft.
 const summaryCols = `id, account_id, thread_id, subject, from_name, from_addr,
 	date_hdr, internal_date, preview, has_attachments, size,
 	seen, flagged, answered, forwarded, ` + summaryDraft + `, deleted, flag_color, keywords_json,
@@ -417,7 +419,9 @@ const summaryCols = `id, account_id, thread_id, subject, from_name, from_addr,
 	ELSE MAX(1, (SELECT COUNT(*) FROM messages m WHERE m.thread_id = messages.thread_id
 		AND m.deleted = 0 AND NOT ` + viewDraft + `)) END,
 	(SELECT r.remind_at FROM message_reminders r WHERE r.message_id = messages.id),
-	COALESCE((SELECT t.muted FROM threads t WHERE t.id = messages.thread_id), 0)`
+	COALESCE((SELECT t.muted FROM threads t WHERE t.id = messages.thread_id), 0),
+	CASE WHEN ` + summaryDraft + ` THEN NOT EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = messages.account_id
+		AND o.msgid_hdr <> '' AND o.msgid_hdr = messages.msgid_hdr) ELSE 0 END`
 
 // rowScanner is satisfied by *sql.Rows and *sql.Row.
 type rowScanner interface {
@@ -440,7 +444,7 @@ func scanSummary(row rowScanner, extra ...any) (Summary, error) {
 	dest := append([]any{&s.ID, &s.AccountID, &threadID, &s.Subject, &s.From.Name, &s.From.Addr,
 		&dateHdr, &internal, &s.Preview, &s.HasAttachments, &s.Size,
 		&s.Flags.Seen, &s.Flags.Flagged, &s.Flags.Answered, &s.Flags.Forwarded,
-		&s.Flags.Draft, &s.Flags.Deleted, &s.Flags.Color, &keywords, &s.ThreadCount, &remindAt, &s.Muted}, extra...)
+		&s.Flags.Draft, &s.Flags.Deleted, &s.Flags.Color, &keywords, &s.ThreadCount, &remindAt, &s.Muted, &s.EditableDraft}, extra...)
 	if err := row.Scan(dest...); err != nil {
 		return Summary{}, err
 	}

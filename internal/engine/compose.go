@@ -323,6 +323,9 @@ func (d drafts) Open(ctx context.Context, p *api.DraftOpenParams) (*api.Draft, e
 	if err != nil {
 		return nil, apiError(err, fmt.Sprintf("message %d", p.MessageID))
 	}
+	if src.Flags.Draft && !src.EditableDraft {
+		return nil, api.Conflict("this draft is in the outbox; cancel a queued send before editing")
+	}
 	if src.MessageID != "" {
 		dr, err := d.DB.DraftByMessageID(ctx, src.AccountID, src.MessageID)
 		if err == nil {

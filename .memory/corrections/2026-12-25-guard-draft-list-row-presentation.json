@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "frostmail",
+  "correction": "Test the draft list row itself: it says Draft instead of the sender and has no conversation badge, unread dot, VIP star or contact photo.",
+  "evidence": "Review blocked 13bd1aeb after restoring MessageRow to main left all UI tests green. A row-level regression compares the draft and a delivered message with the same metadata.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/features/list/MessageRow.draft.test.tsx"
+}
