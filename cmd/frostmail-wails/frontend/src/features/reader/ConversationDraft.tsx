@@ -1,21 +1,18 @@
-// A saved draft belongs to the conversation, but not to its mail timeline.
+// A status and optional action on the normal message reader, not a preview.
 import { useState } from "react";
-import type { MessageSummary } from "../../rpc/gen/api";
 
 export function ConversationDraft({
-  summary,
   blockedReason,
   onResume,
 }: {
-  summary: MessageSummary;
   blockedReason: string;
-  onResume: () => Promise<boolean>;
+  onResume: (() => Promise<boolean>) | undefined;
 }) {
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const subject = summary.subject.trim() || "(No Subject)";
 
   async function resume() {
+    if (!onResume) return;
     setOpening(true);
     setError(null);
     try {
@@ -28,13 +25,10 @@ export function ConversationDraft({
   }
 
   return (
-    <article aria-label={`Draft: ${subject}`} className="bg-banner px-5 py-3">
+    <div className="bg-banner px-5 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-reader-meta font-semibold text-secondary">Draft</p>
-          <p className="break-words text-list-subject">{subject}</p>
-        </div>
-        {summary.editableDraft === true && (
+        <span className="text-reader-meta font-semibold text-secondary">Draft</span>
+        {onResume && (
           <button
             type="button"
             className="rounded border border-separator bg-window px-3 py-1.5 text-reader-meta text-accent disabled:opacity-50"
@@ -45,15 +39,11 @@ export function ConversationDraft({
           </button>
         )}
       </div>
-      {summary.preview && <p className="mt-1 line-clamp-2 text-list-preview text-secondary">{summary.preview}</p>}
-      {summary.editableDraft === false && !error && (
-        <p className="mt-2 text-reader-meta text-secondary">{blockedReason}</p>
-      )}
       {error && (
         <p role="alert" className="mt-2 text-reader-meta text-secondary">
           {error}
         </p>
       )}
-    </article>
+    </div>
   );
 }

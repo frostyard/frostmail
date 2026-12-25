@@ -36,6 +36,7 @@ import { filterMailto } from "../lib/mailto";
 import { isVip, vipSet } from "../lib/vips";
 import type {
   Address,
+  Client,
   Invitation,
   Message,
   MessageSource,
@@ -163,6 +164,15 @@ function Empty({ text }: { text: string }) {
   return <div className="flex h-full items-center justify-center text-empty text-secondary">{text}</div>;
 }
 
+// Opening content is the only path that marks it read, and a selection
+// change while the window is hidden (e.g. to a new list row) isn't an open.
+function markOpened(client: Client, rows: MessageSummary[], readOnlyKey: string) {
+  if (document.hidden) return;
+  const readOnly = new Set(readOnlyKey === "" ? [] : readOnlyKey.split(",").map(Number));
+  const ids = rows.filter((r) => !r.flags.seen && !readOnly.has(r.accountId)).map((r) => r.id);
+  if (ids.length > 0) void client.message.setFlags({ ids, changes: { seen: true } }).catch(() => {});
+}
+
 function Conversation({
   id,
   onAddress,
@@ -180,7 +190,6 @@ function Conversation({
       .map((mb) => mb.id)
       .join(","),
   );
-  // Read-only accounts are never marked read (docs/design/accounts.md).
   const readOnlyKey = useMail((s) =>
     s.accounts
       .filter((a) => a.readOnly)
@@ -217,7 +226,7 @@ function Conversation({
   // A message's entry is used once: the message takes it when it runs the
   // request (onMoreTaken), so a later mount does not replay it.
   const moreFrom = useRef(new Map<number, number>());
-  const seenMail = useRef(new Set<number>());
+  const opened = useRef(false);
   useEffect(() => {
     if (!moreRequest || moreRequest.count <= lastMoreRequest.current) return;
     lastMoreRequest.current = moreRequest.count;
@@ -235,7 +244,6 @@ function Conversation({
     let known = new Map<number, MessageSummary>();
     const trash = new Set(trashKey === "" ? [] : trashKey.split(",").map(Number));
     const draftMailboxes = new Set(draftsKey === "" ? [] : draftsKey.split(",").map(Number));
-    const readOnly = new Set(readOnlyKey === "" ? [] : readOnlyKey.split(",").map(Number));
     const inTrash = (r: MessageSummary) => r.mailboxIds.some((mb) => trash.has(mb));
     const isDraft = (r: MessageSummary) => r.flags.draft || r.mailboxIds.some((mb) => draftMailboxes.has(mb));
 
@@ -250,18 +258,12 @@ function Conversation({
         }, 50);
       }
     };
-    const load = async () => {
+    const load = async (opening = false) => {
       pending = false;
       loading = true;
       try {
         const [s] = await client.message.summaries({ ids: [id] });
-        if (cancelled) return;
-        if (!s) {
-          known.clear();
-          setItems(null);
-          setError(null);
-          return;
-        }
+        if (cancelled || !s) return;
         accountId = s.accountId;
         const rows = s.threadId === 0 ? [s] : await client.thread.messages({ id: s.threadId });
         if (cancelled) return;
@@ -273,20 +275,17 @@ function Conversation({
         }
         setError(null);
         setItems({ mail, drafts });
-        // Expand and mark newly shown mail, not old mail the user may have
-        // collapsed or deliberately marked unread since opening the reader.
-        const unread = mail.filter((r) => !r.flags.seen && !seenMail.current.has(r.id)).map((r) => r.id);
-        const newlyUnread = new Set(unread);
-        const unseen = mail
-          .slice(0, MAX_CONVERSATION)
-          .filter((r) => newlyUnread.has(r.id) && !readOnly.has(r.accountId));
-        for (const row of mail) seenMail.current.add(row.id);
-        if (unread.length > 0) setExpanded((previous) => new Set([...previous, ...unread]));
-        if (unseen.length > 0) {
-          void client.message.setFlags({ ids: unseen.map((r) => r.id), changes: { seen: true } }).catch(() => {});
+        // Only the opening decides what starts expanded. A refresh never
+        // changes read state or reopens anything the user collapsed.
+        if (!opened.current) {
+          opened.current = true;
+          const unread = rows.filter((r) => !r.flags.seen).map((r) => r.id);
+          if (unread.length > 0) setExpanded((previous) => new Set([...previous, ...unread]));
+          if (opening) markOpened(client, mail.slice(0, MAX_CONVERSATION), readOnlyKey);
         }
       } catch (err: unknown) {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+        // Keep the last successful conversation on a transient reload failure.
+        if (!cancelled && !opened.current) setError(err instanceof Error ? err.message : String(err));
       } finally {
         loading = false;
         if (pending) soon();
@@ -328,33 +327,46 @@ function Conversation({
         }
       }
     });
-    void load();
+    void load(true);
     return () => {
       cancelled = true;
       clearTimeout(timer);
       off();
     };
-  }, [client, id, trashKey, readOnlyKey, draftsKey]);
+  }, [client, id, trashKey, draftsKey, readOnlyKey]);
 
   if (error) return <Empty text={error} />;
   if (!items) return null;
   const shown = showAll ? items.mail : items.mail.slice(0, MAX_CONVERSATION);
-  // A conversation of 1 message shows it expanded, with no collapse.
-  const collapsible = items.mail.length > 1;
-  return (
-    <div className="divide-y divide-separator">
-      {items.drafts.map((s) => (
-        <ConversationDraft
-          key={s.id}
-          summary={s}
-          blockedReason={DRAFT_OUTBOX_HELP}
-          onResume={() => openDraftMessage(client, s.id)}
-        />
-      ))}
-      {shown.map((s) =>
-        !collapsible || expanded.has(s.id) ? (
+  const collapsible = items.mail.length + items.drafts.length > 1;
+  function renderMessage(s: MessageSummary, draft: boolean) {
+    const open = !collapsible || expanded.has(s.id);
+    const collapsed = (
+      <CollapsedMessage
+        key={s.id}
+        summary={s}
+        now={now}
+        onExpand={() => {
+          setOpen(s.id, true);
+          if (!draft) markOpened(client, [s], readOnlyKey);
+        }}
+      />
+    );
+    if (!open && !draft) return collapsed;
+    return (
+      <article
+        key={s.id}
+        aria-label={draft ? `Draft: ${s.subject.trim() || "(No Subject)"}` : s.subject}
+        className={open ? "pb-2" : undefined}
+      >
+        {draft && (
+          <ConversationDraft
+            onResume={s.editableDraft === true ? () => openDraftMessage(client, s.id) : undefined}
+            blockedReason={DRAFT_OUTBOX_HELP}
+          />
+        )}
+        {open ? (
           <ConversationMessage
-            key={s.id}
             summary={s}
             onAddress={onAddress}
             moreRequest={moreRequest}
@@ -370,9 +382,15 @@ function Conversation({
             }
           />
         ) : (
-          <CollapsedMessage key={s.id} summary={s} now={now} onExpand={() => setOpen(s.id, true)} />
-        ),
-      )}
+          collapsed
+        )}
+      </article>
+    );
+  }
+  return (
+    <div className="divide-y divide-separator">
+      {items.drafts.map((s) => renderMessage(s, true))}
+      {shown.map((s) => renderMessage(s, false))}
       {shown.length < items.mail.length && (
         <button
           type="button"
@@ -544,7 +562,7 @@ function ConversationMessage({
   }, [moreRequest, id, moreAction, onMoreTaken]);
 
   return (
-    <article aria-label={summary.subject} className="pb-2">
+    <>
       {message && (
         // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click on the header collapses the message, as in Mail.app; the header's controls keep their keys, and Tab moves past the message (docs/specs/ui.md, Reader).
         <div onClick={onCollapse ? (event) => collapseFrom(event, onCollapse) : undefined}>
@@ -702,7 +720,7 @@ function ConversationMessage({
           {...(isDesktop() ? { thumbnail } : {})}
         />
       )}
-    </article>
+    </>
   );
 }
 

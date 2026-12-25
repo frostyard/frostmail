@@ -160,7 +160,7 @@ it("labels a queued copy as unsent and offers editing again when the send fails 
   act(() => outbox("queued"));
   const unsent = screen.getByRole("article", { name: "Draft: Planned reply" });
   expect(within(unsent).getByText("Draft")).toBeTruthy();
-  await within(unsent).findByText(/choose Edit in Send Later or Outbox/);
+  await waitFor(() => expect(draftButton()).toBeNull());
   expect(screen.queryByRole("article", { name: "Planned reply" })).toBeNull();
   expect(draftButton()).toBeNull();
   expect(opened).not.toHaveBeenCalled();
@@ -169,9 +169,7 @@ it("labels a queued copy as unsent and offers editing again when the send fails 
   fireEvent.click(await screen.findByRole("button", { name: "Continue Writing" }));
   await waitFor(() => expect(opened).toHaveBeenCalledOnce());
   act(() => outbox("queued"));
-  await within(screen.getByRole("article", { name: "Draft: Planned reply" })).findByText(
-    /choose Edit in Send Later or Outbox/,
-  );
+  await waitFor(() => expect(draftButton()).toBeNull());
   act(() => outbox("queued", true));
   expect(await screen.findByRole("button", { name: "Continue Writing" })).toBeTruthy();
 });
@@ -187,4 +185,50 @@ it("checks a stale Continue Writing action when the copy is queued before the re
   expect((await screen.findByRole("alert")).textContent).toMatch(/choose Edit in Send Later or Outbox/);
   expect(opened).not.toHaveBeenCalled();
   expect(mock.calls.some((c) => c.method === "draft.open")).toBe(false);
+});
+
+it.each([true, false])("reads the full selected draft (editable: %s) without opening Compose", async (editable) => {
+  const data = mockData({ inbox: 2 });
+  const draft = data.messages[0];
+  if (!draft) throw new Error("no fixture message");
+  const tail = "This ending only exists in the full draft body.";
+  draft.summary = {
+    ...draft.summary,
+    subject: "Saturday itinerary",
+    preview: "This is just the stored preview.",
+    mailboxIds: [FIXTURE.drafts],
+    flags: { ...draft.summary.flags, draft: true, seen: false },
+    hasAttachments: true,
+    editableDraft: editable,
+  };
+  draft.to = [{ name: "Primary Recipient", address: "primary@mailtest.test" }];
+  draft.cc = [{ name: "Copy Recipient", address: "copy@mailtest.test" }];
+  draft.html = "";
+  draft.text = `${"Details about our trip. ".repeat(20)}\n\n${tail}`;
+  draft.parts = [
+    {
+      path: "2",
+      filename: "map.pdf",
+      disposition: "attachment",
+      contentType: "application/pdf",
+      contentId: "",
+      size: 2048,
+    },
+  ];
+  const mock = new MockTransport(data);
+  useUI.getState().select([draft.summary.id], draft.summary.id);
+  render(
+    <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
+      <ReaderContainer />
+    </Session>,
+  );
+  const article = within(await screen.findByRole("article", { name: "Draft: Saturday itinerary" }));
+  expect(article.getByText("Draft")).toBeTruthy();
+  await article.findByText(tail, { exact: false });
+  expect(await article.findByRole("button", { name: /Primary Recipient/ })).toBeTruthy();
+  expect(article.getByRole("button", { name: /Copy Recipient/ })).toBeTruthy();
+  expect(article.getByRole("button", { name: /map.pdf/ })).toBeTruthy();
+  expect(!!article.queryByRole("button", { name: "Continue Writing" })).toBe(editable);
+  expect(mock.message(draft.summary.id)?.summary.flags.seen).toBe(false);
+  expect(mock.calls.some((call) => call.method === "draft.open" || call.method === "outbox.cancel")).toBe(false);
 });

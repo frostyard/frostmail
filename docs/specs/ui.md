@@ -468,23 +468,27 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   the top, as a stack separated by 1px `--separator` lines. Messages that are
   in Trash are omitted unless the selected one is.
   - **Saved drafts:** A message flagged Draft or held in a Drafts mailbox
-    is an unsent draft. It appears above the timeline in a separate card
-    with the subject and preview, not a received-message header. The card
-    says “Draft” in visible text and in its accessible name.
-    Drafts don't count toward the visible message limit and aren't marked
-    read with the thread. Maild identifies editable copies with
-    `editableDraft`: a saved or failed draft offers “Continue Writing” to
-    open the same draft in Compose. Queued (including Send Later), sending
-    and lingering post-acceptance copies stay labeled “Draft” without
-    offering ordinary editing. The card explains that a queued send can
-    be changed using Edit in Send Later or Outbox. The reader follows
-    changes to the copy and its Outbox state without reselecting the conversation.
+    is shown above the delivered timeline, labeled “Draft” visibly and in
+    its accessible name. It uses the same collapsed and expanded reader as
+    any other message, including the full body, recipients and attachments
+    when open, even if its send is queued or scheduled. Drafts don't count
+    toward the delivered-message limit and aren't marked read. A saved or
+    failed draft with `editableDraft` offers “Continue Writing” to open
+    the same draft in Compose. A copy queued, sending, or lingering after
+    acceptance doesn't offer ordinary editing. The reader follows changes
+    to the copy and its Outbox state without reselecting the conversation.
   - **Expanded and collapsed** (P-310, as Mail.app and Gmail show a
     conversation): a conversation of 1 message shows it expanded. In a
     conversation of 2 or more, the selected message and each message that
     was unread when the conversation opened show expanded; every other
     message shows collapsed. What is expanded stays expanded while the
     conversation is open, also when opening marks it read (Behavior).
+  - **Read state:** Mark-on-open applies to delivered mail when the reader
+    window is visible. A reply arriving in an open conversation is shown
+    without being marked seen; opening its collapsed row marks it read.
+    Refreshes never change read state, including after Mark as Unread. If
+    a refresh fails, keep showing the open conversation until another
+    refresh succeeds.
   - **A collapsed message** is 1 row, a button (`aria-expanded="false"`)
     named by the sender's name and the long date ("Ann Smith, October 7,
     2026 at 9:41 AM"), 10 / 20 padding, at least 44 high: a 24px avatar

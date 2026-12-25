@@ -56,8 +56,14 @@ func TestSavedDraftInWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	const subject = "Saturday plans"
-	const draftText = "I am still deciding."
+	const draftText = "A detail only present at the end of the full draft."
+	const draftPreview = "I am still deciding."
+	const draftRecipient = "Draft Recipient"
 	body, err := srv.Blobs.Put(ctx, strings.NewReader("From: Ann <ann@mailtest.test>\r\nSubject: Saturday plans\r\n\r\nHow about Saturday?"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	draftBody, err := srv.Blobs.Put(ctx, strings.NewReader("From: Draft Sender <"+address+">\r\nTo: "+draftRecipient+" <ann@mailtest.test>\r\nSubject: Re: "+subject+"\r\n\r\n"+strings.Repeat("Planning the day. ", 20)+"\r\n\r\n"+draftText))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,28 +84,29 @@ func TestSavedDraftInWindow(t *testing.T) {
 		day := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 		original := store.MessageHeader{UID: 1, Subject: subject, InternalDate: day, MessageID: "sat@mailtest.test",
 			From: store.Address{Name: "Ann", Addr: "ann@mailtest.test"}, Flags: store.Flags{Seen: true}}
-		insert := func(role api.MailboxRole, h store.MessageHeader) (int64, error) {
+		insert := func(role api.MailboxRole, h store.MessageHeader, blob string) (int64, error) {
 			ids, err := tx.InsertHeaders(ctx, account.ID, byRole[role], []store.MessageHeader{h})
 			if err != nil {
 				return 0, err
 			}
-			return ids[0], tx.SetBody(ctx, ids[0], body)
+			return ids[0], tx.SetBody(ctx, ids[0], blob)
 		}
-		originalID, err = insert(api.MailboxRoleInbox, original)
+		originalID, err = insert(api.MailboxRoleInbox, original, body)
 		if err != nil {
 			return err
 		}
 		reply := store.MessageHeader{UID: 1, Subject: "Re: " + subject, InternalDate: day.Add(time.Hour),
 			MessageID: "sent-sat@mailtest.test", InReplyTo: original.MessageID,
 			From: store.Address{Name: "Brian", Addr: address}, Flags: store.Flags{Seen: true}}
-		replyID, err := insert(api.MailboxRoleSent, reply)
+		replyID, err := insert(api.MailboxRoleSent, reply, body)
 		if err != nil {
 			return err
 		}
 		reply.InternalDate = day.Add(2 * time.Hour)
-		reply.MessageID, reply.Preview = "draft-sat@mailtest.test", draftText
+		reply.MessageID, reply.Preview = "draft-sat@mailtest.test", draftPreview
 		reply.From.Name, reply.Flags = "Draft Sender", store.Flags{Draft: true}
-		copyID, err = insert(api.MailboxRoleDrafts, reply)
+		reply.To = []store.Address{{Name: draftRecipient, Addr: "ann@mailtest.test"}}
+		copyID, err = insert(api.MailboxRoleDrafts, reply, draftBody)
 		if err != nil {
 			return err
 		}
@@ -137,12 +144,14 @@ func TestSavedDraftInWindow(t *testing.T) {
 	waitFor(t, "the original in the reader", func() bool {
 		return strings.Contains(ask(t, `return `+reader+`?.textContent`), "How about Saturday?")
 	})
-	if got := ask(t, `return `+reader+`?.textContent`); !strings.Contains(got, draftText) || strings.Contains(got, "Draft Sender") {
-		t.Errorf("reader does not distinguish the draft from delivered mail: %s", got)
-	}
-	if got := ask(t, `const card=`+reader+`?.querySelector('article[aria-label^="Draft:"]');
-		const button=card?.querySelector('button');
-		if(!card?.checkVisibility() || ![...card.querySelectorAll('p')].some(p=>p.textContent==='Draft' && p.checkVisibility()) || !button?.textContent.includes('Continue Writing')) return false;
+	const draft = reader + `?.querySelector('article[aria-label^="Draft:"]')`
+	waitFor(t, "the full draft in the reader", func() bool {
+		got := ask(t, `return `+draft+`?.textContent`)
+		return strings.Contains(got, draftText) && strings.Contains(got, draftRecipient)
+	})
+	if got := ask(t, `const draft=`+draft+`;
+		const button=[...draft.querySelectorAll('button')].find(b=>b.textContent.trim()==='Continue Writing');
+		if(!draft.checkVisibility() || ![...draft.querySelectorAll('span')].some(s=>s.textContent==='Draft' && s.checkVisibility()) || !button?.checkVisibility()) return false;
 		button.click(); return true;`); got != "true" {
 		t.Fatalf("the draft has no accessible resume control: %s", got)
 	}
