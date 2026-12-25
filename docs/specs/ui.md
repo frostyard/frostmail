@@ -482,8 +482,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     conversation of 2 or more, the selected message and each message that
     was unread when the conversation opened show expanded; every other
     message shows collapsed. An expanded message stays expanded across
-    refreshes of the same stored copy. A replacement draft copy starts
-    collapsed unless the normal expansion rules open it.
+    refreshes of the same stored copy. Saving the selected draft keeps the
+    conversation open and preserves expansion and read state as the copy
+    changes. Other replacement draft copies start collapsed unless the
+    normal expansion rules open them.
   - **Read state:** Mark-on-open applies to delivered mail when the reader
     window is visible. A reply arriving in an open conversation is shown
     without being marked seen; opening its collapsed row marks it read.

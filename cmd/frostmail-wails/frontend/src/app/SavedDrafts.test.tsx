@@ -116,3 +116,63 @@ it("ignores a delivered match and can follow a late replacement after clearing t
   await screen.findByRole("option", { name: /Save the revised date/, selected: true });
   await screen.findByRole("article", { name: "Draft: Save the revised date" });
 });
+
+it.each([false, true])("keeps the open reader when the selected draft is saved (late copy: %s)", async (late) => {
+  const { mock, copy, saved } = setup();
+  const threadId = 501;
+  const delivered = (id: number, subject: string): MockMessage => {
+    const item = copy(id, subject, subject);
+    return {
+      ...item,
+      html: "",
+      text: `${subject} full body`,
+      summary: {
+        ...item.summary,
+        threadId,
+        preview: `${subject} preview`,
+        mailboxIds: [FIXTURE.sent],
+        flags: { ...item.summary.flags, draft: false },
+      },
+    };
+  };
+  const sent = delivered(40, "Delivered message");
+  const unread = delivered(41, "Other delivered message");
+  act(() => {
+    mock.update([saved.summary.id], (m) => {
+      m.summary.threadId = threadId;
+    });
+    mock.add([sent, unread]);
+  });
+  fireEvent.click(await screen.findByRole("option", { name: /Save the date/ }));
+  const draft = within(await screen.findByRole("article", { name: "Draft: Save the date" }));
+  await draft.findByRole("button", { name: "More Actions" }); // selected draft starts expanded
+  const collapsed = (await screen.findByText(sent.summary.preview)).closest("button");
+  if (!collapsed) throw new Error("delivered message should start collapsed");
+  fireEvent.click(collapsed);
+  const retained = await screen.findByRole("article", { name: sent.summary.subject });
+  await within(retained).findByText(sent.text);
+
+  // A separate delivered message was marked unread after the draft opened.
+  await act(async () => mock.call("message.setFlags", { ids: [unread.summary.id], changes: { seen: false } }));
+  const writes = () => mock.calls.filter((call) => call.method === "message.setFlags").length;
+  const before = writes();
+  if (late) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(async () => mock.remove([saved.summary.id]));
+  if (late) {
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(screen.getByText("No Message Selected")).toBeTruthy();
+    vi.useRealTimers();
+  }
+  expect(retained.isConnected).toBe(true);
+  const replacement = copy(99, "Save the revised date", "saturday");
+  replacement.summary.threadId = threadId;
+  replacement.html = "";
+  replacement.text = "Updated draft body after saving";
+  act(() => mock.add([replacement]));
+  const fresh = within(await screen.findByRole("article", { name: "Draft: Save the revised date" }));
+  await fresh.findByText(replacement.text);
+  expect(writes()).toBe(before);
+  expect(mock.message(unread.summary.id)?.summary.flags.seen).toBe(false);
+  expect(screen.getByRole("article", { name: sent.summary.subject })).toBe(retained);
+  expect(screen.queryByRole("article", { name: unread.summary.subject })).toBeNull();
+});

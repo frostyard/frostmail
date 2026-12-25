@@ -119,6 +119,8 @@ export interface UIState {
   listFilter: ListFilter;
   /** Selected message IDs; the first is the one the reader shows. */
   selected: number[];
+  /** Reader continuity across a selected draft's saved copies, valid only for this selection. */
+  draftReader: { key: number; copyId: number; selection: number[] } | null;
   /**
    * The message a reveal must keep selected, with its own summary: the list
    * may never load its row (docs/specs/ui.md, Follow Up).
@@ -228,6 +230,7 @@ const initialUI: UIState = {
   searchScope: "all",
   listFilter: "all",
   selected: [],
+  draftReader: null,
   revealing: null,
   anchor: null,
   focus: "list",
@@ -287,7 +290,15 @@ export const useUI = create<UIState & UIActions>()(
       setConversations: (conversations) => set({ conversations }),
       setContactPhotos: (contactPhotos) => set({ contactPhotos }),
       select: (selected, anchor) =>
-        set((s) => ({ selected, revealing: null, anchor: anchor === undefined ? s.anchor : anchor })),
+        set((s) => ({
+          selected,
+          draftReader:
+            s.draftReader?.selection === s.selected && selected.length === 1 && s.selected[0] === selected[0]
+              ? { ...s.draftReader, selection: selected }
+              : null,
+          revealing: null,
+          anchor: anchor === undefined ? s.anchor : anchor,
+        })),
       setRevealing: (revealing) => set({ revealing }),
       setFocus: (focus) => set({ focus }),
       toggleSidebar: () => set((s) => ({ sidebarVisible: !s.sidebarVisible })),
@@ -305,6 +316,7 @@ export const useUI = create<UIState & UIActions>()(
           search: initialUI.search,
           searchDraft: initialUI.searchDraft,
           selected: initialUI.selected,
+          draftReader: null,
           anchor: initialUI.anchor,
           revealing: initialUI.revealing,
           mailboxesOpen: initialUI.mailboxesOpen,

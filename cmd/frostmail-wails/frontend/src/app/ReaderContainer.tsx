@@ -89,7 +89,7 @@ export function openLink(url: string): void {
 
 /** ReaderContainer shows the selection in the reader pane. */
 export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer(_props, ref) {
-  const { selected, setFocus } = useUI();
+  const { selected, draftReader, setFocus } = useUI();
   const module = useUI((state) => state.module);
   const [contact, setContact] = useState<{ address: Address; at: { x: number; y: number } } | null>(null);
   const openContact = useCallback((address: Address, at: { x: number; y: number }) => setContact({ address, at }), []);
@@ -103,7 +103,10 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
   const findInput = useRef<HTMLInputElement>(null);
   const [moreRequest, setMoreRequest] = useState<MoreRequest | null>(null);
   const id = selected.length === 1 ? selected[0] : undefined;
-  const findKey = `${module}:${id ?? ""}`;
+  const continuingDraft = draftReader?.selection === selected ? draftReader : null;
+  const readerId = id ?? continuingDraft?.copyId;
+  const readerKey = continuingDraft?.key ?? id;
+  const findKey = `${module}:${readerKey ?? ""}`;
   const [findShownFor, setFindShownFor] = useState(findKey);
   if (findShownFor !== findKey) {
     setFindShownFor(findKey);
@@ -153,7 +156,16 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
       >
         {selected.length === 0 && <Empty text="No Message Selected" />}
         {selected.length > 1 && <Empty text={`${selected.length} Messages Selected`} />}
-        {id !== undefined && <Conversation key={id} id={id} onAddress={openContact} moreRequest={moreRequest} />}
+        {readerId !== undefined && readerKey !== undefined && (
+          <Conversation
+            key={readerKey}
+            id={readerId}
+            readerKey={readerKey}
+            hidden={id === undefined}
+            onAddress={openContact}
+            moreRequest={moreRequest}
+          />
+        )}
         {contact && <ContactCardContainer key={contact.address.address} {...contact} onClose={closeContact} />}
       </section>
     </div>
@@ -175,10 +187,14 @@ function markOpened(client: Client, rows: MessageSummary[], readOnlyKey: string)
 
 function Conversation({
   id,
+  readerKey,
+  hidden,
   onAddress,
   moreRequest,
 }: {
   id: number;
+  readerKey: number;
+  hidden: boolean;
   onAddress: MessageHeaderProps["onAddress"];
   moreRequest: MoreRequest | null;
 }) {
@@ -204,13 +220,15 @@ function Conversation({
       .map((mb) => mb.id)
       .join(","),
   );
-  const [items, setItems] = useState<{ mail: MessageSummary[]; drafts: MessageSummary[] } | null>(null);
+  const [items, setItems] = useState<{ selectedId: number; mail: MessageSummary[]; drafts: MessageSummary[] } | null>(
+    null,
+  );
   const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { now } = useCalendarFrame();
   // The selected message and what was unread when it opened show expanded;
   // the rest collapse to a row each (docs/specs/ui.md, Reader, P-310).
-  const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set([id]));
+  const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set([readerKey]));
   const setOpen = useCallback((message: number, open: boolean) => {
     setExpanded((previous) => {
       if (previous.has(message) === open) return previous;
@@ -230,10 +248,10 @@ function Conversation({
   useEffect(() => {
     if (!moreRequest || moreRequest.count <= lastMoreRequest.current) return;
     lastMoreRequest.current = moreRequest.count;
-    if (moreRequest.id !== id || expanded.has(id)) return;
+    if (moreRequest.id !== id || expanded.has(readerKey)) return;
     moreFrom.current.set(id, moreRequest.count - 1);
-    setOpen(id, true);
-  }, [moreRequest, id, expanded, setOpen]);
+    setOpen(readerKey, true);
+  }, [moreRequest, id, readerKey, expanded, setOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -266,7 +284,7 @@ function Conversation({
         if (cancelled || !s) return;
         accountId = s.accountId;
         const rows = s.threadId === 0 ? [s] : await client.thread.messages({ id: s.threadId });
-        if (cancelled) return;
+        if (cancelled || (isDraft(s) && !rows.some((row) => row.id === id))) return;
         known = new Map(rows.map((r) => [r.id, r]));
         const mail: MessageSummary[] = [];
         const drafts: MessageSummary[] = [];
@@ -274,14 +292,16 @@ function Conversation({
           if (row.id === id || !inTrash(row) || inTrash(s)) (isDraft(row) ? drafts : mail).push(row);
         }
         setError(null);
-        setItems({ mail, drafts });
+        setItems({ selectedId: id, mail, drafts });
         // Only the opening decides what starts expanded. A refresh never
         // changes read state or reopens anything the user collapsed.
         if (!opened.current) {
           opened.current = true;
-          const unread = rows.filter((r) => !r.flags.seen).map((r) => r.id);
+          const unread = rows.filter((r) => !r.flags.seen).map((r) => (r.id === id ? readerKey : r.id));
           if (unread.length > 0) setExpanded((previous) => new Set([...previous, ...unread]));
-          if (opening) markOpened(client, mail.slice(0, MAX_CONVERSATION), readOnlyKey);
+          const { selected } = useUI.getState();
+          if (opening && id === readerKey && selected.length === 1 && selected[0] === id)
+            markOpened(client, mail.slice(0, MAX_CONVERSATION), readOnlyKey);
         }
       } catch (err: unknown) {
         // Keep the last successful conversation on a transient reload failure.
@@ -333,21 +353,25 @@ function Conversation({
       clearTimeout(timer);
       off();
     };
-  }, [client, id, trashKey, draftsKey, readOnlyKey]);
+  }, [client, id, readerKey, trashKey, draftsKey, readOnlyKey]);
 
-  if (error) return <Empty text={error} />;
+  if (error) return hidden ? null : <Empty text={error} />;
   if (!items) return null;
-  const shown = showAll ? items.mail : items.mail.slice(0, MAX_CONVERSATION);
-  const collapsible = items.mail.length + items.drafts.length > 1;
+  const { selectedId, mail, drafts } = items;
+  const shown = showAll ? mail : mail.slice(0, MAX_CONVERSATION);
+  const collapsible = mail.length + drafts.length > 1;
   function renderMessage(s: MessageSummary, draft: boolean) {
-    const open = !collapsible || expanded.has(s.id);
+    // Use the stable reader key for the selected copy, including while an
+    // in-flight reload still displays the preceding copy.
+    const expansionId = s.id === selectedId ? readerKey : s.id;
+    const open = !collapsible || expanded.has(expansionId);
     const collapsed = (
       <CollapsedMessage
         key={s.id}
         summary={s}
         now={now}
         onExpand={() => {
-          setOpen(s.id, true);
+          setOpen(expansionId, true);
           if (!draft) markOpened(client, [s], readOnlyKey);
         }}
       />
@@ -376,7 +400,7 @@ function Conversation({
               collapsible
                 ? () => {
                     moreFrom.current.delete(s.id);
-                    setOpen(s.id, false);
+                    setOpen(expansionId, false);
                   }
                 : undefined
             }
@@ -388,15 +412,15 @@ function Conversation({
     );
   }
   return (
-    <div className="divide-y divide-separator">
-      {items.drafts.map((s) => renderMessage(s, true))}
+    <div hidden={hidden} className="divide-y divide-separator">
+      {drafts.map((s) => renderMessage(s, true))}
       {shown.map((s) => renderMessage(s, false))}
-      {shown.length < items.mail.length && (
+      {shown.length < mail.length && (
         <button
           type="button"
           className="w-full py-3 text-[12px] text-accent"
           onClick={() => setShowAll(true)}
-        >{`Show ${items.mail.length - shown.length} Earlier Messages`}</button>
+        >{`Show ${mail.length - shown.length} Earlier Messages`}</button>
       )}
     </div>
   );

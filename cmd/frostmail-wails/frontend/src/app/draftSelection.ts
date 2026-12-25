@@ -22,6 +22,18 @@ export function watchDraftSelection(client: Client, model: ViewModel | null): ()
     if (row) saved = row.flags.draft && row.draftMessageId ? row : undefined;
   };
 
+  const selectCopy = (before: MessageSummary, copy: MessageSummary | null) => {
+    const ui = useUI.getState();
+    const key = ui.draftReader?.selection === ui.selected ? ui.draftReader.key : before.id;
+    const selection = copy ? [copy.id] : [];
+    useUI.setState({
+      selected: selection,
+      anchor: copy?.id ?? null,
+      revealing: copy,
+      draftReader: { key, copyId: copy?.id ?? before.id, selection },
+    });
+  };
+
   const follow = (before: MessageSummary, copies: MessageSummary[]) => {
     if (pending !== before) return; // the user changed selection, or another lookup already followed it
     const copy = copies.find(
@@ -34,7 +46,7 @@ export function watchDraftSelection(client: Client, model: ViewModel | null): ()
     );
     if (!copy) return;
     // Pin the replacement until the view has caught up, as for a reveal.
-    useUI.setState({ selected: [copy.id], anchor: copy.id, revealing: copy });
+    selectCopy(before, copy);
   };
 
   const offUI = useUI.subscribe(remember);
@@ -51,7 +63,9 @@ export function watchDraftSelection(client: Client, model: ViewModel | null): ()
     useUI.getState().setRevealing(before);
     timer = setTimeout(() => {
       if (pending !== before) return;
-      useUI.getState().select([], null);
+      // The missing row is no longer selected, but keep its reader mounted
+      // out of sight in case the next sync delivers the new copy.
+      selectCopy(before, null);
       pending = before;
     }, 1000);
     // The new copy can also reach the store before the old one is removed.
@@ -76,7 +90,13 @@ export function watchDraftSelection(client: Client, model: ViewModel | null): ()
     offExpunged();
     offRPC();
     clearTimeout(timer);
-    if (pending && useUI.getState().selected.includes(pending.id)) useUI.getState().select([], null);
+    const ui = useUI.getState();
+    if (
+      pending &&
+      (ui.selected.includes(pending.id) ||
+        (ui.draftReader?.selection === ui.selected && ui.draftReader.copyId === pending.id))
+    )
+      ui.select([], null);
     pending = undefined;
   };
 }
