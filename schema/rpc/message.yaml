@@ -316,6 +316,7 @@ events:
     fields:
       - {name: accountId, type: int}
       - {name: ids, type: "[]int"}
+      - {name: arrived, type: "[]int", optional: true, doc: "Subset of ids newly received by incremental sync, not an initial sync, historical backfill, or a change to an existing message."}
   - name: removed
     doc: Messages no longer exist locally.
     durable: true

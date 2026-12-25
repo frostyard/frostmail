@@ -4,6 +4,7 @@ import {
   ErrorCode,
   type Event,
   type MessageSummary,
+  type ViewArrival,
   type ViewDelta,
   type ViewOp,
   type ViewQuery,
@@ -46,7 +47,7 @@ export class ViewModel {
   private version = 0;
   private closed = false;
   private early: ViewDelta[] = [];
-  private selectedThread: { id: number; thread: number; candidates: Set<number> } | null = null;
+  private selectedThread: { id: number; arrival?: ViewArrival } | null = null;
   private readonly listeners = new Set<(expunged: readonly number[]) => void>();
   private readonly unsubscribe: () => void;
 
@@ -77,18 +78,15 @@ export class ViewModel {
   /** Watch a single selected representative, not an explicitly revealed message. */
   watchSelection(id: number | undefined): void {
     if (this.selectedThread?.id === id) return;
-    const thread = this.query.threads && id !== undefined ? this.row(this.indexOf(id))?.threadId : undefined;
-    this.selectedThread = id !== undefined && thread ? { id, thread, candidates: new Set() } : null;
+    this.selectedThread = id !== undefined && this.query.threads ? { id } : null;
   }
 
-  /** A replacement ID, null while inserts are unresolved, or undefined if there is none. */
+  /** The arriving reply's ID, null while loading it, or undefined if there was no arrival. */
   replacementFor(id: number): number | null | undefined {
     const selection = this.selectedThread;
-    if (selection?.id !== id || selection.candidates.size === 0) return undefined;
-    for (const [i, row] of this.rows) {
-      if (row.threadId === selection.thread && selection.candidates.has(i)) return row.id;
-    }
-    return null;
+    if (selection?.id !== id || !selection.arrival) return undefined;
+    const { id: reply, index } = selection.arrival;
+    return this.row(index)?.id === reply ? reply : null;
   }
 
   /** ensure asks for rows [start, end) and remembers them as the visible window. */
@@ -153,7 +151,6 @@ export class ViewModel {
   private applyDelta(d: ViewDelta): void {
     this.generation++;
     const selection = this.selectedThread;
-    const track = d.ops.length > 0 && selection && (selection.candidates.size > 0 || this.indexOf(selection.id) >= 0);
     for (const op of d.ops) {
       const next = new Map<number, MessageSummary>();
       for (const [i, row] of this.rows) {
@@ -162,19 +159,14 @@ export class ViewModel {
       }
       this.rows = next;
     }
-    if (track) {
-      if (this.indexOf(selection.id) >= 0) selection.candidates.clear();
-      else {
-        for (const op of d.ops) {
-          const candidates = new Set<number>();
-          for (const i of selection.candidates) {
-            const at = shiftedIndex(i, op);
-            if (at >= 0) candidates.add(at);
-          }
-          // Only inserted rows can replace a vanished representative.
-          if (op.op === "insert") for (let i = op.at; i < op.at + op.count; i++) candidates.add(i);
-          selection.candidates = candidates;
-        }
+    if (selection) {
+      const previous = selection.arrival;
+      const arrival = d.arrivals?.find((r) => r.previousId === (previous?.id ?? selection.id));
+      if (arrival) selection.arrival = arrival;
+      else if (previous) {
+        let index = previous.index;
+        for (const op of d.ops) index = shiftedIndex(index, op);
+        selection.arrival = index < 0 ? undefined : { ...previous, index };
       }
     }
     if (d.rows?.length) this.replaceRows(d.rows);
@@ -189,11 +181,9 @@ export class ViewModel {
 
   private fetchSelectionPage(): void {
     const selection = this.selectedThread;
-    if (this.closed || !selection || this.replacementFor(selection.id) !== null) return;
-    const i = selection.candidates.values().next().value;
-    if (i === undefined) return;
-    const p = Math.floor(i / PAGE);
-    // Look even outside the visible window, one candidate page at a time.
+    if (this.closed || !selection?.arrival || this.replacementFor(selection.id) !== null) return;
+    const p = Math.floor(selection.arrival.index / PAGE);
+    // Fetch the proven replacement even outside the visible window.
     if (!this.loading.has(p)) void this.fetchPage(p);
   }
 
@@ -206,20 +196,13 @@ export class ViewModel {
       const rows = await this.range({ id, start: p * PAGE, end: (p + 1) * PAGE });
       if (this.closed || gen !== this.generation) return;
       this.loading.delete(p);
-      const selection = this.selectedThread;
       rows.forEach((r, i) => {
         // An expunged message can be missing before the structural delta.
         // Never compact a live range into that missing row's index.
-        const at = r.viewIndex ?? p * PAGE + i;
-        this.rows.set(at, r);
-        if (selection?.id === r.id) selection.candidates.clear();
-        else if (selection && r.threadId !== selection.thread) selection.candidates.delete(at);
+        this.rows.set(r.viewIndex ?? p * PAGE + i, r);
       });
       this.evict();
       this.notify();
-      // A short reply leaves a hole to be resolved by the next delta, not
-      // by repeatedly requesting the same page or selecting a neighbour.
-      if (rows.length === Math.min(PAGE, this.total - p * PAGE)) this.fetchSelectionPage();
     } catch {
       if (gen === this.generation) this.loading.delete(p);
     }
@@ -279,8 +262,7 @@ export class ViewModel {
     for (const [i, row] of this.rows) {
       // Keep the selected representative and its replacement even if the
       // reply landed in an offscreen page.
-      if (selection && (row.id === selection.id || (selection.candidates.has(i) && row.threadId === selection.thread)))
-        continue;
+      if (row.id === selection?.id || row.id === selection?.arrival?.id) continue;
       if (i < lo || i >= hi) this.rows.delete(i);
     }
   }

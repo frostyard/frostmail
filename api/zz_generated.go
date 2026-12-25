@@ -3688,6 +3688,9 @@ func (MessageAnnounced) Durable() bool { return false }
 type MessageChanged struct {
 	AccountID int64   `json:"accountId"`
 	IDs       []int64 `json:"ids"`
+	// Subset of ids newly received by incremental sync, not an initial sync,
+	// historical backfill, or a change to an existing message.
+	Arrived []int64 `json:"arrived,omitzero"`
 }
 
 // EventName is the wire name of MessageChanged.
@@ -5973,6 +5976,15 @@ type ViewOp struct {
 	Count int64      `json:"count"`
 }
 
+// ViewArrival: A new arrival displaced a conversation's previous
+// representative, which still meets the view's filters.
+type ViewArrival struct {
+	PreviousID int64 `json:"previousId"`
+	ID         int64 `json:"id"`
+	// The new representative's index after the delta's ops.
+	Index int64 `json:"index"`
+}
+
 // ViewOpenParams holds the params of view.open.
 type ViewOpenParams struct {
 	Query ViewQuery `json:"query"`
@@ -6095,6 +6107,9 @@ type ViewDelta struct {
 	Rows []MessageSummary `json:"rows,omitzero"`
 	// IDs removed from this view because the messages no longer exist.
 	Expunged []int64 `json:"expunged,omitzero"`
+	// Conversation representatives replaced by arrivals, not by moves or filter
+	// changes.
+	Arrivals []ViewArrival `json:"arrivals,omitzero"`
 }
 
 // EventName is the wire name of ViewDelta.

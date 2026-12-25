@@ -183,7 +183,7 @@ describe("ViewModel ordering", () => {
     await settle();
     vm.watchSelection(2);
 
-    const moveRepresentative = (at: number) =>
+    const moveRepresentative = (at: number, arrivals?: { previousId: number; id: number; index: number }[]) =>
       t.send({
         event: "view.delta",
         data: {
@@ -193,6 +193,7 @@ describe("ViewModel ordering", () => {
             { op: "remove", at, count: 1 },
             { op: "insert", at: 201, count: 1 },
           ],
+          arrivals,
         },
       });
     const fillVisible = () => {
@@ -200,7 +201,7 @@ describe("ViewModel ordering", () => {
       expect(page.params).toMatchObject({ start: 0 });
       page.resolve([...firstPage.slice(0, 1), ...firstPage.slice(2), row(101)]);
     };
-    moveRepresentative(1);
+    moveRepresentative(1, [{ previousId: 2, id: 206, index: 201 }]);
     expect(vm.replacementFor(2)).toBeNull();
     fillVisible();
     const stale = t.take("view.range");
@@ -208,7 +209,7 @@ describe("ViewModel ordering", () => {
     await settle();
     expect(vm.replacementFor(2)).toBeNull();
 
-    moveRepresentative(201);
+    moveRepresentative(201, [{ previousId: 206, id: 207, index: 201 }]);
     stale.resolve([{ ...row(206), threadId: 2, viewIndex: 201 }]);
     await settle();
     expect(vm.replacementFor(2)).toBeNull();
@@ -219,13 +220,11 @@ describe("ViewModel ordering", () => {
     await settle();
     expect(vm.replacementFor(2)).toBe(207);
 
-    // A true departure with an unrelated insert still permits the fallback.
+    // No arrival: a departure must not page in an older representative.
     vm.watchSelection(207);
     moveRepresentative(201);
-    expect(vm.replacementFor(207)).toBeNull();
-    t.take("view.range").resolve(tail.map((r) => (r.id === 207 ? { ...r, id: 208, threadId: 208 } : r)));
-    await settle();
     expect(vm.replacementFor(207)).toBeUndefined();
+    expect(t.pending).toEqual([]);
     vm.close();
   });
 

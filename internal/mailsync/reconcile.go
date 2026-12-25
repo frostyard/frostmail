@@ -89,13 +89,17 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 	slices.Reverse(added)
 	total := len(added)
 	created := 0
+	var arrivalUID uint32
+	if ok && mb.Role != api.MailboxRoleSent && mb.Role != api.MailboxRoleDrafts {
+		arrivalUID = st.UIDNext
+	}
 	for start := 0; start < len(added); start += a.m.cfg.Chunk {
 		chunk := added[start:min(start+a.m.cfg.Chunk, len(added))]
 		headers, err := cmd.FetchHeaders(ctx, chunk)
 		if err != nil {
 			return 0, err
 		}
-		ids, err := a.insert(ctx, mb, headers, ok && !a.acct.ReadOnly)
+		ids, err := a.insert(ctx, mb, headers, ok && !a.acct.ReadOnly, arrivalUID)
 		if err != nil {
 			return 0, err
 		}
@@ -186,7 +190,7 @@ func diffUIDs(local, server []uint32) (added, gone, kept []uint32) {
 
 // insert stores new headers, threads and indexes them, emits the batch,
 // and returns the messages it created.
-func (a *actor) insert(ctx context.Context, mb store.Mailbox, headers []store.MessageHeader, waiting bool) ([]int64, error) {
+func (a *actor) insert(ctx context.Context, mb store.Mailbox, headers []store.MessageHeader, waiting bool, arrivalUID uint32) ([]int64, error) {
 	if len(headers) == 0 {
 		return nil, nil
 	}
@@ -197,12 +201,18 @@ func (a *actor) insert(ctx context.Context, mb store.Mailbox, headers []store.Me
 			return err
 		}
 		created = ids
-		if _, err := tx.AssignThreads(ctx, a.acct.ID, ids); err != nil {
-			return err
-		}
 		// Index the messages this insert created, and skip the headers that
 		// were already stored.
-		if err := indexCreated(ctx, tx, mb.ID, headers, ids); err != nil {
+		arrived, err := indexCreated(ctx, tx, mb.ID, headers, ids, arrivalUID)
+		if err != nil {
+			return err
+		}
+		// Check before threading adds these Message-IDs to the known set.
+		arrived, err = tx.NewIMAPIdentities(ctx, arrived)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.AssignThreads(ctx, a.acct.ID, ids); err != nil {
 			return err
 		}
 		if waiting {
@@ -211,7 +221,7 @@ func (a *actor) insert(ctx context.Context, mb store.Mailbox, headers []store.Me
 				return err
 			}
 		}
-		if err := tx.Emit(ctx, api.MessageChanged{AccountID: a.acct.ID, IDs: ids}); err != nil {
+		if err := tx.Emit(ctx, api.MessageChanged{AccountID: a.acct.ID, IDs: ids, Arrived: arrived}); err != nil {
 			return err
 		}
 		return tx.Emit(ctx, api.MailboxChanged{ID: mb.ID, AccountID: a.acct.ID})
@@ -226,8 +236,10 @@ func (a *actor) insert(ctx context.Context, mb store.Mailbox, headers []store.Me
 //
 // Every header's UID must hold a message, also when the batch created none:
 // a Gmail batch that only moved stored messages is checked too, and 2
-// headers that move 1 message leave the first UID with none.
-func indexCreated(ctx context.Context, tx *store.Tx, mailboxID int64, headers []store.MessageHeader, created []int64) error {
+// headers that move 1 message leave the first UID with none. Return the
+// newly created IDs beyond the previous UID frontier, never a backfill.
+// A zero frontier means no arrivals (initial sync or UIDVALIDITY reset).
+func indexCreated(ctx context.Context, tx *store.Tx, mailboxID int64, headers []store.MessageHeader, created []int64, arrivalUID uint32) ([]int64, error) {
 	isNew := make(map[int64]bool, len(created))
 	for _, id := range created {
 		isNew[id] = true
@@ -238,20 +250,24 @@ func indexCreated(ctx context.Context, tx *store.Tx, mailboxID int64, headers []
 	}
 	at, err := tx.MessagesAtUIDs(ctx, mailboxID, uids)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	var arrived []int64
 	for _, h := range headers {
 		id, ok := at[h.UID]
 		if !ok {
-			return fmt.Errorf("index uid %d of mailbox %d: %w", h.UID, mailboxID, store.ErrNotFound)
+			return nil, fmt.Errorf("index uid %d of mailbox %d: %w", h.UID, mailboxID, store.ErrNotFound)
 		}
 		if isNew[id] {
 			if err := tx.IndexMessage(ctx, id, store.SearchDocFor(h)); err != nil {
-				return err
+				return nil, err
+			}
+			if arrivalUID != 0 && h.UID >= arrivalUID && !h.Flags.Draft && !slices.Contains(h.Labels, `\Sent`) {
+				arrived = append(arrived, id)
 			}
 		}
 	}
-	return nil
+	return arrived, nil
 }
 
 // remove deletes local copies of UIDs the server no longer has.
