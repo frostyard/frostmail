@@ -127,6 +127,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dirty = useRef(false);
   const closing = useRef(false);
+  const closeAnswer = useRef<Promise<boolean> | null>(null);
   const pendingChanges = useRef(new Set<Promise<void>>());
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
@@ -382,40 +383,60 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   }, [isEmpty, client, id]);
 
   const close = useCallback(
-    async (quitting = false): Promise<boolean> => {
-      if (closing.current) return false;
+    (quitting = false): Promise<boolean> => {
+      // Wails broadcasts every Quit event to every editor. Another Quit
+      // shares the running close's answer; during Send or Delete, ask only
+      // whether maild holds the latest edits, as when no close is running.
+      if (closing.current) return quitting ? (closeAnswer.current ?? saved()) : Promise.resolve(false);
       closing.current = true;
       setClosingWindow(true);
-      try {
+      const settleDraft = async () => {
         // The recipient fields commit typed text on blur, even on a keyboard
         // or native close that didn't click away from the field first.
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         while (pendingChanges.current.size > 0) await Promise.all(pendingChanges.current);
         if (props.fresh && !touched.current) {
           await discardDraft(client, id);
-          // During Quit, close a successfully discarded window too: another
-          // editor can still refuse to quit, and this draft no longer exists.
-          await closeWindow();
+          return "discarded";
+        }
+        return (await saved()) ? "saved" : "unsaved";
+      };
+      const settled = settleDraft();
+      const finish = async () => {
+        try {
+          const result = await settled;
+          if (result === "unsaved") {
+            if (quitting) return false;
+            // Closing would lose what maild did not take: the user says so first.
+            const text = "The latest changes to this draft were not saved. Close the window and lose them?";
+            const lose = isDesktop()
+              ? await ask(text, { title: "Close Without Saving?", kind: "warning", okLabel: "Close" })
+              : window.confirm(text);
+            if (!lose) return false;
+          }
+          // Close a discarded window even during Quit: another editor can
+          // still refuse to quit, and this draft no longer exists.
+          if (!quitting || result === "discarded") await closeWindow();
           return true;
+        } catch (err) {
+          setError(message(err));
+          return false;
         }
-        if (!(await saved())) {
-          if (quitting) return false;
-          // Closing would lose what maild did not take: the user says so first.
-          const text = "The latest changes to this draft were not saved. Close the window and lose them?";
-          const lose = isDesktop()
-            ? await ask(text, { title: "Close Without Saving?", kind: "warning", okLabel: "Close" })
-            : window.confirm(text);
-          if (!lose) return false;
-        }
-        if (!quitting) await closeWindow();
-        return true;
-      } catch (err) {
-        setError(message(err));
-        return false;
-      } finally {
+      };
+      const finished = finish().finally(() => {
+        closeAnswer.current = null;
         closing.current = false;
         setClosingWindow(false);
-      }
+      });
+      // During a manual Close, report the save result without waiting for
+      // the "Close Without Saving?" choice. Quit cannot make that choice.
+      closeAnswer.current = quitting
+        ? finished
+        : settled.then(
+            (result) => result !== "unsaved",
+            () => false,
+          );
+      return finished;
     },
     [props.fresh, client, id, saved, touched],
   );

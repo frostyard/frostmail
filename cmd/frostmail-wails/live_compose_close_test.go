@@ -5,6 +5,8 @@ package main
 import (
 	"context"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
 	"net"
 	"os"
 	"sync"
@@ -25,20 +27,30 @@ import (
 type closeDraftRPC struct {
 	alreadyGone bool
 	deleting    func(context.Context)
+	updating    func(context.Context)
 	updates     atomic.Int32
 	deletes     atomic.Int32
 }
 
-func (r *closeDraftRPC) Dispatch(ctx context.Context, method string, _ jsontext.Value) (any, error) {
+func (r *closeDraftRPC) Dispatch(ctx context.Context, method string, params jsontext.Value) (any, error) {
 	switch method {
 	case "rpc.hello", "events.subscribe":
 		return struct{}{}, nil
 	case "draft.get":
-		return api.Draft{ID: 1, AccountID: 1, Kind: api.DraftKindReply, Attachments: []api.DraftAttachment{},
+		var p struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return api.Draft{ID: p.ID, AccountID: 1, Kind: api.DraftKindReply, Attachments: []api.DraftAttachment{},
 			Content: api.DraftContent{IdentityID: 1, Subject: "Re: Plans", HTML: "<p><br></p><blockquote><p>Saturday?</p></blockquote>",
 				To: []api.Address{{Name: "Ann", Address: "ann@example.test"}}, Cc: []api.Address{}, Bcc: []api.Address{}}}, nil
 	case "draft.update":
 		r.updates.Add(1)
+		if r.updating != nil {
+			r.updating(ctx)
+		}
 		return struct{}{}, nil
 	case "draft.delete":
 		r.deletes.Add(1)
@@ -80,6 +92,12 @@ func testNativeCloseOfUntouchedReply(t *testing.T, alreadyGone bool) {
 
 func openLiveCompose(t *testing.T, rpc *closeDraftRPC) application.Window {
 	t.Helper()
+	serveLiveCompose(t, rpc)
+	return openLiveReply(t, 1)
+}
+
+func serveLiveCompose(t *testing.T, rpc *closeDraftRPC) {
+	t.Helper()
 	ready(t)
 	server := jsonrpc.NewServer[api.ErrorCode](jsonrpc.ServerOptions{})
 	srv := rpctest.Serve(t, func(ctx context.Context, ln net.Listener) error { return server.Serve(ctx, ln, rpc, nil) })
@@ -88,8 +106,11 @@ func openLiveCompose(t *testing.T, rpc *closeDraftRPC) application.Window {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(socket) })
+}
 
-	const name = "compose-1"
+func openLiveReply(t *testing.T, id int64) application.Window {
+	t.Helper()
+	name := fmt.Sprintf("compose-%d", id)
 	watching := make(chan struct{}, 1)
 	off := live.app.Event.On(eventComposeCloseState, func(e *application.CustomEvent) {
 		if e.Sender == name && e.Data == "watch" {
@@ -100,7 +121,7 @@ func openLiveCompose(t *testing.T, rpc *closeDraftRPC) application.Window {
 		}
 	})
 	defer off()
-	if err := live.host.openCompose(1, true, nil); err != nil {
+	if err := live.host.openCompose(id, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	w, ok := live.host.window(name)
@@ -220,4 +241,84 @@ func liveNativeClosing(t *testing.T, w application.Window) <-chan struct{} {
 	t.Cleanup(unlisten)
 
 	return closed
+}
+
+func TestQuitBroadcastWithTwoComposeWindows(t *testing.T) {
+	release := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	rpc := &closeDraftRPC{updating: func(ctx context.Context) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+		}
+	}}
+	serveLiveCompose(t, rpc)
+	t.Cleanup(unblock)
+	windows := []application.Window{openLiveReply(t, 1), openLiveReply(t, 2)}
+	t.Cleanup(func() {
+		unblock()
+		for _, w := range windows {
+			w.Close()
+		}
+		// Close is asynchronous; don't leave windows for the next live test
+		// to count or target with xdotool.
+		waitFor(t, "both compose windows to leave Wails", func() bool {
+			for _, w := range windows {
+				if _, open := live.app.Window.GetByName(w.Name()); open {
+					return false
+				}
+			}
+			return true
+		})
+	})
+	for _, w := range windows {
+		// Capture QuitSaved calls at the runtime binding boundary so we can
+		// observe every reply without ending the shared GTK test process.
+		if got := askIn(t, w, `window.liveQuit = { events: 0, answers: [] };
+			const dispatch = window._wails.dispatchWailsEvent;
+			window._wails.dispatchWailsEvent = (event) => {
+				if (event.name === 'frostmail:quitting') window.liveQuit.events++;
+				dispatch(event);
+			};
+			const fetchRuntime = window.fetch;
+			window.fetch = (url, init) => {
+				const args = typeof init?.body === 'string' ? JSON.parse(init.body).args : undefined;
+				if (args?.methodName !== 'main.Shell.QuitSaved') return fetchRuntime(url, init);
+				window.liveQuit.answers.push(args.args[0]);
+				return Promise.resolve(Response.json(null));
+			};
+			const subject = document.querySelector('[aria-label="Subject"]');
+			subject.focus();
+			subject.select();
+			return document.execCommand('insertText', false, 'Edited before Quit');`); got != "true" {
+			t.Fatalf("could not edit %s: %s", w.Name(), got)
+		}
+	}
+	// This is how host.quit sends the event: every editor gets both emits.
+	for _, w := range windows {
+		w.EmitEvent(eventQuitting)
+	}
+	waitFor(t, "both edited drafts to reach maild", func() bool { return rpc.updates.Load() >= 2 })
+	for _, w := range windows {
+		got := askIn(t, w, `while (window.liveQuit.events < 2) {
+			await new Promise(resolve => requestAnimationFrame(resolve));
+		}
+		return window.liveQuit;`)
+		if got != `{"events":2,"answers":[]}` {
+			t.Errorf("%s answered Quit before maild saved its draft: %s", w.Name(), got)
+		}
+	}
+	unblock()
+	for _, w := range windows {
+		got := askIn(t, w, `while (window.liveQuit.answers.length < 2) {
+			await new Promise(resolve => requestAnimationFrame(resolve));
+		}
+		return window.liveQuit.answers;`)
+		if got != `[true,true]` {
+			t.Errorf("%s did not give both events the successful save result: %s", w.Name(), got)
+		}
+	}
+	if updates, deletes := rpc.updates.Load(), rpc.deletes.Load(); updates != 2 || deletes != 0 {
+		t.Errorf("Quit performed updates=%d deletes=%d; want one save per window and no deletes", updates, deletes)
+	}
 }
