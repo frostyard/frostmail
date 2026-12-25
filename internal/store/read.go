@@ -24,7 +24,7 @@ type ViewFilter struct {
 	Unread    *bool // true: unseen only; false: seen only
 	Flagged   *bool
 	Role      string // a mailbox role (api.MailboxRole), in any account
-	Threads   bool   // one row per thread: its newest matching message
+	Threads   bool   // one row per thread: its newest matching non-draft
 	// Keep lists messages that match even when Unread does not: the rows of
 	// an open view, which stay when they are read (or marked unread).
 	Keep []int64
@@ -82,6 +82,15 @@ func orderOf(f ViewFilter) string {
 // appended messages with one arrival time still list them by sent date.
 const viewOrder = `m.list_date DESC, COALESCE(m.date_hdr, '') DESC, m.id DESC`
 
+// draftLocation tests the Drafts role as well as the stored IMAP Draft flag:
+// some servers identify drafts only by mailbox membership.
+const draftLocation = ` OR EXISTS (SELECT 1 FROM message_mailbox dm JOIN mailboxes db ON db.id = dm.mailbox_id
+	WHERE db.role = 'drafts' AND dm.message_id = `
+
+const viewDraft = `(m.draft = 1` + draftLocation + `m.id))`
+const summaryDraft = `(messages.draft = 1` + draftLocation + `messages.id))`
+const rowDraft = `(r.draft = 1` + draftLocation + `r.id))`
+
 // ViewIDs returns the IDs of the messages matching f in viewOrder. Deleted messages never match; every other
 // condition is added only for the filter fields that are set. The
 // mailbox filter uses EXISTS, not a JOIN, so a message in several
@@ -89,9 +98,8 @@ const viewOrder = `m.list_date DESC, COALESCE(m.date_hdr, '') DESC, m.id DESC`
 // messages_fts; dates bound the arrival (internal) date. Role, and any of
 // Roles, keep only messages in a mailbox of that role, in any account.
 // Keep's messages pass the Unread condition but every other.
-// Threads keeps one row per thread: its newest message among those that
-// match every other condition, a message with no thread being its own
-// thread. The result keeps the view's order.
+// Threads keeps a thread's newest matching non-draft message. Drafts and
+// unthreaded messages each keep a row of their own, in the view's order.
 func (d *DB) ViewIDs(ctx context.Context, f ViewFilter) ([]int64, error) {
 	where, args, err := d.viewWhere(ctx, f)
 	if err != nil {
@@ -99,9 +107,9 @@ func (d *DB) ViewIDs(ctx context.Context, f ViewFilter) ([]int64, error) {
 	}
 	query := `SELECT m.id FROM messages m WHERE ` + where + ` ORDER BY ` + orderOf(f)
 	if f.Threads {
-		// A thread's row is its newest message; threads go in the order of
-		// their rows.
-		query = `SELECT t.id FROM (SELECT m.id AS id, ROW_NUMBER() OVER (PARTITION BY COALESCE(m.thread_id, -m.id)` +
+		// A draft never replaces or changes the order of a conversation row.
+		query = `SELECT t.id FROM (SELECT m.id AS id, ROW_NUMBER() OVER (PARTITION BY
+			CASE WHEN ` + viewDraft + ` THEN -m.id ELSE COALESCE(m.thread_id, -m.id) END` +
 			` ORDER BY ` + viewOrder + `) AS rn FROM messages m WHERE ` + where + `) t` +
 			` JOIN messages m ON m.id = t.id WHERE t.rn = 1 ORDER BY ` + orderOf(f)
 	}
@@ -290,8 +298,9 @@ func (d *DB) MissingMessageIDs(ctx context.Context, ids []int64) ([]int64, error
 		WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = i.value) ORDER BY i.key`, string(in))
 }
 
-// ThreadUnread counts unread messages in each row's conversation within f's
-// scope, ignoring its unread condition. Missing message IDs are omitted.
+// ThreadUnread counts unread non-drafts in each row's conversation within f's
+// scope, ignoring its unread condition. Draft rows have no conversation unread
+// count. Missing message IDs are omitted.
 func (d *DB) ThreadUnread(ctx context.Context, f ViewFilter, ids []int64) (map[int64]int64, error) {
 	out := make(map[int64]int64, len(ids))
 	if len(ids) == 0 {
@@ -307,9 +316,9 @@ func (d *DB) ThreadUnread(ctx context.Context, f ViewFilter, ids []int64) (map[i
 		return nil, fmt.Errorf("thread unread: %w", err)
 	}
 	bind := append(append(append([]any(nil), args...), args...), string(in))
-	rows, err := d.db.QueryContext(ctx, `SELECT r.id, CASE WHEN r.thread_id IS NULL THEN
+	rows, err := d.db.QueryContext(ctx, `SELECT r.id, CASE WHEN `+rowDraft+` THEN 0 WHEN r.thread_id IS NULL THEN
 		(SELECT COUNT(*) FROM messages m WHERE m.id = r.id AND m.seen = 0 AND `+where+`)
-		ELSE (SELECT COUNT(*) FROM messages m WHERE m.thread_id = r.thread_id AND m.seen = 0 AND `+where+`)
+		ELSE (SELECT COUNT(*) FROM messages m WHERE m.thread_id = r.thread_id AND m.seen = 0 AND NOT `+viewDraft+` AND `+where+`)
 		END FROM messages r WHERE r.id IN (SELECT value FROM json_each(?))`, bind...)
 	if err != nil {
 		return nil, fmt.Errorf("thread unread: %w", err)
@@ -341,7 +350,7 @@ type Summary struct {
 	Flags          Flags
 	HasAttachments bool
 	Size           int64
-	ThreadCount    int64     // messages in the thread; 1 for a message alone
+	ThreadCount    int64     // non-drafts in the thread; 1 for a standalone row
 	RemindAt       time.Time // a pending Remind Me reminder; zero for none
 	Muted          bool      // the conversation is muted (ADR-0028)
 }
@@ -396,15 +405,17 @@ type Location struct {
 }
 
 // summaryCols are the columns scanSummary reads, in order. The last three
-// are the message's thread size, at least 1 (the thread's msg_count, or 1
-// when the message has no thread or the count has not caught up), its
+// are the number of non-draft messages in the thread (at least 1; a draft
+// itself is a standalone row), its
 // pending reminder's time or NULL, and whether its thread is muted. It is
 // written against the unaliased messages table, as every query using it
 // does.
 const summaryCols = `id, account_id, thread_id, subject, from_name, from_addr,
 	date_hdr, internal_date, preview, has_attachments, size,
-	seen, flagged, answered, forwarded, draft, deleted, flag_color, keywords_json,
-	MAX(1, COALESCE((SELECT t.msg_count FROM threads t WHERE t.id = messages.thread_id), 1)),
+	seen, flagged, answered, forwarded, ` + summaryDraft + `, deleted, flag_color, keywords_json,
+	CASE WHEN thread_id IS NULL OR ` + summaryDraft + ` THEN 1
+	ELSE MAX(1, (SELECT COUNT(*) FROM messages m WHERE m.thread_id = messages.thread_id
+		AND m.deleted = 0 AND NOT ` + viewDraft + `)) END,
 	(SELECT r.remind_at FROM message_reminders r WHERE r.message_id = messages.id),
 	COALESCE((SELECT t.muted FROM threads t WHERE t.id = messages.thread_id), 0)`
 

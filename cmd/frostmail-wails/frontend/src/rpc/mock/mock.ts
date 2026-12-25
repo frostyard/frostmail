@@ -984,15 +984,23 @@ export class MockTransport implements Transport {
     const counts = new Map<number, number>();
     for (const id of this.viewIds({ ...query, threads: false, unread: undefined })) {
       const row = this.find(id).summary;
-      if (row.flags.seen) continue;
-      const key = row.threadId || -row.id;
+      if (row.flags.seen || this.isDraft(row)) continue;
+      const key = this.viewThreadKey(row);
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     return counts;
   }
 
   private countFor(row: MessageSummary, counts?: Map<number, number>): number | undefined {
-    return counts && (counts.get(row.threadId || -row.id) ?? 0);
+    return counts && (counts.get(this.viewThreadKey(row)) ?? 0);
+  }
+
+  private isDraft(row: MessageSummary): boolean {
+    return row.flags.draft || row.mailboxIds.some((id) => this.mailboxes.find((mb) => mb.id === id)?.role === "drafts");
+  }
+
+  private viewThreadKey(row: MessageSummary): number {
+    return this.isDraft(row) ? -row.id : row.threadId || -row.id;
   }
 
   /** viewIds lists a query's rows; keep's pass the unread condition (rows
@@ -1022,7 +1030,7 @@ export class MockTransport implements Transport {
     if (q.threads) {
       const seen = new Set<number>();
       rows = rows.filter((s) => {
-        const key = s.threadId || -s.id;
+        const key = this.viewThreadKey(s);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;

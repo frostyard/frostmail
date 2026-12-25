@@ -3009,7 +3009,8 @@ type Flags struct {
 	Flagged   bool `json:"flagged"`
 	Answered  bool `json:"answered"`
 	Forwarded bool `json:"forwarded"`
-	Draft     bool `json:"draft"`
+	// The message has the Draft flag or is in a Drafts mailbox.
+	Draft bool `json:"draft"`
 	// 0 for none, 1-7 for Mail.app's flag colors (stored as $MailFlagBit0-2).
 	FlagColor int64 `json:"flagColor"`
 }
@@ -3032,7 +3033,8 @@ type MessageSummary struct {
 	HasAttachments bool   `json:"hasAttachments"`
 	// Size in bytes on the server.
 	Size int64 `json:"size"`
-	// Messages in the thread across every mailbox; 1 for a message alone.
+	// Non-draft messages in the thread across every mailbox; 1 for a draft or a
+	// message alone.
 	ThreadCount int64 `json:"threadCount"`
 	// When a pending Remind Me reminder brings the message back.
 	RemindAt *time.Time `json:"remindAt,omitzero"`

@@ -14,6 +14,7 @@ import { useClient } from "../data/session";
 import { useMail, useUI } from "../data/stores";
 import { TimeSheet } from "../features/later/TimeSheet";
 import { CollapsedMessage } from "../features/reader/CollapsedMessage";
+import { ConversationDraft } from "../features/reader/ConversationDraft";
 import { FindBar } from "../features/reader/FindBar";
 import { type Answer, InvitationCard, invitationPart } from "../features/reader/InvitationCard";
 import { MessageFrame } from "../features/reader/MessageFrame";
@@ -185,7 +186,15 @@ function Conversation({
       .map((a) => a.id)
       .join(","),
   );
-  const [items, setItems] = useState<MessageSummary[] | null>(null);
+  // Older daemons may report a copy without the Draft flag. Match the
+  // Drafts mailbox too, as the list does when opening a saved draft.
+  const draftsKey = useMail((s) =>
+    s.mailboxes
+      .filter((mb) => mb.role === "drafts")
+      .map((mb) => mb.id)
+      .join(","),
+  );
+  const [items, setItems] = useState<{ mail: MessageSummary[]; drafts: MessageSummary[] } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { now } = useCalendarFrame();
@@ -227,17 +236,23 @@ function Conversation({
       const inTrash = (r: MessageSummary) => r.mailboxIds.some((mb) => trash.has(mb));
       rows = rows.filter((r) => r.id === id || !inTrash(r) || inTrash(s)).reverse();
       if (cancelled) return;
-      setItems(rows);
+      const draftMailboxes = new Set(draftsKey === "" ? [] : draftsKey.split(",").map(Number));
+      const mail: MessageSummary[] = [];
+      const drafts: MessageSummary[] = [];
+      for (const row of rows) {
+        (row.flags.draft || row.mailboxIds.some((mb) => draftMailboxes.has(mb)) ? drafts : mail).push(row);
+      }
+      setItems({ mail, drafts });
       // Only the first load decides what opens expanded: a reload (Trash or
       // a read-only account changed) keeps what the user expanded or collapsed.
       if (!opened.current) {
         opened.current = true;
-        const unread = rows.filter((r) => !r.flags.seen).map((r) => r.id);
+        const unread = mail.filter((r) => !r.flags.seen).map((r) => r.id);
         if (unread.length > 0) setExpanded((previous) => new Set([...previous, ...unread]));
       }
       // What the reader shows is read (docs/specs/ui.md, Behavior).
       const readOnly = new Set(readOnlyKey === "" ? [] : readOnlyKey.split(",").map(Number));
-      const unseen = rows
+      const unseen = mail
         .slice(0, MAX_CONVERSATION)
         .filter((r) => !r.flags.seen && !readOnly.has(r.accountId))
         .map((r) => r.id);
@@ -248,15 +263,18 @@ function Conversation({
     return () => {
       cancelled = true;
     };
-  }, [client, id, trashKey, readOnlyKey]);
+  }, [client, id, trashKey, readOnlyKey, draftsKey]);
 
   if (error) return <Empty text={error} />;
   if (!items) return null;
-  const shown = showAll ? items : items.slice(0, MAX_CONVERSATION);
+  const shown = showAll ? items.mail : items.mail.slice(0, MAX_CONVERSATION);
   // A conversation of 1 message shows it expanded, with no collapse.
-  const collapsible = items.length > 1;
+  const collapsible = items.mail.length > 1;
   return (
     <div className="divide-y divide-separator">
+      {items.drafts.map((s) => (
+        <ConversationDraft key={s.id} summary={s} />
+      ))}
       {shown.map((s) =>
         !collapsible || expanded.has(s.id) ? (
           <ConversationMessage
@@ -279,12 +297,12 @@ function Conversation({
           <CollapsedMessage key={s.id} summary={s} now={now} onExpand={() => setOpen(s.id, true)} />
         ),
       )}
-      {shown.length < items.length && (
+      {shown.length < items.mail.length && (
         <button
           type="button"
           className="w-full py-3 text-[12px] text-accent"
           onClick={() => setShowAll(true)}
-        >{`Show ${items.length - shown.length} Earlier Messages`}</button>
+        >{`Show ${items.mail.length - shown.length} Earlier Messages`}</button>
       )}
     </div>
   );

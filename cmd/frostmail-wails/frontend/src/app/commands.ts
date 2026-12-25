@@ -61,13 +61,14 @@ export async function markRead(
     await undoableFlags(client, ids, { seen });
     return;
   }
-  const threads = [...new Set(rows.map((row) => row.threadId).filter((id) => id !== 0))];
-  const threaded = new Set(rows.filter((row) => row.threadId !== 0).map((row) => row.id));
+  const mail = rows.filter((row) => !row.flags.draft && row.threadId !== 0);
+  const threads = [...new Set(mail.map((row) => row.threadId))];
+  const threaded = new Set(mail.map((row) => row.id));
   const unread = new Set(ids.filter((id) => !threaded.has(id)));
   // Bound the parallel lookups when the user selects many conversations.
   for (let i = 0; i < threads.length; i += 10) {
     const members = await Promise.all(threads.slice(i, i + 10).map((id) => client.thread.messages({ id })));
-    for (const row of members.flat()) if (!row.flags.seen) unread.add(row.id);
+    for (const row of members.flat()) if (!row.flags.draft && !row.flags.seen) unread.add(row.id);
   }
   await undoableFlags(client, [...unread], { seen: true });
 }

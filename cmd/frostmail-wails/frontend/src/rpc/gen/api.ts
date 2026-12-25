@@ -1659,6 +1659,7 @@ export interface Flags {
   flagged: boolean;
   answered: boolean;
   forwarded: boolean;
+  /** The message has the Draft flag or is in a Drafts mailbox. */
   draft: boolean;
   /**
    * 0 for none, 1-7 for Mail.app's flag colors (stored as $MailFlagBit0-2).
@@ -1686,7 +1687,10 @@ export interface MessageSummary {
   hasAttachments: boolean;
   /** Size in bytes on the server. */
   size: number;
-  /** Messages in the thread across every mailbox; 1 for a message alone. */
+  /**
+   * Non-draft messages in the thread across every mailbox; 1 for a draft or a
+   * message alone.
+   */
   threadCount: number;
   /** When a pending Remind Me reminder brings the message back. */
   remindAt?: string /* RFC 3339 */;

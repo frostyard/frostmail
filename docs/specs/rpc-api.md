@@ -1802,7 +1802,7 @@ The flags clients show and change.
 | `flagged` | `bool` |  |
 | `answered` | `bool` |  |
 | `forwarded` | `bool` |  |
-| `draft` | `bool` |  |
+| `draft` | `bool` | The message has the Draft flag or is in a Drafts mailbox. |
 | `flagColor` | `int` | 0 for none, 1-7 for Mail.app's flag colors (stored as $MailFlagBit0-2). |
 
 ### Type `MessageSummary`
@@ -1822,7 +1822,7 @@ A row of a message list.
 | `flags` | `Flags` |  |
 | `hasAttachments` | `bool` |  |
 | `size` | `int` | Size in bytes on the server. |
-| `threadCount` | `int` | Messages in the thread across every mailbox; 1 for a message alone. |
+| `threadCount` | `int` | Non-draft messages in the thread across every mailbox; 1 for a draft or a message alone. |
 | `remindAt` | `time` (optional) | When a pending Remind Me reminder brings the message back. |
 | `muted` | `bool` (optional) | Present and true when the message's conversation is muted (ADR-0028). |
 | `threadUnread` | `int` (optional) | In a threaded view row: the unread messages of the row's conversation within the view's scope, the view's unread condition aside (0 when none). Absent elsewhere, as in message.summaries. |

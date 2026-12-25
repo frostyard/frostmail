@@ -352,7 +352,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Line 2:** subject 13/400 truncated ("(No Subject)" in
   `--text-tertiary` when empty). In conversation mode with `threadCount > 1`,
   a badge at the right: 16 high, 5px horizontal padding, 8px radius, 10/600
-  `--badge-text` on `--badge-bg`, showing the count.
+  `--badge-text` on `--badge-bg`, showing the count of non-draft messages.
+  A saved draft has its own row even in conversation mode. It reads
+  “Draft” instead of showing a sender, with no conversation badge or unread
+  dot, and does not replace or bump the conversation's row.
 - **Lines 3–4:** preview 12/16 `--text-secondary`, clamped to 2 lines.
 - **Preview lines** (P-211): the General pane's List preview
   ([settings-ui.md](settings-ui.md), `settings.previewLines`) sets how
@@ -459,6 +462,12 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 - **Conversation:** the messages of the selected message's thread, newest at
   the top, as a stack separated by 1px `--separator` lines. Messages that are
   in Trash are omitted unless the selected one is.
+  - **Saved drafts:** A message flagged Draft or held in a Drafts mailbox
+    is an unsent draft. It appears above the timeline in a separate card,
+    labeled “Draft” in visible text and in the card's accessible name.
+    “Continue Writing” opens that same draft in Compose. Drafts show a
+    subject and preview, not a received-message header, and don't count
+    toward the visible message limit or get marked read with the thread.
   - **Expanded and collapsed** (P-310, as Mail.app and Gmail show a
     conversation): a conversation of 1 message shows it expanded. In a
     conversation of 2 or more, the selected message and each message that
