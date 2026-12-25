@@ -146,6 +146,19 @@ describe("Quit with an open compose window", () => {
     expect(mock.calls.filter((c) => c.method === "draft.update" || c.method === "draft.delete")).toEqual([]);
   });
 
+  it("keeps a fresh reply once the user tries to attach a file, even if the attach fails", async () => {
+    const { client, draft, mock, quit, answers } = await setup(true);
+    const original = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) =>
+      method === "draft.attach" ? Promise.reject(new Error("cannot read the file")) : original(method, params),
+    );
+    await act(() => shell.handlers.get("frostmail:files-dropped")?.({ payload: ["/tmp/notes.txt"] }));
+    expect((await screen.findByRole("alert")).textContent).toContain("cannot read the file");
+    await act(quit);
+    await waitFor(() => expect(answers()).toEqual([{ ok: true }]));
+    expect((await client.draft.unsaved({})).map((d) => d.id)).toEqual([draft.id]);
+  });
+
   it("discards an untouched reply before answering Quit", async () => {
     const { client, mock, quit, answers } = await setup(true);
     quit();

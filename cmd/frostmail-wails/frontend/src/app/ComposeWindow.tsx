@@ -240,11 +240,11 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   const attach = useCallback(
     (filename: string, start: () => Promise<DraftAttachment>) => {
       if (closing.current) return;
+      touched.current = true;
       const key = `${Date.now()}-${Math.random()}`;
       setPending((p) => [...p, { key, filename }]);
       const job = start()
         .then((a) => {
-          touched.current = true;
           setAttachments((list) => [...list, a]);
         })
         .catch((err: unknown) => setError(`${filename} was not attached: ${message(err)}`))
@@ -423,8 +423,10 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   useEffect(() => {
     if (!isDesktop()) return;
     const warn = (err: unknown) => console.warn("compose window close", err);
-    const requested = listen<number>(COMPOSE_CLOSE, ({ payload }) => {
-      if (payload === id) void close();
+    const requested = listen<{ draftId: number; id: number }>(COMPOSE_CLOSE, ({ payload }) => {
+      if (payload.draftId !== id) return;
+      void composeCloseState(payload.id).catch(warn);
+      void close();
     });
     const quitting = listen<unknown>(QUITTING, () => {
       void close(true).then((ok) => invoke("quit_saved", { ok }).catch(warn));

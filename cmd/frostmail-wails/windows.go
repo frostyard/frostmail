@@ -237,8 +237,8 @@ func (h *host) closed(name string) {
 	quitting := h.quitting
 	h.mu.Unlock()
 	if quitting != nil {
-		// A window that closed has nothing left to save: its own close
-		// asked before losing anything.
+		// A window that closed no longer holds up Quit, including an
+		// unresponsive editor closed explicitly from the desktop.
 		quitting.answer(name, true)
 	}
 	for _, w := range with {

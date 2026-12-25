@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-25",
+  "scope": "Native compose close",
+  "correction": "A native Close must still close a compose window whose page does not acknowledge the request. Bound only the acknowledgement wait, not saving or prompting in a responsive editor.",
+  "evidence": "Review of 7615dfe7 for #611: killing the WebKit page left the native window impossible to close; TestNativeCloseWithNoComposePageResponse reproduces the missing response in a live window, and TestNativeCloseWaitsForRespondingComposer guards pending work.",
+  "promoted_to": "docs/specs/compose-ui.md"
+}

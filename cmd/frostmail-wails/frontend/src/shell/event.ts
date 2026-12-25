@@ -30,7 +30,7 @@ export const FILES_DROPPED = "frostmail:files-dropped";
 /** COMPOSE_CLOSE asks the draft's editor to handle a native close request. */
 export const COMPOSE_CLOSE = "frostmail:compose-close";
 
-/** composeCloseState changes only the calling editor's native close handling. */
-export async function composeCloseState(state: "watch" | "unwatch" | "finish"): Promise<void> {
+/** A number acknowledges a close request; other states change the calling editor's handling. */
+export async function composeCloseState(state: "watch" | "unwatch" | "finish" | number): Promise<void> {
   await Events.Emit("frostmail:compose-close-state", state);
 }
