@@ -138,13 +138,20 @@ func (a *actor) setStatus(f func(*api.SyncStatus)) {
 	a.m.progress(s)
 }
 
-func (a *actor) phase(p api.SyncPhase, errText string) {
+func (a *actor) phase(p api.SyncPhase, err error) {
 	a.setStatus(func(s *api.SyncStatus) {
 		s.Phase, s.Mailbox, s.Done, s.Total = p, nil, 0, 0
 		s.Error = nil
-		if errText != "" {
-			s.Error = &errText
+		if err != nil {
+			text := err.Error()
+			s.Error = &text
+			class, _, _ := activity.Classify(err)
+			if p == api.SyncPhaseUnauthorized {
+				class = api.ErrorClassAuth // also covers missing credentials and expired grants
+			}
+			s.ErrorClass = &class
 		}
+		// Keep the typed failure visible during a retry until a pass succeeds.
 	})
 }
 
@@ -177,15 +184,15 @@ func (a *actor) run(ctx context.Context) {
 		var retry <-chan time.Time
 		switch {
 		case waiting:
-			a.phase(api.SyncPhaseUnauthorized, err.Error())
+			a.phase(api.SyncPhaseUnauthorized, err)
 		case errors.Is(err, imapx.ErrAuth), errors.Is(err, errNoPassword), errors.Is(err, errSignIn):
 			a.refused(ctx)
-			a.phase(api.SyncPhaseUnauthorized, err.Error())
+			a.phase(api.SyncPhaseUnauthorized, err)
 			if ctx.Err() == nil { // not a run being stopped for a restart
 				a.record(activity.SignInNeeded(a.acct.ID, api.ActivityServerIMAP, err))
 			}
 		default:
-			a.phase(api.SyncPhaseOffline, err.Error())
+			a.phase(api.SyncPhaseOffline, err)
 			if ctx.Err() == nil {
 				a.record(activity.Lost(a.acct.ID, api.ActivityServerIMAP, err))
 			}
@@ -239,7 +246,7 @@ func (a *actor) connected(ctx context.Context) (healthy bool, err error) {
 		return false, err
 	}
 	opts := a.dialOptions(secret, isOAuth)
-	a.phase(api.SyncPhaseConnecting, "")
+	a.phase(api.SyncPhaseConnecting, nil)
 	began := time.Now()
 	cmd, err := imapx.Open(ctx, a.traced(opts))
 	if errors.Is(err, imapx.ErrAuth) && isOAuth {
@@ -395,6 +402,7 @@ func (a *actor) idlePhase() {
 	now := time.Now().UTC()
 	a.setStatus(func(s *api.SyncStatus) {
 		s.Phase, s.Mailbox, s.Done, s.Total, s.Error = api.SyncPhaseIdle, nil, 0, 0, nil
+		s.ErrorClass = nil
 		s.LastSyncAt = &now
 	})
 }
@@ -419,7 +427,7 @@ func (a *actor) refresh(ctx context.Context, cmd *imapx.Session, mb store.Mailbo
 // fullPass lists mailboxes, mirrors them into the store, and reconciles each
 // selectable one, INBOX first.
 func (a *actor) fullPass(ctx context.Context, cmd *imapx.Session) ([]store.Mailbox, error) {
-	a.phase(api.SyncPhaseListing, "")
+	a.phase(api.SyncPhaseListing, nil)
 	began := time.Now()
 	list, err := cmd.List(ctx)
 	if err != nil {

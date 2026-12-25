@@ -2906,6 +2906,7 @@ One account's sync state.
 | `done` | `int` | Progress within the phase; 0 with total 0 when unknown. |
 | `total` | `int` |  |
 | `error` | `string` (optional) |  |
+| `errorClass` | `ErrorClass` (optional) | The latest sync failure, retained while retrying and cleared when sync succeeds. |
 | `lastSyncAt` | `time` (optional) | When every mailbox was last reconciled. |
 
 ### Enum `SyncPhase`

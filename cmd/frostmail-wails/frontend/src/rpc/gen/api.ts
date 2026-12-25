@@ -3024,6 +3024,11 @@ export interface SyncStatus {
   done: number;
   total: number;
   error?: string;
+  /**
+   * The latest sync failure, retained while retrying and cleared when sync
+   * succeeds.
+   */
+  errorClass?: ErrorClass;
   /** When every mailbox was last reconciled. */
   lastSyncAt?: string /* RFC 3339 */;
 }

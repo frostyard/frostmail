@@ -21,6 +21,7 @@ types:
       - {name: done, type: int, doc: "Progress within the phase; 0 with total 0 when unknown."}
       - {name: total, type: int}
       - {name: error, type: string, optional: true}
+      - {name: errorClass, type: ErrorClass, optional: true, doc: "The latest sync failure, retained while retrying and cleared when sync succeeds."}
       - {name: lastSyncAt, type: time, optional: true, doc: "When every mailbox was last reconciled."}
 methods:
   - name: status

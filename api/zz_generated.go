@@ -5335,6 +5335,9 @@ type SyncStatus struct {
 	Done  int64   `json:"done"`
 	Total int64   `json:"total"`
 	Error *string `json:"error,omitzero"`
+	// The latest sync failure, retained while retrying and cleared when sync
+	// succeeds.
+	ErrorClass *ErrorClass `json:"errorClass,omitzero"`
 	// When every mailbox was last reconciled.
 	LastSyncAt *time.Time `json:"lastSyncAt,omitzero"`
 }
