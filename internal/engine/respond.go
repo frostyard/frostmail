@@ -267,7 +267,11 @@ func (c calendarService) answerStored(ctx context.Context, r *response, mail boo
 			return 0, err
 		}
 	}
-	err = c.DB.Tx(ctx, func(tx *store.Tx) error {
+	write := c.DB.Tx
+	if reply != nil {
+		write = c.DB.TxDurable
+	}
+	err = write(ctx, func(tx *store.Tx) error {
 		current, err := tx.GetObject(ctx, r.obj.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			return errStale
@@ -339,7 +343,11 @@ func (c calendarService) answerMessage(ctx context.Context, r *response, mail *b
 		obj = store.Object{CollectionID: cal.ID, Href: strings.TrimSuffix(cal.Href, "/") + "/" + uid + ".ics",
 			Kind: store.ObjectVEvent, UID: r.main.UID, Raw: raw}
 	}
-	err = c.DB.Tx(ctx, func(tx *store.Tx) error {
+	write := c.DB.Tx
+	if reply != nil {
+		write = c.DB.TxDurable
+	}
+	err = write(ctx, func(tx *store.Tx) error {
 		if keep {
 			if err := c.storeAnswer(ctx, tx, r, obj); err != nil {
 				return err
@@ -466,7 +474,7 @@ func (c calendarService) replyMail(ctx context.Context, r *response, src []byte,
 	if err := compose.Build(&buf, m); err != nil {
 		return nil, fmt.Errorf("build the reply: %w", err)
 	}
-	blobID, err := c.Blobs.Put(ctx, &buf)
+	blobID, err := c.Blobs.PutDurable(ctx, &buf)
 	if err != nil {
 		return nil, err
 	}

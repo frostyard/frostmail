@@ -2,8 +2,8 @@
 // the durable event log and the queries (docs/design/storage.md).
 //
 // Reads go through DB methods and may run concurrently. Every write runs in
-// DB.Tx, which serializes writers, records the events the transaction emits
-// and hands them to OnCommit after commit, in commit order.
+// DB.Tx or DB.TxDurable, which serialize writers and hand the transaction
+// events to OnCommit after commit, in commit order.
 package store
 
 import (
@@ -60,6 +60,7 @@ const TimeFormat = "2006-01-02T15:04:05.000Z"
 // DB is the maild database.
 type DB struct {
 	db      *sql.DB
+	durable *sql.DB // one FULL connection, using the same WAL and writeMu
 	writeMu sync.Mutex
 
 	// Now is the clock for stored timestamps; tests replace it.
@@ -94,22 +95,30 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	}
 	dsn := "file:" + path +
 		"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)" +
-		"&_pragma=synchronous(NORMAL)&_txlock=immediate"
-	sqlDB, err := sql.Open("sqlite", dsn)
+		"&_txlock=immediate&_pragma=synchronous"
+	sqlDB, err := sql.Open("sqlite", dsn+"(NORMAL)")
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
 	sqlDB.SetMaxOpenConns(8)
-	d := &DB{db: sqlDB, Now: time.Now}
-	if err := d.migrate(ctx); err != nil {
+	// A separate connection keeps the sync mode out of the ordinary pool,
+	// even if a transaction is cancelled or fails.
+	durable, err := sql.Open("sqlite", dsn+"(FULL)")
+	if err != nil {
 		_ = sqlDB.Close()
+		return nil, fmt.Errorf("open durable writer: %w", err)
+	}
+	durable.SetMaxOpenConns(1)
+	d := &DB{db: sqlDB, durable: durable, Now: time.Now}
+	if err := d.migrate(ctx); err != nil {
+		_ = d.Close()
 		return nil, migrateError{err}
 	}
 	return d, nil
 }
 
 // Close closes the database.
-func (d *DB) Close() error { return d.db.Close() }
+func (d *DB) Close() error { return errors.Join(d.durable.Close(), d.db.Close()) }
 
 // SchemaVersion is the highest applied migration.
 func (d *DB) SchemaVersion(ctx context.Context) (int, error) {
@@ -200,9 +209,20 @@ type Tx struct {
 // Tx runs fn in a write transaction: committed if fn returns nil, rolled
 // back otherwise. Writers are serialized.
 func (d *DB) Tx(ctx context.Context, fn func(*Tx) error) error {
+	return d.tx(ctx, d.db, fn)
+}
+
+// TxDurable runs an outbox handoff or queue edit with a WAL sync before
+// commit returns. It shares Tx's writer lock and event order. Use Tx for
+// ordinary sync writes, which must not pay for a disk flush on each commit.
+func (d *DB) TxDurable(ctx context.Context, fn func(*Tx) error) error {
+	return d.tx(ctx, d.durable, fn)
+}
+
+func (d *DB) tx(ctx context.Context, db *sql.DB, fn func(*Tx) error) error {
 	d.writeMu.Lock()
 	defer d.writeMu.Unlock()
-	sqlTx, err := d.db.BeginTx(ctx, nil)
+	sqlTx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin: %w", err)
 	}

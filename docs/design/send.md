@@ -159,7 +159,9 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   delay (10 seconds; `FROSTMAIL_UNDO_DELAY`), the envelope recipients (To,
   Cc, Bcc), the Message-ID. A draft already queued, sending or accepted is a
   conflict; a failed row of the same draft is replaced. The draft row is
-  kept, linked to the outbox row, until the message is accepted.
+  kept, linked to the outbox row, until the message is accepted. The outbox
+  syncs the built blob's directory entries and commits the queue row with
+  a WAL flush ([ADR-0077](../adr/0077-sync-outbox-handoffs-to-disk.md)).
 - **The undo delay** is the `undoDelay` setting (0, 10, 20 or 30 seconds,
   10 by default; [organize.md](organize.md#settings)). 0 queues the row due
   at once. `FROSTMAIL_UNDO_DELAY`, when set, overrides it (tests).
@@ -181,7 +183,8 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
 - **Sender** (one goroutine per account beside its IMAP actor, so mail goes
   out while IMAP is down): wakes when a row is queued and when the next
   falls due; claims due rows oldest first (`queued` → `sending`, compare and
-  set); SMTP (`internal/smtpx`): connect (implicit TLS or STARTTLS), AUTH
+  set) and syncs that claim to disk before SMTP (`internal/smtpx`): connect
+  (implicit TLS or STARTTLS), AUTH
   PLAIN or LOGIN, the announced `SIZE` checked, `MAIL FROM` (identity),
   `RCPT TO` each recipient (any refusal aborts the whole message), `DATA`.
 - **Accepted:** one transaction marks the row `accepted`, deletes the draft
@@ -209,10 +212,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   `OriginalMessageID`). There, a row the store does not find is looked for
   in Sent on the server by that header (`UID SEARCH HEADER`) before it is
   queued again. Replies thread on Outlook's Message-ID, which its Sent copy
-  carries. A
-  crash between the server's acceptance and maild's commit can therefore
-  send twice on servers that do not file sent mail themselves; the window
-  is the time to commit one transaction.
+  carries. SMTP and SQLite cannot commit together: if the server accepts
+  before maild's acceptance commit is on disk (including when the DATA
+  reply is lost), recovery can send twice on servers that do not file sent
+  mail themselves. Restoring an older VM snapshot also discards even synced
+  commits; the outbox cannot undo a send the server already accepted.
 
 ## Attachments
 

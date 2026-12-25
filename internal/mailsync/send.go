@@ -148,7 +148,7 @@ func (a *actor) sendDue(ctx context.Context) {
 
 // sendOne claims a queued message, submits it, and records the outcome.
 func (a *actor) sendOne(ctx context.Context, it store.OutboxItem) error {
-	err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+	err := a.m.db.TxDurable(ctx, func(tx *store.Tx) error {
 		if err := tx.MoveOutbox(ctx, it.ID, "queued", "sending"); err != nil {
 			return err
 		}
@@ -161,14 +161,18 @@ func (a *actor) sendOne(ctx context.Context, it store.OutboxItem) error {
 		return err
 	}
 	began := time.Now()
-	sendErr := a.submit(ctx, it)
-	// From here on the outcome is recorded even if ctx ends: the server may
-	// have the message.
+	// Record acceptance as soon as the final DATA reply arrives, even if
+	// ctx ends, before QUIT and the best-effort SMTP SIZE write.
 	wctx := context.WithoutCancel(ctx)
+	var recordErr error
+	sendErr := a.submit(ctx, it, func() {
+		elapsed := time.Since(began)
+		recordErr = a.accepted(wctx, it, true)
+		a.record(activity.Sent(a.acct.ID, elapsed))
+	})
 	switch {
 	case sendErr == nil:
-		a.record(activity.Sent(a.acct.ID, time.Since(began)))
-		return a.accepted(wctx, it, true)
+		return recordErr // a storage error is not an SMTP refusal
 	case ctx.Err() != nil:
 		// Stopped mid-send: whether the server took it is unknown.
 		a.m.addInterrupted(a.acct.ID, it.ID)
@@ -210,7 +214,7 @@ func retryDelay(err error, attempt int, unit time.Duration) time.Duration {
 
 // submit hands one message to the account's SMTP server. For OAuth
 // accounts a refused token is refreshed once.
-func (a *actor) submit(ctx context.Context, it store.OutboxItem) error {
+func (a *actor) submit(ctx context.Context, it store.OutboxItem, onAccepted func()) error {
 	secret, isOAuth, err := a.credential(ctx)
 	if errors.Is(err, errNoPassword) || errors.Is(err, errSignIn) {
 		return fmt.Errorf("%w: %w", smtpx.ErrAuth, err)
@@ -221,7 +225,7 @@ func (a *actor) submit(ctx context.Context, it store.OutboxItem) error {
 	s := a.acct.SMTP
 	opts := smtpx.Options{
 		Host: s.Host, Port: s.Port, TLS: s.TLS, Username: s.Username, Password: secret, OAuth: isOAuth,
-		InsecureSkipVerify: a.m.cfg.InsecureSkipVerify,
+		InsecureSkipVerify: a.m.cfg.InsecureSkipVerify, OnAccepted: onAccepted,
 	}
 	sizeSeen := int64(-1)
 	opts.SizeSeen = func(limit int64) { sizeSeen = limit }
@@ -280,7 +284,7 @@ func blobSize(r io.Reader) (int64, error) {
 // their own, the profile's SavesSent, so their rows are sent at once).
 // appendCopy false means the copy is known to be in Sent already.
 func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bool) error {
-	err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+	err := a.m.db.TxDurable(ctx, func(tx *store.Tx) error {
 		if err := tx.MoveOutbox(ctx, it.ID, "sending", "accepted"); err != nil {
 			return err
 		}

@@ -671,7 +671,7 @@ func (o outbox) Reschedule(ctx context.Context, p *api.OutboxRescheduleParams) (
 		return nil, err
 	}
 	var out store.OutboxItem
-	err = o.DB.Tx(ctx, func(tx *store.Tx) error {
+	err = o.DB.TxDurable(ctx, func(tx *store.Tx) error {
 		err := tx.RescheduleOutbox(ctx, it.ID, when.at, when.scheduled, b.blobID)
 		if errors.Is(err, store.ErrConflict) {
 			return api.Conflict("message %d is already being sent", p.ID)

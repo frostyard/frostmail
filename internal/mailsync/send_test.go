@@ -163,6 +163,73 @@ func (h *sendHarness) waitServer(mailbox, what string, ok func([][]byte) bool) {
 	})
 }
 
+// TestOutboxHandoffsAreSynced: the commits a power loss must not undo (the
+// queue row, the claim before SMTP and the server's acceptance) run on the
+// synchronous=FULL connection. A trigger records each transition's mode as
+// SQLite sees it, so a step moved back to DB.Tx fails here. Marking the row
+// sent needs no sync and shows that the ordinary mode is told apart.
+func TestOutboxHandoffsAreSynced(t *testing.T) {
+	h := newSendHarness(t, time.Millisecond)
+	ctx := t.Context()
+	err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		_, err := tx.ExecContext(ctx, `CREATE TABLE test_modes (step TEXT NOT NULL, mode INTEGER NOT NULL);
+			CREATE TRIGGER test_insert AFTER INSERT ON outbox BEGIN
+				INSERT INTO test_modes SELECT NEW.state, synchronous FROM pragma_synchronous; END;
+			CREATE TRIGGER test_update AFTER UPDATE OF state, send_at ON outbox BEGIN
+				INSERT INTO test_modes SELECT OLD.state || '>' || NEW.state, synchronous FROM pragma_synchronous; END;
+			CREATE TRIGGER test_delete AFTER DELETE ON outbox BEGIN
+				INSERT INTO test_modes SELECT OLD.state || '>cancelled', synchronous FROM pragma_synchronous; END`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Send Later keeps the row queued until the test moves its time.
+	dr := h.draft("Synced", []api.Address{bob}, nil, nil)
+	later := time.Now().Add(time.Hour)
+	item, err := h.c.Draft().Send(ctx, &api.DraftSendParams{ID: dr.ID, SendAt: &later})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.Outbox().Cancel(ctx, &api.OutboxCancelParams{ID: item.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if item, err = h.c.Draft().Send(ctx, &api.DraftSendParams{ID: dr.ID, SendAt: &later}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.c.Outbox().Reschedule(ctx, &api.OutboxRescheduleParams{ID: item.ID, SendAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	h.waitOutbox(item.ID, api.OutboxStateSent)
+
+	var got []string
+	err = h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT step || ' ' || mode FROM test_modes ORDER BY rowid`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				return err
+			}
+			got = append(got, s)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// PRAGMA synchronous: 1 is NORMAL, 2 is FULL.
+	want := []string{"queued 2", "queued>cancelled 2", "queued 2", "queued>queued 2",
+		"queued>sending 2", "sending>accepted 2", "accepted>sent 1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("outbox commits (step, synchronous) = %q, want %q", got, want)
+	}
+}
+
 func TestSendRemembersSMTPMaxSize(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -191,9 +258,19 @@ func TestSendRemembersSMTPMaxSize(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.waitOutbox(item.ID, tc.state)
-			a, err := h.srv.DB.GetAccount(t.Context(), h.acct)
-			if err != nil || a.SMTPMaxSize != tc.limit {
-				t.Fatalf("SMTPMaxSize = %d, %v; want %d", a.SMTPMaxSize, err, tc.limit)
+			// The best-effort SIZE cache may be updated after acceptance.
+			for deadline := time.Now().Add(3 * time.Second); ; {
+				a, err := h.srv.DB.GetAccount(t.Context(), h.acct)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if a.SMTPMaxSize == tc.limit {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("SMTPMaxSize = %d, want %d", a.SMTPMaxSize, tc.limit)
+				}
+				time.Sleep(5 * time.Millisecond)
 			}
 		})
 	}

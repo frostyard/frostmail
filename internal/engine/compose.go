@@ -713,7 +713,7 @@ func (d drafts) Send(ctx context.Context, p *api.DraftSendParams) (*api.OutboxIt
 		return nil, err
 	}
 	var item store.OutboxItem
-	err = d.DB.Tx(ctx, func(tx *store.Tx) error {
+	err = d.DB.TxDurable(ctx, func(tx *store.Tx) error {
 		prior, err := tx.OutboxOfDraft(ctx, dr.ID)
 		if err != nil {
 			return err
@@ -821,7 +821,7 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time) (built,
 		}
 		return built{}, api.InvalidParams("the message is %s, larger than the server's %s limit", messageSize, serverLimit)
 	}
-	blobID, err := d.Blobs.Put(ctx, &buf)
+	blobID, err := d.Blobs.PutDurable(ctx, &buf)
 	if err != nil {
 		return built{}, err
 	}
@@ -888,7 +888,7 @@ func (o outbox) List(ctx context.Context, p *api.OutboxListParams) ([]api.Outbox
 
 func (o outbox) Cancel(ctx context.Context, p *api.OutboxCancelParams) (*api.Draft, error) {
 	var dr store.Draft
-	err := o.DB.Tx(ctx, func(tx *store.Tx) error {
+	err := o.DB.TxDurable(ctx, func(tx *store.Tx) error {
 		it, err := tx.CancelOutbox(ctx, p.ID)
 		if errors.Is(err, store.ErrConflict) {
 			return api.Conflict("message %d is already being sent", p.ID)
@@ -916,7 +916,7 @@ func (o outbox) Cancel(ctx context.Context, p *api.OutboxCancelParams) (*api.Dra
 
 func (o outbox) Retry(ctx context.Context, p *api.OutboxRetryParams) error {
 	var acct int64
-	err := o.DB.Tx(ctx, func(tx *store.Tx) error {
+	err := o.DB.TxDurable(ctx, func(tx *store.Tx) error {
 		err := tx.RequeueOutbox(ctx, p.ID, tx.Now())
 		if errors.Is(err, store.ErrConflict) {
 			return api.Conflict("message %d has not failed", p.ID)
