@@ -30,7 +30,7 @@ type labelsOp struct {
 // gmailMove is Move on a Gmail account, inside Move's transaction, with the
 // destination already checked. from 0 is the message's INBOX label when it
 // has one, else the folder that holds it.
-func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems []store.Membership, from, to int64) error {
+func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems []store.Membership, from, to int64, refuse func(int64)) error {
 	mailboxes, err := tx.ListMailboxes(ctx, acct)
 	if err != nil {
 		return err
@@ -60,13 +60,18 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 				synced = &ms[i]
 			}
 		}
+		if from != 0 && !have[from] {
+			refuse(acct)
+			continue
+		}
 		if synced == nil {
 			// A MOVE out of Spam or Trash leaves a label membership until
 			// All Mail syncs. Queue a move back from All Mail, using the
 			// Gmail message ID to resolve its UID at replay, not a label UID.
 			if all == nil || !isSynced(dest.Role) || dest.Role == api.MailboxRoleAll || len(ms) != 1 ||
-				!byID[ms[0].MailboxID].Label || from != 0 && from != ms[0].MailboxID {
-				return fmt.Errorf("the message has no usable Gmail folder: %w", ErrConflict)
+				!byID[ms[0].MailboxID].Label {
+				refuse(acct)
+				continue
 			}
 			item, err := captureItem(ctx, tx, ms[0])
 			if err != nil {
@@ -95,7 +100,8 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 			continue
 		}
 		if synced.UID == 0 && !synced.Pending {
-			return fmt.Errorf("the message has no usable Gmail folder: %w", ErrConflict)
+			refuse(acct)
+			continue
 		}
 		src := from
 		if src == 0 {
@@ -184,7 +190,7 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 // messages in All Mail. Spam, Trash and All Mail itself are not labels,
 // Gmail files a message in a label only from All Mail, and Starred
 // follows \Flagged.
-func (m *Manager) gmailCopy(ctx context.Context, tx *store.Tx, acct int64, mems []store.Membership, to int64) error {
+func (m *Manager) gmailCopy(ctx context.Context, tx *store.Tx, acct int64, mems []store.Membership, to int64, refuse func(int64)) error {
 	mailboxes, err := tx.ListMailboxes(ctx, acct)
 	if err != nil {
 		return err
@@ -209,8 +215,12 @@ func (m *Manager) gmailCopy(ctx context.Context, tx *store.Tx, acct int64, mems 
 			inAll = inAll || mem.Role == api.MailboxRoleAll && mem.UID != 0
 			have = have || mem.MailboxID == to
 		}
-		if !inAll || have {
-			continue // in Spam or Trash, a move pending, or already labeled
+		if have {
+			continue // already labeled
+		}
+		if !inAll {
+			refuse(acct)
+			continue // in Spam or Trash, or All Mail has not synced
 		}
 		id := ms[0].MessageID
 		if err := m.editLabels(ctx, tx, labelOps, names, id, []int64{to}, nil, touched); err != nil {
@@ -335,7 +345,7 @@ func (a *actor) replayLabels(ctx context.Context, cmd conn, op store.Op) error {
 	if err := json.Unmarshal(op.Payload, &p); err != nil {
 		return err
 	}
-	return a.replayStores(ctx, cmd, p.At, p.Messages, true, func(uids []uint32) error {
+	return a.replayStores(ctx, cmd, p.At, p.Messages, op, func(uids []uint32) error {
 		return cmd.StoreLabels(ctx, uids, p.Add, p.Remove)
 	})
 }

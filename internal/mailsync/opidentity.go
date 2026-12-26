@@ -61,54 +61,93 @@ func (a *actor) selectTargets(ctx context.Context, cmd conn, mb store.Mailbox, i
 	if err != nil {
 		return nil, sel, err
 	}
-	uids, err := a.resolveTargets(ctx, cmd, sel, items, 0)
+	_, uids, err := a.resolveTargets(ctx, cmd, sel, items, 0, false)
 	return uids, sel, err
 }
 
-// resolveTargets preflights the whole UID set before mutating anything. A
-// legacy action without a generation has to prove its target too.
-func (a *actor) resolveTargets(ctx context.Context, cmd conn, sel imapx.Selected, items []moveItem, validity uint32) ([]uint32, error) {
+// resolveTargets preflights the UID set. With presence checking, missing
+// and unproven items (including both sides of a proof collision) are left
+// out, even if a previous MOVE succeeded but its reply was lost.
+func (a *actor) resolveTargets(ctx context.Context, cmd conn, sel imapx.Selected, items []moveItem, validity uint32, checkPresence bool) ([]moveItem, []uint32, error) {
+	uids := make([]uint32, len(items))
+	counts := map[uint32]int{}
+	for i, it := range items {
+		uid, err := a.resolveTarget(ctx, cmd, sel, it, validity)
+		if checkPresence && errors.Is(err, errUnprovenTarget) {
+			continue
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		uids[i] = uid
+		counts[uid]++
+		if !checkPresence && counts[uid] > 1 {
+			return nil, nil, errUnprovenTarget
+		}
+	}
+	if !checkPresence {
+		return items, uids, nil
+	}
+	var unique []uint32
+	for _, uid := range uids {
+		if counts[uid] == 1 {
+			unique = append(unique, uid)
+		}
+	}
+	if len(unique) == 0 {
+		return nil, nil, nil
+	}
+	flags, err := cmd.FetchFlags(ctx, unique, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	present := map[uint32]bool{}
+	for _, f := range flags {
+		present[f.UID] = true
+	}
+	var kept []moveItem
+	unique = unique[:0]
+	for i, uid := range uids {
+		if counts[uid] == 1 && present[uid] {
+			kept = append(kept, items[i])
+			unique = append(unique, uid)
+		}
+	}
+	return kept, unique, nil
+}
+
+func (a *actor) resolveTarget(ctx context.Context, cmd conn, sel imapx.Selected, it moveItem, validity uint32) (uint32, error) {
 	if sel.UIDValidity == 0 {
-		return nil, errUnprovenTarget
+		return 0, errUnprovenTarget
 	}
-	out := make([]uint32, 0, len(items))
-	used := map[uint32]bool{}
-	for _, it := range items {
-		uid, gen := it.UID, it.Validity
-		if gen == 0 {
-			gen = validity
-		}
-		if uid == 0 && it.Identity.GmailID == 0 {
-			return nil, errUnprovenTarget // the preceding move has not handed off
-		}
-		if uid == 0 || gen != sel.UIDValidity {
-			key := it.Identity
-			if key == (messageIdentity{}) {
-				if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
-					var err error
-					key, err = readIdentity(ctx, tx, it.Message)
-					return err
-				}); err != nil {
-					if errors.Is(err, store.ErrNotFound) {
-						return nil, errUnprovenTarget
-					}
-					return nil, err
+	uid, gen := it.UID, it.Validity
+	if gen == 0 {
+		gen = validity
+	}
+	if uid == 0 && it.Identity.GmailID == 0 {
+		return 0, errUnprovenTarget // the preceding move has not handed off
+	}
+	if uid == 0 || gen != sel.UIDValidity {
+		key := it.Identity
+		if key == (messageIdentity{}) {
+			if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+				var err error
+				key, err = readIdentity(ctx, tx, it.Message)
+				return err
+			}); err != nil {
+				if errors.Is(err, store.ErrNotFound) {
+					return 0, errUnprovenTarget
 				}
-			}
-			var err error
-			uid, err = findIdentity(ctx, cmd, key, 1, a.m.cfg.Chunk)
-			if err != nil {
-				return nil, err
+				return 0, err
 			}
 		}
-		// Two optimistic messages must not consume the same server message.
-		if used[uid] {
-			return nil, errUnprovenTarget
+		var err error
+		uid, err = findIdentity(ctx, cmd, key, 1, a.m.cfg.Chunk)
+		if err != nil {
+			return 0, err
 		}
-		used[uid] = true
-		out = append(out, uid)
 	}
-	return out, nil
+	return uid, nil
 }
 
 func findIdentity(ctx context.Context, cmd conn, key messageIdentity, minUID uint32, chunk int) (uint32, error) {
@@ -158,7 +197,8 @@ func proofError(err error) error {
 // replayStores resolves each mailbox group before sending any of the batch.
 // For a legacy operation lacking its original placement, current membership
 // may locate the mailbox, but cannot supply a trusted UID.
-func (a *actor) replayStores(ctx context.Context, cmd conn, at []flagsAt, messages []int64, labels bool, send func([]uint32) error) error {
+func (a *actor) replayStores(ctx context.Context, cmd conn, at []flagsAt, messages []int64, op store.Op, send func([]uint32) error) error {
+	labels := op.Kind == opLabels
 	if len(at) == 0 {
 		if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
 			mems, err := tx.Memberships(ctx, messages)
@@ -188,19 +228,27 @@ func (a *actor) replayStores(ctx context.Context, cmd conn, at []flagsAt, messag
 		uids []uint32
 	}
 	var plans []resolved
+	resolvedCount := 0
 	for _, id := range slices.Sorted(maps.Keys(groups)) {
 		mb, err := a.mailbox(ctx, id)
 		if err != nil {
 			return err
 		}
-		uids, sel, err := a.selectTargets(ctx, cmd, mb, groups[id])
+		sel, err := cmd.Select(ctx, mb.Path)
 		if err != nil {
 			return err
 		}
-		plans = append(plans, resolved{mb.Path, sel.UIDValidity, uids})
+		_, uids, err := a.resolveTargets(ctx, cmd, sel, groups[id], 0, labels)
+		if err != nil {
+			return err
+		}
+		if len(uids) > 0 {
+			plans = append(plans, resolved{mb.Path, sel.UIDValidity, uids})
+			resolvedCount += len(uids)
+		}
 	}
 	for _, plan := range plans {
-		if len(plans) > 1 { // reselect each group in a multi-mailbox batch
+		if len(groups) > 1 { // reselect each group in a multi-mailbox batch
 			sel, err := cmd.Select(ctx, plan.path)
 			if err != nil {
 				return err
@@ -212,6 +260,17 @@ func (a *actor) replayStores(ctx context.Context, cmd conn, at []flagsAt, messag
 		if err := send(plan.uids); err != nil {
 			return err
 		}
+	}
+	if labels {
+		if resolvedCount == 0 && len(messages) > 0 {
+			return errUnprovenTarget
+		}
+		return a.m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
+			if resolvedCount != len(messages) {
+				refuse(a.acct.ID)
+			}
+			return tx.DeleteOp(ctx, op.ID)
+		})
 	}
 	return nil
 }

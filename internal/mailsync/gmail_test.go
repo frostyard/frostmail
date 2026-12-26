@@ -788,8 +788,8 @@ func TestGmailArchiveAndMoveBetweenLabels(t *testing.T) {
 	eq(t, "INBOX before the replay", e.subjects("INBOX"), nil)
 
 	eq(t, "replay", e.replay(), []string{
-		"SELECT " + gAll, `STORE [1] +labels [] -labels [\Inbox]`,
-		"SELECT " + gAll, `STORE [2] +labels [Work] -labels [\Inbox]`,
+		"SELECT " + gAll, "FETCH changes [1] since 0", `STORE [1] +labels [] -labels [\Inbox]`,
+		"SELECT " + gAll, "FETCH changes [2] since 0", `STORE [2] +labels [Work] -labels [\Inbox]`,
 	})
 	eq(t, "A's labels", sorted(g.find("A").labels), []string{"Work"})
 	eq(t, "B's labels", sorted(g.find("B").labels), []string{"Work"})
@@ -845,7 +845,7 @@ func TestGmailDeleteMovesToTrashThenExpunges(t *testing.T) {
 	if err := e.a.m.Delete(t.Context(), []int64{id}); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, "replay in Trash", e.replay(), []string{"SELECT " + gTrash, `STORE [1] +flags [\Deleted] -flags []`, "EXPUNGE [1]"})
+	eq(t, "replay in Trash", e.replay(), []string{"SELECT " + gTrash, "FETCH changes [1] since 0", `STORE [1] +flags [\Deleted] -flags []`, "EXPUNGE [1]"})
 	if g.find("Doomed") != nil {
 		t.Error("the message is still on the server")
 	}
@@ -922,6 +922,7 @@ func TestGmailRefusedLabelEditIsUndone(t *testing.T) {
 	e.move([]int64{id}, "INBOX", "Work")
 	g.refuse = map[string]bool{"STORE labels": true}
 	e.replay()
+	e.expectRefusal()
 	e.pass()
 	eq(t, "INBOX after the refusal", e.subjects("INBOX"), []string{"Stuck"})
 	eq(t, "Work after the refusal", e.subjects("Work"), nil)
@@ -1177,7 +1178,7 @@ func TestGmailCopyAddsTheLabel(t *testing.T) {
 	eq(t, "Work at once", e.subjects("Work"), []string{"A", "B"})
 	eq(t, "Spam at once", e.subjects(gSpam), []string{"Junk"})
 	eq(t, "mailboxes announced", e.changedMailboxes(e.drain()), []string{"Work"})
-	eq(t, "replay", e.replay(), []string{"SELECT " + gAll, `STORE [1] +labels [Work] -labels []`})
+	eq(t, "replay", e.replay(), []string{"SELECT " + gAll, "FETCH changes [1] since 0", `STORE [1] +labels [Work] -labels []`})
 	eq(t, "A's labels", sorted(g.find("A").labels), []string{"Work", `\Inbox`})
 	e.pass()
 	eq(t, "Work after", e.subjects("Work"), []string{"A", "B"})
@@ -2055,4 +2056,124 @@ func (c gmailUndoLookalike) FetchIdentity(ctx context.Context, uids []uint32) ([
 		hs[i].MessageID = c.msgID
 	}
 	return hs, err
+}
+
+func TestGmailUndoAfterRestoreRefusesUnsyncedLabelEdit(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gAll, "Receipt", 0, "Work")
+	e.pass()
+	ids := []int64{e.id("Receipt")}
+	e.move(ids, "Work", "INBOX")
+	if err := e.a.m.Delete(t.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
+	e.move(ids, gTrash, "INBOX") // first Undo
+	_ = e.a.m.Move(t.Context(), ids, e.mbs["INBOX"], e.mbs["Work"])
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
+}
+
+func TestGmailDeleteAfterSentRestoreRefusesVisibly(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gTrash, "Receipt", 0)
+	e.g.add(gAll, "Other", 0, `\Inbox`)
+	e.pass()
+	ids := []int64{e.id("Receipt"), e.id("Other")}
+	e.move(ids[:1], gTrash, "INBOX")
+	e.replay() // All Mail has not synced the restored message yet.
+	if err := e.a.m.Delete(t.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
+	eq(t, "Trash", e.subjects(gTrash), []string{"Other"})
+}
+
+func TestGmailUnsyncedRestoreDoesNotBlockReminders(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gTrash, "Receipt", 0)
+	e.g.add(gAll, "Other", 0, "Work")
+	e.pass()
+	ctx := t.Context()
+	ids := []int64{e.id("Receipt"), e.id("Other")}
+	e.move(ids[:1], gTrash, "Work")
+	at := time.Now().Truncate(time.Second)
+	e.query(func(tx *store.Tx) error { return tx.SetMessageReminders(ctx, ids, at) })
+	var announced []string
+	e.a.m.cfg.Announce = func(_ context.Context, _ int64, mail []notify.Mail) error {
+		for _, msg := range mail {
+			announced = append(announced, msg.Subject)
+		}
+		return nil
+	}
+	if err := e.a.m.FireReminders(ctx, at); err != nil {
+		t.Fatal(err)
+	}
+	due, err := e.db.DueMessageReminders(ctx, at)
+	if err != nil || len(due) != 0 {
+		t.Errorf("reminders still due: %v, %v", due, err)
+	}
+	slices.Sort(announced)
+	eq(t, "announced", announced, []string{"Reminder: Other", "Reminder: Receipt"})
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Other"})
+}
+
+func (e *gmailEnv) expectRefusal() {
+	e.t.Helper()
+	if n := e.count(`SELECT COUNT(*) FROM changes WHERE event = 'message.refused'`); n != 1 {
+		e.t.Errorf("durable refusal events = %d, want 1", n)
+	}
+}
+
+func TestGmailArchiveAfterNotSpamRefusesOnlyUnsyncedRestore(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gSpam, "Receipt", 0)
+	e.g.add(gAll, "Other", 0, `\Inbox`)
+	e.pass()
+	ids := []int64{e.id("Receipt"), e.id("Other")}
+	e.move(ids[:1], gSpam, "INBOX")
+	if err := e.a.m.Move(t.Context(), ids, e.mbs["INBOX"], e.mbs[gAll]); err != nil {
+		t.Fatal(err)
+	}
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
+	eq(t, "All Mail", e.subjects(gAll), []string{"Other", "Receipt"})
+}
+
+func TestGmailQueuedArchiveKeepsPresentMessages(t *testing.T) {
+	e := newGmailEnv(t)
+	gone := e.g.add(gAll, "Gone", 0, `\Inbox`)
+	e.g.add(gAll, "Other", 0, `\Inbox`)
+	e.pass()
+	e.move([]int64{e.id("Gone"), e.id("Other")}, "INBOX", gAll)
+	e.g.place(gone, gTrash)
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), nil)
+	eq(t, "All Mail", e.subjects(gAll), []string{"Other"})
+	e.expectRefusal()
+}
+
+func TestGmailUndoCopyRefusedWhileRestoreIsPending(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gTrash, "Receipt", 0)
+	e.pass()
+	ids := []int64{e.id("Receipt")}
+	e.move(ids, gTrash, "INBOX")
+	if err := e.a.m.Copy(t.Context(), ids, e.mbs["Work"]); err != nil {
+		t.Fatal(err)
+	}
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
 }

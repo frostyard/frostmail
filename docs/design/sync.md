@@ -235,10 +235,13 @@ generation, so a reset restarts the local age used by retention (ADR-0051).
 
 Flags go as `+FLAGS`/`-FLAGS` deltas. Until replay finishes, reconcile leaves
 the flags of messages covered by a queued action alone. A dropped action
-restores the local placement or clears flag state for refetch. If its
-target cannot be proven, the main window shows a refusal and Activity
-records the drop. If a MOVE is refused, actions that depended on its
-destination are discarded and reported, not sent against another copy.
+restores local placement or clears flag state for refetch. When a queued
+move, Gmail label edit, or delete is refused or its target cannot be proven,
+maild records a refusal for the main window and logs it in Activity.
+Missing or unproven messages do not stop other proven targets in the same
+batch. Actions that depended on an unproven move result are dropped and
+reported, not sent against another copy. Connection failures leave work
+queued for retry rather than declaring the actions refused.
 
 Moves use MOVE, or COPY + `\Deleted` + `UID EXPUNGE` with UIDPLUS, never
 bare EXPUNGE. Undo queues the inverse in the same way as a move. If the
@@ -247,13 +250,16 @@ queue, even through a maild restart. The first move hands its server UID
 and generation from COPYUID to the dependent action in the same transaction
 that completes the first move. On a MOVE-only server without COPYUID, the
 actor requires a unique identity beyond the destination's pre-MOVE UID
-frontier. On Gmail, moving out of Spam or Trash into a label lands in All
-Mail. Until that copy is synced, replay of the inverse resolves the All
-Mail UID by the stable Gmail message ID, not the label's COPYUID. If a sent
-move leaves no usable local source for Undo, the inverse is refused visibly
-rather than reporting success. The optimistic membership shows the latest
-queued move even if an earlier move is currently on the wire. One inverse call can cover several
-messages. The window's history itself is still lost when the window closes.
+frontier. On Gmail, moving out of Spam or Trash into a label restores the
+message to All Mail. Before All Mail syncs, an inverse move back to Spam
+or Trash resolves the source by Gmail message ID, not the label's COPYUID.
+Other moves that would need to edit that copy's labels, and Delete without
+a local All Mail copy, are refused visibly in this window. A reminder still
+fires if its move to the inbox is refused. If a sent move
+leaves no usable local source for Undo, maild reports the refusal instead
+of guessing. The optimistic membership shows the latest queued move even
+if an earlier move is on the wire. One inverse call can cover several
+messages. The window's history is lost when the window closes.
 
 ## Sending (M3)
 

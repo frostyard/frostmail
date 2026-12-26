@@ -475,3 +475,80 @@ func TestRefusedMoveReportsDroppedDependentAction(t *testing.T) {
 		})
 	}
 }
+
+func TestQueuedMoveKeepsPresentMessages(t *testing.T) {
+	for _, reset := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reset=%t", reset), func(t *testing.T) {
+			h := newActionQueue(t)
+			ctx := t.Context()
+			subjects := []string{"One", "Two", "Gone", "Four", "Five"}
+			for _, subject := range subjects {
+				h.add("INBOX", subject, subject+"@x.test", "24", subject)
+			}
+			h.pass()
+			var ids []int64
+			for _, subject := range subjects {
+				ids = append(ids, h.id(subject))
+			}
+			h.check(h.a.m.Move(ctx, ids, h.mbs["INBOX"].ID, h.mbs["Archive"].ID))
+			if reset {
+				h.renumber("INBOX")
+				for _, subject := range []string{"One", "Two", "Four", "Five"} {
+					h.add("INBOX", subject, subject+"@x.test", "24", subject)
+				}
+			} else {
+				h.selectBox("INBOX")
+				h.check(h.cmd.StoreFlags(ctx, []uint32{3}, []string{`\Deleted`}, nil))
+				h.check(h.cmd.Expunge(ctx, []uint32{3}))
+			}
+			h.pass()
+			h.expect("INBOX")
+			h.expect("Archive", "One", "Two", "Four", "Five")
+			h.expectRefusals(1)
+		})
+	}
+}
+
+func TestRefusedUndoWithoutDependentAction(t *testing.T) {
+	h := newActionQueue(t)
+	h.add("INBOX", "Receipt", "receipt@x.test", "24", "same")
+	h.pass()
+	ctx := t.Context()
+	ids := []int64{h.id("Receipt")}
+	in, archive := h.mbs["INBOX"].ID, h.mbs["Archive"].ID
+	h.check(h.a.m.Move(ctx, ids, in, archive))
+	h.pass()
+	h.check(h.a.m.Move(ctx, ids, archive, in))
+	h.check(h.a.replay(ctx, refuseMove{h.cmd}))
+	h.pass()
+	h.expect("INBOX")
+	h.expect("Archive", "Receipt")
+	h.expectRefusals(1)
+}
+
+func TestQueuedExpungeKeepsProvenTargets(t *testing.T) {
+	h := newActionQueue(t)
+	ctx := t.Context()
+	for _, subject := range []string{"Gone", "Delete", "Keep"} {
+		h.add("Trash", subject, subject+"@x.test", "24", subject)
+	}
+	h.pass()
+	h.check(h.a.m.Delete(ctx, []int64{h.id("Gone"), h.id("Delete")}))
+	h.renumber("Trash")
+	h.add("Trash", "Keep", "Keep@x.test", "24", "Keep")
+	h.add("Trash", "Delete", "Delete@x.test", "24", "Delete")
+	h.pass()
+	h.expect("Trash", "Keep")
+	h.expectRefusals(1)
+}
+
+func TestMoveQueuesPresentMessagesDespiteMissingLocalSource(t *testing.T) {
+	h := newActionQueue(t)
+	h.add("INBOX", "Receipt", "receipt@x.test", "24", "same")
+	h.pass()
+	h.check(h.a.m.Move(t.Context(), []int64{h.id("Receipt"), 1 << 40}, h.mbs["INBOX"].ID, h.mbs["Archive"].ID))
+	h.pass()
+	h.expect("INBOX")
+	h.expect("Archive", "Receipt")
+	h.expectRefusals(1)
+}

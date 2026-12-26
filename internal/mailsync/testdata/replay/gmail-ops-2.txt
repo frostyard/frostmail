@@ -256,6 +256,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 2] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1724]
 S: T33 OK [READ-WRITE] [Gmail]/All Mail selected. (Success)
+# Synthetic source-presence check before replaying a label edit.
+C: T34a UID FETCH 1 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 1 FLAGS (\Seen \Flagged) MODSEQ (1724))
+S: T34a OK FETCH completed.
 C: T34 UID STORE 1 -X-GM-LABELS.SILENT (\Inbox)
 S: T34 OK Success
 C: T35 LIST "" "*" RETURN (SUBSCRIBED SPECIAL-USE)
@@ -346,6 +350,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 2] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1735]
 S: T44 OK [READ-WRITE] [Gmail]/All Mail selected. (Success)
+# Synthetic source-presence check before replaying a label edit.
+C: T45a UID FETCH 1 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 1 FLAGS (\Seen \Flagged) MODSEQ (1735))
+S: T45a OK FETCH completed.
 C: T45 UID STORE 1 +X-GM-LABELS.SILENT (\Inbox)
 S: T45 OK Success
 C: T46 LIST "" "*" RETURN (SUBSCRIBED SPECIAL-USE)

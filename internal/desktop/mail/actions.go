@@ -427,10 +427,8 @@ func (u *Undo) perform(ctx context.Context, c *api.Client, entry []UndoCall) err
 	return nil
 }
 
-// untilLanded runs call, a move or copy of ids into mailbox, until it takes
-// effect. maild skips, and reports as done, a message whose earlier move it
-// has not replayed on the server yet: that call changes nothing, and an
-// undo soon after its action would be lost.
+// untilLanded checks that the inverse's local placement took effect. It
+// also supports older daemons that skipped moves behind an unreplayed move.
 func (u *Undo) untilLanded(ctx context.Context, c *api.Client, ids []int64, mailbox int64, call func() error) error {
 	retry, patience := u.Retry, u.Patience
 	if retry == 0 {

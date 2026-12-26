@@ -8,7 +8,6 @@ import (
 	"slices"
 
 	"github.com/frostyard/frostmail/api"
-	"github.com/frostyard/frostmail/internal/activity"
 	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/store"
 )
@@ -34,17 +33,15 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 			return err
 		}
 	}
-	uids, _, err := a.selectTargets(ctx, cmd, from, p.Items)
+	sel, err := cmd.Select(ctx, from.Path)
 	if err != nil {
 		return err
 	}
-	// A disconnected MOVE can have succeeded despite a lost reply. A
-	// missing source UID on replay is not a successful second MOVE.
-	present, err := cmd.FetchFlags(ctx, uids, 0)
+	items, uids, err := a.resolveTargets(ctx, cmd, sel, p.Items, 0, true)
 	if err != nil {
 		return err
 	}
-	if len(present) != len(uids) {
+	if len(items) == 0 {
 		return errUnprovenTarget
 	}
 	mapped, gen, err := cmd.MoveWithValidity(ctx, uids, to.Path)
@@ -54,7 +51,7 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 	landed := make(map[int64]moveItem, len(p.Items))
 	lost := map[int64]bool{}
 	var selected imapx.Selected
-	for i, it := range p.Items {
+	for i, it := range items {
 		it.UID, it.Validity = mapped[uids[i]], gen
 		if to.Label {
 			// COPYUID refers to the label, not to Gmail's All Mail copy.
@@ -64,7 +61,7 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 			if before.UIDValidity != 0 && before.UIDNext != 0 {
 				if selected.UIDValidity == 0 {
 					selected, err = cmd.Select(ctx, to.Path)
-					if err != nil {
+					if err != nil && !imapx.IsServerError(err) {
 						return err
 					}
 				}
@@ -98,8 +95,13 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 }
 
 func (a *actor) finishMove(ctx context.Context, op store.Op, p moveOp, to store.Mailbox, landed map[int64]moveItem, lost map[int64]bool) error {
-	var lostDependents bool
-	err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+	return a.m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
+		for _, it := range p.Items {
+			if _, moved := landed[it.Message]; !moved {
+				lost[it.Message] = true
+				refuse(a.acct.ID)
+			}
+		}
 		serverTo := p.To
 		if to.Label {
 			all, err := tx.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleAll)
@@ -122,9 +124,9 @@ func (a *actor) finishMove(ctx context.Context, op store.Op, p moveOp, to store.
 			if waiting[id] && !lost[id] {
 				continue
 			} // keep the latest optimistic placement
-			it := landed[id]
+			it, moved := landed[id]
 			switch {
-			case to.Label:
+			case to.Label && moved:
 				// Gmail MOVE into a label comes back in All Mail with that label.
 				if err := tx.SetMembership(ctx, id, p.To, 0); err != nil {
 					return err
@@ -144,7 +146,9 @@ func (a *actor) finishMove(ctx context.Context, op store.Op, p moveOp, to store.
 				// No usable destination UID in the cached generation. The
 				// next pass refetches; don't bind to this generation by guess.
 				removed = append(removed, id)
-				lostDependents = lostDependents || waiting[id]
+				if waiting[id] {
+					refuse(a.acct.ID)
+				}
 				continue
 			}
 			changed = append(changed, id)
@@ -157,17 +161,8 @@ func (a *actor) finishMove(ctx context.Context, op store.Op, p moveOp, to store.
 		}
 		// Commit placement, handoff and completion together. An Undo
 		// transaction sees either the queued move or its landed UID.
-		if lostDependents {
-			if err := tx.Emit(ctx, api.MessageRefused{AccountID: a.acct.ID}); err != nil {
-				return err
-			}
-		}
 		return tx.DeleteOp(ctx, op.ID)
 	})
-	if err == nil && lostDependents {
-		a.record(activity.OfflineChangeDropped(a.acct.ID))
-	}
-	return err
 }
 
 // updateMoveDependents binds UID-less actions to the proven server result
@@ -268,26 +263,25 @@ func editStores(at []flagsAt, messages []int64, apply func(*moveItem, int64, boo
 	return out, slices.DeleteFunc(messages, func(id int64) bool { return drop[id] && !keep[id] })
 }
 
-func (a *actor) rollbackMove(ctx context.Context, tx *store.Tx, op store.Op, p moveOp) (bool, error) {
+func (a *actor) rollbackMove(ctx context.Context, tx *store.Tx, op store.Op, p moveOp) error {
 	failed := map[int64]bool{}
 	for _, it := range p.Items {
 		failed[it.Message] = true
 	}
-	dropped, err := updateMoveDependents(ctx, tx, op, p.To, nil, failed)
-	if err != nil {
-		return false, err
+	if _, err := updateMoveDependents(ctx, tx, op, p.To, nil, failed); err != nil {
+		return err
 	}
 	ids := itemIDs(p.Items)
 	if err := unhide(ctx, tx, ids); err != nil {
-		return false, err
+		return err
 	}
 	validity, err := tx.MailboxUIDValidity(ctx, p.From)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return false, err
+		return err
 	}
 	mems, err := tx.Memberships(ctx, ids)
 	if err != nil {
-		return false, err
+		return err
 	}
 	touched := map[int64]bool{p.From: true, p.To: true}
 	for _, mem := range mems {
@@ -300,22 +294,22 @@ func (a *actor) rollbackMove(ctx context.Context, tx *store.Tx, op store.Op, p m
 			continue
 		}
 		if err := tx.SetMembership(ctx, it.Message, p.From, it.UID); err != nil {
-			return false, err
+			return err
 		}
 		restored = append(restored, it.Message)
 	}
 	if err := a.removeMessages(ctx, tx, removed); err != nil {
-		return false, err
+		return err
 	}
 	if err := tx.ForgetFlagState(ctx, p.From); err != nil {
-		return false, err
+		return err
 	}
 	for _, mb := range slices.Sorted(maps.Keys(touched)) {
 		if err := tx.Emit(ctx, api.MailboxChanged{ID: mb, AccountID: a.acct.ID}); err != nil {
-			return false, err
+			return err
 		}
 	}
-	return len(dropped) != 0, emitChanged(ctx, tx, a.acct.ID, restored)
+	return emitChanged(ctx, tx, a.acct.ID, restored)
 }
 
 func unhide(ctx context.Context, tx *store.Tx, ids []int64) error {
@@ -349,11 +343,23 @@ func (a *actor) removeMessages(ctx context.Context, tx *store.Tx, ids []int64) e
 	return tx.Emit(ctx, api.MessageRemoved{AccountID: a.acct.ID, IDs: ids})
 }
 
-func (a *actor) settleExpunge(ctx context.Context, op store.Op, mb store.Mailbox, items []moveItem) error {
-	return a.m.db.Tx(ctx, func(tx *store.Tx) error {
+func (a *actor) settleExpunge(ctx context.Context, op store.Op, mb store.Mailbox, items, targets []moveItem) error {
+	return a.m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
+		if len(targets) != len(items) {
+			refuse(a.acct.ID)
+			if err := unhide(ctx, tx, itemIDs(items)); err != nil {
+				return err
+			}
+			if err := tx.ForgetFlagState(ctx, mb.ID); err != nil {
+				return err
+			}
+			if err := emitChanged(ctx, tx, a.acct.ID, itemIDs(items)); err != nil {
+				return err
+			}
+		}
 		// The wire UIDs may now belong to a newer generation than the local
 		// mailbox. Settle the local identities, not the wire UID numbers.
-		if err := a.removeMessages(ctx, tx, itemIDs(items)); err != nil {
+		if err := a.removeMessages(ctx, tx, itemIDs(targets)); err != nil {
 			return err
 		}
 		if err := tx.Emit(ctx, api.MailboxChanged{ID: mb.ID, AccountID: a.acct.ID}); err != nil {
