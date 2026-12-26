@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "Test uncertain delivery recovery across a daemon restart, redirect Sent matching by Resent-Message-ID, and explicit temporary and permanent SMTP refusals after DATA.",
+  "evidence": "Tests restart maild on the same store, check a real redirect copy, and exercise the SMTP client on explicit final DATA replies. The Sent mailbox fallback is tested before any local mailbox is stored.",
+  "promoted_to": "docs/design/send.md"
+}

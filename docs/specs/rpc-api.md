@@ -502,7 +502,8 @@ What happened. The client writes the line from the kind and the fields.
 | `draftsaved` | Saved a draft's copy on the server. |
 | `draftcopykept` | Kept a draft copy that was not proven (path, reason). |
 | `sent` | Sent a message (ms). |
-| `sendfailed` | A send failed (errorClass, code); retried unless the server refused it. |
+| `sendfailed` | A send definitely did not go out (errorClass, code); warning if automatically retried, error otherwise. |
+| `sendunconfirmed` | A message may have been sent; no automatic retry (errorClass, code). |
 | `sendlater` | Queued a message to send later (n messages). |
 | `rulesapplied` | Rules acted on new mail (n messages). |
 | `remindfired` | Remind Me brought messages back (n messages). |
@@ -1204,7 +1205,7 @@ An agent's scope must grant `write`.
 
 ### `draft.send`
 
-Queue a draft for sending after the undo delay, or at sendAt (Send Later). Fails with invalidParams when it has no recipients, an address does not parse, or it is too large.
+Queue a draft for sending after the undo delay, or at sendAt (Send Later). Fails with invalidParams when it has no recipients, an address does not parse, or it is too large. Use outbox.retry or outbox.dismiss for an unchanged draft whose previous send is unconfirmed.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1212,7 +1213,7 @@ Queue a draft for sending after the undo delay, or at sendAt (Send Later). Fails
 | `sendAt` | `time` (optional) | Send Later: a time past the undo delay queues the message scheduled, with this time as its Date; an earlier one sends it after the undo delay. |
 
 Result: `OutboxItem`.
-Errors: `notFound`, `invalidParams`.
+Errors: `notFound`, `invalidParams`, `conflict`.
 Callers of this method: `local`, `session`, `agent`.
 An agent's scope must grant `send`.
 
@@ -2056,7 +2057,7 @@ Result: `[]OutboxItem`.
 
 ### `outbox.cancel`
 
-Stop a queued message (undo send) and return its draft; a draft with id 0 for a message maild wrote itself, such as an invitation's answer.
+Stop a queued message (undo send), unless it may already have gone out. Return its draft; a draft with id 0 for a message maild wrote itself, such as an invitation's answer.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -2067,7 +2068,18 @@ Errors: `notFound`, `conflict`.
 
 ### `outbox.retry`
 
-Queue a failed message again, now.
+Queue a failed message again, now. For an unconfirmed submission, check Sent again before sending.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` |  |
+
+Result: none (`null`).
+Errors: `notFound`, `conflict`.
+
+### `outbox.dismiss`
+
+Remove an unconfirmed submission, failed or waiting to retry, without sending or claiming delivery. Keep its draft, if any.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -2097,7 +2109,7 @@ An outbox message changed state.
 | `id` | `int` |  |
 | `accountId` | `int` |  |
 | `state` | `OutboxState` |  |
-| `deleted` | `bool` | The message left the outbox unsent: cancelled, or replaced by a new send of its draft. |
+| `deleted` | `bool` | The row was removed, not marked sent: cancelled, dismissed, or replaced by a new send of its draft. |
 
 ### Type `OutboxItem`
 
@@ -2115,6 +2127,7 @@ One message on its way out.
 | `scheduled` | `bool` | Send Later: queued for a chosen time rather than in its undo window. |
 | `attempts` | `int` |  |
 | `error` | `string` (optional) | The last error, when there was one. |
+| `deliveryUnknown` | `bool` (optional) | An earlier submission may have gone out. Retrying can send another copy. |
 
 ### Enum `OutboxState`
 
@@ -2126,7 +2139,7 @@ Where a message is on its way out.
 | `sending` | Being handed to the SMTP server. |
 | `accepted` | The SMTP server took it; the Sent copy is being saved. |
 | `sent` | Done. |
-| `failed` | The server refused it; the draft is kept. |
+| `failed` | Not retried automatically; the draft is kept. |
 
 ## people
 

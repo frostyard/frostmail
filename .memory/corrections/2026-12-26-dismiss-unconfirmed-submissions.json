@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "An unconfirmed submission can be dismissed without resending, claiming delivery, or erasing a draft. A manual retry checks Sent again and keeps the warning if refused.",
+  "evidence": "The desktop and CLI tests exercise dismissal; sync tests exercise draftless redirects and unsubscribes, late Sent evidence, and temporary and permanent refusals on retry.",
+  "promoted_to": "docs/design/send.md"
+}

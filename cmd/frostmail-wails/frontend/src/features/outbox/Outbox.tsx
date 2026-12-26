@@ -45,6 +45,9 @@ function retryMinutes(sendAt: string | undefined, now: Date): number {
 
 /** stateLine describes where an unsent message is on its way out. */
 function stateLine(item: OutboxItem, now: Date): string {
+  if (item.state === "queued" && item.deliveryUnknown) {
+    return "Waiting to check Sent before retrying…";
+  }
   if (item.state === "sending") {
     return "Sending…";
   }
@@ -52,6 +55,9 @@ function stateLine(item: OutboxItem, now: Date): string {
     return "Saving to Sent…";
   }
   if (item.state === "failed") {
+    if (item.deliveryUnknown) {
+      return item.error || "This message may have been sent. Check Sent before retrying.";
+    }
     return item.error ? `Not sent: ${item.error}` : "Not sent";
   }
   if (item.attempts === 0) {
@@ -67,11 +73,13 @@ export interface OutboxStatusProps {
   /** The current time, for "Retrying in N min". */
   now: Date;
   onRetry: (id: number) => void;
+  onDismiss?: (id: number) => void;
+  onCancel?: (id: number) => void;
   onEdit: (item: OutboxItem) => void;
 }
 
 /** OutboxStatus lists the messages that are not yet sent, with their state and what can be done. */
-export function OutboxStatus({ items, now, onRetry, onEdit }: OutboxStatusProps) {
+export function OutboxStatus({ items, now, onRetry, onDismiss, onCancel, onEdit }: OutboxStatusProps) {
   const pending = items.filter((item) => item.state !== "sent" && !isSendLater(item));
   if (pending.length === 0) {
     return null;
@@ -88,15 +96,31 @@ export function OutboxStatus({ items, now, onRetry, onEdit }: OutboxStatusProps)
               {stateLine(item, now)}
             </span>
             {(item.state === "queued" || item.state === "failed") && (
-              <span className="flex gap-3">
+              <span className="flex flex-wrap gap-x-3 gap-y-1">
                 {item.state === "failed" && (
                   <button type="button" className="text-[12px] leading-4 text-accent" onClick={() => onRetry(item.id)}>
-                    Retry
+                    {item.deliveryUnknown ? "Retry send" : "Retry"}
                   </button>
                 )}
-                <button type="button" className="text-[12px] leading-4 text-accent" onClick={() => onEdit(item)}>
-                  Edit
-                </button>
+                {item.deliveryUnknown && onDismiss && (
+                  <button
+                    type="button"
+                    className="text-[12px] leading-4 text-accent"
+                    onClick={() => onDismiss(item.id)}
+                  >
+                    Dismiss warning
+                  </button>
+                )}
+                {item.state === "queued" && !item.deliveryUnknown && item.draftId === undefined && onCancel && (
+                  <button type="button" className="text-[12px] leading-4 text-accent" onClick={() => onCancel(item.id)}>
+                    Cancel sending
+                  </button>
+                )}
+                {item.draftId !== undefined && (item.state === "failed" || !item.deliveryUnknown) && (
+                  <button type="button" className="text-[12px] leading-4 text-accent" onClick={() => onEdit(item)}>
+                    Edit
+                  </button>
+                )}
               </span>
             )}
           </li>

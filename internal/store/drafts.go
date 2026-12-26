@@ -43,7 +43,7 @@ type Draft struct {
 	SourceID    int64  // the message replied to or forwarded; 0 for none
 	Content     DraftContent
 	Attachments []DraftAttachment // in the order they were added
-	MessageID   string            // without angle brackets; the sent message keeps it
+	MessageID   string            // without angle brackets; stable for the Drafts copy
 	InReplyTo   string
 	References  []string
 	ServerUID   uint32    // the copy in the Drafts mailbox; 0 before the first save

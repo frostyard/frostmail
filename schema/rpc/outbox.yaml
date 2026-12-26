@@ -8,7 +8,7 @@ enums:
       - {name: sending, doc: "Being handed to the SMTP server."}
       - {name: accepted, doc: "The SMTP server took it; the Sent copy is being saved."}
       - {name: sent, doc: "Done."}
-      - {name: failed, doc: "The server refused it; the draft is kept."}
+      - {name: failed, doc: "Not retried automatically; the draft is kept."}
 types:
   - name: OutboxItem
     doc: One message on its way out.
@@ -23,6 +23,7 @@ types:
       - {name: scheduled, type: bool, doc: "Send Later: queued for a chosen time rather than in its undo window."}
       - {name: attempts, type: int}
       - {name: error, type: string, optional: true, doc: "The last error, when there was one."}
+      - {name: deliveryUnknown, type: bool, optional: true, doc: "An earlier submission may have gone out. Retrying can send another copy."}
 methods:
   - name: list
     doc: Messages not yet sent, oldest first.
@@ -31,14 +32,22 @@ methods:
     result: "[]OutboxItem"
   - name: cancel
     doc: >-
-      Stop a queued message (undo send) and return its draft; a draft with
+      Stop a queued message (undo send), unless it may already have gone out.
+      Return its draft; a draft with
       id 0 for a message maild wrote itself, such as an invitation's answer.
     params:
       - {name: id, type: int}
     result: Draft
     errors: [notFound, conflict]
   - name: retry
-    doc: Queue a failed message again, now.
+    doc: Queue a failed message again, now. For an unconfirmed submission, check Sent again before sending.
+    params:
+      - {name: id, type: int}
+    errors: [notFound, conflict]
+  - name: dismiss
+    doc: >-
+      Remove an unconfirmed submission, failed or waiting to retry, without
+      sending or claiming delivery. Keep its draft, if any.
     params:
       - {name: id, type: int}
     errors: [notFound, conflict]
@@ -60,4 +69,4 @@ events:
       - {name: id, type: int}
       - {name: accountId, type: int}
       - {name: state, type: OutboxState}
-      - {name: deleted, type: bool, doc: "The message left the outbox unsent: cancelled, or replaced by a new send of its draft."}
+      - {name: deleted, type: bool, doc: "The row was removed, not marked sent: cancelled, dismissed, or replaced by a new send of its draft."}

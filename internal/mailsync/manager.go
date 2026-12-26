@@ -127,7 +127,7 @@ type Manager struct {
 	actors map[int64]*actor
 	wg     sync.WaitGroup
 	// interrupted holds outbox rows left in sending, by account, until the
-	// account's next full pass settles them.
+	// account's next sender checks Sent for them.
 	interrupted map[int64][]int64
 	// eraseHook, when set, runs before each mailbox transaction of EraseOld:
 	// tests change the account's settings there, between the pass's list read

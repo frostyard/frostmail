@@ -267,6 +267,8 @@ func TestOutboxStatus(t *testing.T) {
 		{api.OutboxItem{State: api.OutboxStateSending}, "Sending…"},
 		{api.OutboxItem{State: api.OutboxStateAccepted}, "Saving to Sent…"},
 		{api.OutboxItem{State: api.OutboxStateFailed, Error: &errText}, "Not sent: busy"},
+		{api.OutboxItem{State: api.OutboxStateFailed, DeliveryUnknown: new(true)}, "This message may have been sent. Check Sent before retrying."},
+		{api.OutboxItem{State: api.OutboxStateQueued, DeliveryUnknown: new(true)}, "Waiting to check Sent before retrying…"},
 		{api.OutboxItem{State: api.OutboxStateQueued}, "Waiting to send"},
 		{api.OutboxItem{State: api.OutboxStateQueued, Attempts: 1, SendAt: &at, Error: &errText}, "Retrying in 2 min: busy"},
 	} {

@@ -26,7 +26,8 @@ enums:
       - {name: draftsaved, doc: "Saved a draft's copy on the server."}
       - {name: draftcopykept, doc: "Kept a draft copy that was not proven (path, reason)."}
       - {name: sent, doc: "Sent a message (ms)."}
-      - {name: sendfailed, doc: "A send failed (errorClass, code); retried unless the server refused it."}
+      - {name: sendfailed, doc: "A send definitely did not go out (errorClass, code); warning if automatically retried, error otherwise."}
+      - {name: sendunconfirmed, doc: "A message may have been sent; no automatic retry (errorClass, code)."}
       - {name: sendlater, doc: "Queued a message to send later (n messages)."}
       - {name: rulesapplied, doc: "Rules acted on new mail (n messages)."}
       - {name: remindfired, doc: "Remind Me brought messages back (n messages)."}

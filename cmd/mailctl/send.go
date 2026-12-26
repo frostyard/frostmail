@@ -3,7 +3,7 @@ package main
 // mailctl send and mailctl outbox (docs/design/send.md, Operational
 // notes). send composes a message from flags and stdin, queues it as a
 // draft and hands it to the outbox, optionally waiting for the outcome.
-// outbox lists, cancels and retries messages on their way out.
+// outbox lists, cancels, retries and dismisses messages on their way out.
 
 import (
 	"context"
@@ -90,14 +90,24 @@ func newDraft(ctx context.Context, c *api.Client, account int64, to, cc, bcc []a
 func failedError(ctx context.Context, c *api.Client, id int64) error {
 	items, err := c.Outbox().List(ctx, &api.OutboxListParams{})
 	if err != nil {
-		return fmt.Errorf("message %d not sent: %w", id, err)
+		return fmt.Errorf("cannot check delivery status of message %d: %w", id, err)
 	}
 	for _, it := range items {
-		if it.ID == id && it.Error != nil {
+		if it.ID != id {
+			continue
+		}
+		if it.DeliveryUnknown != nil && *it.DeliveryUnknown {
+			if it.Error != nil {
+				return fmt.Errorf("message %d: %s", id, *it.Error)
+			}
+			return fmt.Errorf("message %d may have been sent; check Sent before retrying", id)
+		}
+		if it.Error != nil {
 			return fmt.Errorf("message %d not sent: %s", id, *it.Error)
 		}
+		return fmt.Errorf("message %d not sent", id)
 	}
-	return fmt.Errorf("message %d not sent", id)
+	return fmt.Errorf("cannot check delivery status of message %d", id)
 }
 
 // waitForSend reads events until the outbox message reaches a final
@@ -131,7 +141,7 @@ func waitForSend(ctx context.Context, w io.Writer, c *api.Client, id int64, time
 				return nil
 			}
 		case <-ctx.Done():
-			return fmt.Errorf("message %d not sent after %s", id, timeout)
+			return fmt.Errorf("delivery of message %d not confirmed: %w; check Outbox and Sent before sending again", id, ctx.Err())
 		}
 	}
 }
@@ -269,7 +279,7 @@ func newOutboxCmd(opts *rootOptions) *cobra.Command {
 		},
 	}
 	cmd.Flags().Int64Var(&account, "account", 0, "limit to one account (default: all)")
-	cmd.AddCommand(newOutboxCancelCmd(opts), newOutboxRetryCmd(opts))
+	cmd.AddCommand(newOutboxCancelCmd(opts), newOutboxRetryCmd(opts), newOutboxDismissCmd(opts))
 	return cmd
 }
 
@@ -322,6 +332,32 @@ func newOutboxRetryCmd(opts *rootOptions) *cobra.Command {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "queued message %d again\n", ids[0])
+			return nil
+		},
+	}
+}
+
+// newOutboxDismissCmd removes an unresolved delivery warning without sending.
+func newOutboxDismissCmd(opts *rootOptions) *cobra.Command {
+	return &cobra.Command{
+		Use:   "dismiss OUTBOX_ID",
+		Short: "Dismiss an unconfirmed submission without sending; keep its draft, if any",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ids, err := parseIDs("outbox", args)
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			c, _, err := opts.dial(ctx)
+			if err != nil {
+				return err
+			}
+			defer c.Close()
+			if err := c.Outbox().Dismiss(ctx, &api.OutboxDismissParams{ID: ids[0]}); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "dismissed delivery warning for message %d\n", ids[0])
 			return nil
 		},
 	}

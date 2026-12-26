@@ -91,14 +91,22 @@ func (t *Tx) OutboxOfDraft(ctx context.Context, draftID int64) ([]OutboxItem, er
 	return queryOutbox(ctx, t, outboxSelect+` WHERE draft_id = ? ORDER BY id`, draftID)
 }
 
-// DeleteOutbox removes an outbox row whatever its state (a failed send that
-// a new send of its draft replaces). A missing row wraps ErrNotFound.
+// DeleteOutbox removes an outbox row whatever its state. Callers check the
+// state in the same transaction. A missing row wraps ErrNotFound.
 func (t *Tx) DeleteOutbox(ctx context.Context, id int64) error {
 	res, err := t.ExecContext(ctx, `DELETE FROM outbox WHERE id = ?`, id)
 	if err != nil {
 		return fmt.Errorf("delete outbox %d: %w", id, err)
 	}
 	return oneRow(res, fmt.Sprintf("outbox %d", id))
+}
+
+// DetachOutboxDraft separates a submission from a newer version of its
+// draft. Callers check the row's state in the same transaction.
+func (t *Tx) DetachOutboxDraft(ctx context.Context, id int64) error {
+	return casOutbox(ctx, t, id,
+		`UPDATE outbox SET draft_id = NULL, draft_msgid_hdr = '', updated_at = ? WHERE id = ?`,
+		FormatTime(t.Now()), id)
 }
 
 // MailboxByRole returns the account's first mailbox with a role; a missing
@@ -123,19 +131,6 @@ func mailboxByRole(ctx context.Context, q querier, accountID int64, role api.Mai
 		}
 	}
 	return Mailbox{}, fmt.Errorf("%s mailbox of account %d: %w", role, accountID, ErrNotFound)
-}
-
-// HasMessageIn reports whether a mailbox holds a message with that
-// Message-ID (without angle brackets).
-func (d *DB) HasMessageIn(ctx context.Context, mailboxID int64, msgid string) (bool, error) {
-	var n int
-	err := d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages m
-		JOIN message_mailbox mm ON mm.message_id = m.id
-		WHERE mm.mailbox_id = ? AND m.msgid_hdr = ?`, mailboxID, msgid).Scan(&n)
-	if err != nil {
-		return false, fmt.Errorf("message %s in mailbox %d: %w", msgid, mailboxID, err)
-	}
-	return n > 0, nil
 }
 
 // MessageAtUID returns the ID of the message a mailbox holds at a UID; ok

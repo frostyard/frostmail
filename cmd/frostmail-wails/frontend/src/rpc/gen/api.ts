@@ -459,8 +459,8 @@ export type ActivityLevel = "debug" | "info" | "warn" | "error";
 export const ActivityLevelValues: readonly ActivityLevel[] = ["debug", "info", "warn", "error"];
 
 /** What happened. The client writes the line from the kind and the fields. */
-export type ActivityKind = "connect" | "list" | "mailboxsynced" | "idle" | "pollcaught" | "fetched" | "pushed" | "offlinechangedropped" | "draftsaved" | "draftcopykept" | "sent" | "sendfailed" | "sendlater" | "rulesapplied" | "remindfired" | "announced" | "erased" | "pimsynced" | "pimrefused" | "tokenrefreshed" | "signinneeded" | "offline" | "failed" | "dropped";
-export const ActivityKindValues: readonly ActivityKind[] = ["connect", "list", "mailboxsynced", "idle", "pollcaught", "fetched", "pushed", "offlinechangedropped", "draftsaved", "draftcopykept", "sent", "sendfailed", "sendlater", "rulesapplied", "remindfired", "announced", "erased", "pimsynced", "pimrefused", "tokenrefreshed", "signinneeded", "offline", "failed", "dropped"];
+export type ActivityKind = "connect" | "list" | "mailboxsynced" | "idle" | "pollcaught" | "fetched" | "pushed" | "offlinechangedropped" | "draftsaved" | "draftcopykept" | "sent" | "sendfailed" | "sendunconfirmed" | "sendlater" | "rulesapplied" | "remindfired" | "announced" | "erased" | "pimsynced" | "pimrefused" | "tokenrefreshed" | "signinneeded" | "offline" | "failed" | "dropped";
+export const ActivityKindValues: readonly ActivityKind[] = ["connect", "list", "mailboxsynced", "idle", "pollcaught", "fetched", "pushed", "offlinechangedropped", "draftsaved", "draftcopykept", "sent", "sendfailed", "sendunconfirmed", "sendlater", "rulesapplied", "remindfired", "announced", "erased", "pimsynced", "pimrefused", "tokenrefreshed", "signinneeded", "offline", "failed", "dropped"];
 
 /** The server or service an entry is about. */
 export type ActivityServer = "imap" | "smtp" | "caldav" | "carddav" | "graph" | "gtasks" | "oauth";
@@ -1354,7 +1354,8 @@ export interface DraftClient {
   /**
    * Queue a draft for sending after the undo delay, or at sendAt (Send
    * Later). Fails with invalidParams when it has no recipients, an address
-   * does not parse, or it is too large.
+   * does not parse, or it is too large. Use outbox.retry or outbox.dismiss
+   * for an unchanged draft whose previous send is unconfirmed.
    */
   send(params: DraftSendParams): Promise<OutboxItem>;
 }
@@ -2219,6 +2220,10 @@ export interface OutboxItem {
   attempts: number;
   /** The last error, when there was one. */
   error?: string;
+  /**
+   * An earlier submission may have gone out. Retrying can send another copy.
+   */
+  deliveryUnknown?: boolean;
 }
 
 /** Params of outbox.list. */
@@ -2236,6 +2241,11 @@ export interface OutboxRetryParams {
   id: number;
 }
 
+/** Params of outbox.dismiss. */
+export interface OutboxDismissParams {
+  id: number;
+}
+
 /** Params of outbox.reschedule. */
 export interface OutboxRescheduleParams {
   id: number;
@@ -2248,8 +2258,8 @@ export interface OutboxChanged {
   accountId: number;
   state: OutboxState;
   /**
-   * The message left the outbox unsent: cancelled, or replaced by a new send
-   * of its draft.
+   * The row was removed, not marked sent: cancelled, dismissed, or replaced
+   * by a new send of its draft.
    */
   deleted: boolean;
 }
@@ -2259,12 +2269,21 @@ export interface OutboxClient {
   /** Messages not yet sent, oldest first. */
   list(params?: OutboxListParams): Promise<OutboxItem[]>;
   /**
-   * Stop a queued message (undo send) and return its draft; a draft with id 0
-   * for a message maild wrote itself, such as an invitation's answer.
+   * Stop a queued message (undo send), unless it may already have gone out.
+   * Return its draft; a draft with id 0 for a message maild wrote itself,
+   * such as an invitation's answer.
    */
   cancel(params: OutboxCancelParams): Promise<Draft>;
-  /** Queue a failed message again, now. */
+  /**
+   * Queue a failed message again, now. For an unconfirmed submission, check
+   * Sent again before sending.
+   */
   retry(params: OutboxRetryParams): Promise<void>;
+  /**
+   * Remove an unconfirmed submission, failed or waiting to retry, without
+   * sending or claiming delivery. Keep its draft, if any.
+   */
+  dismiss(params: OutboxDismissParams): Promise<void>;
   /**
    * Give a scheduled message a new time and rebuild it with that time as its
    * Date; a time within the undo delay sends it after the undo delay.
@@ -2278,6 +2297,7 @@ function outboxClient(t: Transport): OutboxClient {
     list: (params = {}) => t.call<OutboxItem[]>("outbox.list", params),
     cancel: (params) => t.call<Draft>("outbox.cancel", params),
     retry: (params) => t.call<null>("outbox.retry", params).then(() => undefined),
+    dismiss: (params) => t.call<null>("outbox.dismiss", params).then(() => undefined),
     reschedule: (params) => t.call<OutboxItem>("outbox.reschedule", params),
   };
 }
@@ -3652,6 +3672,7 @@ export const METHODS = [
   "outbox.list",
   "outbox.cancel",
   "outbox.retry",
+  "outbox.dismiss",
   "outbox.reschedule",
   "people.list",
   "people.get",

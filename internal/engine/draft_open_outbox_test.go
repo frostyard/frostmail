@@ -35,7 +35,7 @@ func TestDraftCopyEditabilityAndFailedSendRetry(t *testing.T) {
 			return err
 		}
 		// A role-only draft copy is enough. Its Message-ID is the same
-		// as both the local draft and the built outgoing message.
+		// as the local draft, not the built outgoing message.
 		ids, err := tx.InsertHeaders(ctx, a.ID, mbs[0].ID, []store.MessageHeader{{
 			UID: 1, Subject: "Saturday", MessageID: stored.MessageID, InternalDate: time.Now(),
 		}})

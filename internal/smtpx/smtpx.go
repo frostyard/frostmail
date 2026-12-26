@@ -28,6 +28,9 @@ var (
 	ErrAuth = errors.New("smtpx: login rejected")
 	// ErrTooLarge means the message is over the size the server announced.
 	ErrTooLarge = errors.New("smtpx: message larger than the server accepts")
+	// ErrDeliveryUnknown means DATA may have completed without a conclusive
+	// reply. The client must not retry submission on its own.
+	ErrDeliveryUnknown = errors.New("smtpx: DATA outcome unknown")
 )
 
 // Options says how to reach and log in to one SMTP server.
@@ -67,7 +70,8 @@ type Envelope struct {
 // Send connects, secures and authenticates as opts says, and submits the
 // size bytes read from msg to env's recipients. It returns nil only after
 // the server accepted the message. A rejected recipient aborts the whole
-// transaction. Cancelling ctx closes the connection.
+// transaction. An inconclusive final DATA reply wraps ErrDeliveryUnknown.
+// Cancelling ctx closes the connection.
 func Send(ctx context.Context, opts Options, env Envelope, size int64, msg io.Reader) error {
 	if len(env.To) == 0 {
 		return errors.New("smtpx: no recipients")
@@ -103,7 +107,13 @@ func Send(ctx context.Context, opts Options, env Envelope, size int64, msg io.Re
 		return fmt.Errorf("smtp DATA: %w", ctxErr(ctx, err))
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("smtp DATA: %w", ctxErr(ctx, err))
+		// Close sends the DATA terminator and reads the final reply. A
+		// connection or protocol error here cannot tell us if the server
+		// accepted the message. An explicit 4xx or 5xx is a refusal.
+		if code, _ := ReplyCode(err); code < 400 || code >= 600 {
+			return fmt.Errorf("%w: %w", ErrDeliveryUnknown, ctxErr(ctx, err))
+		}
+		return fmt.Errorf("smtp DATA: %w", err)
 	}
 	// Let the caller record acceptance without waiting on another reply.
 	if opts.OnAccepted != nil {
@@ -130,7 +140,8 @@ func MaxSize(ctx context.Context, opts Options) (int64, error) {
 // Permanent reports whether err will happen again on a retry: the server
 // refused with a 5xx reply, rejected the login, does not support what the
 // account needs, or the message is too large. Connection failures, 4xx
-// replies and cancellation are temporary.
+// replies and cancellation are not permanent, but an error wrapping
+// ErrDeliveryUnknown must not be retried automatically.
 func Permanent(err error) bool {
 	if err == nil {
 		return false
