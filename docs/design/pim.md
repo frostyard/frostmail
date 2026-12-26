@@ -677,10 +677,8 @@ contacts and events writable through `people.create`, `update`, `delete`,
 
 Not built. These are test cases for the change that builds
 [ADR-0078](../adr/0078-follow-the-organizers-changes-to-a-meeting.md), not
-decisions: its decisions and invariants set the expected result. **Open**
-marks a case they do not settle, or where they pull against each other; the
-maintainer answers it before its test is written. A result that goes beyond
-the ADR is a proposal for that change's review.
+decisions: its decisions and invariants set the expected result. A result that
+goes beyond the ADR is a proposal for that change's review.
 
 Who sent it, and for whom:
 
@@ -724,7 +722,8 @@ Series:
   `UID`.
 - **R2** One occurrence without its own answer gets a new room (the series'
   answer stays) or a new time (it asks).
-- **R3** One occurrence is cancelled: it stays visible, marked.
+- **R3** One occurrence is cancelled: it stays visible, marked, unless the
+  server removes it (C3).
 - **R4** A series update or cancel meets older and newer messages about one
   occurrence.
 
@@ -732,9 +731,8 @@ Answers:
 
 - **A1** A new time or repeat pattern asks again and shows both times; a new
   room, text or guest list does not ask.
-- **A2** **Open:** a cancelled meeting is called again at the same time. ADR-0078
-  asks only for a new time or pattern; the answer was to a meeting that was
-  then cancelled.
+- **A2** A cancelled meeting is called again, also at the same time: it asks,
+  and the answer is sent even when it is the one given before the cancel.
 - **A3** The user answers in another client, also after a cancel and a new
   invitation: that answer is kept. One given for the old time is not taken for
   the new time.
@@ -749,26 +747,24 @@ Answers:
   the card says it did not. Today nothing is sent and nothing says so.
 - **A8** The same answer again, without a note, once the organizer was told:
   nothing is sent. Today a decline without a stored copy is mailed each time.
-- **A9** **Open:** the same answer again with a note. Where maild mails the
-  reply, this mails a second `REPLY`, as today, which pulls against "never two
-  replies"; without it the note is lost.
+- **A9** The same answer again with a note: the note is new content, so where
+  maild mails the reply, it mails a second `REPLY`, as today.
 - **A10** A note where the server replies: it is not passed on today; the user
   must be able to see that.
-- **A11** The user deleted the accepted meeting: an update does not bring it
-  back. **Open:** whether its card asks again at the same time. Deleting it may
-  have told the organizer of a decline, so accepting again may be a needed
-  reply or a second one.
-- **A12** A cancelled meeting: its mails show it as cancelled, without buttons.
+- **A11** The user deleted the accepted meeting: an update that keeps the time
+  and repeat pattern neither brings it back nor asks. One that changes either
+  asks, and the meeting comes back only when the user accepts.
+- **A12** A cancelled meeting: its mails show it as cancelled, without buttons,
+  until it is called again (A2).
 
 The calendar copy:
 
-- **C1** A copy maild keeps follows a move and a cancel (`STATUS:CANCELLED`),
-  and keeps the user's alarms and edits made in other apps.
+- **C1** A copy maild keeps follows a move and a cancel (it stays, with
+  `STATUS:CANCELLED`), and keeps the user's alarms and edits made in other apps.
 - **C2** Where the server schedules, it applies the organizer's changes and
   maild writes only the answer.
-- **C3** **Open:** a server removes the cancelled meeting from the calendar.
-  ADR-0078 says it stays visible; without putting it back, only its mail still
-  shows it.
+- **C3** A server removes the cancelled meeting from the calendar: maild does
+  not put it back, and its mail shows it as cancelled.
 - **C4** The server's copy is behind the mail (time, pattern, occurrence, title,
   room, `SEQUENCE`): the old version is not answered as the new one, and the
   card says so if a sync does not help. Rewritten text or guests are no

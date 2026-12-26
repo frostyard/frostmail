@@ -31,12 +31,28 @@ advisory only: it changes no other behavior.
 The mail shows a warning, its buttons stay, and it changes nothing in the
 calendar by itself.
 
+### Chosen here, not by the maintainer
+
+He can overturn each of these.
+
+1. **A cancelled meeting the provider removes is not put back.** The mail shows
+   it as cancelled. This limits "stays visible" above: where the provider
+   leaves the calendar copy to Frostmail, the meeting stays there, marked
+   cancelled, as he decided.
+2. **A note is new content,** so the same answer may be sent again with one.
+3. **A meeting cancelled and then called again asks again,** also at the same
+   time. This adds a case to the maintainer's second decision.
+4. **An accepted meeting the user deleted stays deleted.** An update that keeps
+   its time and repeat pattern neither brings it back nor asks. If either
+   changes, Frostmail asks, and puts the meeting back only when the user
+   accepts.
+
 ### Invariants
 
 - Never apply an older update over a newer one.
 - Never change a meeting that is not the same one from the same organizer.
 - Never lose the user's own answer or edits silently.
-- Never send two replies.
+- Never send the same answer twice without new content.
 
 The cases these must hold in are tests, not decisions; they are listed in
 [design/pim.md](../design/pim.md#planned-invitation-cases).
@@ -52,8 +68,7 @@ The cases these must hold in are tests, not decisions; they are listed in
   mailing list can, leaves the calendar for the user to correct.
 - maild must keep the time the user answered: once the calendar has moved, the
   old time is nowhere else.
-- Some listed cases are open, because the decisions and invariants do not
-  settle them. The maintainer answers those before their tests are written.
+- Where the provider removes a cancelled meeting, only its mail still shows it.
 
 ## Alternatives considered
 
@@ -63,6 +78,8 @@ The cases these must hold in are tests, not decisions; they are listed in
   or guest.
 - **No buttons when the sender check fails:** refuses honest invitations that
   were forwarded or came through a mailing list.
+- **Put back a cancelled meeting the provider removed:** it would stay visible
+  in every calendar, but Frostmail would undo what the provider did.
 - **Settle every message order here:** prose kept missing cases; tests state
   them exactly.
 
