@@ -396,7 +396,10 @@ async function applyUndo(client: Client, entry?: UndoCall[]) {
   } catch (err) {
     useMailAction.setState({
       notice: {
-        text: "Undo could not restore all messages.",
+        text:
+          err instanceof UndoMailError
+            ? `Undo could not restore ${messageCount(err.rows.length)}.`
+            : "Undo could not complete.",
         problems:
           err instanceof UndoMailError
             ? err.rows.map((row) => ({ row, reason: "Original mailbox placement could not be verified." }))

@@ -1054,20 +1054,13 @@ desktop window has a larger minimum width.
   actions, the toolbar, drag and drop or the keyboard. Opening a message,
   which marks it read, and copies are not undone; the list is gone when
   the window closes.
-  - **Remembering a mailbox change:** For Archive, Delete, Move and Spam,
-    compare `message.summaries` before and after. Use `message.move` back
-    from the mailbox entered to one it left, and `message.copy` where
-    needed for other lost memberships. An erased message cannot come back
-    even if its hidden row is still present before expunge.
-  - **Gmail:** An inverse from Spam or Trash to All Mail or a label is one
-    move. Prefer the previous Inbox label when present, then the previous
-    All Mail folder, then the other previous label. Verify that mail left
-    Spam or Trash and reached that destination. The server's label state
-    arrives with All Mail sync: do not copy to or require the other labels
-    or All Mail as part of the immediate restore. Between labels, verify
-    the earlier placement; copy a lost label only with a synced All Mail
-    copy. Restore Starred with the flag instead of copying to it. An
-    add-only Gmail move removes the added label by moving back to All Mail.
+  - **Mailbox Undo:** Put each message back where the action removed it
+    and remove it from a destination the action added. Ignore unrelated
+    mailbox and flag changes. Keep a notice with the count and names of
+    messages that could not be verified. Erased messages cannot be undone.
+  - **Gmail:** Check only the move out of Spam or Trash; the other
+    memberships return with sync. Restore Starred with its flag, not
+    Copy. Undo an add-only move by removing the added label.
   - **Remembering a flag change:** `message.summaries` before it. Taking
     it back: `message.setFlags` with each message's earlier `seen`, or
     earlier `flagColor` (0 when it was not flagged), for what the change

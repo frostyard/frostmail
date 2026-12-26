@@ -33,11 +33,19 @@ function mergeCalls(calls: UndoCall[]): UndoCall[] {
   return [...merged.values()];
 }
 
-interface Placement {
+interface PlacementDelta {
   row: MessageSummary;
-  // A physical Gmail restore has one locally verifiable destination. The
-  // rest of the original Gmail labels return with the server's All Mail copy.
-  restore?: { fromMailboxId: number; mailboxId: number };
+  returnTo: number[];
+  leave: number[];
+}
+
+function reversed(delta: PlacementDelta, now: MessageSummary | undefined): boolean {
+  return (
+    !!now &&
+    !now.deleted &&
+    delta.returnTo.every((id) => now.mailboxIds.includes(id)) &&
+    delta.leave.every((id) => !now.mailboxIds.includes(id))
+  );
 }
 
 function planMoveBack(before: MessageSummary[], after: MessageSummary[], mailboxes: Mailbox[]) {
@@ -47,7 +55,7 @@ function planMoveBack(before: MessageSummary[], after: MessageSummary[], mailbox
   const allMail = new Map(mailboxes.filter((box) => box.role === "all").map((box) => [box.accountId, box.id]));
   const moves: UndoCall[] = [];
   const writes: UndoCall[] = [];
-  const placements: Placement[] = [];
+  const placements: PlacementDelta[] = [];
   for (const row of before) {
     const next = current.get(row.id);
     if (!next || next.deleted) continue;
@@ -59,34 +67,31 @@ function planMoveBack(before: MessageSummary[], after: MessageSummary[], mailbox
     const fromMailboxId = entered[0];
     const fromRole = fromMailboxId === undefined ? undefined : byID.get(fromMailboxId)?.role;
     const restoreFromGmail = isGmail && (fromRole === "trash" || fromRole === "junk");
+    let returnTo = left;
     if (restoreFromGmail && fromMailboxId !== undefined) {
       const inbox = left.find((id) => byID.get(id)?.role === "inbox");
       const mailboxId = inbox ?? (all !== undefined && left.includes(all) ? all : left[0]);
-      if (mailboxId !== undefined) {
-        const restore = { mailboxId, fromMailboxId };
-        moves.push({ method: "move", params: { ids: [row.id], ...restore } });
-        // Spam and Trash hide labels locally. One inverse MOVE returns the
-        // message with its labels; maild will not copy before All Mail sync.
-        placements.push(byID.get(mailboxId)?.label || mailboxId === all ? { row, restore } : { row });
-      }
-      continue;
-    }
-    const mailboxId = left[0] ?? (all !== undefined && row.mailboxIds.includes(all) ? all : undefined);
-    if (mailboxId !== undefined && fromMailboxId !== undefined) {
+      if (mailboxId === undefined) continue;
       moves.push({ method: "move", params: { ids: [row.id], mailboxId, fromMailboxId } });
-    }
-    for (const id of left) {
-      if (fromMailboxId !== undefined && id === mailboxId) continue;
-      const box = byID.get(id);
-      if (isGmail && !box?.label) continue; // Gmail COPY only files in labels.
-      if (isGmail && box?.role === "flagged") {
-        const changes = row.flags.flagColor > 0 ? { flagColor: row.flags.flagColor } : { flagged: true };
-        writes.push({ method: "setFlags", params: { ids: [row.id], changes } });
-      } else {
-        writes.push({ method: "copy", params: { ids: [row.id], mailboxId: id } });
+      // Only the move back is ours; Gmail supplies its other labels on sync.
+      returnTo = [mailboxId];
+    } else {
+      const mailboxId = left[0] ?? (all !== undefined && row.mailboxIds.includes(all) ? all : undefined);
+      if (mailboxId !== undefined && fromMailboxId !== undefined) {
+        moves.push({ method: "move", params: { ids: [row.id], mailboxId, fromMailboxId } });
+      }
+      for (const id of left) {
+        if (fromMailboxId !== undefined && id === mailboxId) continue;
+        const box = byID.get(id);
+        if (isGmail && !box?.label) continue; // Gmail COPY only files in labels.
+        if (isGmail && box?.role === "flagged") {
+          writes.push({ method: "setFlags", params: { ids: [row.id], changes: { flagged: true } } });
+        } else {
+          writes.push({ method: "copy", params: { ids: [row.id], mailboxId: id } });
+        }
       }
     }
-    placements.push({ row });
+    placements.push({ row, returnTo, leave: entered });
   }
   return { calls: mergeCalls([...moves, ...writes]), placements };
 }
@@ -113,7 +118,7 @@ export function flagsBack(before: MessageSummary[], changes: FlagChanges): UndoC
 
 // Mailbox entries verify the expected local placement. Flag-only Undo
 // entries have no mailbox expectation and keep their RPC error behavior.
-const placementsByEntry = new WeakMap<UndoCall[], Placement[]>();
+const placementsByEntry = new WeakMap<UndoCall[], PlacementDelta[]>();
 
 export class UndoMailError extends Error {
   constructor(readonly rows: MessageSummary[]) {
@@ -121,7 +126,7 @@ export class UndoMailError extends Error {
   }
 }
 
-function remember(calls: UndoCall[], placements?: Placement[]): UndoCall[] | undefined {
+function remember(calls: UndoCall[], placements?: PlacementDelta[]): UndoCall[] | undefined {
   if (calls.length === 0) return undefined;
   if (placements) placementsByEntry.set(calls, placements);
   useUndo.setState((state) => ({ entries: [...state.entries, calls].slice(-UNDO_LIMIT) }));
@@ -181,19 +186,8 @@ export async function undo(client: Client, expected?: UndoCall[]): Promise<boole
       try {
         const rows = await client.message.summaries({ ids: batch.map(({ row }) => row.id) });
         const byId = new Map(rows.map((row) => [row.id, row]));
-        for (const { row, restore } of batch) {
-          const now = byId.get(row.id);
-          if (!now || now.deleted) missing.push(row);
-          else if (restore) {
-            if (!now.mailboxIds.includes(restore.mailboxId) || now.mailboxIds.includes(restore.fromMailboxId)) {
-              missing.push(row);
-            }
-          } else if (
-            now.mailboxIds.length !== row.mailboxIds.length ||
-            row.mailboxIds.some((id) => !now.mailboxIds.includes(id))
-          ) {
-            missing.push(row);
-          }
+        for (const delta of batch) {
+          if (!reversed(delta, byId.get(delta.row.id))) missing.push(delta.row);
         }
       } catch {
         missing.push(...batch.map(({ row }) => row));
