@@ -419,14 +419,19 @@ func TestDismissUnconfirmedMessagesWithoutDraft(t *testing.T) {
 	}
 }
 
-func TestDismissUnconfirmedInvitationAnswer(t *testing.T) {
+func newInvitationSendHarness(t *testing.T) (*sendHarness, int64) {
+	t.Helper()
 	raw := "From: Bob <bob@x.test>\r\nTo: ann@x.test\r\nSubject: Invitation\r\n" +
 		"Message-ID: <invite@x.test>\r\nMIME-Version: 1.0\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n" +
 		strings.Join([]string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Frostmail//Test//EN", "METHOD:REQUEST",
 			"BEGIN:VEVENT", "UID:review@x.test", "DTSTAMP:20261226T120000Z", "DTSTART:20270102T130000Z",
 			"DTEND:20270102T140000Z", "SUMMARY:Review", "ORGANIZER:mailto:bob@x.test",
 			"ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:ann@x.test", "END:VEVENT", "END:VCALENDAR", ""}, "\r\n")
-	h, id := newMessageSendHarness(t, raw)
+	return newMessageSendHarness(t, raw)
+}
+
+func TestDismissUnconfirmedInvitationAnswer(t *testing.T) {
+	h, id := newInvitationSendHarness(t)
 	ctx := t.Context()
 	h.smtp.LoseNextDataReply(nil)
 	if _, err := h.c.Calendar().Respond(ctx, &api.CalendarRespondParams{MessageID: &id, Answer: api.PartStatDeclined}); err != nil {

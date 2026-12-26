@@ -135,8 +135,8 @@ func TestRespondPatchesTheStoredCopy(t *testing.T) {
 	// By the event, with a note: only the reply carries it.
 	ev = e.respond(t, &api.CalendarRespondParams{EventID: &ev.ID, Answer: api.PartStatTentative, Comment: ptr("Running late")})
 	_, cals := e.outbox(t)
-	if *ev.Answer != api.PartStatTentative || len(cals) != 2 || !strings.Contains(cals[1], "COMMENT:Running late") ||
-		!strings.Contains(string(unfold([]byte(cals[1]))), "PARTSTAT=TENTATIVE") {
+	if *ev.Answer != api.PartStatTentative || len(cals) != 1 || !strings.Contains(cals[0], "COMMENT:Running late") ||
+		!strings.Contains(string(unfold([]byte(cals[0]))), "PARTSTAT=TENTATIVE") {
 		t.Errorf("tentative = %+v, replies %q", ev, cals)
 	}
 }

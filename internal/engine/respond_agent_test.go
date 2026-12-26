@@ -44,7 +44,7 @@ func TestRespondMailsWhatICloudWillNot(t *testing.T) {
 	}
 	e.respond(t, &api.CalendarRespondParams{EventID: &ev.ID, Answer: api.PartStatTentative})
 	items, cals = e.outbox(t)
-	if len(items) != 2 || strings.Contains(cals[1], "SCHEDULE-") || !strings.Contains(cals[1], "PARTSTAT=TENTATIVE") {
+	if len(items) != 1 || strings.Contains(cals[0], "SCHEDULE-") || !strings.Contains(cals[0], "PARTSTAT=TENTATIVE") {
 		t.Errorf("after changing the answer: %+v, %q", items, cals)
 	}
 	e.pass(t)
@@ -90,8 +90,8 @@ func TestRespondThroughICloudsOwnCopy(t *testing.T) {
 }
 
 // TestRespondTwiceAnswersOnce: a second Accept, as from a double click,
-// finds the copy the first created and changes nothing: one reply. A note,
-// or another answer, is still sent.
+// finds the copy the first created and changes nothing: one reply. A note
+// is extra content; a different answer supersedes the queued replies.
 func TestRespondTwiceAnswersOnce(t *testing.T) {
 	e := newInviteEnv(t)
 	e.asKind(t, api.AccountKindICloud)
@@ -105,9 +105,11 @@ func TestRespondTwiceAnswersOnce(t *testing.T) {
 		t.Fatalf("replies = %d, want 1", len(items))
 	}
 	e.respond(t, &api.CalendarRespondParams{MessageID: &id, Answer: api.PartStatAccepted, Comment: ptr("See you there")})
+	if items, cals := e.outbox(t); len(items) != 2 || !strings.Contains(cals[1], "See you there") {
+		t.Fatalf("replies after adding a note = %d %q", len(items), cals)
+	}
 	e.respond(t, &api.CalendarRespondParams{MessageID: &id, Answer: api.PartStatTentative})
-	if items, cals := e.outbox(t); len(items) != 3 || !strings.Contains(cals[1], "See you there") ||
-		!strings.Contains(cals[2], "PARTSTAT=TENTATIVE") {
-		t.Errorf("replies = %d %q", len(items), cals)
+	if items, cals := e.outbox(t); len(items) != 1 || !strings.Contains(cals[0], "PARTSTAT=TENTATIVE") {
+		t.Errorf("replies after changing the answer = %d %q", len(items), cals)
 	}
 }

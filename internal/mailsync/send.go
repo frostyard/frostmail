@@ -163,6 +163,21 @@ func (a *actor) sendOne(ctx context.Context, id int64) error {
 		if it.SendAt.After(time.Now()) {
 			return store.ErrConflict
 		}
+		// A user may have retried an unconfirmed reply just before giving
+		// a different answer. Keep the warning, but do not submit it.
+		if it.DraftID == 0 && it.LastError == store.OutboxDeliveryUnknown {
+			stale, err := tx.InvitationReplySuperseded(ctx, it.ID)
+			if err != nil {
+				return err
+			}
+			if stale {
+				if err := tx.MoveOutbox(ctx, it.ID, "queued", "failed"); err != nil {
+					return err
+				}
+				it.State = "failed"
+				return emitOutbox(ctx, tx, it, api.OutboxStateFailed)
+			}
+		}
 		if err := tx.MoveOutbox(ctx, it.ID, "queued", "sending"); err != nil {
 			return err
 		}
@@ -173,6 +188,9 @@ func (a *actor) sendOne(ctx context.Context, id int64) error {
 	}
 	if err != nil {
 		return err
+	}
+	if it.State == "failed" {
+		return nil // superseded before the retry was claimed
 	}
 	wasUnconfirmed := it.LastError == store.OutboxDeliveryUnknown
 	if wasUnconfirmed {
@@ -209,11 +227,11 @@ func (a *actor) sendOne(ctx context.Context, id int64) error {
 	default:
 		a.record(activity.SendFailed(a.acct.ID, sendErr, true))
 		next := time.Now().Add(retryDelay(sendErr, it.Attempts+1, a.m.cfg.SendRetry))
-		return a.m.db.Tx(wctx, func(tx *store.Tx) error {
+		return a.m.db.TxDurable(wctx, func(tx *store.Tx) error {
 			if err := tx.RetryOutboxLater(wctx, it.ID, next, sendErr.Error()); err != nil {
 				return err
 			}
-			return emitOutbox(wctx, tx, it, api.OutboxStateQueued)
+			return emitSendFailure(wctx, tx, it, api.OutboxStateQueued, sendErr.Error())
 		})
 	}
 }
@@ -439,8 +457,26 @@ func (a *actor) failSend(ctx context.Context, it store.OutboxItem, reason string
 		if err := tx.FailOutbox(ctx, it.ID, reason); err != nil {
 			return err
 		}
-		return emitOutbox(ctx, tx, it, api.OutboxStateFailed)
+		return emitSendFailure(ctx, tx, it, api.OutboxStateFailed, reason)
 	})
+}
+
+// emitSendFailure retires a superseded reply whose submission was still in
+// flight when the new answer was queued. Keep any uncertain outcome visible.
+func emitSendFailure(ctx context.Context, tx *store.Tx, it store.OutboxItem, state api.OutboxState, reason string) error {
+	if it.DraftID == 0 && reason != store.OutboxDeliveryUnknown {
+		stale, err := tx.InvitationReplySuperseded(ctx, it.ID)
+		if err != nil {
+			return err
+		}
+		if stale {
+			if err := tx.DeleteOutbox(ctx, it.ID); err != nil {
+				return err
+			}
+			return tx.Emit(ctx, api.OutboxChanged{ID: it.ID, AccountID: it.AccountID, State: api.OutboxStateSending, Deleted: true})
+		}
+	}
+	return emitOutbox(ctx, tx, it, state)
 }
 
 // findInSent uses a bounded, read-only IMAP session. This checks the server
