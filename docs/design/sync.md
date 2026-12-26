@@ -156,7 +156,7 @@ M1 drops the mailbox's local messages and runs the pass as if new; bodies
 are refetched on demand and land on the same blob (content addressing).
 Later: refetch UIDs with Message-ID (and `X-GM-MSGID`), re-attach existing
 messages by (Message-ID, date, size) to keep local IDs and avoid the
-refetch, and re-resolve queued ops the same way.
+refetch. Queued actions already re-resolve their targets as described below.
 
 ## Gmail
 
@@ -224,19 +224,49 @@ refetches every flag.
 
 One transaction: optimistic change, a `pending_ops` row, a
 `pending_op_messages` row per message it covers, and a durable event. Ops
-replay in order, before every pass. A move, copy or expunge names the
-UIDs its messages had when it was queued; so does a flags op, which looks
-up at replay only the messages that had no UID then (their own move still
-pending), so flags set before a move reach the server before it and travel
-with the message. Flags go as `+FLAGS`/`-FLAGS` deltas. Until the op is replayed or fails, a reconcile
-pass leaves the flags of its messages alone (`store.UpdateFlags`), since
-flags fetched before the replay are older than the user's change; the
-replay's STORE then bumps the server's modseq, so the next pass fetches the
-result. Moves use MOVE, or COPY + `\Deleted` + `UID EXPUNGE` with
-UIDPLUS, never a bare EXPUNGE; COPYUID/APPENDUID map new UIDs at once.
-Repeated ops on one message collapse. Network errors back off; NO/BAD rolls
-back the optimistic change and tells the user. Undo enqueues the inverse, or
-cancels both if neither was sent.
+replay in order, before every pass. The action queues the source mailbox and
+its UID with the UIDVALIDITY that gives it meaning. If SELECT returns a
+new generation (or a legacy queue entry has no generation), UID SEARCH by
+Message-ID only narrows the candidates. Replay requires exactly one match
+on the full Message-ID, size, and Date header (or INTERNALDATE if the Date
+header was absent or invalid). It never trusts the old number in the new
+generation. A bulk Trash or Junk erase still requires the original
+generation, so a reset restarts the local age used by retention (ADR-0051).
+
+Flags go as `+FLAGS`/`-FLAGS` deltas. Until replay finishes, reconcile leaves
+the flags of messages covered by a queued action alone. A dropped action
+restores local placement or clears flag state for refetch. Every action
+(move, delete, flags, copy, Gmail label edit) finds its messages on the
+server one by one: it applies to those it can prove, and for the missing or
+unproven ones maild records a refusal for the main window and logs it in
+Activity. On Gmail, a flag change made before a message restored from Spam or
+Trash is synced in All Mail finds it there by Gmail message ID. Actions
+that depended on an unproven move result are dropped and reported, not sent
+against another copy. Connection failures leave work queued for retry rather
+than declaring the actions refused.
+
+A Delete of a message whose move to Trash is still queued is refused, not
+turned into an expunge: it may be the same Delete repeated. Once the move
+completes, Delete in Trash erases. The desktop also leaves out a message that
+reached Trash after the list was drawn.
+
+Moves use MOVE, or COPY + `\Deleted` + `UID EXPUNGE` with UIDPLUS, never
+bare EXPUNGE. Undo queues the inverse in the same way as a move. If the
+first move still has no destination UID, the inverse waits in the durable
+queue, even through a maild restart. The first move hands its server UID
+and generation from COPYUID to the dependent action in the same transaction
+that completes the first move. On a MOVE-only server without COPYUID, the
+actor requires a unique identity beyond the destination's pre-MOVE UID
+frontier. On Gmail, moving out of Spam or Trash into a label restores the
+message to All Mail. Before All Mail syncs, an inverse move back to Spam
+or Trash resolves the source by Gmail message ID, not the label's COPYUID.
+Other moves that would need to edit that copy's labels, and Delete without
+a local All Mail copy, are refused visibly in this window. A reminder still
+fires if its move to the inbox is refused. If a sent move
+leaves no usable local source for Undo, maild reports the refusal instead
+of guessing. The optimistic membership shows the latest queued move even
+if an earlier move is on the wire. One inverse call can cover several
+messages. The window's history is lost when the window closes.
 
 ## Sending (M3)
 

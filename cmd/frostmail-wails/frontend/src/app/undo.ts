@@ -91,18 +91,24 @@ export async function undo(client: Client): Promise<boolean> {
   const entry = useUndo.getState().entries.at(-1);
   if (!entry) return false;
   useUndo.setState((state) => ({ entries: state.entries.slice(0, -1) }));
+  const failures: unknown[] = [];
   for (const call of entry) {
-    switch (call.method) {
-      case "move":
-        await client.message.move(call.params);
-        break;
-      case "copy":
-        await client.message.copy(call.params);
-        break;
-      case "setFlags":
-        await client.message.setFlags(call.params);
-        break;
+    try {
+      switch (call.method) {
+        case "move":
+          await client.message.move(call.params);
+          break;
+        case "copy":
+          await client.message.copy(call.params);
+          break;
+        case "setFlags":
+          await client.message.setFlags(call.params);
+          break;
+      }
+    } catch (err) {
+      failures.push(err);
     }
   }
+  if (failures.length > 0) throw new AggregateError(failures, "Some inverse mail actions failed");
   return true;
 }

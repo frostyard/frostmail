@@ -22,6 +22,7 @@ enums:
       - {name: pollcaught, doc: "The poll caught new mail in the watched mailbox before IDLE reconciled it (mailboxId, n messages)."}
       - {name: fetched, doc: "Fetched message bodies (n messages, bytes, ms)."}
       - {name: pushed, doc: "Replayed offline changes to the server (n changes)."}
+      - {name: offlinechangedropped, doc: "A mail change could not be safely applied or confirmed."}
       - {name: draftsaved, doc: "Saved a draft's copy on the server."}
       - {name: draftcopykept, doc: "Kept a draft copy that was not proven (path, reason)."}
       - {name: sent, doc: "Sent a message (ms)."}

@@ -825,11 +825,18 @@ func (s *Session) StoreFlags(ctx context.Context, uids []uint32, add, remove []s
 // copies, flags \Deleted and expunges by UID; without UIDPLUS either, the
 // move fails rather than risk a bare EXPUNGE.
 func (s *Session) Move(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, error) {
+	uidsBySource, _, err := s.MoveWithValidity(ctx, uids, dest)
+	return uidsBySource, err
+}
+
+// MoveWithValidity also returns the destination generation from COPYUID.
+// Never associate a returned UID with a generation read independently.
+func (s *Session) MoveWithValidity(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, uint32, error) {
 	if s.readOnly {
-		return nil, ErrReadOnly
+		return nil, 0, ErrReadOnly
 	}
 	if !s.Caps.Move && !s.Caps.UIDPlus {
-		return nil, errors.New("imapx: server has neither MOVE nor UIDPLUS")
+		return nil, 0, errors.New("imapx: server has neither MOVE nor UIDPLUS")
 	}
 	var d *imapclient.MoveData
 	err := s.run(ctx, func() error {
@@ -838,7 +845,7 @@ func (s *Session) Move(ctx context.Context, uids []uint32, dest string) (map[uin
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("move to %s: %w", dest, err)
+		return nil, 0, fmt.Errorf("move to %s: %w", dest, err)
 	}
 	out := map[uint32]uint32{}
 	src, srcOK := d.SourceUIDs.(imap.UIDSet)
@@ -849,7 +856,7 @@ func (s *Session) Move(ctx context.Context, uids []uint32, dest string) (map[uin
 			out[a[i]] = b[i]
 		}
 	}
-	return out, nil
+	return out, d.UIDValidity, nil
 }
 
 // Copy copies messages of the selected mailbox to dest by UID and returns

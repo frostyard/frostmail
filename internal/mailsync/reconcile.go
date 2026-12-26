@@ -46,7 +46,7 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 	if err != nil {
 		return 0, err
 	}
-	if ok && cmd.Caps.CondStore && st.UIDValidity == sel.UIDValidity &&
+	if ok && !st.LastSyncAt.IsZero() && cmd.Caps.CondStore && st.UIDValidity == sel.UIDValidity &&
 		st.UIDNext == sel.UIDNext && st.ServerCount == sel.Messages && st.HighestModSeq == sel.HighestModSeq {
 		return 0, nil // fast path: nothing moved
 	}
@@ -66,6 +66,13 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 		}
 		ok = false
 	}
+	if !ok {
+		if err := a.pinUIDGeneration(ctx, mb.ID, sel.UIDValidity); err != nil {
+			return 0, err
+		}
+	}
+	// A partially fetched generation is not an arrival baseline.
+	ok = ok && !st.LastSyncAt.IsZero()
 
 	local, err := a.m.db.MailboxUIDs(ctx, mb.ID)
 	if err != nil {
@@ -78,7 +85,7 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 		}
 	}
 	added, gone, kept := diffUIDs(local, server)
-	if added, err = a.notLeaving(ctx, mb.ID, added); err != nil {
+	if added, err = a.notLeaving(ctx, mb.ID, sel.UIDValidity, added); err != nil {
 		return 0, err
 	}
 
@@ -141,10 +148,19 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 	return created, nil
 }
 
+// pinUIDGeneration records what the UIDs of an unfinished pass mean
+// before any of them become visible to a concurrent offline action. Unlike
+// the pass frontier, this does not depend on the account's sync window.
+func (a *actor) pinUIDGeneration(ctx context.Context, mailboxID int64, validity uint32) error {
+	return applied(ctx, a.m.db.Tx(ctx, func(tx *store.Tx) error {
+		return tx.SetMailboxSyncState(ctx, mailboxID, store.SyncState{UIDValidity: validity})
+	}))
+}
+
 // notLeaving is uids without those that queued moves take out of the
 // mailbox: the store has moved them already, the server not until the
 // moves replay, so they are not new mail.
-func (a *actor) notLeaving(ctx context.Context, mailboxID int64, uids []uint32) ([]uint32, error) {
+func (a *actor) notLeaving(ctx context.Context, mailboxID int64, validity uint32, uids []uint32) ([]uint32, error) {
 	if len(uids) == 0 {
 		return uids, nil
 	}
@@ -160,7 +176,9 @@ func (a *actor) notLeaving(ctx context.Context, mailboxID int64, uids []uint32) 
 		}
 		if p.From == mailboxID {
 			for _, it := range p.Items {
-				leaving[it.UID] = true
+				if it.Validity != 0 && it.Validity == validity {
+					leaving[it.UID] = true
+				}
 			}
 		}
 	}

@@ -456,7 +456,10 @@ func TestEraseOldStaleUIDValidity(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitUntil(t, 10*time.Second, "the resynced Trash", func() bool {
-		return storedUIDValidity(t, h.srv.DB, trash.ID) == sel.UIDValidity &&
+		// The generation is saved before new UIDs are published. Wait for
+		// the completed pass, not just for its generation to be visible.
+		st, ok, err := h.srv.DB.MailboxSyncState(ctx, trash.ID)
+		return err == nil && ok && st.UIDValidity == sel.UIDValidity && st.LastSyncAt.Equal(t0) &&
 			addedAtIn(t, h.srv.DB, trash.ID, "trashed@x.test") == store.FormatTime(t0)
 	})
 	if !holds(t, h.srv.DB, trash.ID, "trashed@x.test") {

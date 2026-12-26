@@ -26,11 +26,13 @@ type conn interface {
 	UIDsSince(ctx context.Context, since time.Time) ([]uint32, error)
 	SearchMessageID(ctx context.Context, msgid string) ([]uint32, error)
 	SearchHeader(ctx context.Context, field, value string) ([]uint32, error)
+	FetchIdentity(ctx context.Context, uids []uint32) ([]store.MessageHeader, error)
 	FetchFlags(ctx context.Context, uids []uint32, changedSince uint64) ([]store.FlagUpdate, error)
 	FetchGmailHeaders(ctx context.Context, uids []uint32) ([]store.MessageHeader, error)
 	FetchGmailChanges(ctx context.Context, uids []uint32, changedSince uint64) ([]store.FlagUpdate, error)
 	StoreLabels(ctx context.Context, uids []uint32, add, remove []string) error
 	StoreFlags(ctx context.Context, uids []uint32, add, remove []string) error
+	MoveWithValidity(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, uint32, error)
 	Move(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, error)
 	Copy(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, error)
 	Expunge(ctx context.Context, uids []uint32) error
@@ -140,6 +142,14 @@ func (a *actor) reconcileGmail(ctx context.Context, conn conn, mb store.Mailbox)
 		}
 		ok = false
 	}
+	if !ok {
+		if err := a.pinUIDGeneration(ctx, mb.ID, sel.UIDValidity); err != nil {
+			return err
+		}
+	}
+	// A partially fetched generation is not an arrival baseline.
+	ok = ok && !st.LastSyncAt.IsZero()
+
 	if ok && caps.CondStore && st.UIDNext == sel.UIDNext && st.ServerCount == sel.Messages && st.HighestModSeq == sel.HighestModSeq {
 		return nil
 	}
@@ -154,7 +164,7 @@ func (a *actor) reconcileGmail(ctx context.Context, conn conn, mb store.Mailbox)
 		}
 	}
 	added, gone, kept := diffUIDs(local, server)
-	if added, err = a.notLeaving(ctx, mb.ID, added); err != nil {
+	if added, err = a.notLeaving(ctx, mb.ID, sel.UIDValidity, added); err != nil {
 		return err
 	}
 	if err := a.removeGmail(ctx, mb, gone); err != nil {

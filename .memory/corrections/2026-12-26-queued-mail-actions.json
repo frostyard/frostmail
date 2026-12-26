@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail queued Move, Archive, Delete, Undo and Remind Me",
+  "correction": "Report mail-action refusals through the same durable notice and Activity path. Refuse only unprovable items, not the rest of a move batch, and fire reminders even when a message cannot move to the inbox.",
+  "evidence": "Independent review of 72fd1cb1 found that a missing UID blocked four valid moves, a server NO to Undo and two Gmail actions after restore had no refusal, and one Gmail restore blocked two due reminders. Regression tests reproduced all five findings.",
+  "promoted_to": "internal/mailsync/queued_actions_internal_test.go and internal/mailsync/gmail_test.go"
+}

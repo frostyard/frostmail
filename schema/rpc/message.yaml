@@ -303,6 +303,11 @@ methods:
     callers: [local, session, agent]
     scope: write
 events:
+  - name: refused
+    doc: A mail change could not be safely applied or confirmed.
+    durable: true
+    fields:
+      - {name: accountId, type: int}
   - name: announced
     doc: >-
       New mail and fired Remind Me reminders to announce, sent live to every

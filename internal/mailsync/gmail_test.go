@@ -189,7 +189,7 @@ func (g *gmailModel) FetchGmailHeaders(_ context.Context, uids []uint32) ([]stor
 		out = append(out, store.MessageHeader{
 			UID: g.uidIn(m, g.selected), ModSeq: m.modseq, Flags: store.FlagsFromIMAP(m.flags),
 			InternalDate: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), Date: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-			MessageID: fmt.Sprintf("m%d@mail.gmail.com", m.id), Subject: m.subject,
+			MessageID: fmt.Sprintf("m%d@mail.gmail.com", m.id), Subject: m.subject, Size: 100,
 			From:    store.Address{Name: "Ann", Addr: "ann@example.com"},
 			GmMsgID: m.id, GmThrID: m.thread, Labels: slices.Clone(m.labels),
 		})
@@ -282,6 +282,18 @@ func (g *gmailModel) Move(_ context.Context, uids []uint32, dest string) (map[ui
 		}
 	}
 	return out, nil
+}
+
+func (g *gmailModel) MoveWithValidity(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, uint32, error) {
+	mapped, err := g.Move(ctx, uids, dest)
+	if folder := g.folders[dest]; folder != nil {
+		return mapped, folder.validity, err
+	}
+	return mapped, 0, err // label UIDs are not used by the sync actor
+}
+
+func (g *gmailModel) FetchIdentity(ctx context.Context, uids []uint32) ([]store.MessageHeader, error) {
+	return g.FetchGmailHeaders(ctx, uids)
 }
 
 // Copy is never sent to Gmail: copying adds a label (gmailCopy).
@@ -776,8 +788,8 @@ func TestGmailArchiveAndMoveBetweenLabels(t *testing.T) {
 	eq(t, "INBOX before the replay", e.subjects("INBOX"), nil)
 
 	eq(t, "replay", e.replay(), []string{
-		"SELECT " + gAll, `STORE [1] +labels [] -labels [\Inbox]`,
-		"SELECT " + gAll, `STORE [2] +labels [Work] -labels [\Inbox]`,
+		"SELECT " + gAll, "FETCH changes [1] since 0", `STORE [1] +labels [] -labels [\Inbox]`,
+		"SELECT " + gAll, "FETCH changes [2] since 0", `STORE [2] +labels [Work] -labels [\Inbox]`,
 	})
 	eq(t, "A's labels", sorted(g.find("A").labels), []string{"Work"})
 	eq(t, "B's labels", sorted(g.find("B").labels), []string{"Work"})
@@ -815,7 +827,7 @@ func TestGmailDeleteMovesToTrashThenExpunges(t *testing.T) {
 	eq(t, "INBOX", e.subjects("INBOX"), nil)
 	eq(t, "Work", e.subjects("Work"), nil)
 	eq(t, "Trash", e.subjects(gTrash), []string{"Doomed"})
-	eq(t, "replay", e.replay(), []string{"SELECT " + gAll, "MOVE [1] " + gTrash})
+	eq(t, "replay", e.replay(), []string{"SELECT " + gAll, "FETCH changes [1] since 0", "MOVE [1] " + gTrash})
 	if m := g.find("Doomed"); m.folder != gTrash {
 		t.Fatalf("on the server the message is in %s", m.folder)
 	}
@@ -833,7 +845,7 @@ func TestGmailDeleteMovesToTrashThenExpunges(t *testing.T) {
 	if err := e.a.m.Delete(t.Context(), []int64{id}); err != nil {
 		t.Fatal(err)
 	}
-	eq(t, "replay in Trash", e.replay(), []string{"SELECT " + gTrash, `STORE [1] +flags [\Deleted] -flags []`, "EXPUNGE [1]"})
+	eq(t, "replay in Trash", e.replay(), []string{"SELECT " + gTrash, "FETCH changes [1] since 0", `STORE [1] +flags [\Deleted] -flags []`, "EXPUNGE [1]"})
 	if g.find("Doomed") != nil {
 		t.Error("the message is still on the server")
 	}
@@ -853,14 +865,14 @@ func TestGmailJunkAndBack(t *testing.T) {
 	e.move([]int64{id}, "INBOX", gSpam)
 	eq(t, "INBOX", e.subjects("INBOX"), nil)
 	eq(t, "Spam", e.subjects(gSpam), []string{"Offer"})
-	eq(t, "replay to Spam", e.replay(), []string{"SELECT " + gAll, "MOVE [1] " + gSpam})
+	eq(t, "replay to Spam", e.replay(), []string{"SELECT " + gAll, "FETCH changes [1] since 0", "MOVE [1] " + gSpam})
 	e.pass()
 
 	// Not junk: back to INBOX. Gmail returns it to All Mail with \Inbox.
 	e.move([]int64{id}, gSpam, "INBOX")
 	eq(t, "INBOX at once", e.subjects("INBOX"), []string{"Offer"})
 	eq(t, "Spam at once", e.subjects(gSpam), nil)
-	eq(t, "replay to INBOX", e.replay(), []string{"SELECT " + gSpam, "MOVE [1] INBOX"})
+	eq(t, "replay to INBOX", e.replay(), []string{"SELECT " + gSpam, "FETCH changes [1] since 0", "MOVE [1] INBOX"})
 	if n := e.count(`SELECT COUNT(*) FROM message_mailbox WHERE pending = 1`); n != 0 {
 		t.Errorf("%d memberships still pending after the replay", n)
 	}
@@ -910,6 +922,7 @@ func TestGmailRefusedLabelEditIsUndone(t *testing.T) {
 	e.move([]int64{id}, "INBOX", "Work")
 	g.refuse = map[string]bool{"STORE labels": true}
 	e.replay()
+	e.expectRefusal()
 	e.pass()
 	eq(t, "INBOX after the refusal", e.subjects("INBOX"), []string{"Stuck"})
 	eq(t, "Work after the refusal", e.subjects("Work"), nil)
@@ -1165,7 +1178,7 @@ func TestGmailCopyAddsTheLabel(t *testing.T) {
 	eq(t, "Work at once", e.subjects("Work"), []string{"A", "B"})
 	eq(t, "Spam at once", e.subjects(gSpam), []string{"Junk"})
 	eq(t, "mailboxes announced", e.changedMailboxes(e.drain()), []string{"Work"})
-	eq(t, "replay", e.replay(), []string{"SELECT " + gAll, `STORE [1] +labels [Work] -labels []`})
+	eq(t, "replay", e.replay(), []string{"SELECT " + gAll, "FETCH changes [1] since 0", `STORE [1] +labels [Work] -labels []`})
 	eq(t, "A's labels", sorted(g.find("A").labels), []string{"Work", `\Inbox`})
 	e.pass()
 	eq(t, "Work after", e.subjects("Work"), []string{"A", "B"})
@@ -1944,4 +1957,223 @@ func (c *gmailModelWithValidity) Select(ctx context.Context, path string) (imapx
 		sel.UIDValidity = c.validity
 	}
 	return sel, err
+}
+
+// Undo of a queued delete needs the Trash UID from the original MOVE, not
+// the label's UID or the UID the message once had in All Mail.
+func TestGmailUndoQueuedDelete(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gTrash, "Other", 0)
+	e.g.add(gAll, "Receipt", 0, `\Inbox`)
+	e.pass()
+	id := e.id("Receipt")
+	if err := e.a.m.Delete(t.Context(), []int64{id}); err != nil {
+		t.Fatal(err)
+	}
+	e.move([]int64{id}, gTrash, "INBOX")
+	e.replay()
+	e.pass()
+	eq(t, "Inbox after Undo", e.subjects("INBOX"), []string{"Receipt"})
+	eq(t, "server Trash", []string{e.g.find("Other").folder, e.g.find("Receipt").folder}, []string{gTrash, gAll})
+	if got := e.id("Receipt"); got != id {
+		t.Errorf("restored message id = %d, want %d", got, id)
+	}
+}
+
+// A restore into a Gmail label temporarily has no local All Mail UID.
+// Undo can be submitted while the restore is queued or after it was sent,
+// without first syncing the new All Mail membership.
+func TestGmailUndoRestoreFromSpamOrTrash(t *testing.T) {
+	for _, box := range []string{gTrash, gSpam} {
+		for _, label := range []string{"INBOX", "Work"} {
+			for _, sent := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/sent=%t", box, label, sent), func(t *testing.T) {
+					e := newGmailEnv(t)
+					e.g.add(box, "Receipt", 0)
+					e.g.add(gAll, "Other", 0, e.g.labels[label])
+					e.pass()
+					id := e.id("Receipt")
+					e.move([]int64{id}, box, label)
+					want := 2
+					if sent {
+						e.replay()
+						want = 1
+					}
+					e.move([]int64{id}, label, box)
+					if n := e.count(`SELECT COUNT(*) FROM pending_ops`); n != want {
+						t.Errorf("pending operations = %d, want %d", n, want)
+					}
+					e.replay()
+					e.pass()
+					eq(t, "label", e.subjects(label), []string{"Other"})
+					eq(t, "server folders", []string{e.g.find("Receipt").folder, e.g.find("Other").folder}, []string{box, gAll})
+					if got := e.id("Receipt"); got != id {
+						t.Errorf("restored message id = %d, want %d", got, id)
+					}
+				})
+			}
+		}
+	}
+}
+
+// A lookalike in All Mail must not become the Undo target, even when it
+// is the only Message-ID search result and its other metadata matches.
+func TestGmailUndoRestoreRefusesDifferentGmailID(t *testing.T) {
+	e := newGmailEnv(t)
+	receipt := e.g.add(gTrash, "Receipt", 0)
+	other := e.g.add(gAll, "Other", 0, `\Inbox`)
+	e.pass()
+	ids := []int64{e.id("Receipt")}
+	e.move(ids, gTrash, "INBOX")
+	e.replay()
+	e.move(ids, "INBOX", gTrash)
+	// Before Undo replays, Gmail's web UI moved the receipt out of All Mail.
+	e.g.place(receipt, gSpam)
+	cmd := gmailUndoLookalike{e.g, other, fmt.Sprintf("m%d@mail.gmail.com", receipt.id)}
+	if err := e.a.replay(t.Context(), cmd); err != nil {
+		t.Fatal(err)
+	}
+	e.pass()
+	eq(t, "server folders", []string{receipt.folder, other.folder}, []string{gSpam, gAll})
+	if got := e.count(`SELECT COUNT(*) FROM changes WHERE event = 'message.refused'`); got != 1 {
+		t.Errorf("durable refusal events = %d, want 1", got)
+	}
+}
+
+type gmailUndoLookalike struct {
+	*gmailModel
+	other *gmMsg
+	msgID string
+}
+
+func (c gmailUndoLookalike) SearchMessageID(context.Context, string) ([]uint32, error) {
+	return []uint32{c.uidIn(c.other, c.selected)}, nil
+}
+
+func (c gmailUndoLookalike) FetchIdentity(ctx context.Context, uids []uint32) ([]store.MessageHeader, error) {
+	hs, err := c.gmailModel.FetchIdentity(ctx, uids)
+	for i := range hs {
+		hs[i].MessageID = c.msgID
+	}
+	return hs, err
+}
+
+func TestGmailUndoAfterRestoreRefusesUnsyncedLabelEdit(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gAll, "Receipt", 0, "Work")
+	e.pass()
+	ids := []int64{e.id("Receipt")}
+	e.move(ids, "Work", "INBOX")
+	if err := e.a.m.Delete(t.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
+	e.move(ids, gTrash, "INBOX") // first Undo
+	_ = e.a.m.Move(t.Context(), ids, e.mbs["INBOX"], e.mbs["Work"])
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
+}
+
+func TestGmailDeleteAfterSentRestoreRefusesVisibly(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gTrash, "Receipt", 0)
+	e.g.add(gAll, "Other", 0, `\Inbox`)
+	e.pass()
+	ids := []int64{e.id("Receipt"), e.id("Other")}
+	e.move(ids[:1], gTrash, "INBOX")
+	e.replay() // All Mail has not synced the restored message yet.
+	if err := e.a.m.Delete(t.Context(), ids); err != nil {
+		t.Fatal(err)
+	}
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
+	eq(t, "Trash", e.subjects(gTrash), []string{"Other"})
+}
+
+func TestGmailUnsyncedRestoreDoesNotBlockReminders(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gTrash, "Receipt", 0)
+	e.g.add(gAll, "Other", 0, "Work")
+	e.pass()
+	ctx := t.Context()
+	ids := []int64{e.id("Receipt"), e.id("Other")}
+	e.move(ids[:1], gTrash, "Work")
+	at := time.Now().Truncate(time.Second)
+	e.query(func(tx *store.Tx) error { return tx.SetMessageReminders(ctx, ids, at) })
+	var announced []string
+	e.a.m.cfg.Announce = func(_ context.Context, _ int64, mail []notify.Mail) error {
+		for _, msg := range mail {
+			announced = append(announced, msg.Subject)
+		}
+		return nil
+	}
+	if err := e.a.m.FireReminders(ctx, at); err != nil {
+		t.Fatal(err)
+	}
+	due, err := e.db.DueMessageReminders(ctx, at)
+	if err != nil || len(due) != 0 {
+		t.Errorf("reminders still due: %v, %v", due, err)
+	}
+	slices.Sort(announced)
+	eq(t, "announced", announced, []string{"Reminder: Other", "Reminder: Receipt"})
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Other"})
+}
+
+func (e *gmailEnv) expectRefusal() {
+	e.t.Helper()
+	if n := e.count(`SELECT COUNT(*) FROM changes WHERE event = 'message.refused'`); n != 1 {
+		e.t.Errorf("durable refusal events = %d, want 1", n)
+	}
+}
+
+func TestGmailArchiveAfterNotSpamRefusesOnlyUnsyncedRestore(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gSpam, "Receipt", 0)
+	e.g.add(gAll, "Other", 0, `\Inbox`)
+	e.pass()
+	ids := []int64{e.id("Receipt"), e.id("Other")}
+	e.move(ids[:1], gSpam, "INBOX")
+	if err := e.a.m.Move(t.Context(), ids, e.mbs["INBOX"], e.mbs[gAll]); err != nil {
+		t.Fatal(err)
+	}
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
+	eq(t, "All Mail", e.subjects(gAll), []string{"Other", "Receipt"})
+}
+
+func TestGmailQueuedArchiveKeepsPresentMessages(t *testing.T) {
+	e := newGmailEnv(t)
+	gone := e.g.add(gAll, "Gone", 0, `\Inbox`)
+	e.g.add(gAll, "Other", 0, `\Inbox`)
+	e.pass()
+	e.move([]int64{e.id("Gone"), e.id("Other")}, "INBOX", gAll)
+	e.g.place(gone, gTrash)
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), nil)
+	eq(t, "All Mail", e.subjects(gAll), []string{"Other"})
+	e.expectRefusal()
+}
+
+func TestGmailUndoCopyRefusedWhileRestoreIsPending(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gTrash, "Receipt", 0)
+	e.pass()
+	ids := []int64{e.id("Receipt")}
+	e.move(ids, gTrash, "INBOX")
+	if err := e.a.m.Copy(t.Context(), ids, e.mbs["Work"]); err != nil {
+		t.Fatal(err)
+	}
+	e.expectRefusal()
+	e.replay()
+	e.pass()
+	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
 }
