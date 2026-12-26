@@ -23,6 +23,7 @@ type messageIdentity struct {
 	Size       int64  `json:"size"`
 	Date       string `json:"date"`
 	HeaderDate bool   `json:"headerDate,omitzero"`
+	GmailID    uint64 `json:"gmailId,omitzero"` // stable across Gmail folders and labels
 }
 
 func readIdentity(ctx context.Context, tx *store.Tx, id int64) (messageIdentity, error) {
@@ -77,10 +78,10 @@ func (a *actor) resolveTargets(ctx context.Context, cmd conn, sel imapx.Selected
 		if gen == 0 {
 			gen = validity
 		}
-		if uid == 0 {
+		if uid == 0 && it.Identity.GmailID == 0 {
 			return nil, errUnprovenTarget // the preceding move has not handed off
 		}
-		if gen != sel.UIDValidity {
+		if uid == 0 || gen != sel.UIDValidity {
 			key := it.Identity
 			if key == (messageIdentity{}) {
 				if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
@@ -111,7 +112,7 @@ func (a *actor) resolveTargets(ctx context.Context, cmd conn, sel imapx.Selected
 }
 
 func findIdentity(ctx context.Context, cmd conn, key messageIdentity, minUID uint32, chunk int) (uint32, error) {
-	if key.MessageID == "" || key.Size <= 0 || key.Date == "" {
+	if key.MessageID == "" || key.GmailID == 0 && (key.Size <= 0 || key.Date == "") {
 		return 0, errUnprovenTarget
 	}
 	candidates, err := cmd.SearchMessageID(ctx, key.MessageID)
@@ -129,7 +130,11 @@ func findIdentity(ctx context.Context, cmd conn, key messageIdentity, minUID uin
 			if key.HeaderDate {
 				date = h.Date
 			}
-			if h.UID >= minUID && h.MessageID == key.MessageID && h.Size == key.Size && !date.IsZero() && store.FormatTime(date) == key.Date {
+			matches := h.MessageID == key.MessageID && h.Size == key.Size && !date.IsZero() && store.FormatTime(date) == key.Date
+			if key.GmailID != 0 {
+				matches = h.GmMsgID == key.GmailID
+			}
+			if h.UID >= minUID && matches {
 				if match != 0 && match != h.UID {
 					return 0, errUnprovenTarget
 				}

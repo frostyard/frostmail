@@ -59,7 +59,7 @@ func Line(e api.ActivityEntry, names Names) (source, text string) {
 	case api.ActivityKindFetched:
 		text = "fetched " + plural(val(e.N), "message body", "message bodies") + size(e.Bytes) + took(e)
 	case api.ActivityKindOfflinechangedropped:
-		text = "A queued mail change was not applied: the message could not be identified safely."
+		text = "A mail change could not be safely applied or confirmed."
 	case api.ActivityKindPushed:
 		text = "sent " + plural(val(e.N), "offline change", "offline changes") + " to the server"
 	case api.ActivityKindDraftsaved:

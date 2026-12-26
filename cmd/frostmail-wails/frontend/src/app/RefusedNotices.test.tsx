@@ -18,7 +18,7 @@ it("shows and dismisses a refused queued mail change", async () => {
   await act(async () => {
     mock.emit({ event: "message.refused", data: { accountId: 1 } });
   });
-  const notice = await screen.findByText(/queued mail change was not applied/);
+  const notice = await screen.findByText(/mail change could not be safely applied or confirmed/);
   fireEvent.click(within(notice.closest("output") as HTMLElement).getByRole("button", { name: "Dismiss" }));
-  expect(screen.queryByText(/queued mail change was not applied/)).toBeNull();
+  expect(screen.queryByText(/mail change could not be safely applied or confirmed/)).toBeNull();
 });

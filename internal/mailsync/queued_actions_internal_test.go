@@ -2,7 +2,9 @@ package mailsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"path/filepath"
 	"slices"
@@ -379,4 +381,97 @@ func TestUndoReResolvesIfDestinationRenumbers(t *testing.T) {
 	h.check(h.a.replay(ctx, cmd))
 	h.expect("INBOX", "Receipt")
 	h.expect("Archive", "Other")
+}
+
+func (h *actionQueue) expectRefusals(want int) {
+	h.t.Helper()
+	h.check(h.db.Tx(h.t.Context(), func(tx *store.Tx) error {
+		var events int
+		if err := tx.QueryRowContext(h.t.Context(), `SELECT COUNT(*) FROM changes WHERE event = 'message.refused'`).Scan(&events); err != nil {
+			return err
+		}
+		if events != want {
+			h.t.Errorf("durable refusal events = %d, want %d", events, want)
+		}
+		return nil
+	}))
+	if !slices.ContainsFunc(h.feed.Recent(20), func(e api.ActivityEntry) bool { return e.Kind == api.ActivityKindOfflinechangedropped }) {
+		h.t.Error("missing dropped-action Activity entry")
+	}
+}
+
+func TestUndoSentArchiveWithoutCachedDestination(t *testing.T) {
+	for _, lostReply := range []bool{false, true} {
+		t.Run(fmt.Sprintf("lost-reply=%t", lostReply), func(t *testing.T) {
+			h := newActionQueue(t)
+			h.add("INBOX", "Receipt", "receipt@x.test", "24", "same")
+			h.pass() // Cache both folder generations, including empty Archive.
+			ctx := t.Context()
+			ids := []int64{h.id("Receipt")}
+			in, archive := h.mbs["INBOX"].ID, h.mbs["Archive"].ID
+			h.check(h.a.m.Move(ctx, ids, 0, archive))
+			if lostReply {
+				if err := h.a.replay(ctx, loseMoveReply{h.cmd}); !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Fatalf("first replay: got %v, want a lost reply", err)
+				}
+				h.restart()
+			} else {
+				h.renumber("Archive")
+				h.add("Archive", "Other", "other@x.test", "24", "same")
+			}
+			h.check(h.a.replay(ctx, h.cmd))
+			if err := h.a.m.Move(ctx, ids, archive, in); err == nil {
+				t.Error("Undo returned success without a destination to move from")
+			}
+			h.pass()
+			h.expect("INBOX")
+			if lostReply {
+				h.expect("Archive", "Receipt")
+				h.expectRefusals(2) // lost MOVE and subsequent Undo
+			} else {
+				h.expect("Archive", "Other", "Receipt")
+				h.expectRefusals(1)
+			}
+		})
+	}
+}
+
+type loseMoveReply struct{ conn }
+
+func (c loseMoveReply) MoveWithValidity(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, uint32, error) {
+	_, _, err := c.conn.MoveWithValidity(ctx, uids, dest)
+	if err != nil {
+		return nil, 0, err
+	}
+	return nil, 0, io.ErrUnexpectedEOF
+}
+
+type refuseMove struct{ conn }
+
+func (refuseMove) MoveWithValidity(context.Context, []uint32, string) (map[uint32]uint32, uint32, error) {
+	return nil, 0, &imap.Error{Type: imap.StatusResponseTypeNo, Text: "move refused by test"}
+}
+
+func TestRefusedMoveReportsDroppedDependentAction(t *testing.T) {
+	for _, action := range []string{"read", "delete"} {
+		t.Run(action, func(t *testing.T) {
+			h := newActionQueue(t)
+			h.add("INBOX", "Receipt", "receipt@x.test", "24", "same")
+			h.pass()
+			ctx := t.Context()
+			ids := []int64{h.id("Receipt")}
+			h.check(h.a.m.Move(ctx, ids, 0, h.mbs["Archive"].ID))
+			if action == "read" {
+				h.check(h.a.m.SetFlags(ctx, ids, store.FlagChange{Seen: new(true)}))
+			} else {
+				h.check(h.a.m.Delete(ctx, ids))
+			}
+			h.check(h.a.replay(ctx, refuseMove{h.cmd}))
+			h.pass()
+			h.expect("INBOX", "Receipt")
+			h.expect("Archive")
+			h.expect("Trash")
+			h.expectRefusals(1)
+		})
+	}
 }

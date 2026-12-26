@@ -559,6 +559,10 @@ S: * OK [UNSEEN 18] Is the ngjng udpacb message
 S: * OK [UIDVALIDITY 11] UIDVALIDITY sdhrz
 S: * OK [UIDNEXT 84] The next qogwwj cutalfisov sdhrz
 S: T62 OK [READ-WRITE] SELECT completed.
+# Synthetic source-presence check before replaying MOVE.
+C: T63a UID FETCH 78 (UID FLAGS)
+S: * 18 FETCH (UID 78 FLAGS (\Flagged))
+S: T63a OK FETCH completed.
 C: T63 UID MOVE 78 "Archive"
 S: * OK [COPYUID 469 78 7]
 S: * 18 EXPUNGE
@@ -734,6 +738,10 @@ S: * OK [UNSEEN 7] Is the ngjng udpacb message
 S: * OK [UIDVALIDITY 469] UIDVALIDITY sdhrz
 S: * OK [UIDNEXT 9] The next qogwwj cutalfisov sdhrz
 S: T82 OK [READ-WRITE] SELECT completed.
+# Synthetic source-presence check before replaying MOVE.
+C: T83a UID FETCH 7 (UID FLAGS)
+S: * 7 FETCH (UID 7 FLAGS (\Flagged))
+S: T83a OK FETCH completed.
 C: T83 UID MOVE 7 "Sent"
 S: * OK [COPYUID 11 7 84]
 S: * 7 EXPUNGE

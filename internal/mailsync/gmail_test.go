@@ -827,7 +827,7 @@ func TestGmailDeleteMovesToTrashThenExpunges(t *testing.T) {
 	eq(t, "INBOX", e.subjects("INBOX"), nil)
 	eq(t, "Work", e.subjects("Work"), nil)
 	eq(t, "Trash", e.subjects(gTrash), []string{"Doomed"})
-	eq(t, "replay", e.replay(), []string{"SELECT " + gAll, "MOVE [1] " + gTrash})
+	eq(t, "replay", e.replay(), []string{"SELECT " + gAll, "FETCH changes [1] since 0", "MOVE [1] " + gTrash})
 	if m := g.find("Doomed"); m.folder != gTrash {
 		t.Fatalf("on the server the message is in %s", m.folder)
 	}
@@ -865,14 +865,14 @@ func TestGmailJunkAndBack(t *testing.T) {
 	e.move([]int64{id}, "INBOX", gSpam)
 	eq(t, "INBOX", e.subjects("INBOX"), nil)
 	eq(t, "Spam", e.subjects(gSpam), []string{"Offer"})
-	eq(t, "replay to Spam", e.replay(), []string{"SELECT " + gAll, "MOVE [1] " + gSpam})
+	eq(t, "replay to Spam", e.replay(), []string{"SELECT " + gAll, "FETCH changes [1] since 0", "MOVE [1] " + gSpam})
 	e.pass()
 
 	// Not junk: back to INBOX. Gmail returns it to All Mail with \Inbox.
 	e.move([]int64{id}, gSpam, "INBOX")
 	eq(t, "INBOX at once", e.subjects("INBOX"), []string{"Offer"})
 	eq(t, "Spam at once", e.subjects(gSpam), nil)
-	eq(t, "replay to INBOX", e.replay(), []string{"SELECT " + gSpam, "MOVE [1] INBOX"})
+	eq(t, "replay to INBOX", e.replay(), []string{"SELECT " + gSpam, "FETCH changes [1] since 0", "MOVE [1] INBOX"})
 	if n := e.count(`SELECT COUNT(*) FROM message_mailbox WHERE pending = 1`); n != 0 {
 		t.Errorf("%d memberships still pending after the replay", n)
 	}
@@ -1977,4 +1977,82 @@ func TestGmailUndoQueuedDelete(t *testing.T) {
 	if got := e.id("Receipt"); got != id {
 		t.Errorf("restored message id = %d, want %d", got, id)
 	}
+}
+
+// A restore into a Gmail label temporarily has no local All Mail UID.
+// Undo can be submitted while the restore is queued or after it was sent,
+// without first syncing the new All Mail membership.
+func TestGmailUndoRestoreFromSpamOrTrash(t *testing.T) {
+	for _, box := range []string{gTrash, gSpam} {
+		for _, label := range []string{"INBOX", "Work"} {
+			for _, sent := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/sent=%t", box, label, sent), func(t *testing.T) {
+					e := newGmailEnv(t)
+					e.g.add(box, "Receipt", 0)
+					e.g.add(gAll, "Other", 0, e.g.labels[label])
+					e.pass()
+					id := e.id("Receipt")
+					e.move([]int64{id}, box, label)
+					want := 2
+					if sent {
+						e.replay()
+						want = 1
+					}
+					e.move([]int64{id}, label, box)
+					if n := e.count(`SELECT COUNT(*) FROM pending_ops`); n != want {
+						t.Errorf("pending operations = %d, want %d", n, want)
+					}
+					e.replay()
+					e.pass()
+					eq(t, "label", e.subjects(label), []string{"Other"})
+					eq(t, "server folders", []string{e.g.find("Receipt").folder, e.g.find("Other").folder}, []string{box, gAll})
+					if got := e.id("Receipt"); got != id {
+						t.Errorf("restored message id = %d, want %d", got, id)
+					}
+				})
+			}
+		}
+	}
+}
+
+// A lookalike in All Mail must not become the Undo target, even when it
+// is the only Message-ID search result and its other metadata matches.
+func TestGmailUndoRestoreRefusesDifferentGmailID(t *testing.T) {
+	e := newGmailEnv(t)
+	receipt := e.g.add(gTrash, "Receipt", 0)
+	other := e.g.add(gAll, "Other", 0, `\Inbox`)
+	e.pass()
+	ids := []int64{e.id("Receipt")}
+	e.move(ids, gTrash, "INBOX")
+	e.replay()
+	e.move(ids, "INBOX", gTrash)
+	// Before Undo replays, Gmail's web UI moved the receipt out of All Mail.
+	e.g.place(receipt, gSpam)
+	cmd := gmailUndoLookalike{e.g, other, fmt.Sprintf("m%d@mail.gmail.com", receipt.id)}
+	if err := e.a.replay(t.Context(), cmd); err != nil {
+		t.Fatal(err)
+	}
+	e.pass()
+	eq(t, "server folders", []string{receipt.folder, other.folder}, []string{gSpam, gAll})
+	if got := e.count(`SELECT COUNT(*) FROM changes WHERE event = 'message.refused'`); got != 1 {
+		t.Errorf("durable refusal events = %d, want 1", got)
+	}
+}
+
+type gmailUndoLookalike struct {
+	*gmailModel
+	other *gmMsg
+	msgID string
+}
+
+func (c gmailUndoLookalike) SearchMessageID(context.Context, string) ([]uint32, error) {
+	return []uint32{c.uidIn(c.other, c.selected)}, nil
+}
+
+func (c gmailUndoLookalike) FetchIdentity(ctx context.Context, uids []uint32) ([]store.MessageHeader, error) {
+	hs, err := c.gmailModel.FetchIdentity(ctx, uids)
+	for i := range hs {
+		hs[i].MessageID = c.msgID
+	}
+	return hs, err
 }

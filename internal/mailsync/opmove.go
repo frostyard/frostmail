@@ -38,14 +38,14 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 	if err != nil {
 		return err
 	}
-	if before.UIDValidity != 0 {
-		present, err := cmd.FetchFlags(ctx, uids, 0)
-		if err != nil {
-			return err
-		}
-		if len(present) != len(uids) {
-			return errUnprovenTarget
-		}
+	// A disconnected MOVE can have succeeded despite a lost reply. A
+	// missing source UID on replay is not a successful second MOVE.
+	present, err := cmd.FetchFlags(ctx, uids, 0)
+	if err != nil {
+		return err
+	}
+	if len(present) != len(uids) {
+		return errUnprovenTarget
 	}
 	mapped, gen, err := cmd.MoveWithValidity(ctx, uids, to.Path)
 	if err != nil {
@@ -56,6 +56,10 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 	var selected imapx.Selected
 	for i, it := range p.Items {
 		it.UID, it.Validity = mapped[uids[i]], gen
+		if to.Label {
+			// COPYUID refers to the label, not to Gmail's All Mail copy.
+			it.UID, it.Validity = 0, 0
+		}
 		if !to.Label && (it.UID == 0 || it.Validity == 0) {
 			if before.UIDValidity != 0 && before.UIDNext != 0 {
 				if selected.UIDValidity == 0 {
@@ -96,7 +100,15 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 func (a *actor) finishMove(ctx context.Context, op store.Op, p moveOp, to store.Mailbox, landed map[int64]moveItem, lost map[int64]bool) error {
 	var lostDependents bool
 	err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
-		waiting, err := updateMoveDependents(ctx, tx, op, p.To, landed, lost)
+		serverTo := p.To
+		if to.Label {
+			all, err := tx.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleAll)
+			if err != nil {
+				return err
+			}
+			serverTo = all.ID
+		}
+		waiting, err := updateMoveDependents(ctx, tx, op, serverTo, landed, lost)
 		if err != nil {
 			return err
 		}
@@ -182,8 +194,10 @@ func updateMoveDependents(ctx context.Context, tx *store.Tx, op store.Op, to int
 			if !ok || waiting[it.Message] || to != mailbox {
 				return false
 			}
-			it.UID, it.Validity = known.UID, known.Validity
-			changed = true
+			if known.UID != 0 {
+				it.UID, it.Validity = known.UID, known.Validity
+				changed = true
+			}
 			if moved {
 				waiting[it.Message] = true
 			}
@@ -254,25 +268,26 @@ func editStores(at []flagsAt, messages []int64, apply func(*moveItem, int64, boo
 	return out, slices.DeleteFunc(messages, func(id int64) bool { return drop[id] && !keep[id] })
 }
 
-func (a *actor) rollbackMove(ctx context.Context, tx *store.Tx, op store.Op, p moveOp) error {
+func (a *actor) rollbackMove(ctx context.Context, tx *store.Tx, op store.Op, p moveOp) (bool, error) {
 	failed := map[int64]bool{}
 	for _, it := range p.Items {
 		failed[it.Message] = true
 	}
-	if _, err := updateMoveDependents(ctx, tx, op, p.To, nil, failed); err != nil {
-		return err
+	dropped, err := updateMoveDependents(ctx, tx, op, p.To, nil, failed)
+	if err != nil {
+		return false, err
 	}
 	ids := itemIDs(p.Items)
 	if err := unhide(ctx, tx, ids); err != nil {
-		return err
+		return false, err
 	}
 	validity, err := tx.MailboxUIDValidity(ctx, p.From)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return err
+		return false, err
 	}
 	mems, err := tx.Memberships(ctx, ids)
 	if err != nil {
-		return err
+		return false, err
 	}
 	touched := map[int64]bool{p.From: true, p.To: true}
 	for _, mem := range mems {
@@ -285,22 +300,22 @@ func (a *actor) rollbackMove(ctx context.Context, tx *store.Tx, op store.Op, p m
 			continue
 		}
 		if err := tx.SetMembership(ctx, it.Message, p.From, it.UID); err != nil {
-			return err
+			return false, err
 		}
 		restored = append(restored, it.Message)
 	}
 	if err := a.removeMessages(ctx, tx, removed); err != nil {
-		return err
+		return false, err
 	}
 	if err := tx.ForgetFlagState(ctx, p.From); err != nil {
-		return err
+		return false, err
 	}
 	for _, mb := range slices.Sorted(maps.Keys(touched)) {
 		if err := tx.Emit(ctx, api.MailboxChanged{ID: mb, AccountID: a.acct.ID}); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return emitChanged(ctx, tx, a.acct.ID, restored)
+	return len(dropped) != 0, emitChanged(ctx, tx, a.acct.ID, restored)
 }
 
 func unhide(ctx context.Context, tx *store.Tx, ids []int64) error {

@@ -45,6 +45,7 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 	}
 	dest := byID[to]
 	inbox := byRole(mailboxes, api.MailboxRoleInbox)
+	all := byRole(mailboxes, api.MailboxRoleAll)
 	labelOps := map[string]*labelsOp{}
 	moves := map[int64]*moveOp{} // by source folder
 	touched := map[int64]bool{}
@@ -59,8 +60,42 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 				synced = &ms[i]
 			}
 		}
-		if synced == nil || synced.UID == 0 && !synced.Pending {
-			continue // a move is still pending
+		if synced == nil {
+			// A MOVE out of Spam or Trash leaves a label membership until
+			// All Mail syncs. Queue a move back from All Mail, using the
+			// Gmail message ID to resolve its UID at replay, not a label UID.
+			if all == nil || !isSynced(dest.Role) || dest.Role == api.MailboxRoleAll || len(ms) != 1 ||
+				!byID[ms[0].MailboxID].Label || from != 0 && from != ms[0].MailboxID {
+				return fmt.Errorf("the message has no usable Gmail folder: %w", ErrConflict)
+			}
+			item, err := captureItem(ctx, tx, ms[0])
+			if err != nil {
+				return err
+			}
+			var gmailID int64
+			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(gm_msgid, 0) FROM messages WHERE id = ?`, id).Scan(&gmailID); err != nil {
+				return err
+			}
+			// Require a Gmail ID to authorize the UID-less replay. Its
+			// envelope Message-ID only shortlists candidates.
+			item.Identity.GmailID = uint64(gmailID)
+			// Even if identity metadata is missing, replay refuses rather
+			// than guessing. The inverse remains a durable queued action.
+			op := moves[all.ID]
+			if op == nil {
+				op = &moveOp{From: all.ID, To: to}
+				moves[all.ID] = op
+			}
+			op.Items = append(op.Items, item)
+			if err := tx.MoveMembership(ctx, id, ms[0].MailboxID, to); err != nil {
+				return err
+			}
+			touched[ms[0].MailboxID], touched[to] = true, true
+			changed = append(changed, id)
+			continue
+		}
+		if synced.UID == 0 && !synced.Pending {
+			return fmt.Errorf("the message has no usable Gmail folder: %w", ErrConflict)
 		}
 		src := from
 		if src == 0 {

@@ -26,7 +26,7 @@ export function RefusedNotices() {
       }
       const text =
         event.event === "message.refused"
-          ? "A queued mail change was not applied: the message could not be identified safely."
+          ? "A mail change could not be safely applied or confirmed."
           : refusedText(event.event === "people.refused" ? event.data.name : event.data.summary, event.data.reason);
       const id = nextId.current++;
       setNotices((current) => [...current, { id, text }]);

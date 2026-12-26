@@ -1988,10 +1988,7 @@ export interface MessageRemindParams {
   at?: string /* RFC 3339 */;
 }
 
-/**
- * A queued mail action was dropped because its message could not be
- * identified safely.
- */
+/** A mail change could not be safely applied or confirmed. */
 export interface MessageRefused {
   accountId: number;
 }

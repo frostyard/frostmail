@@ -876,8 +876,7 @@ const (
 	ActivityKindFetched ActivityKind = "fetched"
 	// Replayed offline changes to the server (n changes).
 	ActivityKindPushed ActivityKind = "pushed"
-	// A queued mail change was dropped because its message could not be
-	// identified safely.
+	// A mail change could not be safely applied or confirmed.
 	ActivityKindOfflinechangedropped ActivityKind = "offlinechangedropped"
 	// Saved a draft's copy on the server.
 	ActivityKindDraftsaved ActivityKind = "draftsaved"
@@ -3681,8 +3680,7 @@ func (x MessageClient) Remind(ctx context.Context, p *MessageRemindParams) error
 	return x.c.Call(ctx, "message.remind", p, nil)
 }
 
-// MessageRefused: A queued mail action was dropped because its message could
-// not be identified safely.
+// MessageRefused: A mail change could not be safely applied or confirmed.
 type MessageRefused struct {
 	AccountID int64 `json:"accountId"`
 }

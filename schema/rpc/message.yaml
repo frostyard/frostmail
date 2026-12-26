@@ -304,7 +304,7 @@ methods:
     scope: write
 events:
   - name: refused
-    doc: A queued mail action was dropped because its message could not be identified safely.
+    doc: A mail change could not be safely applied or confirmed.
     durable: true
     fields:
       - {name: accountId, type: int}

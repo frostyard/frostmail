@@ -498,7 +498,7 @@ What happened. The client writes the line from the kind and the fields.
 | `pollcaught` | The poll caught new mail in the watched mailbox before IDLE reconciled it (mailboxId, n messages). |
 | `fetched` | Fetched message bodies (n messages, bytes, ms). |
 | `pushed` | Replayed offline changes to the server (n changes). |
-| `offlinechangedropped` | A queued mail change was dropped because its message could not be identified safely. |
+| `offlinechangedropped` | A mail change could not be safely applied or confirmed. |
 | `draftsaved` | Saved a draft's copy on the server. |
 | `draftcopykept` | Kept a draft copy that was not proven (path, reason). |
 | `sent` | Sent a message (ms). |
@@ -1760,7 +1760,7 @@ An agent's scope must grant `write`.
 
 ### Event `message.refused` (durable)
 
-A queued mail action was dropped because its message could not be identified safely.
+A mail change could not be safely applied or confirmed.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

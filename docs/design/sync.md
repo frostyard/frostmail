@@ -237,8 +237,8 @@ Flags go as `+FLAGS`/`-FLAGS` deltas. Until replay finishes, reconcile leaves
 the flags of messages covered by a queued action alone. A dropped action
 restores the local placement or clears flag state for refetch. If its
 target cannot be proven, the main window shows a refusal and Activity
-records the drop. An action whose source depends on that failed move is
-not sent against another copy.
+records the drop. If a MOVE is refused, actions that depended on its
+destination are discarded and reported, not sent against another copy.
 
 Moves use MOVE, or COPY + `\Deleted` + `UID EXPUNGE` with UIDPLUS, never
 bare EXPUNGE. Undo queues the inverse in the same way as a move. If the
@@ -247,8 +247,12 @@ queue, even through a maild restart. The first move hands its server UID
 and generation from COPYUID to the dependent action in the same transaction
 that completes the first move. On a MOVE-only server without COPYUID, the
 actor requires a unique identity beyond the destination's pre-MOVE UID
-frontier. The optimistic membership shows the latest queued move even if
-an earlier move is currently on the wire. One inverse call can cover several
+frontier. On Gmail, moving out of Spam or Trash into a label lands in All
+Mail. Until that copy is synced, replay of the inverse resolves the All
+Mail UID by the stable Gmail message ID, not the label's COPYUID. If a sent
+move leaves no usable local source for Undo, the inverse is refused visibly
+rather than reporting success. The optimistic membership shows the latest
+queued move even if an earlier move is currently on the wire. One inverse call can cover several
 messages. The window's history itself is still lost when the window closes.
 
 ## Sending (M3)
