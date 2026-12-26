@@ -58,6 +58,8 @@ func Line(e api.ActivityEntry, names Names) (source, text string) {
 		text = mailbox + ": the poll caught " + plural(val(e.N), "new message", "new messages") + " before IDLE did"
 	case api.ActivityKindFetched:
 		text = "fetched " + plural(val(e.N), "message body", "message bodies") + size(e.Bytes) + took(e)
+	case api.ActivityKindOfflinechangedropped:
+		text = "A queued mail change was not applied: the message could not be identified safely."
 	case api.ActivityKindPushed:
 		text = "sent " + plural(val(e.N), "offline change", "offline changes") + " to the server"
 	case api.ActivityKindDraftsaved:

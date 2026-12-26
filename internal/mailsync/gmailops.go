@@ -21,9 +21,10 @@ const opLabels = "labels"
 
 // labelsOp adds and removes Gmail labels on the All Mail copies of messages.
 type labelsOp struct {
-	Messages []int64  `json:"messages"`
-	Add      []string `json:"add"`
-	Remove   []string `json:"remove"`
+	Messages []int64   `json:"messages"`
+	At       []flagsAt `json:"at,omitzero"`
+	Add      []string  `json:"add"`
+	Remove   []string  `json:"remove"`
 }
 
 // gmailMove is Move on a Gmail account, inside Move's transaction, with the
@@ -58,7 +59,7 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 				synced = &ms[i]
 			}
 		}
-		if synced == nil || synced.UID == 0 {
+		if synced == nil || synced.UID == 0 && !synced.Pending {
 			continue // a move is still pending
 		}
 		src := from
@@ -84,7 +85,11 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 				op = &moveOp{From: synced.MailboxID, To: to}
 				moves[synced.MailboxID] = op
 			}
-			op.Items = append(op.Items, moveItem{Message: id, UID: synced.UID})
+			item, err := captureItem(ctx, tx, *synced)
+			if err != nil {
+				return err
+			}
+			op.Items = append(op.Items, item)
 			if err := tx.MoveMembership(ctx, id, synced.MailboxID, to); err != nil {
 				return err
 			}
@@ -216,6 +221,20 @@ func (m *Manager) editLabels(ctx context.Context, tx *store.Tx, ops map[string]*
 	if ops[key] == nil {
 		ops[key] = &op
 	}
+	mems, err := tx.Memberships(ctx, []int64{id})
+	if err != nil {
+		return err
+	}
+	for _, mem := range mems {
+		if mem.Role != api.MailboxRoleAll {
+			continue
+		}
+		item, err := captureItem(ctx, tx, mem)
+		if err != nil {
+			return err
+		}
+		ops[key].At = append(ops[key].At, flagsAt{Mailbox: mem.MailboxID, moveItem: item})
+	}
 	ops[key].Messages = append(ops[key].Messages, id)
 	return nil
 }
@@ -281,27 +300,7 @@ func (a *actor) replayLabels(ctx context.Context, cmd conn, op store.Op) error {
 	if err := json.Unmarshal(op.Payload, &p); err != nil {
 		return err
 	}
-	var mems []store.Membership
-	if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
-		var err error
-		mems, err = tx.Memberships(ctx, p.Messages)
-		return err
-	}); err != nil {
-		return err
-	}
-	var path string
-	var uids []uint32
-	for _, mem := range mems {
-		if mem.Role == api.MailboxRoleAll && mem.UID != 0 {
-			path = mem.MailboxPath
-			uids = append(uids, mem.UID)
-		}
-	}
-	if len(uids) == 0 {
-		return nil
-	}
-	if _, err := cmd.Select(ctx, path); err != nil {
-		return err
-	}
-	return cmd.StoreLabels(ctx, uids, p.Add, p.Remove)
+	return a.replayStores(ctx, cmd, p.At, p.Messages, true, func(uids []uint32) error {
+		return cmd.StoreLabels(ctx, uids, p.Add, p.Remove)
+	})
 }

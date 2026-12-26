@@ -5,7 +5,7 @@ import { RefusedNotice, refusedText } from "../features/people/RefusedNotice";
 /** NOTICE_MS is how long a refused change stays visible. */
 export const NOTICE_MS = 8_000;
 
-/** RefusedNotices stacks contact and event refusals until dismissed or expired. */
+/** RefusedNotices stacks mail, contact and event refusals until dismissed or expired. */
 export function RefusedNotices() {
   const client = useClient();
   const [notices, setNotices] = useState<{ id: number; text: string }[]>([]);
@@ -21,10 +21,15 @@ export function RefusedNotices() {
   useLayoutEffect(() => {
     const pending = timers.current;
     const off = client.transport.onEvent((event) => {
-      if (event.event !== "people.refused" && event.event !== "calendar.refused") return;
-      const name = event.event === "people.refused" ? event.data.name : event.data.summary;
+      if (event.event !== "people.refused" && event.event !== "calendar.refused" && event.event !== "message.refused") {
+        return;
+      }
+      const text =
+        event.event === "message.refused"
+          ? "A queued mail change was not applied: the message could not be identified safely."
+          : refusedText(event.event === "people.refused" ? event.data.name : event.data.summary, event.data.reason);
       const id = nextId.current++;
-      setNotices((current) => [...current, { id, text: refusedText(name, event.data.reason) }]);
+      setNotices((current) => [...current, { id, text }]);
       pending.set(
         id,
         setTimeout(() => {

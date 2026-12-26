@@ -189,7 +189,7 @@ func (g *gmailModel) FetchGmailHeaders(_ context.Context, uids []uint32) ([]stor
 		out = append(out, store.MessageHeader{
 			UID: g.uidIn(m, g.selected), ModSeq: m.modseq, Flags: store.FlagsFromIMAP(m.flags),
 			InternalDate: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), Date: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-			MessageID: fmt.Sprintf("m%d@mail.gmail.com", m.id), Subject: m.subject,
+			MessageID: fmt.Sprintf("m%d@mail.gmail.com", m.id), Subject: m.subject, Size: 100,
 			From:    store.Address{Name: "Ann", Addr: "ann@example.com"},
 			GmMsgID: m.id, GmThrID: m.thread, Labels: slices.Clone(m.labels),
 		})
@@ -282,6 +282,18 @@ func (g *gmailModel) Move(_ context.Context, uids []uint32, dest string) (map[ui
 		}
 	}
 	return out, nil
+}
+
+func (g *gmailModel) MoveWithValidity(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, uint32, error) {
+	mapped, err := g.Move(ctx, uids, dest)
+	if folder := g.folders[dest]; folder != nil {
+		return mapped, folder.validity, err
+	}
+	return mapped, 0, err // label UIDs are not used by the sync actor
+}
+
+func (g *gmailModel) FetchIdentity(ctx context.Context, uids []uint32) ([]store.MessageHeader, error) {
+	return g.FetchGmailHeaders(ctx, uids)
 }
 
 // Copy is never sent to Gmail: copying adds a label (gmailCopy).
@@ -1944,4 +1956,25 @@ func (c *gmailModelWithValidity) Select(ctx context.Context, path string) (imapx
 		sel.UIDValidity = c.validity
 	}
 	return sel, err
+}
+
+// Undo of a queued delete needs the Trash UID from the original MOVE, not
+// the label's UID or the UID the message once had in All Mail.
+func TestGmailUndoQueuedDelete(t *testing.T) {
+	e := newGmailEnv(t)
+	e.g.add(gTrash, "Other", 0)
+	e.g.add(gAll, "Receipt", 0, `\Inbox`)
+	e.pass()
+	id := e.id("Receipt")
+	if err := e.a.m.Delete(t.Context(), []int64{id}); err != nil {
+		t.Fatal(err)
+	}
+	e.move([]int64{id}, gTrash, "INBOX")
+	e.replay()
+	e.pass()
+	eq(t, "Inbox after Undo", e.subjects("INBOX"), []string{"Receipt"})
+	eq(t, "server Trash", []string{e.g.find("Other").folder, e.g.find("Receipt").folder}, []string{gTrash, gAll})
+	if got := e.id("Receipt"); got != id {
+		t.Errorf("restored message id = %d, want %d", got, id)
+	}
 }

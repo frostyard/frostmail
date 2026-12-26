@@ -29,31 +29,28 @@ const (
 	opExpunge = "expunge"
 )
 
-// flagsOp sets and clears IMAP flags on messages.
+// flagsOp sets and clears IMAP flags at the memberships the user acted on.
 type flagsOp struct {
-	Messages []int64  `json:"messages"`
-	Add      []string `json:"add"`
-	Remove   []string `json:"remove"`
-	// At is where the messages were when the op was queued. Ops replay in
-	// order, so those UIDs hold until it replays, even when a later op
-	// (a move queued with it, as a rule does) has changed the store: the
-	// flags reach the server before the move, and move with the message.
-	// A message with no UID then (its own move still pending) is found at
-	// replay. Ops queued before At existed have none.
-	At []flagsAt `json:"at,omitzero"`
+	Messages []int64   `json:"messages"`
+	Add      []string  `json:"add"`
+	Remove   []string  `json:"remove"`
+	At       []flagsAt `json:"at,omitzero"`
 }
 
-// flagsAt is one membership a flags op stores to.
+// flagsAt is one mailbox copy affected by a flag or Gmail label change.
 type flagsAt struct {
-	Message int64  `json:"message"`
-	Mailbox int64  `json:"mailbox"`
-	UID     uint32 `json:"uid"`
+	Mailbox int64 `json:"mailbox"`
+	moveItem
 }
 
-// moveItem is one message and the UID it had in the source mailbox.
+// moveItem records both a UID in its own generation and the evidence needed
+// to find the same message if that generation is no longer selected. UID 0
+// means a preceding queued move has yet to hand off the server placement.
 type moveItem struct {
-	Message int64  `json:"message"`
-	UID     uint32 `json:"uid"`
+	Message  int64           `json:"message"`
+	UID      uint32          `json:"uid"`
+	Validity uint32          `json:"validity,omitzero"`
+	Identity messageIdentity `json:"identity,omitzero"`
 }
 
 // moveOp moves messages between two mailboxes of an account.
@@ -63,26 +60,15 @@ type moveOp struct {
 	Items []moveItem `json:"items"`
 }
 
-func (o *moveOp) messages() []int64 { return itemMessages(o.Items) }
+func (o *moveOp) messages() []int64 { return itemIDs(o.Items) }
 
-// itemMessages lists the messages of move or expunge items.
-func itemMessages(items []moveItem) []int64 {
-	ids := make([]int64, len(items))
-	for i, it := range items {
-		ids[i] = it.Message
-	}
-	return ids
-}
-
-// expungeOp permanently deletes messages from a mailbox (Trash). UIDValidity
-// is the mailbox's stored UIDVALIDITY when the op was queued: a UID means
-// nothing in a mailbox whose UIDVALIDITY changed, so replay refuses the op
-// then (ADR-0051). Ops queued before the field existed have none and replay
-// as before.
+// expungeOp permanently deletes messages from a mailbox. Bulk erase keeps
+// the stricter generation check of ADR-0051: a new generation must age in
+// Trash again before an erase can act on it.
 type expungeOp struct {
 	Mailbox     int64      `json:"mailbox"`
 	Items       []moveItem `json:"items"`
-	UIDValidity uint32     `json:"uidValidity,omitzero"`
+	UIDValidity uint32     `json:"uidValidity,omitzero"` // legacy expunge and bulk erase
 }
 
 // SetFlags changes flags locally and queues the change for each account the
@@ -125,8 +111,12 @@ func (m *Manager) setFlagsTx(ctx context.Context, tx *store.Tx, ids []int64, c s
 			if len(byAccount[mem.AccountID]) == 0 || byAccount[mem.AccountID][len(byAccount[mem.AccountID])-1] != mem.MessageID {
 				byAccount[mem.AccountID] = append(byAccount[mem.AccountID], mem.MessageID)
 			}
-			if mem.UID != 0 {
-				at[mem.AccountID] = append(at[mem.AccountID], flagsAt{Message: mem.MessageID, Mailbox: mem.MailboxID, UID: mem.UID})
+			if mem.UID != 0 || mem.Pending {
+				item, err := captureItem(ctx, tx, mem)
+				if err != nil {
+					return err
+				}
+				at[mem.AccountID] = append(at[mem.AccountID], flagsAt{Mailbox: mem.MailboxID, moveItem: item})
 			}
 		}
 		for acct, msgs := range byAccount {
@@ -293,15 +283,19 @@ func moveFolders(ctx context.Context, tx *store.Tx, acct int64, mems []store.Mem
 	ops := map[int64]*moveOp{} // by source mailbox
 	var moved []int64
 	for _, mem := range mems {
-		if mem.MailboxID == to || mem.UID == 0 {
-			continue // already there, or a move is still pending
+		if mem.MailboxID == to || mem.UID == 0 && !mem.Pending {
+			continue // already there, or no server copy
 		}
 		op := ops[mem.MailboxID]
 		if op == nil {
 			op = &moveOp{From: mem.MailboxID, To: to}
 			ops[mem.MailboxID] = op
 		}
-		op.Items = append(op.Items, moveItem{Message: mem.MessageID, UID: mem.UID})
+		item, err := captureItem(ctx, tx, mem)
+		if err != nil {
+			return err
+		}
+		op.Items = append(op.Items, item)
 		if err := tx.MoveMembership(ctx, mem.MessageID, mem.MailboxID, to); err != nil {
 			return err
 		}
@@ -387,15 +381,19 @@ func (m *Manager) copyTx(ctx context.Context, tx *store.Tx, ids []int64, to int6
 func copyFolders(ctx context.Context, tx *store.Tx, acct int64, mems []store.Membership, to int64) error {
 	ops := map[int64]*moveOp{} // by source mailbox
 	for _, mem := range mems {
-		if mem.MailboxID == to || mem.UID == 0 {
-			continue // already there, or a move is still pending
+		if mem.MailboxID == to || mem.UID == 0 && !mem.Pending {
+			continue // already there, or no server copy
 		}
 		op := ops[mem.MailboxID]
 		if op == nil {
 			op = &moveOp{From: mem.MailboxID, To: to}
 			ops[mem.MailboxID] = op
 		}
-		op.Items = append(op.Items, moveItem{Message: mem.MessageID, UID: mem.UID})
+		item, err := captureItem(ctx, tx, mem)
+		if err != nil {
+			return err
+		}
+		op.Items = append(op.Items, item)
 	}
 	for _, op := range ops {
 		if _, err := tx.QueueOp(ctx, acct, opCopy, op, op.messages()); err != nil {
@@ -451,8 +449,8 @@ func (m *Manager) deleteTx(ctx context.Context, tx *store.Tx, ids []int64) ([]in
 				}
 				writable[mem.AccountID] = true
 			}
-			if mem.UID == 0 {
-				continue // a move is pending; delete it after it lands
+			if mem.UID == 0 && !mem.Pending {
+				continue // e.g. a Gmail label (not the server copy)
 			}
 			trash, ok := trashes[mem.AccountID]
 			if !ok {
@@ -464,14 +462,13 @@ func (m *Manager) deleteTx(ctx context.Context, tx *store.Tx, ids []int64) ([]in
 			}
 			accountOf[mem.MailboxID] = mem.AccountID
 			changed[mem.AccountID] = append(changed[mem.AccountID], mem.MessageID)
-			item := moveItem{Message: mem.MessageID, UID: mem.UID}
+			item, err := captureItem(ctx, tx, mem)
+			if err != nil {
+				return err
+			}
 			if trash == 0 || mem.MailboxID == trash {
 				if expunges[mem.MailboxID] == nil {
-					validity, err := tx.MailboxUIDValidity(ctx, mem.MailboxID)
-					if err != nil {
-						return err
-					}
-					expunges[mem.MailboxID] = &expungeOp{Mailbox: mem.MailboxID, UIDValidity: validity}
+					expunges[mem.MailboxID] = &expungeOp{Mailbox: mem.MailboxID}
 				}
 				expunges[mem.MailboxID].Items = append(expunges[mem.MailboxID].Items, item)
 				hidden = append(hidden, mem.MessageID)
@@ -510,7 +507,7 @@ func (m *Manager) deleteTx(ctx context.Context, tx *store.Tx, ids []int64) ([]in
 			return err
 		}
 		for mailbox, op := range expunges {
-			if _, err := tx.QueueOp(ctx, accountOf[mailbox], opExpunge, op, itemMessages(op.Items)); err != nil {
+			if _, err := tx.QueueOp(ctx, accountOf[mailbox], opExpunge, op, itemIDs(op.Items)); err != nil {
 				return err
 			}
 		}
@@ -633,7 +630,16 @@ func (a *actor) replay(ctx context.Context, cmd conn) error {
 		}
 	}()
 	for _, op := range ops {
-		err := a.replayOne(ctx, cmd, op)
+		// A preceding move can have changed this op's server placement or
+		// removed its dependent items in the same transaction that settled it.
+		op, err := a.m.db.QueuedOp(ctx, op.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		err = a.replayOne(ctx, cmd, op)
 		switch {
 		case errors.Is(err, errAfterListing):
 			continue // stays queued for the replay after the first full pass
@@ -643,14 +649,19 @@ func (a *actor) replay(ctx context.Context, cmd conn) error {
 			}
 			continue // healthy refusal: keep it and go on to the next op
 		case err == nil:
-			if err := a.m.db.Tx(ctx, func(tx *store.Tx) error { return tx.DeleteOp(ctx, op.ID) }); err != nil {
-				return err
+			if op.Kind != opMove && op.Kind != opExpunge { // these settle with their membership changes
+				if err := a.m.db.Tx(ctx, func(tx *store.Tx) error { return tx.DeleteOp(ctx, op.ID) }); err != nil {
+					return err
+				}
 			}
 			pushed++
-		case imapx.IsServerError(err) || errors.Is(err, store.ErrNotFound) || errors.Is(err, errUIDValidityChanged):
-			a.m.log.Warn("server refused an offline action", "account", a.acct.ID, "op", op.Kind, "err", err)
-			if err := a.undo(ctx, op, err.Error()); err != nil {
+		case imapx.IsServerError(err) || errors.Is(err, store.ErrNotFound) || errors.Is(err, errUIDValidityChanged) || errors.Is(err, errUnprovenTarget):
+			a.m.log.Warn("could not replay an offline action", "account", a.acct.ID, "op", op.Kind, "err", err)
+			if err := a.undo(ctx, op, err); err != nil {
 				return err
+			}
+			if errors.Is(err, errUnprovenTarget) || errors.Is(err, errUIDValidityChanged) {
+				a.record(activity.OfflineChangeDropped(a.acct.ID))
 			}
 		default:
 			return fmt.Errorf("replay %s op %d: %w", op.Kind, op.ID, err)
@@ -666,110 +677,18 @@ func (a *actor) replayOne(ctx context.Context, cmd conn, op store.Op) error {
 		if err := json.Unmarshal(op.Payload, &p); err != nil {
 			return err
 		}
-		byPath := map[string][]uint32{}
-		placed := map[int64]bool{}
-		paths := map[int64]string{} // "" for a mailbox that is gone
-		for _, at := range p.At {
-			placed[at.Message] = true
-			path, ok := paths[at.Mailbox]
-			if !ok {
-				var err error
-				path, err = a.mailboxPath(ctx, at.Mailbox)
-				if err != nil && !errors.Is(err, store.ErrNotFound) {
-					return err
-				}
-				paths[at.Mailbox] = path
-			}
-			if path != "" { // else the mailbox is gone, and the message with it
-				byPath[path] = append(byPath[path], at.UID)
-			}
-		}
-		var mems []store.Membership
-		if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
-			var err error
-			mems, err = tx.Memberships(ctx, slices.DeleteFunc(slices.Clone(p.Messages), func(id int64) bool { return placed[id] }))
-			return err
-		}); err != nil {
-			return err
-		}
-		for _, mem := range mems {
-			if mem.UID != 0 {
-				byPath[mem.MailboxPath] = append(byPath[mem.MailboxPath], mem.UID)
-			}
-		}
 		add, remove := p.Add, p.Remove
 		if providers.ForKind(a.acct.Kind).Quirks.NoKeywords {
 			add, remove = systemFlags(add), systemFlags(remove)
 			if len(add) == 0 && len(remove) == 0 {
-				return nil // a color or a keyword only: it stays local
+				return nil
 			}
 		}
-		for path, uids := range byPath {
-			if _, err := cmd.Select(ctx, path); err != nil {
-				return err
-			}
-			if err := cmd.StoreFlags(ctx, uids, add, remove); err != nil {
-				return err
-			}
-		}
-		return nil
-	case opMove:
-		var p moveOp
-		if err := json.Unmarshal(op.Payload, &p); err != nil {
-			return err
-		}
-		from, err := a.mailbox(ctx, p.From)
-		if err != nil {
-			return err
-		}
-		to, err := a.mailbox(ctx, p.To)
-		if err != nil {
-			return err
-		}
-		if _, err := cmd.Select(ctx, from.Path); err != nil {
-			return err
-		}
-		uids := make([]uint32, len(p.Items))
-		for i, it := range p.Items {
-			uids[i] = it.UID
-		}
-		newUIDs, err := cmd.Move(ctx, uids, to.Path)
-		if err != nil {
-			return err
-		}
-		return a.m.db.Tx(ctx, func(tx *store.Tx) error {
-			for _, it := range p.Items {
-				if to.Label {
-					// Out of Gmail's Spam or Trash into a label: the UID is
-					// the label folder's. The All Mail copy arrives with the
-					// next pass.
-					if err := tx.SetMembership(ctx, it.Message, p.To, 0); err != nil {
-						return err
-					}
-					continue
-				}
-				if uid := newUIDs[it.UID]; uid != 0 {
-					if err := tx.SetMembership(ctx, it.Message, p.To, uid); err != nil {
-						return err
-					}
-					continue
-				}
-				// No COPYUID: forget the local copy; the destination's next
-				// pass fetches the message under its new UID.
-				if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, it.Message); err != nil {
-					return err
-				}
-				if err := tx.RemoveFromIndex(ctx, []int64{it.Message}); err != nil {
-					return err
-				}
-				if err := tx.Emit(ctx, api.MessageRemoved{AccountID: a.acct.ID, IDs: []int64{it.Message}}); err != nil {
-					return err
-				}
-			}
-			// The moved messages now have their UIDs: they can be moved or
-			// deleted again.
-			return tx.Emit(ctx, api.MessageChanged{AccountID: a.acct.ID, IDs: itemIDs(p.Items)})
+		return a.replayStores(ctx, cmd, p.At, p.Messages, false, func(uids []uint32) error {
+			return cmd.StoreFlags(ctx, uids, add, remove)
 		})
+	case opMove:
+		return a.replayMove(ctx, cmd, op)
 	case opMbCreate, opMbRename, opMbDelete:
 		return a.replayMailbox(ctx, cmd, op)
 	case opCopy:
@@ -785,12 +704,9 @@ func (a *actor) replayOne(ctx context.Context, cmd conn, op store.Op) error {
 		if err != nil {
 			return err
 		}
-		if _, err := cmd.Select(ctx, from.Path); err != nil {
+		uids, _, err := a.selectTargets(ctx, cmd, from, p.Items)
+		if err != nil {
 			return err
-		}
-		uids := make([]uint32, len(p.Items))
-		for i, it := range p.Items {
-			uids[i] = it.UID
 		}
 		if _, err := cmd.Copy(ctx, uids, to.Path); err != nil {
 			return err
@@ -806,23 +722,21 @@ func (a *actor) replayOne(ctx context.Context, cmd conn, op store.Op) error {
 		if err := json.Unmarshal(op.Payload, &p); err != nil {
 			return err
 		}
-		path, err := a.mailboxPath(ctx, p.Mailbox)
+		mb, err := a.mailbox(ctx, p.Mailbox)
 		if err != nil {
 			return err
 		}
-		sel, err := cmd.Select(ctx, path)
+		sel, err := cmd.Select(ctx, mb.Path)
 		if err != nil {
 			return err
 		}
-		// A UID names a message only within one UIDVALIDITY (ADR-0051):
-		// after a change the server's UIDs are new messages, so this op
-		// erases nothing and the mailbox syncs again.
+		// Bulk erase is bound to the original generation (ADR-0051).
 		if p.UIDValidity != 0 && sel.UIDValidity != p.UIDValidity {
-			return fmt.Errorf("mailbox %d: uidvalidity %d, op %d: %w", p.Mailbox, sel.UIDValidity, p.UIDValidity, errUIDValidityChanged)
+			return fmt.Errorf("mailbox %d: %w", p.Mailbox, errUIDValidityChanged)
 		}
-		uids := make([]uint32, len(p.Items))
-		for i, it := range p.Items {
-			uids[i] = it.UID
+		uids, err := a.resolveTargets(ctx, cmd, sel, p.Items, p.UIDValidity)
+		if err != nil {
+			return err
 		}
 		if err := cmd.StoreFlags(ctx, uids, []string{`\Deleted`}, nil); err != nil {
 			return err
@@ -832,8 +746,7 @@ func (a *actor) replayOne(ctx context.Context, cmd conn, op store.Op) error {
 				return err
 			}
 		}
-		mb := store.Mailbox{ID: p.Mailbox, AccountID: a.acct.ID, Path: path}
-		return a.remove(ctx, mb, uids)
+		return a.settleExpunge(ctx, op, mb, p.Items)
 	case opLabels:
 		return a.replayLabels(ctx, cmd, op)
 	case opAppendSent:
@@ -848,10 +761,15 @@ func (a *actor) replayOne(ctx context.Context, cmd conn, op store.Op) error {
 }
 
 // undo marks a refused op failed and restores the server's state locally.
-func (a *actor) undo(ctx context.Context, op store.Op, reason string) error {
+func (a *actor) undo(ctx context.Context, op store.Op, reason error) error {
 	return a.m.db.Tx(ctx, func(tx *store.Tx) error {
-		if err := tx.FailOp(ctx, op.ID, reason); err != nil {
+		if err := tx.FailOp(ctx, op.ID, reason.Error()); err != nil {
 			return err
+		}
+		if errors.Is(reason, errUnprovenTarget) || errors.Is(reason, errUIDValidityChanged) {
+			if err := tx.Emit(ctx, api.MessageRefused{AccountID: a.acct.ID}); err != nil {
+				return err
+			}
 		}
 		switch op.Kind {
 		case opMove:
@@ -859,26 +777,22 @@ func (a *actor) undo(ctx context.Context, op store.Op, reason string) error {
 			if err := json.Unmarshal(op.Payload, &p); err != nil {
 				return err
 			}
-			for _, it := range p.Items {
-				if err := tx.SetMembership(ctx, it.Message, p.From, it.UID); err != nil {
-					return err
-				}
-			}
-			// Gmail labels dropped by the move come back with the next
-			// pass's full fetch of the source.
-			if err := tx.ForgetFlagState(ctx, p.From); err != nil {
-				return err
-			}
-			return tx.Emit(ctx, api.MessageChanged{AccountID: a.acct.ID, IDs: itemIDs(p.Items)})
+			return a.rollbackMove(ctx, tx, op, p)
 		case opExpunge:
 			var p expungeOp
 			if err := json.Unmarshal(op.Payload, &p); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, `UPDATE messages SET deleted = 0 WHERE id IN (SELECT message_id FROM message_mailbox WHERE mailbox_id = ?)`, p.Mailbox); err != nil {
+			if err := unhide(ctx, tx, itemIDs(p.Items)); err != nil {
 				return err
 			}
-			return tx.ForgetFlagState(ctx, p.Mailbox)
+			if err := tx.ForgetFlagState(ctx, p.Mailbox); err != nil {
+				return err
+			}
+			if err := tx.Emit(ctx, api.MailboxChanged{ID: p.Mailbox, AccountID: a.acct.ID}); err != nil {
+				return err
+			}
+			return emitChanged(ctx, tx, a.acct.ID, itemIDs(p.Items))
 		case opAppendSent:
 			// The message went out; only its copy failed. Settle the row.
 			var p appendSentOp

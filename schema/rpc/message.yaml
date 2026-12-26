@@ -303,6 +303,11 @@ methods:
     callers: [local, session, agent]
     scope: write
 events:
+  - name: refused
+    doc: A queued mail action was dropped because its message could not be identified safely.
+    durable: true
+    fields:
+      - {name: accountId, type: int}
   - name: announced
     doc: >-
       New mail and fired Remind Me reminders to announce, sent live to every

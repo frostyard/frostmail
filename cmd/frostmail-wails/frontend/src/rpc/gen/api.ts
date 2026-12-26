@@ -459,8 +459,8 @@ export type ActivityLevel = "debug" | "info" | "warn" | "error";
 export const ActivityLevelValues: readonly ActivityLevel[] = ["debug", "info", "warn", "error"];
 
 /** What happened. The client writes the line from the kind and the fields. */
-export type ActivityKind = "connect" | "list" | "mailboxsynced" | "idle" | "pollcaught" | "fetched" | "pushed" | "draftsaved" | "draftcopykept" | "sent" | "sendfailed" | "sendlater" | "rulesapplied" | "remindfired" | "announced" | "erased" | "pimsynced" | "pimrefused" | "tokenrefreshed" | "signinneeded" | "offline" | "failed" | "dropped";
-export const ActivityKindValues: readonly ActivityKind[] = ["connect", "list", "mailboxsynced", "idle", "pollcaught", "fetched", "pushed", "draftsaved", "draftcopykept", "sent", "sendfailed", "sendlater", "rulesapplied", "remindfired", "announced", "erased", "pimsynced", "pimrefused", "tokenrefreshed", "signinneeded", "offline", "failed", "dropped"];
+export type ActivityKind = "connect" | "list" | "mailboxsynced" | "idle" | "pollcaught" | "fetched" | "pushed" | "offlinechangedropped" | "draftsaved" | "draftcopykept" | "sent" | "sendfailed" | "sendlater" | "rulesapplied" | "remindfired" | "announced" | "erased" | "pimsynced" | "pimrefused" | "tokenrefreshed" | "signinneeded" | "offline" | "failed" | "dropped";
+export const ActivityKindValues: readonly ActivityKind[] = ["connect", "list", "mailboxsynced", "idle", "pollcaught", "fetched", "pushed", "offlinechangedropped", "draftsaved", "draftcopykept", "sent", "sendfailed", "sendlater", "rulesapplied", "remindfired", "announced", "erased", "pimsynced", "pimrefused", "tokenrefreshed", "signinneeded", "offline", "failed", "dropped"];
 
 /** The server or service an entry is about. */
 export type ActivityServer = "imap" | "smtp" | "caldav" | "carddav" | "graph" | "gtasks" | "oauth";
@@ -1986,6 +1986,14 @@ export interface MessageRemindParams {
   ids: number[];
   /** In the future. */
   at?: string /* RFC 3339 */;
+}
+
+/**
+ * A queued mail action was dropped because its message could not be
+ * identified safely.
+ */
+export interface MessageRefused {
+  accountId: number;
 }
 
 /**
@@ -3545,6 +3553,7 @@ export type Event =
   | { event: "calendar.refused"; seq?: number; data: CalendarRefused }
   | { event: "draft.changed"; seq?: number; data: DraftChanged }
   | { event: "mailbox.changed"; seq?: number; data: MailboxChanged }
+  | { event: "message.refused"; seq?: number; data: MessageRefused }
   | { event: "message.announced"; seq?: number; data: MessageAnnounced }
   | { event: "message.changed"; seq?: number; data: MessageChanged }
   | { event: "message.removed"; seq?: number; data: MessageRemoved }

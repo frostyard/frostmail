@@ -239,3 +239,10 @@ func ms(d time.Duration) *int64 {
 	v := d.Milliseconds()
 	return &v
 }
+
+// OfflineChangeDropped reports a queued change that cannot safely be replayed.
+func OfflineChangeDropped(account int64) Entry {
+	return entry(api.ActivityLevelError, api.ActivityKindOfflinechangedropped, account, func(e *api.ActivityEntry) {
+		e.Service = server(api.ActivityServerIMAP)
+	})
+}

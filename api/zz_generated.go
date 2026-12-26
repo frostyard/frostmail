@@ -876,6 +876,9 @@ const (
 	ActivityKindFetched ActivityKind = "fetched"
 	// Replayed offline changes to the server (n changes).
 	ActivityKindPushed ActivityKind = "pushed"
+	// A queued mail change was dropped because its message could not be
+	// identified safely.
+	ActivityKindOfflinechangedropped ActivityKind = "offlinechangedropped"
 	// Saved a draft's copy on the server.
 	ActivityKindDraftsaved ActivityKind = "draftsaved"
 	// Kept a draft copy that was not proven (path, reason).
@@ -917,7 +920,7 @@ const (
 // Valid reports whether v is one of the declared values.
 func (v ActivityKind) Valid() bool {
 	switch v {
-	case ActivityKindConnect, ActivityKindList, ActivityKindMailboxsynced, ActivityKindIdle, ActivityKindPollcaught, ActivityKindFetched, ActivityKindPushed, ActivityKindDraftsaved, ActivityKindDraftcopykept, ActivityKindSent, ActivityKindSendfailed, ActivityKindSendlater, ActivityKindRulesapplied, ActivityKindRemindfired, ActivityKindAnnounced, ActivityKindErased, ActivityKindPimsynced, ActivityKindPimrefused, ActivityKindTokenrefreshed, ActivityKindSigninneeded, ActivityKindOffline, ActivityKindFailed, ActivityKindDropped:
+	case ActivityKindConnect, ActivityKindList, ActivityKindMailboxsynced, ActivityKindIdle, ActivityKindPollcaught, ActivityKindFetched, ActivityKindPushed, ActivityKindOfflinechangedropped, ActivityKindDraftsaved, ActivityKindDraftcopykept, ActivityKindSent, ActivityKindSendfailed, ActivityKindSendlater, ActivityKindRulesapplied, ActivityKindRemindfired, ActivityKindAnnounced, ActivityKindErased, ActivityKindPimsynced, ActivityKindPimrefused, ActivityKindTokenrefreshed, ActivityKindSigninneeded, ActivityKindOffline, ActivityKindFailed, ActivityKindDropped:
 		return true
 	}
 	return false
@@ -3677,6 +3680,18 @@ func (x MessageClient) Mute(ctx context.Context, p *MessageMuteParams) error {
 func (x MessageClient) Remind(ctx context.Context, p *MessageRemindParams) error {
 	return x.c.Call(ctx, "message.remind", p, nil)
 }
+
+// MessageRefused: A queued mail action was dropped because its message could
+// not be identified safely.
+type MessageRefused struct {
+	AccountID int64 `json:"accountId"`
+}
+
+// EventName is the wire name of MessageRefused.
+func (MessageRefused) EventName() string { return "message.refused" }
+
+// Durable reports whether MessageRefused is kept in the changes log.
+func (MessageRefused) Durable() bool { return true }
 
 // MessageAnnounced: New mail and fired Remind Me reminders to announce, sent
 // live to every connected client when maild has no desktop to notify on (no
@@ -6694,6 +6709,12 @@ func DecodeEvent(name string, data jsontext.Value) (Event, error) {
 		return e, nil
 	case "mailbox.changed":
 		var e MailboxChanged
+		if err := json.Unmarshal(data, &e); err != nil {
+			return nil, fmt.Errorf("decode event %s: %w", name, err)
+		}
+		return e, nil
+	case "message.refused":
+		var e MessageRefused
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, fmt.Errorf("decode event %s: %w", name, err)
 		}

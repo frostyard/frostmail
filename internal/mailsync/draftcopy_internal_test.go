@@ -112,6 +112,13 @@ func (c *copyConn) Expunge(_ context.Context, uids []uint32) error {
 	c.expunged = append(c.expunged, uids...)
 	return nil
 }
+func (c *copyConn) FetchIdentity(context.Context, []uint32) ([]store.MessageHeader, error) {
+	return nil, nil
+}
+func (c *copyConn) MoveWithValidity(ctx context.Context, uids []uint32, dest string) (map[uint32]uint32, uint32, error) {
+	mapped, err := c.Move(ctx, uids, dest)
+	return mapped, 0, err
+}
 func (c *copyConn) FetchFlags(context.Context, []uint32, uint64) ([]store.FlagUpdate, error) {
 	return nil, nil
 }

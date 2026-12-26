@@ -168,7 +168,8 @@ type Membership struct {
 	MailboxID   int64
 	MailboxPath string
 	Role        api.MailboxRole
-	UID         uint32 // 0 while a local move is pending
+	UID         uint32 // 0 for a label or while a local move is pending
+	Pending     bool
 }
 
 // Memberships returns the mailboxes holding each message, in message order.
@@ -180,7 +181,7 @@ func (t *Tx) Memberships(ctx context.Context, ids []int64) ([]Membership, error)
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := t.QueryContext(ctx, `SELECT mm.message_id, mb.account_id, mb.id, mb.path, mb.role, COALESCE(mm.uid, 0)
+	rows, err := t.QueryContext(ctx, `SELECT mm.message_id, mb.account_id, mb.id, mb.path, mb.role, COALESCE(mm.uid, 0), mm.pending
 		FROM message_mailbox mm JOIN mailboxes mb ON mb.id = mm.mailbox_id
 		WHERE mm.message_id IN (`+strings.TrimSuffix(strings.Repeat("?, ", len(ids)), ", ")+`)
 		ORDER BY mm.message_id, mb.id`, args...)
@@ -192,7 +193,7 @@ func (t *Tx) Memberships(ctx context.Context, ids []int64) ([]Membership, error)
 	for rows.Next() {
 		var m Membership
 		var uid int64
-		if err := rows.Scan(&m.MessageID, &m.AccountID, &m.MailboxID, &m.MailboxPath, &m.Role, &uid); err != nil {
+		if err := rows.Scan(&m.MessageID, &m.AccountID, &m.MailboxID, &m.MailboxPath, &m.Role, &uid, &m.Pending); err != nil {
 			return nil, err
 		}
 		m.UID = uint32(uid)
@@ -241,4 +242,63 @@ func (t *Tx) MarkDeleted(ctx context.Context, ids []int64) error {
 func (t *Tx) ForgetFlagState(ctx context.Context, mailboxID int64) error {
 	_, err := t.ExecContext(ctx, `UPDATE mailboxes SET highestmodseq = 0, server_count = NULL WHERE id = ?`, mailboxID)
 	return err
+}
+
+// QueuedOp reloads an action after earlier actions may have changed it.
+func (d *DB) QueuedOp(ctx context.Context, id int64) (Op, error) {
+	ops, err := d.queryOps(ctx, `WHERE id = ? AND state = 'queued'`, id)
+	if err != nil {
+		return Op{}, err
+	}
+	if len(ops) == 0 {
+		return Op{}, ErrNotFound
+	}
+	return ops[0], nil
+}
+
+// OpsAfter returns the mailbox-message actions following a move, in replay
+// order. Use the writer so actions queued while MOVE was on the wire are
+// included in the same transaction that hands off its result.
+func (t *Tx) OpsAfter(ctx context.Context, accountID, id int64) ([]Op, error) {
+	rows, err := t.QueryContext(ctx, `SELECT id, kind, payload_json FROM pending_ops
+		WHERE account_id = ? AND id > ? AND state = 'queued' AND kind IN ('move', 'copy', 'expunge', 'flags', 'labels') ORDER BY id`, accountID, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ops []Op
+	for rows.Next() {
+		op := Op{AccountID: accountID}
+		if err := rows.Scan(&op.ID, &op.Kind, &op.Payload); err != nil {
+			return nil, err
+		}
+		ops = append(ops, op)
+	}
+	return ops, rows.Err()
+}
+
+// RewriteOp updates the payload and covered messages of a dependent action.
+func (t *Tx) RewriteOp(ctx context.Context, id int64, payload any, messages []int64) error {
+	if len(messages) == 0 {
+		return t.DeleteOp(ctx, id)
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	if _, err := t.ExecContext(ctx, `UPDATE pending_ops SET payload_json = ? WHERE id = ?`, string(data), id); err != nil {
+		return err
+	}
+	if _, err := t.ExecContext(ctx, `DELETE FROM pending_op_messages WHERE op_id = ?`, id); err != nil {
+		return err
+	}
+	for _, m := range messages {
+		// A reconcile may have discarded a row of a renumbered mailbox;
+		// its queued payload still owns the immutable message fingerprint.
+		if _, err := t.ExecContext(ctx, `INSERT OR IGNORE INTO pending_op_messages (op_id, message_id)
+			SELECT ?, id FROM messages WHERE id = ?`, id, m); err != nil {
+			return err
+		}
+	}
+	return nil
 }
