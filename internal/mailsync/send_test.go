@@ -1278,3 +1278,41 @@ func TestPendingCopyIsDeletedByTag(t *testing.T) {
 		})
 	}
 }
+
+func TestSentSyncFailureDoesNotFailOrRepeatSend(t *testing.T) {
+	mem, refuse := imapxtest.StartMemRefusingSentFetch(t)
+	h := newSendHarnessMem(t, 0, mem)
+	ctx := t.Context()
+	d := h.draft("Copy after reconnect", []api.Address{bob}, nil, nil)
+	refuse()
+	item, err := h.c.Draft().Send(ctx, &api.DraftSendParams{ID: d.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor(5*time.Second, "the Sent header refusal without polling", func(_ api.EventEnvelope, ev api.Event) bool {
+		p, ok := ev.(api.SyncProgress)
+		return ok && p.Status.AccountID == h.acct && p.Status.Phase == api.SyncPhaseOffline &&
+			p.Status.Error != nil && strings.Contains(*p.Status.Error, "Sent headers temporarily unavailable")
+	})
+	h.waitPhase(api.SyncPhaseIdle) // reconnect syncs the already filed copy
+	row, err := h.srv.DB.GetOutbox(ctx, item.ID)
+	if err != nil || row.State != "sent" || row.LastError != "" {
+		t.Fatalf("outbox after failed sync and reconnect: %+v, %v", row, err)
+	}
+	if got := h.outboxStates(item.ID); !slices.Equal(got, []api.OutboxState{"queued", "sending", "accepted", "sent"}) {
+		t.Errorf("outbox states = %v", got)
+	}
+	if n := len(h.smtp.Messages()); n != 1 {
+		t.Errorf("SMTP got %d messages; want one", n)
+	}
+	if n := len(h.serverMessages("Sent")); n != 1 {
+		t.Errorf("server Sent has %d messages; want one", n)
+	}
+	sent, err := h.srv.DB.MailboxByRole(ctx, h.acct, api.MailboxRoleSent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.subjects(sent.ID); !slices.Equal(got, []string{d.Content.Subject}) {
+		t.Errorf("local Sent after recovery = %v", got)
+	}
+}

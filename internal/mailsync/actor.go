@@ -20,15 +20,16 @@ import (
 // C2, when the server has IDLE, idles on INBOX (All Mail on Gmail) and only
 // signals changes; C3 fetches the bodies the user opens (bodies.go).
 type actor struct {
-	m      *Manager
-	acct   store.Account
-	cancel context.CancelFunc
-	done   chan struct{}
-	wake   chan struct{} // a full pass
-	ops    chan struct{} // offline actions are queued
-	outbox chan struct{} // a message was queued for sending
-	drafts chan struct{} // a draft changed
-	bodies chan bodyRequest
+	m           *Manager
+	acct        store.Account
+	cancel      context.CancelFunc
+	done        chan struct{}
+	wake        chan struct{} // a full pass
+	ops         chan struct{} // offline actions are queued
+	outbox      chan struct{} // a message was queued for sending
+	drafts      chan struct{} // a draft changed
+	sentRefresh chan struct{} // a sent copy is ready for sync
+	bodies      chan bodyRequest
 	// prefetch asks C3 to prefetch bodies, after a pass settles.
 	prefetch chan struct{}
 
@@ -356,6 +357,14 @@ func (a *actor) connected(ctx context.Context) (healthy bool, err error) {
 			} else if synced {
 				a.settled(ctx)
 			}
+		case <-a.sentRefresh:
+			if err := a.replay(ctx, cmd); err != nil {
+				return true, err
+			}
+			if err := a.refreshSent(ctx, cmd); err != nil {
+				return true, err
+			}
+			a.settled(ctx)
 		case <-a.drafts:
 			saveAt = a.nextDraftSave(ctx, false)
 		case <-saveAt:
@@ -428,6 +437,27 @@ func (a *actor) refresh(ctx context.Context, cmd *imapx.Session, mb store.Mailbo
 		return a.gmailPass(ctx, cmd)
 	}
 	return a.reconcile(ctx, cmd, mb)
+}
+
+// requestSentRefresh coalesces sends into a normal sync on the IMAP actor.
+// SMTP acceptance and any APPEND op settle independently of that sync.
+func (a *actor) requestSentRefresh() {
+	select {
+	case a.sentRefresh <- struct{}{}:
+	default:
+	}
+}
+
+func (a *actor) refreshSent(ctx context.Context, cmd *imapx.Session) error {
+	sent, err := a.m.db.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleSent)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// Gmail's Sent is a label; refresh uses the usual Gmail pass.
+	return a.refresh(ctx, cmd, sent)
 }
 
 // fullPass lists mailboxes, mirrors them into the store, and reconciles each

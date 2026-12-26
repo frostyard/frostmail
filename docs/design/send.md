@@ -195,7 +195,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   file sent mail themselves (the profile's `SavesSent`), so their rows go
   straight to `sent`; without a Sent mailbox, or when
   the server refuses the copy, the row is marked `sent` too (the message did
-  go out).
+  go out). After filing the copy, or after SMTP acceptance for a provider that
+  files it, the IMAP actor refreshes Sent without waiting for its next poll.
+  On Gmail this is the normal label sync through All Mail, not an extra copy.
+  A sync error retries through normal IMAP recovery; it neither fails the
+  send nor queues the message again.
 - **Errors:** an unreachable server or broken connection retries after a
   minute (so queued mail goes out soon after the server returns); a 4xx
   reply retries after 1, 2, 5 and 15 minutes by attempt, then hourly;

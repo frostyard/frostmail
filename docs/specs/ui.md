@@ -498,11 +498,12 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     changes. Other replacement draft copies start collapsed unless the
     normal expansion rules open them.
   - **Read state:** Mark-on-open applies to delivered mail when the reader
-    window is visible. A reply arriving in an open conversation is shown
-    without being marked seen; opening its collapsed row marks it read.
-    Refreshes never change read state, including after Mark as Unread. If
-    a refresh fails, keep showing the open conversation until another
-    refresh succeeds.
+    window is visible. A reply, including a sent reply, appears in an open
+    conversation as soon as sync adds it, without reselecting the message.
+    The refresh does not mark an unread reply seen; opening its collapsed
+    row marks it read. Refreshes never change read state, including after
+    Mark as Unread. If a refresh fails, keep showing the open conversation
+    until another refresh succeeds.
   - **A collapsed message** is 1 row, a button (`aria-expanded="false"`)
     named by the sender's name and the long date ("Ann Smith, October 7,
     2026 at 9:41 AM"), 10 / 20 padding, at least 44 high: a 24px avatar

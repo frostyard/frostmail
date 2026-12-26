@@ -284,6 +284,7 @@ func blobSize(r io.Reader) (int64, error) {
 // their own, the profile's SavesSent, so their rows are sent at once).
 // appendCopy false means the copy is known to be in Sent already.
 func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bool) error {
+	serverFilesCopy := appendCopy && providers.ForKind(a.acct.Kind).Quirks.SavesSent
 	err := a.m.db.TxDurable(ctx, func(tx *store.Tx) error {
 		if err := tx.MoveOutbox(ctx, it.ID, "sending", "accepted"); err != nil {
 			return err
@@ -310,7 +311,7 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 		if err := tx.RecordAddresses(ctx, seen, tx.Now()); err != nil {
 			return err
 		}
-		if !appendCopy || providers.ForKind(a.acct.Kind).Quirks.SavesSent {
+		if !appendCopy || serverFilesCopy {
 			if err := tx.MoveOutbox(ctx, it.ID, "accepted", "sent"); err != nil {
 				return err
 			}
@@ -326,6 +327,9 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 		return err
 	}
 	a.m.kick(a.acct.ID)
+	if serverFilesCopy {
+		a.requestSentRefresh()
+	}
 	return nil
 }
 
@@ -426,32 +430,36 @@ func (a *actor) replayAppendSent(ctx context.Context, cmd conn, op store.Op) err
 		return errAfterListing // never listed: whether there is a Sent mailbox is unknown
 	}
 	sent, err := a.m.db.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleSent)
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-	case err != nil:
+	if errors.Is(err, store.ErrNotFound) {
+		return a.markSent(ctx, p.Outbox)
+	}
+	if err != nil {
 		return err
-	default:
-		if _, err := cmd.Select(ctx, sent.Path); err != nil {
-			return err
+	}
+	if _, err := cmd.Select(ctx, sent.Path); err != nil {
+		return err
+	}
+	have, err := cmd.SearchMessageID(ctx, p.MessageID)
+	if err != nil {
+		return err
+	}
+	if len(have) == 0 {
+		raw, err := a.readBlob(p.Blob)
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("sent copy: %w: %w", store.ErrNotFound, err) // refused: settle the row
 		}
-		have, err := cmd.SearchMessageID(ctx, p.MessageID)
 		if err != nil {
 			return err
 		}
-		if len(have) == 0 {
-			raw, err := a.readBlob(p.Blob)
-			if errors.Is(err, fs.ErrNotExist) {
-				return fmt.Errorf("sent copy: %w: %w", store.ErrNotFound, err) // refused: settle the row
-			}
-			if err != nil {
-				return err
-			}
-			if _, err := cmd.Append(ctx, sent.Path, raw, []string{`\Seen`}); err != nil {
-				return err
-			}
+		if _, err := cmd.Append(ctx, sent.Path, raw, []string{`\Seen`}); err != nil {
+			return err
 		}
 	}
-	return a.markSent(ctx, p.Outbox)
+	if err := a.markSent(ctx, p.Outbox); err != nil {
+		return err
+	}
+	a.requestSentRefresh()
+	return nil
 }
 
 // errAfterListing keeps an op queued until the account's mailboxes have
