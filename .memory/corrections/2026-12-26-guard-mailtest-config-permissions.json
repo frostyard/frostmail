@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail test mail server provisioning",
+  "correction": "Run mailtest against a fake Incus to check that the Radicale config push sets mode 0640 and is followed by chown root:radicale before the service restarts.",
+  "evidence": "Blocking review found no regression test for the config permissions fix. The new test fails with main's script, which pushes the config without a mode and restarts Radicale without setting ownership.",
+  "promoted_to": "scripts/mailtest_test.go"
+}
