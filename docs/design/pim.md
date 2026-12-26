@@ -382,38 +382,64 @@ query flagged messages alongside tasks, and completing one clears the flag.
   moved meeting sends nothing, and a copy that carries
   `SCHEDULE-AGENT=CLIENT` is answered by mail on every provider. The items
   from here to `calendar.respond` describe the proposed behavior.
-- **The record.** One table holds each meeting's newest organizer version
-  (account, `UID`, `RECURRENCE-ID`; `SEQUENCE`, then `DTSTAMP`), another
-  the user's answers, each with its version, time, route and outbox row.
-  A version seen or stored is not thereby answered: a request is compared
-  with the last answer. Sync feeds both tables; an answer it finds on a copy
-  is to the version that copy holds. The card reads the answer from the
-  record, not from the copy's `PARTSTAT`.
+- **The record.** One table holds the newest request and the newest cancel
+  of each meeting (account, organizer, `UID`, `RECURRENCE-ID`), another the
+  user's answers, each with its version, time, recurrence, route and outbox
+  row. The card reads the answer from the record, not from the copy's
+  `PARTSTAT`.
+  - The version is `SEQUENCE` (0 when missing), then `DTSTAMP`; a request
+    without a `DTSTAMP` is older than any with one. Different requests that
+    still tie are ordered by their time, recurrence and details as text.
+    The order of arrival never matters.
+  - A version seen or stored is not thereby answered: a request is compared
+    with the last answer.
+  - Only mail raises a version, never a copy's `SEQUENCE`. Sync feeds only
+    the answers: a changed `PARTSTAT` that maild did not write answers the
+    time and recurrence that copy shows. It never replaces an answer to a
+    newer version, on first sight of a copy it only fills a gap, and
+    `NEEDS-ACTION` never erases an answer.
 - **Mail that counts.** A message is recorded, and changes the calendar
-  without a click, only when its organizer is the meeting's, its `From` is
-  that organizer and the [sender check](rendering.md#sender-check) did not
-  fail. Other mail affects only its own card, which has no buttons. A
-  forwarded invitation keeps them, unless it would change a known meeting.
+  without a click, only when the [sender check](rendering.md#sender-check)
+  did not fail, its `From` is its organizer, and a calendar copy with its
+  `UID`, when there is one, has the same organizer. Other mail affects only
+  its own card. After a failed check the card shows a clear warning and keeps
+  the buttons. When `From` is not the organizer it keeps them too, and shows
+  the organizer's address, where the reply goes, before the user answers.
+  Answering such a request makes it count from then on, also after Undo
+  Send. A cancel that does not count changes nothing. When the calendar copy
+  has another organizer there are no buttons.
+- **Buttons need an invited user:** one of the user's addresses is an
+  `ATTENDEE` of the request, somebody else organizes it, and the account and
+  calendar are writable. Otherwise the card says why there are none, and
+  `calendar.respond` refuses.
 - **Updates and cancellations.** maild applies them to the copies it
   keeps; a server that schedules applies them to its own.
   - An update that changes the time, the recurrence or the occurrence
     itself asks again. The card shows the old and the new time and the
-    answer to the earlier version. Any other update changes the details
-    and keeps the answer.
-  - A cancel with the same or a higher `SEQUENCE` takes effect, without
-    buttons or a reply. A copy maild keeps stays in the calendar as
-    cancelled (`STATUS:CANCELLED`). A server may remove its own copy; maild
-    does not put it back, and the meeting's cards in Mail still show it as
-    cancelled, from the record.
-  - An older message changes nothing, and its card says it is outdated.
+    answer to the earlier version. Any other update, by `SEQUENCE` or by
+    `DTSTAMP` alone, changes the details (room, text, guests) and keeps the
+    answer and the buttons.
+  - A cancel with the same or a higher `SEQUENCE` than the newest request
+    takes effect, whatever its `DTSTAMP`, without buttons or a reply. Only a
+    request with a higher `SEQUENCE` revives the meeting. A copy maild keeps
+    stays in the calendar as cancelled (`STATUS:CANCELLED`). A server may
+    remove its own copy; maild does not put it back, and the meeting's cards
+    in Mail still show it as cancelled, from the record.
+  - An older message changes nothing, and its card says it is outdated,
+    without buttons.
   - An update keeps the user's alarms and does not bring back a copy the
     user deleted.
-- **One occurrence** has its own version and answer. Its `VEVENT` is merged
-  into the series' object, so a calendar holds one object per `UID`.
+- **One occurrence** has its own version and answer, and the first message
+  about it asks. Its `VEVENT` is merged into the series' object, so a
+  calendar holds one object per `UID`. A series update that is newer by
+  `SEQUENCE` or `DTSTAMP` outdates older messages about one occurrence, and
+  their changes leave a copy maild keeps. In a tie neither outdates the
+  other, and the cancel rule holds there too. Without a stored series an
+  occurrence is stored alone, and a later series merges into it.
 - `calendar.invitation {messageId}` returns the card: the event as the
   message has it, the stored copy's ID, what `Decide` says of the answer
-  and the buttons (none in a read-only account or calendar), the busy
-  occurrences it overlaps and the ones just before and after it that day.
+  and the buttons, the busy occurrences it overlaps and the ones just
+  before and after it that day.
 - `calendar.respond {messageId | eventId, answer, recurrenceId?,
   comment?}`:
   - **A stored copy** that maild keeps gets the message's version, with the
@@ -431,28 +457,41 @@ query flagged messages alongside tasks, and completing one clears the flag.
   - **The server replies** where it schedules (`providers.DAV.Schedules`):
     for every copy on a provider that also schedules for copies a client
     creates (`SchedulesCopies`: Google, Outlook), and on iCloud for the
-    copies iCloud delivered. The `put` alone answers, and maild mails
-    nothing, also when the server then removes the copy, as Outlook does
-    after a decline. If the server's copy lags behind the newest version,
-    maild syncs once. If it still lags, the card says so, and maild takes no
-    answer until a sync brings the change. A matching time is not enough:
-    the copy's `SEQUENCE` must not be lower, and a copy without one must
-    show every detail the update changed. ADR-0078 names the cases in which
-    the organizer then gets no reply.
+    copies iCloud delivered, which includes every copy without a record. The
+    route is chosen first, and one answer never uses both. The `put` alone
+    answers, and maild mails nothing, also when the server then removes the
+    copy, as Outlook does after a decline.
+  - **When the server's copy lags,** maild waits. A copy may be answered, by
+    `messageId` or `eventId`, only when its time, recurrence, occurrence,
+    title and room are those of the version being answered and its
+    `SEQUENCE`, if it has one, is not lower; an equal or higher one proves
+    nothing. The text and the guest list are not compared. Otherwise maild
+    syncs once. If the copy still differs, the card says the calendar and
+    the mail do not match, and maild takes no answer until a sync brings the
+    change. By `eventId` the version being answered is the newest recorded
+    one; a meeting known only from its copy is answered as the copy has it.
+    ADR-0078 names the cases in which the organizer then gets no reply.
   - **maild replies** in every other case, and on iCloud for the copies its
     record says it created: it mails the organizer the `REPLY`
     (`text/calendar; method=REPLY`, "Accepted: <summary>") through the
-    outbox with the undo delay. A decline without a copy is mailed on every
-    provider, unless the server had a copy that is now gone. Where the
-    server schedules, maild syncs once before it takes a copy to be absent.
-    The copy maild writes gets `SCHEDULE-AGENT=CLIENT` on `ORGANIZER` for
-    servers that honor it; maild never reads it. The `REPLY` names the
-    version answered and carries no `SCHEDULE-*` parameters.
-  - Repeating an answer to the same version sends nothing. An answer stops
-    counting only when nobody was told: its reply was undone or failed, or,
-    where the server replies, the server refused the `put`. Answering again
-    replaces a failed mail. A mailed answer whose `put` was refused still
-    counts, so repeating it only repairs a copy maild keeps.
+    outbox with the undo delay. Where the server does not schedule, a
+    decline without a copy is mailed too. The copy maild writes gets
+    `SCHEDULE-AGENT=CLIENT` on `ORGANIZER` for servers that honor it; maild
+    never reads it. The `REPLY` names the version answered and carries no
+    `SCHEDULE-*` parameters.
+  - **Without a copy, where the server schedules,** maild syncs once first.
+    If there still is none, Accept and Maybe create the copy: Google then
+    replies, on iCloud maild mails, and Outlook refuses the write. Decline is
+    not offered, and the card says why: the server may never have had the
+    meeting, or may have removed it after a decline given elsewhere.
+  - Repeating an answer to the same version, or after an update of only
+    other details, sends nothing. An answer stops counting only when nobody
+    was told: its reply was undone, or failed before the mail server took
+    it, or, where the server replies, the server refused the `put`.
+    Answering again replaces a failed mail. A mailed answer whose `put` was
+    refused still counts, so repeating it only repairs a copy maild keeps. A
+    copy stored for an answer that no longer counts stays, updates and
+    cancellations still reach it, and the card asks again.
   - By `eventId`, one occurrence of a series is answered only when the
     series has a `VEVENT` for it (an override); otherwise `invalidParams`.
   - Read-only accounts and calendars, cancellations and replies are
