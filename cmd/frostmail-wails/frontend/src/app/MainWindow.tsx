@@ -1,6 +1,6 @@
 // The modular main window, shared pane resizing and keyboard dispatch.
 
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useClient } from "../data/session";
 import { clearExpungedSelection, type Pane, useMail, useUI } from "../data/stores";
 import { useView } from "../data/useView";
@@ -24,22 +24,13 @@ import { Splitter } from "../ui/Splitter";
 import { activityAvailable, openActivity } from "./activity";
 import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";
-import {
-  archiveMailbox,
-  compose,
-  deleteMessages,
-  getMail,
-  inTrash,
-  moveMessages,
-  selectedSummaries,
-  toggleFlag,
-  toggleRead,
-  toggleSpam,
-} from "./commands";
+import { compose, getMail, toggleFlag, toggleRead, toggleSpam } from "./commands";
 import { watchBadge, watchShellCommands } from "./desktop";
 import { watchDraftSelection } from "./draftSelection";
 import { FirstRun, useOpenSettingsOnFirstRun } from "./FirstRun";
 import { ListContainer, type ListHandle } from "./ListContainer";
+import { MailActionFeedback } from "./MailActionFeedback";
+import { listTargets, runMailAction, undoMailAction, useMailAction } from "./mailActions";
 import { calendarPane, isNarrow, narrowPane, peoplePane, tasksPane, useNarrow } from "./narrow";
 import { UndoToasts } from "./OutboxContainer";
 import { newEventAt, openEvent } from "./openEvent";
@@ -56,7 +47,6 @@ import { openSettings } from "./settings";
 import { type TasksHandle, TasksModule, tasksCommand } from "./TasksModule";
 import { ToDoBarContainer } from "./ToDoBarContainer";
 import { ToolbarContainer, useListQuery } from "./ToolbarContainer";
-import { undo } from "./undo";
 import { type CalendarData, useCalendar } from "./useCalendar";
 import { type PeopleData, usePeople } from "./usePeople";
 import { type TasksData, useTasks } from "./useTasks";
@@ -127,7 +117,7 @@ function mailCommand(
   const ids = ui.selected;
   switch (command) {
     case "undo":
-      void undo(client).catch((err: unknown) => console.warn("undo", err));
+      void undoMailAction(client);
       break;
     case "escape":
       if (ui.search === "" && ui.searchDraft === "") return false;
@@ -146,7 +136,7 @@ function mailCommand(
       void toggleFlag(client, model, ids);
       break;
     case "archive":
-      void moveMessages(client, ids, archiveMailbox(model, ids, mailboxes), ui.source, mailboxes);
+      void runMailAction(client, listTargets(model, ids), { kind: "archive" });
       break;
     case "junk":
       void toggleSpam(client, model, ids, ui.source, mailboxes);
@@ -369,7 +359,7 @@ function useWindowEvents(
     const onKey = (event: KeyboardEvent) => {
       const ui = useUI.getState();
       // A sheet has the window's keys, and so does the palette it opened.
-      if (ui.palette || ui.smartSheet) return;
+      if (ui.palette || ui.smartSheet || useMailAction.getState().confirm) return;
       const field = inTextField(event.target);
       const command = commandFor(
         event,
@@ -380,10 +370,7 @@ function useWindowEvents(
           ),
       );
       if (!command) return;
-      // A held Delete key never goes on to erase what it moved to Trash.
-      const erases =
-        ui.module === "mail" && command === "delete" && selectedSummaries(model, ui.selected).some(inTrash);
-      if (event.repeat && erases) return;
+      if (event.repeat && ui.module === "mail" && command === "delete") return;
       if (ui.module === "people" && ui.peopleEditing !== null) {
         // Keep native editing, form submission and Tab navigation in the editor.
         if (command !== "undo" && (event.ctrlKey || event.metaKey || event.altKey)) event.preventDefault();
@@ -510,7 +497,6 @@ function MailPanes(props: {
   tasks: TasksData;
   handles: WindowHandles;
   model: ViewModel | null;
-  onDelete: (ids: number[]) => void;
   widths: ReturnType<typeof usePaneWidths>;
 }) {
   const ui = useUI();
@@ -534,7 +520,7 @@ function MailPanes(props: {
       <div className="flex h-full shrink-0 flex-col" style={{ width: ui.listWidth }}>
         <ListHeader />
         <div className="min-h-0 flex-1">
-          <ListContainer ref={props.handles.list} model={props.model} onDelete={props.onDelete} />
+          <ListContainer ref={props.handles.list} model={props.model} />
         </div>
       </div>
       <Splitter
@@ -556,11 +542,7 @@ function MailPanes(props: {
 // A narrow window's Mail shows one pane at a time (docs/specs/ui.md,
 // Narrow windows): Mailboxes or the message over the list, which stays
 // mounted, and inert, under them, so it keeps its place.
-function NarrowMailPanes(props: {
-  handles: WindowHandles;
-  model: ViewModel | null;
-  onDelete: (ids: number[]) => void;
-}) {
+function NarrowMailPanes(props: { handles: WindowHandles; model: ViewModel | null }) {
   const ui = useUI();
   const pane = narrowPane(ui.mailboxesOpen, ui.selected);
   return (
@@ -568,7 +550,7 @@ function NarrowMailPanes(props: {
       <div className="flex min-h-0 flex-1 flex-col" inert={pane !== "list"}>
         <ListHeader />
         <div className="min-h-0 flex-1">
-          <ListContainer ref={props.handles.list} model={props.model} onDelete={props.onDelete} />
+          <ListContainer ref={props.handles.list} model={props.model} />
         </div>
       </div>
       {pane === "mailboxes" && (
@@ -703,12 +685,6 @@ export function MainWindow() {
   const firstRun = useMail((state) => state.accounts).length === 0;
   useOpenSettingsOnFirstRun(firstRun);
   useWindowEvents(handles, model, people, calendar, tasks);
-  const onDelete = useCallback(
-    (ids: number[]) => {
-      void deleteMessages(client, model, ids).catch((err: unknown) => console.warn("delete", err));
-    },
-    [client, model],
-  );
   return (
     <div className="flex h-full flex-col">
       <ToolbarContainer
@@ -719,7 +695,6 @@ export function MainWindow() {
         people={people}
         calendarSearch={calendar.search}
         model={model}
-        onDelete={onDelete}
         searchRef={handles.search}
         narrow={narrowToolbar}
       />
@@ -735,11 +710,11 @@ export function MainWindow() {
           ) : module === "calendar" ? (
             <CalendarModule ref={handles.calendar} data={calendar} {...widths} />
           ) : narrow ? (
-            <NarrowMailPanes handles={handles} model={model} onDelete={onDelete} />
+            <NarrowMailPanes handles={handles} model={model} />
           ) : (
-            <MailPanes tasks={tasks} handles={handles} model={model} onDelete={onDelete} widths={widths} />
+            <MailPanes tasks={tasks} handles={handles} model={model} widths={widths} />
           )}
-          {messageBar && <ToolbarContainer part="bar" model={model} onDelete={onDelete} searchRef={handles.search} />}
+          {messageBar && <ToolbarContainer part="bar" model={model} searchRef={handles.search} />}
           {/* A narrow window's modules: tabs at its foot, where no message bar is. */}
           {narrow && !messageBar && !editingContact && (
             <ModuleTabs modules={MODULES} current={module} onSelect={(m) => useUI.getState().setModule(m)} />
@@ -747,6 +722,7 @@ export function MainWindow() {
         </>
       )}
       <UndoToasts />
+      <MailActionFeedback />
       <RefusedNotices />
       <SmartSheetContainer />
       <PaletteContainer

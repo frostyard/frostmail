@@ -228,10 +228,17 @@ methods:
       - {name: mailboxId, type: int}
     errors: [notFound, invalidParams]
   - name: delete
-    doc: Move messages to the account's Trash; messages already in Trash are deleted from the server.
+    doc: >-
+      Move messages to the account's Trash; erase messages already there or
+      without a Trash mailbox. Supply both guard fields or neither. With a
+      guard, skip messages no longer in the source or whose account's Trash
+      changed. Only a source equal to the expected Trash (or no Trash) can
+      authorize erasure.
     params:
       - {name: ids, type: "[]int"}
-    errors: [notFound]
+      - {name: fromMailboxId, type: int, optional: true, doc: "The source that must still hold the messages."}
+      - {name: expectedTrashId, type: int, optional: true, doc: "The account's expected Trash mailbox ID, or 0 for no Trash."}
+    errors: [notFound, invalidParams]
   - name: source
     doc: >-
       Raw Source and All Headers: the message as the server holds it,

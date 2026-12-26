@@ -38,7 +38,6 @@ import {
   copyTargets,
   DRAG_TYPE,
   markRead,
-  moveMessages,
   moveTargets,
   rangeIds,
   remindMessages,
@@ -52,6 +51,7 @@ import {
 } from "./commands";
 import { DRAFT_OUTBOX_HELP, openCompose, openDraftMessage } from "./compose";
 import { MailFetchFailure, mailFetchFailures } from "./MailFetchFailure";
+import { endMailDrag, listTargets, runMailAction, startMailDrag } from "./mailActions";
 import { useTextScale } from "./useTextScale";
 import { draftsScope, useUnsavedDrafts } from "./useUnsavedDrafts";
 
@@ -63,6 +63,7 @@ export interface ListHandle {
 
 interface Menu {
   readSeen: boolean;
+  targets: ReturnType<typeof listTargets>;
   x: number;
   y: number;
   ids: number[];
@@ -140,8 +141,9 @@ const observeListRect: NonNullable<
 };
 
 /** ListContainer shows the list's view model. */
-export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; onDelete: (ids: number[]) => void }>(
-  function ListContainer({ model, onDelete }, ref) {
+export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>(
+  // The main window sends list-scoped shortcuts through this handle.
+  function ListContainer({ model }, ref) {
     const client = useClient();
     const mailboxes = useMail((s) => s.mailboxes);
     const accounts = useMail((s) => s.accounts);
@@ -373,7 +375,9 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
       const ids = selected.includes(id) ? selected : [id];
       const first = selectedSummaries(model, ids)[0];
       if (!first) return;
-      event.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ accountId: first.accountId, ids }));
+      const data = JSON.stringify({ accountId: first.accountId, ids });
+      startMailDrag(data, listTargets(model, ids));
+      event.dataTransfer.setData(DRAG_TYPE, data);
       event.dataTransfer.effectAllowed = "copyMove";
     };
 
@@ -402,7 +406,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
         // the click. Keep the offered action and the original message IDs.
         const readSeen = rows.length === 0 || rows.some(isUnread);
         if (!selected.includes(id)) select([id], id);
-        setMenu({ x, y, ids, readSeen });
+        setMenu({ x, y, ids, readSeen, targets: listTargets(model, ids) });
       },
       [selected, select, model],
     );
@@ -448,7 +452,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
               select(rangeIds(model, 0, model.count - 1));
               return true;
             case "delete":
-              if (selected.length > 0) onDelete(selected);
+              void runMailAction(client, listTargets(model, selected), { kind: "delete" });
               return true;
             case "open": {
               const id = selected[selected.length - 1];
@@ -472,7 +476,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
           }
         },
       }),
-      [model, selected, selectIndex, select, onDelete, openMenu, openIfDraft, accounts, revealing?.id],
+      [model, selected, selectIndex, select, client, openMenu, openIfDraft, accounts, revealing?.id],
     );
 
     const menuItems = useMemo((): MenuItem[] => {
@@ -631,29 +635,25 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
             .catch((err: unknown) => console.warn("mark read", err));
         } else if (id === "spam") void toggleSpam(client, model, ids, source, mailboxes);
         else if (id === "toggleFlag") void toggleFlag(client, model, ids);
-        else if (id === "delete") onDelete(ids);
-        else if (id === "archive")
-          void moveMessages(client, ids, archiveMailbox(model, ids, mailboxes), source, mailboxes);
+        else if (id === "delete") void runMailAction(client, menu.targets, { kind: "delete" });
+        else if (id === "archive") void runMailAction(client, menu.targets, { kind: "archive" });
         else if (id.startsWith("flag:")) void setFlagColor(client, ids, Number(id.slice(5)));
         else if (id.startsWith("move:")) {
-          const to = mailboxes.find((mb) => mb.id === Number(id.slice(5)));
-          void moveMessages(client, ids, to, source, mailboxes);
+          void runMailAction(client, menu.targets, { kind: "move", to: Number(id.slice(5)) });
         } else if (id.startsWith("copy:")) {
           const to = mailboxes.find((mb) => mb.id === Number(id.slice(5)));
           void copyMessages(client, ids, to);
         }
       },
-      [menu, client, model, mailboxes, onDelete, source, reminderChoices],
+      [menu, client, model, mailboxes, source, reminderChoices],
     );
 
     const onRowAction = useCallback(
       (id: number, action: RowAction) => {
         if (action === "flag") void toggleFlag(client, model, [id]);
-        else if (action === "archive")
-          void moveMessages(client, [id], archiveMailbox(model, [id], mailboxes), source, mailboxes);
-        else onDelete([id]);
+        else void runMailAction(client, listTargets(model, [id]), { kind: action });
       },
-      [client, model, mailboxes, source, onDelete],
+      [client, model],
     );
 
     const focused = focus === "list";
@@ -665,6 +665,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null; o
         aria-multiselectable="true"
         tabIndex={0}
         onFocus={() => setFocus("list")}
+        onDragEnd={endMailDrag}
         className="h-full overflow-y-auto bg-window outline-none"
       >
         {draftNotice && (

@@ -587,7 +587,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   message's header, a 28px button named "More Actions" (Lucide
   `ellipsis`, 16px, `--text-secondary`) opening a menu: Show All Headers
   (or Hide All Headers), Raw Source…, a separator, Save As…, Print…,
-  showing their keys (Ctrl+Shift+H, Ctrl+Alt+U, Ctrl+P; M5).
+  showing their keys (Ctrl+Shift+H, Ctrl+Alt+U, Ctrl+P; M5). In a writable
+  account, after a separator, Archive This Message (when there is an
+  archive destination), Delete This Message, and Move This Message to ▸
+  act on this message alone (see Behavior).
   - **All headers:** the message's header section (`message.source`'s
     `headers`) in a `section` named "All Headers" under the header: a
     `pre`, 11/16 monospace
@@ -1002,6 +1005,40 @@ desktop window has a larger minimum width.
   under the field (`role="alert"`, 12/16) and stays. The message then
   waits in the outbox with the undo delay, as a send does. Escape
   cancels.
+- **Conversation Archive, Delete and Move** ([ADR-0079](../adr/0079-scope-mail-actions-to-the-conversation-in-its-mailbox.md)):
+  the toolbar, keyboard, list menu, hover and drag-to-move act on each
+  targeted row. In Conversations mode they include all non-draft members
+  in the row's account and source mailbox, even those excluded by the
+  list filter or search. With Conversations off, on a message pinned by
+  a reveal, or using an expanded message's More Actions in the reader,
+  they act on that message alone. Hover targets only the hovered row;
+  dragging a selected row uses the selection. Drag-to-copy, Spam,
+  notifications, read and flag actions keep their own scope.
+  - In a physical folder or a unified role, use that folder (per account).
+    In other views, including global search, prefer a row's Inbox, then
+    its only folder or Gmail label other than All Mail and Starred. Use
+    All Mail if no such label exists. If more than one remains, report
+    that no source could be chosen rather than guessing. Reader actions
+    use the list's folder if it holds that message, else the same fallback.
+  - Gmail Sent-only messages are left alone in conversations outside Sent;
+    from Gmail Sent operate on one message. Inbox-and-Sent is one Gmail
+    message, with the same label behavior as a single move or delete.
+    Separate copies in other mailboxes are not targets.
+  - Archive and Delete choose the destination per account. Move still
+    offers destinations for the first account; a mixed-account selection
+    cannot move to one mailbox. Report unavailable targets and accounts.
+  - For Delete, only the messages that would be erased (already in Trash
+    or without a Trash mailbox) count in the confirmation. Cancel leaves
+    the whole action untouched. A held Delete key cannot confirm erasure.
+    Mail that leaves its expected source or whose Trash changes is not
+    deleted by a stale request. Confirmed erasures cannot be undone.
+  - Report the number of messages changed in the local store with a toast.
+    Show which targets were not changed or could not be verified. Undo in
+    the toast or Ctrl+Z restores the reversible changes as one action;
+    it does not restore reminders. Changes queue offline; neither a local
+    count nor Undo guarantees the server has applied them. Sync refusals
+    still use the account's existing error notice. Gmail Undo may have to
+    wait for the destination copy or All Mail to sync.
 - **Undo** (M5, P-406, ADR-0028): Ctrl+Z takes back the newest of the
   main window's last 20 moves, deletes, archives, spam moves, and flag,
   flag color and read changes, made from the list, its menus and row
@@ -1013,7 +1050,8 @@ desktop window has a larger minimum width.
     mailboxes it left and the ones it entered. Taking it back: with one
     entered, `message.move {mailboxId: the first it left, fromMailboxId:
     the one entered}`, then `message.copy` to any other it left; with
-    none entered (a Gmail archive), `message.copy` to each it left. A
+    none entered (a Gmail archive), `message.copy` to each it left. An
+    add-only Gmail move removes the added label by moving back to All Mail. A
     message gone afterwards (deleted from the Trash) cannot come back.
   - **Remembering a flag change:** `message.summaries` before it. Taking
     it back: `message.setFlags` with each message's earlier `seen`, or

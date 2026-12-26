@@ -429,8 +429,25 @@ func (m *Manager) Delete(ctx context.Context, ids []int64) error {
 	})
 }
 
+// DeleteGuarded deletes only the messages still in from, with trash as the
+// account's current Trash (0 means no Trash). The check and queue are atomic.
+func (m *Manager) DeleteGuarded(ctx context.Context, ids []int64, from, trash int64) error {
+	if from <= 0 || trash < 0 {
+		return fmt.Errorf("invalid source or trash mailbox: %w", ErrInvalid)
+	}
+	return m.submit(ctx, func(tx *store.Tx, refuse func(int64)) ([]int64, error) {
+		return m.deleteGuardedTx(ctx, tx, ids, &deleteGuard{from: from, trash: trash}, refuse)
+	})
+}
+
 // deleteTx is Delete inside tx; it returns the accounts it queued ops for.
 func (m *Manager) deleteTx(ctx context.Context, tx *store.Tx, ids []int64, refuse func(int64)) ([]int64, error) {
+	return m.deleteGuardedTx(ctx, tx, ids, nil, refuse)
+}
+
+type deleteGuard struct{ from, trash int64 }
+
+func (m *Manager) deleteGuardedTx(ctx context.Context, tx *store.Tx, ids []int64, guard *deleteGuard, refuse func(int64)) ([]int64, error) {
 	accountOf := map[int64]int64{} // mailbox → account
 	expunges := map[int64]*expungeOp{}
 	moves := map[[2]int64]*moveOp{} // [from, trash]
@@ -445,6 +462,14 @@ func (m *Manager) deleteTx(ctx context.Context, tx *store.Tx, ids []int64, refus
 		unavailable := map[int64]int64{} // requested ID → known account, until handled
 		for _, id := range ids {
 			unavailable[id] = 0
+		}
+		inSource := map[int64]bool{}
+		if guard != nil {
+			for _, mem := range mems {
+				if mem.MailboxID == guard.from {
+					inSource[mem.MessageID] = true
+				}
+			}
 		}
 		// What the loop needs to know of an account, asked once for each
 		// account and not once for each message (issue 290).
@@ -491,6 +516,11 @@ func (m *Manager) deleteTx(ctx context.Context, tx *store.Tx, ids []int64, refus
 					return err
 				}
 				trashes[mem.AccountID] = trash
+			}
+			if guard != nil && (!inSource[mem.MessageID] || trash != guard.trash ||
+				(trash != 0 && (mem.MailboxID == trash) != (guard.from == trash))) {
+				refuse(mem.AccountID)
+				continue
 			}
 			if trash == 0 || mem.MailboxID == trash {
 				erasing, err := tx.HasQueuedOp(ctx, mem.MessageID, opExpunge)

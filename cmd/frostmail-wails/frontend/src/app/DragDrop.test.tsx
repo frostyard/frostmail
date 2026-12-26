@@ -61,7 +61,7 @@ function dropAlt(el: HTMLElement, dataTransfer: unknown) {
 }
 
 describe("dragging messages to a mailbox", () => {
-  it("moves a dragged row", async () => {
+  it("moves the Inbox members of a dragged conversation", async () => {
     const { calls } = await setup();
     const row = rows()[0] as HTMLElement;
     const id = idOf(row);
@@ -72,7 +72,11 @@ describe("dragging messages to a mailbox", () => {
     fireEvent.dragOver(target(FIXTURE.receipts), { dataTransfer: dt });
     fireEvent.drop(target(FIXTURE.receipts), { dataTransfer: dt });
     await waitFor(() => expect(calls("message.move")).toHaveLength(1));
-    expect(calls("message.move")[0]).toMatchObject({ ids: [id], mailboxId: FIXTURE.receipts });
+    expect(calls("message.move")[0]).toEqual({
+      ids: [1, id],
+      fromMailboxId: FIXTURE.inbox,
+      mailboxId: FIXTURE.receipts,
+    });
   });
 
   it("copies with Alt held", async () => {

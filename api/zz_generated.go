@@ -3264,6 +3264,10 @@ type MessageCopyParams struct {
 // MessageDeleteParams holds the params of message.delete.
 type MessageDeleteParams struct {
 	IDs []int64 `json:"ids"`
+	// The source that must still hold the messages.
+	FromMailboxID *int64 `json:"fromMailboxId,omitzero"`
+	// The account's expected Trash mailbox ID, or 0 for no Trash.
+	ExpectedTrashID *int64 `json:"expectedTrashId,omitzero"`
 }
 
 // MessageSourceParams holds the params of message.source.
@@ -3356,7 +3360,10 @@ type MessageService interface {
 	// online). Messages already in the destination are skipped.
 	Copy(ctx context.Context, p *MessageCopyParams) error
 	// Delete implements message.delete. Move messages to the account's Trash;
-	// messages already in Trash are deleted from the server.
+	// erase messages already there or without a Trash mailbox. Supply both guard
+	// fields or neither. With a guard, skip messages no longer in the source or
+	// whose account's Trash changed. Only a source equal to the expected Trash
+	// (or no Trash) can authorize erasure.
 	Delete(ctx context.Context, p *MessageDeleteParams) error
 	// Source implements message.source. Raw Source and All Headers: the message
 	// as the server holds it, fetched first when it is not stored. Bytes that are

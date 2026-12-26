@@ -57,7 +57,11 @@ describe("the command palette", () => {
     const { id, calls } = await setup();
     const field = openPalette("arch");
     fireEvent.keyDown(field, { key: "Enter" });
-    await waitFor(() => expect(calls("message.move")).toEqual([{ ids: [id], mailboxId: FIXTURE.archive }]));
+    await waitFor(() =>
+      expect(calls("message.move")).toEqual([
+        { ids: [1, id], fromMailboxId: FIXTURE.inbox, mailboxId: FIXTURE.archive },
+      ]),
+    );
     await waitFor(() => expect(dialog()).toBeNull());
     expect(calls("message.move")).toHaveLength(1);
   });
@@ -65,7 +69,11 @@ describe("the command palette", () => {
   it("archives the same way with its key", async () => {
     const { id, calls } = await setup();
     key("a", { ctrlKey: true, altKey: true });
-    await waitFor(() => expect(calls("message.move")).toEqual([{ ids: [id], mailboxId: FIXTURE.archive }]));
+    await waitFor(() =>
+      expect(calls("message.move")).toEqual([
+        { ids: [1, id], fromMailboxId: FIXTURE.inbox, mailboxId: FIXTURE.archive },
+      ]),
+    );
     expect(dialog()).toBeNull();
   });
 

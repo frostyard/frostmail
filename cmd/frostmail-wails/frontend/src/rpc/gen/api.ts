@@ -1940,6 +1940,10 @@ export interface MessageCopyParams {
 /** Params of message.delete. */
 export interface MessageDeleteParams {
   ids: number[];
+  /** The source that must still hold the messages. */
+  fromMailboxId?: number;
+  /** The account's expected Trash mailbox ID, or 0 for no Trash. */
+  expectedTrashId?: number;
 }
 
 /** Params of message.source. */
@@ -2075,8 +2079,11 @@ export interface MessageClient {
    */
   copy(params: MessageCopyParams): Promise<void>;
   /**
-   * Move messages to the account's Trash; messages already in Trash are
-   * deleted from the server.
+   * Move messages to the account's Trash; erase messages already there or
+   * without a Trash mailbox. Supply both guard fields or neither. With a
+   * guard, skip messages no longer in the source or whose account's Trash
+   * changed. Only a source equal to the expected Trash (or no Trash) can
+   * authorize erasure.
    */
   delete(params: MessageDeleteParams): Promise<void>;
   /**

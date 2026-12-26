@@ -39,6 +39,7 @@ type Syncer interface {
 	Move(ctx context.Context, ids []int64, from, to int64) error
 	Copy(ctx context.Context, ids []int64, to int64) error
 	Delete(ctx context.Context, ids []int64) error
+	DeleteGuarded(ctx context.Context, ids []int64, from, trash int64) error
 	// ApplyRules runs the enabled rules on messages now (rule.apply) and
 	// returns how many met a rule's conditions.
 	ApplyRules(ctx context.Context, ids []int64) (int, error)

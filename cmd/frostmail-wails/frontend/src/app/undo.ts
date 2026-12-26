@@ -27,7 +27,11 @@ function mergeCalls(calls: UndoCall[]): UndoCall[] {
 }
 
 /** moveBack restores the memberships each surviving message left. */
-export function moveBack(before: MessageSummary[], after: MessageSummary[]): UndoCall[] {
+export function moveBack(
+  before: MessageSummary[],
+  after: MessageSummary[],
+  allMail = new Map<number, number>(),
+): UndoCall[] {
   const current = new Map(after.map((row) => [row.id, row]));
   const moves: UndoCall[] = [];
   const copies: UndoCall[] = [];
@@ -38,7 +42,13 @@ export function moveBack(before: MessageSummary[], after: MessageSummary[]): Und
     const entered = next.mailboxIds.filter((id) => !row.mailboxIds.includes(id));
     const mailboxId = left[0];
     const fromMailboxId = entered[0];
-    if (mailboxId === undefined) continue;
+    if (mailboxId === undefined) {
+      const all = allMail.get(row.accountId);
+      if (all !== undefined && row.mailboxIds.includes(all) && fromMailboxId !== undefined) {
+        moves.push({ method: "move", params: { ids: [row.id], mailboxId: all, fromMailboxId } });
+      }
+      continue;
+    }
     if (fromMailboxId !== undefined) {
       moves.push({ method: "move", params: { ids: [row.id], mailboxId, fromMailboxId } });
     }
@@ -64,9 +74,21 @@ export function flagsBack(before: MessageSummary[], changes: FlagChanges): UndoC
   return mergeCalls(calls);
 }
 
-function remember(calls: UndoCall[]) {
-  if (calls.length === 0) return;
+// The app verifies mailbox placement for the grouped actions. Flag and Spam
+// entries keep their existing behavior.
+const originals = new WeakMap<UndoCall[], MessageSummary[]>();
+
+export class UndoMailError extends Error {
+  constructor(readonly rows: MessageSummary[]) {
+    super("Original mailbox placement could not be verified");
+  }
+}
+
+export function remember(calls: UndoCall[], before?: MessageSummary[]): UndoCall[] | undefined {
+  if (calls.length === 0) return undefined;
+  if (before) originals.set(calls, before);
   useUndo.setState((state) => ({ entries: [...state.entries, calls].slice(-UNDO_LIMIT) }));
+  return calls;
 }
 
 /** undoableMove remembers the inverse of a successful move or delete. */
@@ -87,9 +109,9 @@ export async function undoableFlags(client: Client, ids: number[], changes: Flag
 }
 
 /** undo removes and performs the newest inverse action, if there is one. */
-export async function undo(client: Client): Promise<boolean> {
+export async function undo(client: Client, expected?: UndoCall[]): Promise<boolean> {
   const entry = useUndo.getState().entries.at(-1);
-  if (!entry) return false;
+  if (!entry || (expected !== undefined && entry !== expected)) return false;
   useUndo.setState((state) => ({ entries: state.entries.slice(0, -1) }));
   const failures: unknown[] = [];
   for (const call of entry) {
@@ -108,6 +130,30 @@ export async function undo(client: Client): Promise<boolean> {
     } catch (err) {
       failures.push(err);
     }
+  }
+  const before = originals.get(entry);
+  if (before) {
+    const missing: MessageSummary[] = [];
+    for (let i = 0; i < before.length; i += 200) {
+      const batch = before.slice(i, i + 200);
+      try {
+        const rows = await client.message.summaries({ ids: batch.map(({ id }) => id) });
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        for (const row of batch) {
+          const now = byId.get(row.id);
+          if (
+            !now ||
+            now.mailboxIds.length !== row.mailboxIds.length ||
+            row.mailboxIds.some((id) => !now.mailboxIds.includes(id))
+          ) {
+            missing.push(row);
+          }
+        }
+      } catch {
+        missing.push(...batch);
+      }
+    }
+    if (missing.length > 0) throw new UndoMailError(missing);
   }
   if (failures.length > 0) throw new AggregateError(failures, "Some inverse mail actions failed");
   return true;

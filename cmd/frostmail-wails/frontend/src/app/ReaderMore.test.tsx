@@ -59,7 +59,17 @@ describe("the reader's More Actions", () => {
   it("shows and hides all headers", async () => {
     const { reader, summary, calls, id } = await setup();
     const menu = more(reader);
-    expect(entries(menu)).toEqual(["Show All Headers", "Raw Source…", "—", "Save As…", "Print…"]);
+    expect(entries(menu)).toEqual([
+      "Show All Headers",
+      "Raw Source…",
+      "—",
+      "Save As…",
+      "Print…",
+      "—",
+      "Archive This Message",
+      "Delete This Message",
+      "Move This Message to",
+    ]);
     fireEvent.click(within(menu).getByText("Show All Headers"));
     const block = await within(reader).findByLabelText("All Headers");
     expect(block.textContent).toContain(`Subject: ${summary?.subject}`);

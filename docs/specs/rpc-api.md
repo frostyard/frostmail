@@ -1663,14 +1663,16 @@ Errors: `notFound`, `invalidParams`.
 
 ### `message.delete`
 
-Move messages to the account's Trash; messages already in Trash are deleted from the server.
+Move messages to the account's Trash; erase messages already there or without a Trash mailbox. Supply both guard fields or neither. With a guard, skip messages no longer in the source or whose account's Trash changed. Only a source equal to the expected Trash (or no Trash) can authorize erasure.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `ids` | `[]int` |  |
+| `fromMailboxId` | `int` (optional) | The source that must still hold the messages. |
+| `expectedTrashId` | `int` (optional) | The account's expected Trash mailbox ID, or 0 for no Trash. |
 
 Result: none (`null`).
-Errors: `notFound`.
+Errors: `notFound`, `invalidParams`.
 
 ### `message.source`
 
