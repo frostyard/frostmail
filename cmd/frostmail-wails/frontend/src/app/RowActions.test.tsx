@@ -46,7 +46,7 @@ describe("row actions in the message list", () => {
     return found;
   };
 
-  it("archive, flag and delete the row's message alone", async () => {
+  it("archives the hovered conversation and flags only its representative", async () => {
     const { mock } = setup();
     const row = await firstRow();
     const id = Number(row.getAttribute("data-message-id"));
@@ -58,14 +58,22 @@ describe("row actions in the message list", () => {
     );
 
     fireEvent.click(action(row, "archive"));
-    await waitFor(() => expect(calls(mock, "message.move")).toEqual([{ ids: [id], mailboxId: FIXTURE.archive }]));
+    await waitFor(() =>
+      expect(calls(mock, "message.move")).toEqual([
+        { ids: [1, id], fromMailboxId: FIXTURE.inbox, mailboxId: FIXTURE.archive },
+      ]),
+    );
     expect(useUI.getState().selected).toEqual([]);
 
     const next = await firstRow();
     const nextId = Number(next.getAttribute("data-message-id"));
     expect(nextId).not.toBe(id);
     fireEvent.click(action(next, "delete"));
-    await waitFor(() => expect(calls(mock, "message.delete")).toEqual([{ ids: [nextId] }]));
+    await waitFor(() =>
+      expect(calls(mock, "message.delete")).toEqual([
+        { ids: [nextId], fromMailboxId: FIXTURE.inbox, expectedTrashId: FIXTURE.trash },
+      ]),
+    );
     expect(useUI.getState().selected).toEqual([]);
   });
 

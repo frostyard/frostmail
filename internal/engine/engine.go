@@ -39,6 +39,7 @@ type Syncer interface {
 	Move(ctx context.Context, ids []int64, from, to int64) error
 	Copy(ctx context.Context, ids []int64, to int64) error
 	Delete(ctx context.Context, ids []int64) error
+	DeleteGuarded(ctx context.Context, ids []int64, from, trash int64) error
 	// ApplyRules runs the enabled rules on messages now (rule.apply) and
 	// returns how many met a rule's conditions.
 	ApplyRules(ctx context.Context, ids []int64) (int, error)
@@ -439,9 +440,13 @@ func (m mailboxes) List(ctx context.Context, p *api.MailboxListParams) ([]api.Ma
 }
 
 func toAPIMailbox(mb store.Mailbox) api.Mailbox {
+	var important *bool
+	if mb.Important {
+		important = new(true)
+	}
 	return api.Mailbox{
 		ID: mb.ID, AccountID: mb.AccountID, Path: mb.Path, Name: mb.Name,
-		Delimiter: mb.Delimiter, Role: mb.Role, Total: mb.Total, Unread: mb.Unread, Label: mb.Label,
+		Delimiter: mb.Delimiter, Role: mb.Role, Total: mb.Total, Unread: mb.Unread, Label: mb.Label, Important: important,
 	}
 }
 

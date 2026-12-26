@@ -62,7 +62,7 @@ it("follows a selected conversation's arriving reply in newest-first Unread with
 });
 
 it.each(["Delete", "Archive", "Move"] as const)(
-  "%s advances to the next row, not the older message left in the Inbox",
+  "%s advances to the next row after moving the whole Inbox conversation",
   async (command) => {
     localStorage.clear();
     useUI.setState(useUI.getInitialState());
@@ -120,11 +120,11 @@ it.each(["Delete", "Archive", "Move"] as const)(
       fireEvent.keyDown(window, { key: "Delete" });
       await waitFor(() => expect(useUI.getState().selected).toEqual([third.summary.id]));
       expect(mock.calls.filter((c) => c.method === "message.delete").map((c) => c.params)).toEqual([
-        { ids: [id] },
-        { ids: [nextID] },
+        { ids: expect.arrayContaining([id, olderID]), fromMailboxId: FIXTURE.inbox, expectedTrashId: FIXTURE.trash },
+        { ids: [nextID], fromMailboxId: FIXTURE.inbox, expectedTrashId: FIXTURE.trash },
       ]);
       expect(mock.message(nextID)?.summary.mailboxIds).toEqual([FIXTURE.trash]);
     }
-    expect(mock.message(olderID)?.summary.mailboxIds).toEqual([FIXTURE.inbox]);
+    expect(mock.message(olderID)?.summary.mailboxIds).toEqual([destination]);
   },
 );

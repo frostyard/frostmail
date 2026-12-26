@@ -363,6 +363,10 @@ type Summary struct {
 
 // API returns the wire summary, without view-specific fields.
 func (s Summary) API() api.MessageSummary {
+	var deleted *bool
+	if s.Flags.Deleted {
+		deleted = new(true)
+	}
 	var remindAt *time.Time
 	if !s.RemindAt.IsZero() {
 		at := s.RemindAt
@@ -381,7 +385,7 @@ func (s Summary) API() api.MessageSummary {
 		editableDraft = &s.EditableDraft
 	}
 	return api.MessageSummary{
-		RemindAt: remindAt, Muted: muted,
+		RemindAt: remindAt, Muted: muted, Deleted: deleted,
 		ID: s.ID, AccountID: s.AccountID, MailboxIDs: s.MailboxIDs, ThreadID: s.ThreadID,
 		Subject: s.Subject, From: api.Address{Name: s.From.Name, Address: s.From.Addr}, Date: s.Date,
 		Preview: s.Preview, HasAttachments: s.HasAttachments, Size: s.Size,

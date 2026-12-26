@@ -462,11 +462,12 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   `--selection-inactive` hover background (`--accent-contrast` at 20% on
   such a selected row): Flag (`flag`; filled and named "Unflag" when the
   message is flagged), Archive (`archive`; only when the account has an
-  archive destination, as for the menu) and Delete (`trash-2`). They act on
-  that row's message alone, as Toggle Flag, Archive and Delete do, without
-  selecting it or changing the selection, and the pointer press does not
-  move focus. They are not in the tab order (the keys do the same); each
-  has its name as tooltip with the shortcut ("Archive (Ctrl+Alt+A)").
+  archive destination, as for the menu) and Delete (`trash-2`). Flag acts
+  on that row's own message. Archive and Delete act on that row's
+  conversation in Conversations mode, or just its message otherwise (see
+  Behavior). None selects the hovered row or moves focus. The buttons are
+  not in the tab order (the keys do the same); each has its name as tooltip
+  with the shortcut ("Archive (Ctrl+Alt+A)").
   They are pointer-only (`aria-hidden`, no button role): an option may not
   hold a control, and the keys reach the same actions.
 
@@ -587,7 +588,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   message's header, a 28px button named "More Actions" (Lucide
   `ellipsis`, 16px, `--text-secondary`) opening a menu: Show All Headers
   (or Hide All Headers), Raw Source…, a separator, Save As…, Print…,
-  showing their keys (Ctrl+Shift+H, Ctrl+Alt+U, Ctrl+P; M5).
+  showing their keys (Ctrl+Shift+H, Ctrl+Alt+U, Ctrl+P; M5). In a writable
+  account, after a separator, Archive This Message (when there is an
+  archive destination), Delete This Message, and Move This Message to ▸
+  act on this message alone (see Behavior).
   - **All headers:** the message's header section (`message.source`'s
     `headers`) in a `section` named "All Headers" under the header: a
     `pre`, 11/16 monospace
@@ -1002,19 +1006,61 @@ desktop window has a larger minimum width.
   under the field (`role="alert"`, 12/16) and stays. The message then
   waits in the outbox with the undo delay, as a send does. Escape
   cancels.
+- **Conversation Archive, Delete and Move** ([ADR-0079](../adr/0079-scope-mail-actions-to-the-conversation-in-its-mailbox.md)):
+  the toolbar, keyboard, list menu, hover and drag-to-move act on each
+  targeted row. In Conversations mode they include all non-draft members
+  in the row's account and source mailbox, even those excluded by the
+  list filter or search. With Conversations off, on a message pinned by
+  a reveal, or using an expanded message's More Actions in the reader,
+  they act on that message alone. Hover targets only the hovered row;
+  dragging a selected row uses the selection. Drag-to-copy, Spam,
+  notifications, read and flag actions keep their own scope.
+  - In a physical folder or a unified role, use that folder (per account).
+    In other views, including global search, prefer a row's Inbox, then
+    its only folder or Gmail label other than All Mail, Starred or
+    Important. Use All Mail if no such label exists. If more than one
+    remains, report that no source could be chosen rather than guessing.
+    Reader actions use the list's folder if it holds that message, else
+    the same fallback. Delete This Message can use All Mail even if the
+    named message has several labels: it deletes that ID, not the label.
+  - Gmail Sent-only messages are left alone in conversations outside Sent
+    even if they have the Starred or Important system labels;
+    from Gmail Sent operate on one message. Inbox-and-Sent is one Gmail
+    message, with the same label behavior as a single move or delete.
+    Separate copies in other mailboxes are not targets.
+  - Archive and Delete choose the destination per account. Move still
+    offers destinations for the first account; a mixed-account selection
+    cannot move to one mailbox. Report unavailable targets and accounts.
+  - For Delete, only the messages that would be erased (already in Trash
+    or without a Trash mailbox) count in the confirmation. Cancel leaves
+    the whole action untouched. Holding Delete does not repeat the
+    command, including in ordinary mailboxes. A second press on the same
+    rows while their Delete is in progress does not replace its Undo toast.
+    Mail that leaves its expected source or whose Trash changes is not
+    deleted by a stale request. Confirmed erasures cannot be undone.
+  - Report the number of messages changed in the local store with a toast.
+    An erased message counts as queued once its summary says it is hidden
+    locally, even if the server has not expunged it yet. Show which
+    targets were not changed or could not be verified. Undo in
+    the toast or Ctrl+Z restores the reversible changes as one action;
+    it does not restore reminders. Changes queue offline; neither a local
+    count nor Undo guarantees the server has applied them. Sync refusals
+    still use the account's existing error notice. If the reply is lost,
+    a verified local placement (or a deleted marker for an erasure) still
+    counts; if the result cannot be verified, say so.
 - **Undo** (M5, P-406, ADR-0028): Ctrl+Z takes back the newest of the
   main window's last 20 moves, deletes, archives, spam moves, and flag,
   flag color and read changes, made from the list, its menus and row
   actions, the toolbar, drag and drop or the keyboard. Opening a message,
   which marks it read, and copies are not undone; the list is gone when
   the window closes.
-  - **Remembering a move or delete:** `message.summaries` of the messages
-    before and after it. For each message still there afterwards, the
-    mailboxes it left and the ones it entered. Taking it back: with one
-    entered, `message.move {mailboxId: the first it left, fromMailboxId:
-    the one entered}`, then `message.copy` to any other it left; with
-    none entered (a Gmail archive), `message.copy` to each it left. A
-    message gone afterwards (deleted from the Trash) cannot come back.
+  - **Mailbox Undo:** Put each message back where the action removed it
+    and remove it from a destination the action added. Ignore unrelated
+    mailbox and flag changes. Keep a notice with the count and names of
+    messages that could not be verified. Erased messages cannot be undone.
+  - **Gmail:** Check only the move out of Spam or Trash; the other
+    memberships return with sync. Restore Starred with its flag, not
+    Copy. Undo an add-only move by removing the added label.
   - **Remembering a flag change:** `message.summaries` before it. Taking
     it back: `message.setFlags` with each message's earlier `seen`, or
     earlier `flagColor` (0 when it was not flagged), for what the change

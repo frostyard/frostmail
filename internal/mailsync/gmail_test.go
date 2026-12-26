@@ -2177,3 +2177,46 @@ func TestGmailUndoCopyRefusedWhileRestoreIsPending(t *testing.T) {
 	e.pass()
 	eq(t, "INBOX", e.subjects("INBOX"), []string{"Receipt"})
 }
+
+func TestGmailUndoTrashOrSpamRestoresOriginalLabelsOnSync(t *testing.T) {
+	for _, folder := range []string{gTrash, gSpam} {
+		t.Run(folder, func(t *testing.T) {
+			e := newGmailEnv(t)
+			labelFolders := []string{"INBOX", "[Gmail]/Important", "[Gmail]/Starred", "[Gmail]/Sent Mail", "Work"}
+			var labels []string
+			for _, label := range labelFolders {
+				labels = append(labels, e.g.labels[label])
+			}
+			msg := e.g.add(gAll, "Receipt", 0, labels...)
+			msg.flags = []string{`\Flagged`}
+			e.pass()
+			ids := []int64{e.id("Receipt")}
+			if folder == gTrash {
+				if err := e.a.m.DeleteGuarded(t.Context(), ids, e.mbs["INBOX"], e.mbs[gTrash]); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				e.move(ids, "INBOX", folder)
+			}
+			e.replay()
+			eq(t, "quarantine", e.subjects(folder), []string{"Receipt"})
+			for _, label := range labelFolders {
+				eq(t, "hidden "+label, e.subjects(label), nil)
+			}
+			e.move(ids, folder, "INBOX")
+			eq(t, "optimistic Inbox", e.subjects("INBOX"), []string{"Receipt"})
+			for _, label := range append([]string{gAll}, labelFolders[1:]...) {
+				eq(t, "not yet synced "+label, e.subjects(label), nil)
+			}
+			e.replay()
+			e.pass()
+			for _, label := range append([]string{gAll}, labelFolders...) {
+				eq(t, "restored "+label, e.subjects(label), []string{"Receipt"})
+			}
+			eq(t, "emptied quarantine", e.subjects(folder), nil)
+			if got := e.id("Receipt"); got != ids[0] {
+				t.Errorf("restored message id = %d, want %d", got, ids[0])
+			}
+		})
+	}
+}

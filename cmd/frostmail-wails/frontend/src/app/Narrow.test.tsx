@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
-import { mockData } from "../rpc/mock/fixture";
+import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
 import { NARROW, narrowPane } from "./narrow";
@@ -78,7 +78,11 @@ describe("a narrow window's Mail", () => {
     const bar = screen.getByRole("toolbar", { name: "Message Actions" });
     const id = Number(row.getAttribute("data-message-id"));
     fireEvent.click(within(bar).getByRole("button", { name: "Delete" }));
-    await waitFor(() => expect(calls("message.delete")).toEqual([{ ids: [id] }]));
+    await waitFor(() =>
+      expect(calls("message.delete")).toEqual([
+        { ids: [1, id], fromMailboxId: FIXTURE.inbox, expectedTrashId: FIXTURE.trash },
+      ]),
+    );
     useUI.getState().select([id], id);
     await waitFor(() => expect(pane()).toBe("reader"));
     fireEvent.click(screen.getByRole("button", { name: "Back to All Inboxes" }));

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail Gmail Sent-only scope",
+  "correction": "Recognize the Gmail Important system label by the server attribute, not its display name. Ignore it like Starred when deciding whether Sent-only mail may join a conversation action.",
+  "evidence": "Review showed that a Sent-only message with Important joined a conversation Delete from All Mail.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ConversationActions.test.tsx and internal/engine/mailbox_important_test.go"
+}

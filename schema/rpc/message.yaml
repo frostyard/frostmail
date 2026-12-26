@@ -54,6 +54,7 @@ types:
       - {name: threadCount, type: int, doc: "Non-draft messages in the thread across every mailbox; 1 for a draft or a message alone."}
       - {name: remindAt, type: time, optional: true, doc: "When a pending Remind Me reminder brings the message back."}
       - {name: muted, type: bool, optional: true, doc: "Present and true when the message's conversation is muted (ADR-0028)."}
+      - {name: deleted, type: bool, optional: true, doc: "Present and true when hidden locally as deleted, even if the row still exists before expunge."}
       - {name: threadUnread, type: int, optional: true, doc: "In a threaded view row: the unread messages of the row's conversation within the view's scope, the view's unread condition aside (0 when none). Absent elsewhere, as in message.summaries."}
       - {name: viewIndex, type: int, optional: true, doc: "The row index in a live view.range snapshot, even if another row in the range has since been expunged."}
   - name: Part
@@ -228,10 +229,17 @@ methods:
       - {name: mailboxId, type: int}
     errors: [notFound, invalidParams]
   - name: delete
-    doc: Move messages to the account's Trash; messages already in Trash are deleted from the server.
+    doc: >-
+      Move messages to the account's Trash; erase messages already there or
+      without a Trash mailbox. Supply both guard fields or neither. With a
+      guard, skip messages no longer in the source or whose account's Trash
+      changed. Only a source equal to the expected Trash (or no Trash) can
+      authorize erasure.
     params:
       - {name: ids, type: "[]int"}
-    errors: [notFound]
+      - {name: fromMailboxId, type: int, optional: true, doc: "The source that must still hold the messages."}
+      - {name: expectedTrashId, type: int, optional: true, doc: "The account's expected Trash mailbox ID, or 0 for no Trash."}
+    errors: [notFound, invalidParams]
   - name: source
     doc: >-
       Raw Source and All Headers: the message as the server holds it,

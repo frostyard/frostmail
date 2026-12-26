@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail mailbox Undo verification",
+  "correction": "Verify the mailbox changes this action made, not an earlier snapshot. Require its lost sources back and its newly added destinations gone; leave other mailbox and flag changes alone. Report how many messages could not be restored.",
+  "evidence": "Review found that the exact snapshot check reported false failures when a copy, label change or star arrived before Undo. A genuinely unrestored message still needs a counted notice.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ConversationActions.test.tsx"
+}

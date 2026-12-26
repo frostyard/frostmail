@@ -1,6 +1,13 @@
 import { create } from "zustand";
 
-import type { Client, FlagChanges, MessageCopyParams, MessageSetFlagsParams, MessageSummary } from "../rpc/gen/api";
+import type {
+  Client,
+  FlagChanges,
+  Mailbox,
+  MessageCopyParams,
+  MessageSetFlagsParams,
+  MessageSummary,
+} from "../rpc/gen/api";
 
 /** UNDO_LIMIT is the number of actions the main window remembers. */
 export const UNDO_LIMIT = 20;
@@ -26,27 +33,72 @@ function mergeCalls(calls: UndoCall[]): UndoCall[] {
   return [...merged.values()];
 }
 
-/** moveBack restores the memberships each surviving message left. */
-export function moveBack(before: MessageSummary[], after: MessageSummary[]): UndoCall[] {
+interface PlacementDelta {
+  row: MessageSummary;
+  returnTo: number[];
+  leave: number[];
+}
+
+function reversed(delta: PlacementDelta, now: MessageSummary | undefined): boolean {
+  return (
+    !!now &&
+    !now.deleted &&
+    delta.returnTo.every((id) => now.mailboxIds.includes(id)) &&
+    delta.leave.every((id) => !now.mailboxIds.includes(id))
+  );
+}
+
+function planMoveBack(before: MessageSummary[], after: MessageSummary[], mailboxes: Mailbox[]) {
   const current = new Map(after.map((row) => [row.id, row]));
+  const byID = new Map(mailboxes.map((box) => [box.id, box]));
+  const gmail = new Set(mailboxes.filter((box) => box.label).map((box) => box.accountId));
+  const allMail = new Map(mailboxes.filter((box) => box.role === "all").map((box) => [box.accountId, box.id]));
   const moves: UndoCall[] = [];
-  const copies: UndoCall[] = [];
+  const writes: UndoCall[] = [];
+  const placements: PlacementDelta[] = [];
   for (const row of before) {
     const next = current.get(row.id);
-    if (!next) continue;
+    if (!next || next.deleted) continue;
     const left = row.mailboxIds.filter((id) => !next.mailboxIds.includes(id));
     const entered = next.mailboxIds.filter((id) => !row.mailboxIds.includes(id));
-    const mailboxId = left[0];
+    if (left.length === 0 && entered.length === 0) continue;
+    const isGmail = gmail.has(row.accountId);
+    const all = isGmail ? allMail.get(row.accountId) : undefined;
     const fromMailboxId = entered[0];
-    if (mailboxId === undefined) continue;
-    if (fromMailboxId !== undefined) {
+    const fromRole = fromMailboxId === undefined ? undefined : byID.get(fromMailboxId)?.role;
+    const restoreFromGmail = isGmail && (fromRole === "trash" || fromRole === "junk");
+    let returnTo = left;
+    if (restoreFromGmail && fromMailboxId !== undefined) {
+      const inbox = left.find((id) => byID.get(id)?.role === "inbox");
+      const mailboxId = inbox ?? (all !== undefined && left.includes(all) ? all : left[0]);
+      if (mailboxId === undefined) continue;
       moves.push({ method: "move", params: { ids: [row.id], mailboxId, fromMailboxId } });
+      // Only the move back is ours; Gmail supplies its other labels on sync.
+      returnTo = [mailboxId];
+    } else {
+      const mailboxId = left[0] ?? (all !== undefined && row.mailboxIds.includes(all) ? all : undefined);
+      if (mailboxId !== undefined && fromMailboxId !== undefined) {
+        moves.push({ method: "move", params: { ids: [row.id], mailboxId, fromMailboxId } });
+      }
+      for (const id of left) {
+        if (fromMailboxId !== undefined && id === mailboxId) continue;
+        const box = byID.get(id);
+        if (isGmail && !box?.label) continue; // Gmail COPY only files in labels.
+        if (isGmail && box?.role === "flagged") {
+          writes.push({ method: "setFlags", params: { ids: [row.id], changes: { flagged: true } } });
+        } else {
+          writes.push({ method: "copy", params: { ids: [row.id], mailboxId: id } });
+        }
+      }
     }
-    for (const id of fromMailboxId === undefined ? left : left.slice(1)) {
-      copies.push({ method: "copy", params: { ids: [row.id], mailboxId: id } });
-    }
+    placements.push({ row, returnTo, leave: entered });
   }
-  return mergeCalls([...moves, ...copies]);
+  return { calls: mergeCalls([...moves, ...writes]), placements };
+}
+
+/** moveBack restores the memberships each surviving message left. */
+export function moveBack(before: MessageSummary[], after: MessageSummary[], mailboxes: Mailbox[] = []): UndoCall[] {
+  return planMoveBack(before, after, mailboxes).calls;
 }
 
 /** flagsBack restores the earlier read marks and flag colors that changed. */
@@ -64,18 +116,35 @@ export function flagsBack(before: MessageSummary[], changes: FlagChanges): UndoC
   return mergeCalls(calls);
 }
 
-function remember(calls: UndoCall[]) {
-  if (calls.length === 0) return;
-  useUndo.setState((state) => ({ entries: [...state.entries, calls].slice(-UNDO_LIMIT) }));
+// Mailbox entries verify the expected local placement. Flag-only Undo
+// entries have no mailbox expectation and keep their RPC error behavior.
+const placementsByEntry = new WeakMap<UndoCall[], PlacementDelta[]>();
+
+export class UndoMailError extends Error {
+  constructor(readonly rows: MessageSummary[]) {
+    super("Original mailbox placement could not be verified");
+  }
 }
 
-/** undoableMove remembers the inverse of a successful move or delete. */
-export async function undoableMove(client: Client, ids: number[], act: () => Promise<void>): Promise<void> {
+function remember(calls: UndoCall[], placements?: PlacementDelta[]): UndoCall[] | undefined {
+  if (calls.length === 0) return undefined;
+  if (placements) placementsByEntry.set(calls, placements);
+  useUndo.setState((state) => ({ entries: [...state.entries, calls].slice(-UNDO_LIMIT) }));
+  return calls;
+}
+
+export function rememberMove(before: MessageSummary[], after: MessageSummary[], mailboxes: Mailbox[]) {
+  const { calls, placements } = planMoveBack(before, after, mailboxes);
+  return remember(calls, placements);
+}
+
+/** undoableMove remembers the inverse of a successful move, including Spam. */
+export async function undoableMove(client: Client, ids: number[], act: () => Promise<void>, mailboxes: Mailbox[] = []) {
   if (ids.length === 0) return;
   const before = await client.message.summaries({ ids });
   await act();
   const after = await client.message.summaries({ ids });
-  remember(moveBack(before, after));
+  rememberMove(before, after, mailboxes);
 }
 
 /** undoableFlags changes flags and remembers the earlier values. */
@@ -87,9 +156,9 @@ export async function undoableFlags(client: Client, ids: number[], changes: Flag
 }
 
 /** undo removes and performs the newest inverse action, if there is one. */
-export async function undo(client: Client): Promise<boolean> {
+export async function undo(client: Client, expected?: UndoCall[]): Promise<boolean> {
   const entry = useUndo.getState().entries.at(-1);
-  if (!entry) return false;
+  if (!entry || (expected !== undefined && entry !== expected)) return false;
   useUndo.setState((state) => ({ entries: state.entries.slice(0, -1) }));
   const failures: unknown[] = [];
   for (const call of entry) {
@@ -108,6 +177,26 @@ export async function undo(client: Client): Promise<boolean> {
     } catch (err) {
       failures.push(err);
     }
+  }
+  const placements = placementsByEntry.get(entry);
+  if (placements) {
+    const missing: MessageSummary[] = [];
+    for (let i = 0; i < placements.length; i += 200) {
+      const batch = placements.slice(i, i + 200);
+      try {
+        const rows = await client.message.summaries({ ids: batch.map(({ row }) => row.id) });
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        for (const delta of batch) {
+          if (!reversed(delta, byId.get(delta.row.id))) missing.push(delta.row);
+        }
+      } catch {
+        missing.push(...batch.map(({ row }) => row));
+      }
+    }
+    if (missing.length > 0) throw new UndoMailError(missing);
+    // The reply may have been lost after commit. The observed local
+    // placement, not the reply, tells us which mailbox inverses landed.
+    return true;
   }
   if (failures.length > 0) throw new AggregateError(failures, "Some inverse mail actions failed");
   return true;

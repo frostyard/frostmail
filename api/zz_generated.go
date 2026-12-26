@@ -2701,6 +2701,9 @@ type Mailbox struct {
 	// A Gmail label: a message can be in several labels at once, moving it out of
 	// one removes only that label, and All Mail is where Archive moves to.
 	Label bool `json:"label"`
+	// Present and true for the Gmail Important system label, identified by its
+	// server attribute rather than its name.
+	Important *bool `json:"important,omitzero"`
 }
 
 // MailboxListParams holds the params of mailbox.list.
@@ -3054,6 +3057,9 @@ type MessageSummary struct {
 	RemindAt *time.Time `json:"remindAt,omitzero"`
 	// Present and true when the message's conversation is muted (ADR-0028).
 	Muted *bool `json:"muted,omitzero"`
+	// Present and true when hidden locally as deleted, even if the row still
+	// exists before expunge.
+	Deleted *bool `json:"deleted,omitzero"`
 	// In a threaded view row: the unread messages of the row's conversation
 	// within the view's scope, the view's unread condition aside (0 when none).
 	// Absent elsewhere, as in message.summaries.
@@ -3269,6 +3275,10 @@ type MessageCopyParams struct {
 // MessageDeleteParams holds the params of message.delete.
 type MessageDeleteParams struct {
 	IDs []int64 `json:"ids"`
+	// The source that must still hold the messages.
+	FromMailboxID *int64 `json:"fromMailboxId,omitzero"`
+	// The account's expected Trash mailbox ID, or 0 for no Trash.
+	ExpectedTrashID *int64 `json:"expectedTrashId,omitzero"`
 }
 
 // MessageSourceParams holds the params of message.source.
@@ -3361,7 +3371,10 @@ type MessageService interface {
 	// online). Messages already in the destination are skipped.
 	Copy(ctx context.Context, p *MessageCopyParams) error
 	// Delete implements message.delete. Move messages to the account's Trash;
-	// messages already in Trash are deleted from the server.
+	// erase messages already there or without a Trash mailbox. Supply both guard
+	// fields or neither. With a guard, skip messages no longer in the source or
+	// whose account's Trash changed. Only a source equal to the expected Trash
+	// (or no Trash) can authorize erasure.
 	Delete(ctx context.Context, p *MessageDeleteParams) error
 	// Source implements message.source. Raw Source and All Headers: the message
 	// as the server holds it, fetched first when it is not stored. Bytes that are

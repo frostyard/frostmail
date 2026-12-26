@@ -47,12 +47,13 @@ import type {
   Unsubscribe,
   UnsubscribeResult,
 } from "../rpc/gen/api";
-import { ContextMenu } from "../shell/ContextMenu";
+import { ContextMenu, type MenuItem } from "../shell/ContextMenu";
 import { invoke, isDesktop } from "../shell/core";
 import { printPage } from "../shell/print";
 import { ContactCardContainer } from "./ContactCardContainer";
-import { remindMessages } from "./commands";
+import { archiveOf, moveTargets, remindMessages } from "./commands";
 import { DRAFT_OUTBOX_HELP, openDraftMessage } from "./compose";
+import { messageTarget, runMailAction } from "./mailActions";
 import { saveMessage } from "./saveMessage";
 import { useCalendarFrame } from "./useCalendar";
 import { useTextScale } from "./useTextScale";
@@ -458,7 +459,8 @@ function ConversationMessage({
   const senderAddress = currentSummary.from.address;
   const blocked = useMail((s) => s.blocked.some((sender) => sender.address === senderAddress.toLowerCase()));
   const [reminderSheet, setReminderSheet] = useState<Date | null>(null);
-  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const [more, setMore] = useState<{ x: number; y: number; target: ReturnType<typeof messageTarget> } | null>(null);
+  const mailboxes = useMail((s) => s.mailboxes);
   const [headers, setHeaders] = useState<string | null>(null);
   const [source, setSource] = useState<MessageSource | null>(null);
   const readOnly = useMail((s) => s.accounts.find((account) => account.id === summary.accountId)?.readOnly === true);
@@ -593,7 +595,7 @@ function ConversationMessage({
           <MessageHeader
             message={message}
             onAddress={onAddress}
-            onMore={setMore}
+            onMore={(at) => setMore({ ...at, target: messageTarget(currentSummary) })}
             vip={isVip(message.summary.from.address, vipAddresses)}
           />
         </div>
@@ -623,9 +625,36 @@ function ConversationMessage({
             { kind: "separator" },
             { kind: "item", id: "save", label: "Save As…" },
             { kind: "item", id: "print", label: "Print…", keys: "Ctrl+P" },
+            ...(!readOnly && !currentSummary.flags.draft
+              ? [
+                  { kind: "separator" } as const,
+                  ...(archiveOf(summary.accountId, mailboxes)
+                    ? [{ kind: "item", id: "archive", label: "Archive This Message" } as const]
+                    : []),
+                  { kind: "item", id: "delete", label: "Delete This Message" } as const,
+                  {
+                    kind: "submenu",
+                    id: "move",
+                    label: "Move This Message to",
+                    items: moveTargets(currentSummary, mailboxes).map(
+                      (mb): MenuItem => ({
+                        kind: "item",
+                        id: `move:${mb.id}`,
+                        label: mb.path,
+                      }),
+                    ),
+                  } as const,
+                ]
+              : []),
           ]}
           onSelect={(action) => {
-            void moreAction(action).catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+            if (action === "archive" || action === "delete") void runMailAction(client, more.target, { kind: action });
+            else if (action.startsWith("move:"))
+              void runMailAction(client, more.target, { kind: "move", to: Number(action.slice(5)) });
+            else
+              void moreAction(action).catch((err: unknown) =>
+                setError(err instanceof Error ? err.message : String(err)),
+              );
           }}
           onClose={() => setMore(null)}
         />

@@ -488,14 +488,23 @@ export class MockTransport implements Transport {
       case "message.setFlags":
         this.setFlags(ids(p.ids), (p.changes ?? {}) as FlagChanges);
         return null;
-      case "message.move":
-        this.move(ids(p.ids), num(p.mailboxId));
+      case "message.move": {
+        const from = typeof p.fromMailboxId === "number" ? p.fromMailboxId : undefined;
+        this.move(
+          ids(p.ids).filter((id) => from === undefined || this.messages.get(id)?.summary.mailboxIds.includes(from)),
+          num(p.mailboxId),
+        );
         return null;
+      }
       case "message.copy":
         this.copy(ids(p.ids), num(p.mailboxId));
         return null;
       case "message.delete":
-        this.delete(ids(p.ids));
+        this.delete(
+          ids(p.ids),
+          typeof p.fromMailboxId === "number" ? p.fromMailboxId : undefined,
+          typeof p.expectedTrashId === "number" ? p.expectedTrashId : undefined,
+        );
         return null;
       case "rule.apply":
         return this.applyRules(ids(p.ids));
@@ -716,7 +725,15 @@ export class MockTransport implements Transport {
     if (copies.length > 0) this.add(copies, false);
   }
 
-  private delete(list: number[]): void {
+  private delete(list: number[], from?: number, expectedTrash?: number): void {
+    if (from !== undefined && expectedTrash !== undefined) {
+      list = list.filter((id) => {
+        const row = this.messages.get(id)?.summary;
+        if (!row?.mailboxIds.includes(from)) return false;
+        const trash = this.mailboxes.find((mb) => mb.accountId === row.accountId && mb.role === "trash")?.id ?? 0;
+        return trash === expectedTrash;
+      });
+    }
     // Deleting a message drops its reminder, as in maild.
     for (const id of list) {
       const m = this.messages.get(id);

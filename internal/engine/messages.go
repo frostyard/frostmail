@@ -352,6 +352,12 @@ func (m messages) Delete(ctx context.Context, p *api.MessageDeleteParams) error 
 	if m.Sync == nil {
 		return api.Unavailable("sync is not running")
 	}
+	if p.FromMailboxID != nil && p.ExpectedTrashID != nil {
+		return opError(m.Sync.DeleteGuarded(ctx, p.IDs, *p.FromMailboxID, *p.ExpectedTrashID))
+	}
+	if p.FromMailboxID != nil || p.ExpectedTrashID != nil {
+		return api.InvalidParams("delete requires both source and expected trash, or neither")
+	}
 	return opError(m.Sync.Delete(ctx, p.IDs))
 }
 

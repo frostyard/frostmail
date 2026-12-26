@@ -62,7 +62,7 @@ async function choose(row: HTMLElement, ...path: string[]) {
 const ctrlZ = (target: Element | Window = window) => fireEvent.keyDown(target, { key: "z", ctrlKey: true });
 
 describe("Undo", () => {
-  it("moves a message back with Ctrl+Z", async () => {
+  it("moves the Inbox members of a conversation back with Ctrl+Z", async () => {
     const { mock, calls } = setup();
     const row = await firstRow();
     const id = Number(row.getAttribute("data-message-id"));
@@ -72,7 +72,7 @@ describe("Undo", () => {
     ctrlZ();
     await waitFor(() =>
       expect(calls("message.move").at(-1)).toEqual({
-        ids: [id],
+        ids: [1, id],
         mailboxId: FIXTURE.inbox,
         fromMailboxId: FIXTURE.receipts,
       }),

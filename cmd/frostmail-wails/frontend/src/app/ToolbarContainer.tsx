@@ -20,15 +20,8 @@ import { formatCount } from "../lib/format";
 import { buildSidebar } from "../lib/mailboxTree";
 import { isDesktop } from "../shell/core";
 import { getCurrentWindow } from "../shell/window";
-import {
-  archiveMailbox,
-  compose,
-  getMail,
-  moveMessages,
-  selectedSummaries,
-  setFlagColor,
-  toggleRead,
-} from "./commands";
+import { archiveMailbox, compose, getMail, selectedSummaries, setFlagColor, toggleRead } from "./commands";
+import { listTargets, runMailAction } from "./mailActions";
 import { openReminders } from "./reminders";
 import { openSettings } from "./settings";
 import { type CalendarSearchData, useCalendarFrame } from "./useCalendar";
@@ -44,7 +37,6 @@ interface ToolbarContainerProps {
   onNewEvent?: () => void;
   people?: PeopleData;
   model: ViewModel | null;
-  onDelete: (ids: number[]) => void;
   searchRef: Ref<HTMLInputElement>;
   /** A narrow window's toolbar (docs/specs/ui.md, Narrow windows). */
   narrow?: ToolbarNarrow;
@@ -202,7 +194,7 @@ function useToolbarCommand(props: ToolbarContainerProps, pressedActive: RefObjec
         if (command.kind === "compose") writeToPerson(client, personEmail(props.people?.person ?? null));
         return;
       }
-      const { accounts, mailboxes } = useMail.getState();
+      const { accounts } = useMail.getState();
       const ids = ui.selected;
       switch (command.kind) {
         case "getMail":
@@ -212,10 +204,10 @@ function useToolbarCommand(props: ToolbarContainerProps, pressedActive: RefObjec
           );
           break;
         case "delete":
-          if (ids.length > 0) props.onDelete(ids);
+          void runMailAction(client, listTargets(props.model, ids), { kind: "delete" });
           break;
         case "archive":
-          void moveMessages(client, ids, archiveMailbox(props.model, ids, mailboxes), ui.source, mailboxes);
+          void runMailAction(client, listTargets(props.model, ids), { kind: "archive" });
           break;
         case "flag":
           void setFlagColor(client, ids, command.color);
@@ -224,13 +216,7 @@ function useToolbarCommand(props: ToolbarContainerProps, pressedActive: RefObjec
           void toggleRead(client, props.model, ids);
           break;
         case "move":
-          void moveMessages(
-            client,
-            ids,
-            mailboxes.find((mailbox) => mailbox.id === command.mailboxId),
-            ui.source,
-            mailboxes,
-          );
+          void runMailAction(client, listTargets(props.model, ids), { kind: "move", to: command.mailboxId });
           break;
         case "compose":
         case "reply":

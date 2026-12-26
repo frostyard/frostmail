@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail permanent deletion feedback",
+  "correction": "Count a queued permanent Delete from the locally deleted marker, not just from disappearance of its summary. Keep a refused message distinct from a hidden one.",
+  "evidence": "Review found that maild still returns a Trash summary after queueing expunge, so the app showed No messages changed for a successful permanent Delete.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ConversationActions.test.tsx and internal/mailsync/delete_guard_internal_test.go"
+}

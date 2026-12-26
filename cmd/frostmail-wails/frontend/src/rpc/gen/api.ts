@@ -1512,6 +1512,11 @@ export interface Mailbox {
    * of one removes only that label, and All Mail is where Archive moves to.
    */
   label: boolean;
+  /**
+   * Present and true for the Gmail Important system label, identified by its
+   * server attribute rather than its name.
+   */
+  important?: boolean;
 }
 
 /** Params of mailbox.list. */
@@ -1707,6 +1712,11 @@ export interface MessageSummary {
   remindAt?: string /* RFC 3339 */;
   /** Present and true when the message's conversation is muted (ADR-0028). */
   muted?: boolean;
+  /**
+   * Present and true when hidden locally as deleted, even if the row still
+   * exists before expunge.
+   */
+  deleted?: boolean;
   /**
    * In a threaded view row: the unread messages of the row's conversation
    * within the view's scope, the view's unread condition aside (0 when none).
@@ -1941,6 +1951,10 @@ export interface MessageCopyParams {
 /** Params of message.delete. */
 export interface MessageDeleteParams {
   ids: number[];
+  /** The source that must still hold the messages. */
+  fromMailboxId?: number;
+  /** The account's expected Trash mailbox ID, or 0 for no Trash. */
+  expectedTrashId?: number;
 }
 
 /** Params of message.source. */
@@ -2076,8 +2090,11 @@ export interface MessageClient {
    */
   copy(params: MessageCopyParams): Promise<void>;
   /**
-   * Move messages to the account's Trash; messages already in Trash are
-   * deleted from the server.
+   * Move messages to the account's Trash; erase messages already there or
+   * without a Trash mailbox. Supply both guard fields or neither. With a
+   * guard, skip messages no longer in the source or whose account's Trash
+   * changed. Only a source equal to the expected Trash (or no Trash) can
+   * authorize erasure.
    */
   delete(params: MessageDeleteParams): Promise<void>;
   /**
