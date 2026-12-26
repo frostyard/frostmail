@@ -136,6 +136,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 2] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1678]
 S: T18 OK [READ-WRITE] [Gmail]/All Mail selected. (Success)
+# Synthetic source-presence check before replaying a flag change.
+C: T19a UID FETCH 1 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 1 FLAGS () MODSEQ (1678))
+S: T19a OK FETCH completed.
 C: T19 UID STORE 1 +FLAGS.SILENT (\Seen \Flagged)
 S: * 1 FETCH (UID 1 MODSEQ (1682) FLAGS (\Flagged \Seen))
 S: T19 OK Success
@@ -256,6 +260,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 2] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1724]
 S: T33 OK [READ-WRITE] [Gmail]/All Mail selected. (Success)
+# Synthetic source-presence check before replaying a label edit.
+C: T34a UID FETCH 1 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 1 FLAGS (\Seen \Flagged) MODSEQ (1724))
+S: T34a OK FETCH completed.
 C: T34 UID STORE 1 -X-GM-LABELS.SILENT (\Inbox)
 S: T34 OK Success
 C: T35 LIST "" "*" RETURN (SUBSCRIBED SPECIAL-USE)
@@ -346,6 +354,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 2] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1735]
 S: T44 OK [READ-WRITE] [Gmail]/All Mail selected. (Success)
+# Synthetic source-presence check before replaying a label edit.
+C: T45a UID FETCH 1 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 1 FLAGS (\Seen \Flagged) MODSEQ (1735))
+S: T45a OK FETCH completed.
 C: T45 UID STORE 1 +X-GM-LABELS.SILENT (\Inbox)
 S: T45 OK Success
 C: T46 LIST "" "*" RETURN (SUBSCRIBED SPECIAL-USE)
@@ -436,6 +448,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 2] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1761]
 S: T55 OK [READ-WRITE] [Gmail]/All Mail selected. (Success)
+# Synthetic source-presence check before replaying MOVE.
+C: T56a UID FETCH 1 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 1 FLAGS (\Seen \Flagged) MODSEQ (1761))
+S: T56a OK FETCH completed.
 C: T56 UID MOVE 1 "[Gmail]/Spam"
 S: * 1 EXPUNGE
 S: * 0 EXISTS
@@ -534,6 +550,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 2] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1826]
 S: T68 OK [READ-WRITE] [Gmail]/Spam selected. (Success)
+# Synthetic source-presence check before replaying MOVE.
+C: T69a UID FETCH 1 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 1 FLAGS (\Seen \Flagged) MODSEQ (1826))
+S: T69a OK FETCH completed.
 C: T69 UID MOVE 1 INBOX
 S: * 1 EXPUNGE
 S: * 0 EXISTS
@@ -673,6 +693,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 3] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1883]
 S: T83 OK [READ-WRITE] [Gmail]/All Mail selected. (Success)
+# Synthetic source-presence check before replaying MOVE.
+C: T84a UID FETCH 2 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 2 FLAGS (\Seen \Flagged) MODSEQ (1883))
+S: T84a OK FETCH completed.
 C: T84 UID MOVE 2 "[Gmail]/Trash"
 S: * 1 EXPUNGE
 S: * 0 EXISTS
@@ -798,6 +822,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 2] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1916]
 S: T99 OK [READ-WRITE] [Gmail]/Trash selected. (Success)
+# Synthetic source-presence check before replaying MOVE.
+C: T100a UID FETCH 1 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 1 FLAGS (\Seen \Flagged) MODSEQ (1916))
+S: T100a OK FETCH completed.
 C: T100 UID MOVE 1 INBOX
 S: * 1 EXPUNGE
 S: * 0 EXISTS
@@ -935,6 +963,10 @@ S: * 0 RECENT
 S: * OK [UIDNEXT 4] Predicted next UID.
 S: * OK [HIGHESTMODSEQ 1967]
 S: T113 OK [READ-WRITE] [Gmail]/All Mail selected. (Success)
+# Synthetic source-presence check before replaying a flag change.
+C: T114a UID FETCH 3 (UID FLAGS MODSEQ)
+S: * 1 FETCH (UID 3 FLAGS () MODSEQ (1967))
+S: T114a OK FETCH completed.
 C: T114 UID STORE 3 -FLAGS.SILENT (\Seen \Flagged)
 S: * 1 FETCH (UID 3 MODSEQ (1972) FLAGS ())
 S: T114 OK Success

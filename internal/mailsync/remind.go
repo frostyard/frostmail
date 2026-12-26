@@ -2,6 +2,7 @@ package mailsync
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -46,7 +47,7 @@ func (m *Manager) fireReminders(ctx context.Context, acct int64, ids []int64, no
 		return err
 	}
 	moved := false
-	err = m.db.Tx(ctx, func(tx *store.Tx) error {
+	err = m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
 		if err := tx.FireMessageReminders(ctx, ids, now); err != nil {
 			return err
 		}
@@ -55,11 +56,18 @@ func (m *Manager) fireReminders(ctx context.Context, acct int64, ids []int64, no
 			if err != nil {
 				return err
 			}
-			if len(away) > 0 {
-				if _, err := m.moveTx(ctx, tx, away, 0, inbox); err != nil {
+			if inbox == 0 {
+				refuse(acct)
+			} else if len(away) > 0 {
+				_, err := m.moveTx(ctx, tx, away, 0, inbox, refuse)
+				switch {
+				case errors.Is(err, errMessagesUnavailable), errors.Is(err, ErrReadOnly):
+					refuse(acct)
+				case err != nil:
 					return err
+				default:
+					moved = true
 				}
-				moved = true
 			}
 		}
 		return tx.Emit(ctx, api.MessageChanged{AccountID: acct, IDs: ids})

@@ -48,8 +48,8 @@ What maild knows and does not know:
   has the `trash` or `junk` role for the account when it runs (the
   server's role, or the user's choice with Use This Mailbox For, P-109).
   It never touches a mailbox without one of those roles.
-- **The UIDs are bound to `UIDVALIDITY`.** The `expunge` op records the
-  mailbox's `UIDVALIDITY` when it is queued, and replays only when the
+- **The UIDs of a bulk erase are bound to `UIDVALIDITY`.** Its `expunge` op
+  records the mailbox's `UIDVALIDITY` when queued, and replays only when the
   server still has it; otherwise it erases nothing and the mailbox
   resyncs. maild replays ops before its first sync after a start, so a
   server whose UIDs were reset could otherwise see a stale UID erase a

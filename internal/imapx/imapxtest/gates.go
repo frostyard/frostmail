@@ -8,12 +8,13 @@ import (
 	"github.com/emersion/go-imap/v2/imapserver"
 )
 
-// Gates holds one APPEND and one FETCH of a Mem server until a test releases
+// Gates holds one APPEND one MOVE and one FETCH of a Mem server until a test releases
 // them. A test arms a hold just before the command it means to catch, and so
 // interleaves maild's work with a change on the server deterministically.
 type Gates struct {
 	mu         sync.Mutex
 	appendHold *Hold
+	moveHold   *Hold
 	fetchHold  *Hold
 }
 
@@ -48,6 +49,22 @@ func (g *Gates) HoldFetch() *Hold {
 	return g.fetchHold
 }
 
+// HoldMove holds the next MOVE after the server reads it, before executing it.
+func (g *Gates) HoldMove() *Hold {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.moveHold = &Hold{Reached: make(chan struct{}), release: make(chan struct{})}
+	return g.moveHold
+}
+
+func (g *Gates) takeMove() *Hold {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h := g.moveHold
+	g.moveHold = nil
+	return h
+}
+
 func (g *Gates) takeAppend() *Hold {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -62,7 +79,7 @@ func (g *Gates) currentFetch() *Hold {
 	return g.fetchHold
 }
 
-// StartMemFullGated is StartMemFull whose APPENDs and FETCHes can be held
+// StartMemFullGated is StartMemFull whose APPENDs, MOVEs and FETCHes can be held
 // with the returned Gates.
 func StartMemFullGated(t testing.TB) (*Mem, *Gates) {
 	t.Helper()
@@ -99,6 +116,10 @@ func (s *holdSession) Fetch(w *imapserver.FetchWriter, numSet imap.NumSet, optio
 }
 
 func (s *holdSession) Move(w *imapserver.MoveWriter, numSet imap.NumSet, dest string) error {
+	if h := s.gates.takeMove(); h != nil {
+		close(h.Reached)
+		<-h.release
+	}
 	return s.Session.(imapserver.SessionMove).Move(w, numSet, dest)
 }
 

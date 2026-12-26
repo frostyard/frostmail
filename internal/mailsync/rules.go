@@ -88,7 +88,7 @@ func (m *Manager) planRules(ctx context.Context, ids []int64) (map[int64]*rulePl
 // applyPlans carries out plans in tx: read marks and flags, then copies,
 // then each message's move or delete. A move or copy acts only on messages
 // of its mailbox's account. It returns the accounts it queued ops for.
-func (m *Manager) applyPlans(ctx context.Context, tx *store.Tx, plans map[int64]*rulePlan) ([]int64, error) {
+func (m *Manager) applyPlans(ctx context.Context, tx *store.Tx, plans map[int64]*rulePlan, refuse func(int64)) ([]int64, error) {
 	ids := slices.Sorted(maps.Keys(plans))
 	if len(ids) == 0 {
 		return nil, nil
@@ -149,7 +149,7 @@ func (m *Manager) applyPlans(ctx context.Context, tx *store.Tx, plans map[int64]
 	}
 	seen := true
 	if len(read) > 0 {
-		accts, err := m.setFlagsTx(ctx, tx, read, store.FlagChange{Seen: &seen})
+		accts, err := m.setFlagsTx(ctx, tx, read, store.FlagChange{Seen: &seen}, refuse)
 		if err != nil {
 			return nil, err
 		}
@@ -157,28 +157,28 @@ func (m *Manager) applyPlans(ctx context.Context, tx *store.Tx, plans map[int64]
 	}
 	flagged := true
 	for _, color := range slices.Sorted(maps.Keys(byColor)) {
-		accts, err := m.setFlagsTx(ctx, tx, byColor[color], store.FlagChange{Flagged: &flagged, Color: &color})
+		accts, err := m.setFlagsTx(ctx, tx, byColor[color], store.FlagChange{Flagged: &flagged, Color: &color}, refuse)
 		if err != nil {
 			return nil, err
 		}
 		add(accts...)
 	}
 	for _, mb := range slices.Sorted(maps.Keys(copies)) {
-		acct, err := m.copyTx(ctx, tx, copies[mb], mb)
+		acct, err := m.copyTx(ctx, tx, copies[mb], mb, refuse)
 		if err != nil {
 			return nil, err
 		}
 		add(acct)
 	}
 	for _, mb := range slices.Sorted(maps.Keys(moves)) {
-		acct, err := m.moveTx(ctx, tx, moves[mb], 0, mb)
+		acct, err := m.moveTx(ctx, tx, moves[mb], 0, mb, refuse)
 		if err != nil {
 			return nil, err
 		}
 		add(acct)
 	}
 	if len(deletes) > 0 {
-		accts, err := m.deleteTx(ctx, tx, deletes)
+		accts, err := m.deleteTx(ctx, tx, deletes, refuse)
 		if err != nil {
 			return nil, err
 		}
@@ -242,9 +242,9 @@ func (a *actor) runRules(ctx context.Context) {
 	}
 	maps.Copy(plans, blocked)
 	var accounts []int64
-	err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
+	err = a.m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
 		var err error
-		if accounts, err = a.m.applyPlans(ctx, tx, plans); err != nil {
+		if accounts, err = a.m.applyPlans(ctx, tx, plans, refuse); err != nil {
 			return err
 		}
 		return tx.ClearRulesWaiting(ctx, waiting)
@@ -298,9 +298,9 @@ func (m *Manager) ApplyRules(ctx context.Context, ids []int64) (int, error) {
 		return 0, err
 	}
 	var accounts []int64
-	err = m.db.Tx(ctx, func(tx *store.Tx) error {
+	err = m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
 		var err error
-		accounts, err = m.applyPlans(ctx, tx, plans)
+		accounts, err = m.applyPlans(ctx, tx, plans, refuse)
 		return err
 	})
 	if err != nil {

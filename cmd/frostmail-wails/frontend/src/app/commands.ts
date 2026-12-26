@@ -26,6 +26,31 @@ export function selectedSummaries(model: ViewModel | null, ids: number[]) {
   });
 }
 
+/** inTrash reports whether a message, as summarized, is in a Trash mailbox. */
+export function inTrash(row: MessageSummary): boolean {
+  return useMail.getState().mailboxes.some((mb) => mb.role === "trash" && row.mailboxIds.includes(mb.id));
+}
+
+let lastDelete: Promise<void> = Promise.resolve();
+
+/**
+ * deleteMessages moves messages to Trash, or erases the ones the list showed
+ * there. Deleting twice before the list catches up must not erase: deletes
+ * run one at a time, and each leaves out what reached Trash unseen.
+ */
+export function deleteMessages(client: Client, model: ViewModel | null, ids: number[]): Promise<void> {
+  const shown = new Set(selectedSummaries(model, ids).flatMap((row) => (inTrash(row) ? [row.id] : [])));
+  const run = async () => {
+    const now = await client.message.summaries({ ids });
+    const unseen = new Set(now.flatMap((row) => (inTrash(row) && !shown.has(row.id) ? [row.id] : [])));
+    const rest = ids.filter((id) => !unseen.has(id));
+    await undoableMove(client, rest, () => client.message.delete({ ids: rest }));
+  };
+  const result = lastDelete.then(run);
+  lastDelete = result.catch(() => undefined);
+  return result;
+}
+
 /**
  * sourceHolds reports whether a source still lists a message: its mailbox for
  * a mailbox source, an inbox for All Inboxes, and anything else for a source

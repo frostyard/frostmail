@@ -46,7 +46,7 @@ func (m *Manager) ActOnAnnounced(ctx context.Context, id int64, action string) e
 		return fmt.Errorf("notification action %q: %w", action, ErrInvalid)
 	}
 	var accounts []int64
-	err := m.db.Tx(ctx, func(tx *store.Tx) error {
+	err := m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
 		accounts = nil
 		mems, err := tx.Memberships(ctx, []int64{id})
 		if err != nil || len(mems) == 0 {
@@ -66,14 +66,14 @@ func (m *Manager) ActOnAnnounced(ctx context.Context, id int64, action string) e
 			if trash == nil {
 				return nil
 			}
-			accounts, err = m.deleteTx(ctx, tx, []int64{id})
+			accounts, err = m.deleteTx(ctx, tx, []int64{id}, refuse)
 			return err
 		}
 		archive := archiveOf(mailboxes)
 		if archive == nil {
 			return nil
 		}
-		acct, err := m.moveTx(ctx, tx, []int64{id}, 0, archive.ID)
+		acct, err := m.moveTx(ctx, tx, []int64{id}, 0, archive.ID, refuse)
 		if acct != 0 {
 			accounts = []int64{acct}
 		}

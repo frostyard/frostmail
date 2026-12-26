@@ -24,7 +24,18 @@ import { Splitter } from "../ui/Splitter";
 import { activityAvailable, openActivity } from "./activity";
 import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";
-import { archiveMailbox, compose, getMail, moveMessages, toggleFlag, toggleRead, toggleSpam } from "./commands";
+import {
+  archiveMailbox,
+  compose,
+  deleteMessages,
+  getMail,
+  inTrash,
+  moveMessages,
+  selectedSummaries,
+  toggleFlag,
+  toggleRead,
+  toggleSpam,
+} from "./commands";
 import { watchBadge, watchShellCommands } from "./desktop";
 import { watchDraftSelection } from "./draftSelection";
 import { FirstRun, useOpenSettingsOnFirstRun } from "./FirstRun";
@@ -45,7 +56,7 @@ import { openSettings } from "./settings";
 import { type TasksHandle, TasksModule, tasksCommand } from "./TasksModule";
 import { ToDoBarContainer } from "./ToDoBarContainer";
 import { ToolbarContainer, useListQuery } from "./ToolbarContainer";
-import { undo, undoableMove } from "./undo";
+import { undo } from "./undo";
 import { type CalendarData, useCalendar } from "./useCalendar";
 import { type PeopleData, usePeople } from "./usePeople";
 import { type TasksData, useTasks } from "./useTasks";
@@ -369,6 +380,10 @@ function useWindowEvents(
           ),
       );
       if (!command) return;
+      // A held Delete key never goes on to erase what it moved to Trash.
+      const erases =
+        ui.module === "mail" && command === "delete" && selectedSummaries(model, ui.selected).some(inTrash);
+      if (event.repeat && erases) return;
       if (ui.module === "people" && ui.peopleEditing !== null) {
         // Keep native editing, form submission and Tab navigation in the editor.
         if (command !== "undo" && (event.ctrlKey || event.metaKey || event.altKey)) event.preventDefault();
@@ -690,11 +705,9 @@ export function MainWindow() {
   useWindowEvents(handles, model, people, calendar, tasks);
   const onDelete = useCallback(
     (ids: number[]) => {
-      void undoableMove(client, ids, () => client.message.delete({ ids })).catch((err: unknown) =>
-        console.warn("delete", err),
-      );
+      void deleteMessages(client, model, ids).catch((err: unknown) => console.warn("delete", err));
     },
-    [client],
+    [client, model],
   );
   return (
     <div className="flex h-full flex-col">
