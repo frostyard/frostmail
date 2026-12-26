@@ -14,8 +14,7 @@ confirmed, and accepting the moved meeting again tells nobody.
 
 A sender can be forged. maild has a sender check, but
 [ADR-0050](0050-warn-when-the-providers-sender-checks-fail.md) made it
-advisory only: a failure shows a warning and stops automatic loading of remote
-images.
+advisory only: a failure shows a warning.
 
 ## Decision
 

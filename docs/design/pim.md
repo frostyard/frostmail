@@ -741,7 +741,8 @@ Answers:
   the room: the user's answer is not lost.
 - **A5** Undo Send on a reply: the user's answer is not cleared silently, the
   card does not claim the organizer was told, and the same answer again is
-  sent. Today it is sent only if no stored copy holds the answer.
+  sent. Today, without a note, it is sent only if no stored copy holds the
+  answer.
 - **A6** The reply fails, or the server refuses the `put`: as A5, unless the
   organizer was already told; then the same answer is not sent again.
 - **A7** A meeting moved, the server's copy has the new time but still says
