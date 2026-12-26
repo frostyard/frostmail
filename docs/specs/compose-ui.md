@@ -121,12 +121,9 @@ alone.
   empty), "To: " and the recipients (12/16 `--text-secondary`, at most 2
   names then "& N more"), the state line (12/16), and the row's buttons
   (12/16 `--accent`, 12px gaps). In the desktop app the Outbox is a
-  section of the sidebar's source list after Follow Up
-  (frostyard/frostmail#271): a row per message on its way or refused, the
-  subject after a `send` icon, with a spinner while it goes or a warning
-  whose tooltip is the state line; the state line is its spoken name, and
-  its menu holds Try Again and Cancel Sending. Send Later stays under the
-  tree, with its rows' actions.
+  section of the sidebar's source list after Follow Up. Its row actions
+  depend on the send state and on whether the message has a draft. Send
+  Later stays under the tree, with its rows' actions.
 
 ## Behavior
 
@@ -204,8 +201,8 @@ alone.
   closes the window at once and shows the undo toast in the main window;
   a Send Later message (`scheduled`) shows none.
 - Undo, before the delay runs out, cancels the send (`outbox.cancel`) and
-  reopens the draft in its compose window. When the delay runs out the
-  toast leaves.
+  reopens its draft in a compose window, if it has one. When the delay
+  runs out the toast leaves.
 - A message that failed shows in the Outbox with its error (Send Later
   messages show in their own section until they go); Retry queues it
   again and Edit opens its draft. State lines: queued with no attempt
@@ -216,9 +213,14 @@ alone.
   have been sent, and to check Sent before retrying. Its actions are Retry
   send and Dismiss warning, even without a draft. Dismissing leaves any
   draft intact and does not mark the message sent. A queued retry of an
-  unconfirmed submission says it is waiting to check Sent before retrying.
-  Ordinary failed rows offer Retry; rows with a draft offer Edit when
-  failed or waiting for an ordinary queued send.
+  unconfirmed submission says it is waiting to check Sent before retrying
+  and offers Dismiss warning instead of Cancel sending. Ordinary failed
+  rows offer Retry. Rows with a draft offer Edit when failed or waiting
+  for an ordinary queued send. An ordinary queued message without a draft
+  (such as a redirect, invitation answer, or unsubscribe mail) offers
+  Cancel sending in its row, including while waiting to retry after a
+  definite failure. Cancel sending calls `outbox.cancel` and does not
+  open a compose window.
 
 ### Send Later
 

@@ -661,7 +661,7 @@ func (o outbox) Reschedule(ctx context.Context, p *api.OutboxRescheduleParams) (
 	if err != nil {
 		return nil, apiError(err, fmt.Sprintf("draft %d", it.DraftID))
 	}
-	if !it.DraftVersion.IsZero() && !dr.UpdatedAt.Equal(it.DraftVersion) {
+	if it.DraftChanged(dr.UpdatedAt) {
 		return nil, api.Conflict("draft %d changed; cancel the scheduled send before sending the edited draft", dr.ID)
 	}
 	delay, err := o.undoDelay(ctx)

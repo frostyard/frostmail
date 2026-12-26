@@ -114,6 +114,7 @@ export function OutboxSection() {
       now={now}
       onRetry={(id) => void client.outbox.retry({ id }).catch((err: unknown) => console.warn("retry", err))}
       onDismiss={(id) => void client.outbox.dismiss({ id }).catch((err: unknown) => console.warn("dismiss", err))}
+      onCancel={(id) => void undo(client, id).catch((err: unknown) => console.warn("cancel send", err))}
       onEdit={(item) => {
         const open =
           item.state === "queued"

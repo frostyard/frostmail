@@ -82,10 +82,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   attachments) that keeps the Message-ID and adopts the message as its
   server copy, with the tag read from the message's own header (untagged
   when there is none), so the next save replaces it. This lookup still
-  returns the draft after a failed send, and `draft.send` replaces the
-  failed Outbox item with the newly built message. Summary editability is
-  separate: the desktop uses it to avoid offering ordinary editing while
-  a previously built send is queued, sending, or already accepted.
+  returns the draft after a failed send. Sending it again replaces a
+  definitively failed row; a new send of an edited draft keeps the old
+  unconfirmed warning separate. Summary editability is separate: the
+  desktop uses it to avoid offering ordinary editing while a previously
+  built send is queued, sending, or already accepted.
 
 ## Replies and forwards
 
@@ -180,10 +181,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   sender waits at most a minute between looks at the clock: timers stop
   while the computer sleeps, so a scheduled time is checked against the
   wall clock.
-- `outbox.cancel` on a `queued` row deletes it, emits `outbox.changed` with
-  `deleted`, and returns the draft; for a scheduled row this is Edit, and
-  the app reopens the draft. `outbox.retry` queues a `failed` row again,
-  now, with the same message and envelope. `outbox.dismiss` removes an
+- `outbox.cancel` deletes a `queued` row unless an earlier submission may
+  already have gone out. It emits `outbox.changed` with `deleted` and
+  returns the draft, which the app reopens. For mail queued without a draft,
+  Cancel sending stops the send without opening a composer. `outbox.retry`
+  queues a `failed` row again, now, with the same message and envelope. `outbox.dismiss` removes an
   unconfirmed failed row (or one still queued to retry) without submitting
   mail, filing a Sent copy or deleting its draft. It works whether or not
   there is a draft.
@@ -196,10 +198,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   `RCPT TO` each recipient (any refusal aborts the whole message), `DATA`.
 - **Accepted:** one transaction marks the row `accepted`, deletes the draft
   if unchanged and queues its server copy's deletion, counts the recipients for
-  suggestions, and queues the Sent copy as an offline op. The IMAP actor
-  replays it: unless Sent already holds the Message-ID, it APPENDs the
-  message with `\Seen`, then marks the row `sent`. Gmail and Outlook.com
-  file sent mail themselves (the profile's `SavesSent`), so their rows go
+  suggestions, and queues the Sent copy as an offline op. Older outbox
+  rows without a draft version keep drafts edited after the queue time.
+  The IMAP actor replays the op: unless Sent already holds the Message-ID,
+  it APPENDs the message with `\Seen`, then marks the row `sent`. Gmail and
+  Outlook.com file sent mail themselves (the profile's `SavesSent`), so their rows go
   straight to `sent`; without a Sent mailbox, or when
   the server refuses the copy, the row is marked `sent` too (the message did
   go out). After filing the copy, or after SMTP acceptance for a provider that

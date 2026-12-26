@@ -74,11 +74,12 @@ export interface OutboxStatusProps {
   now: Date;
   onRetry: (id: number) => void;
   onDismiss?: (id: number) => void;
+  onCancel?: (id: number) => void;
   onEdit: (item: OutboxItem) => void;
 }
 
 /** OutboxStatus lists the messages that are not yet sent, with their state and what can be done. */
-export function OutboxStatus({ items, now, onRetry, onDismiss, onEdit }: OutboxStatusProps) {
+export function OutboxStatus({ items, now, onRetry, onDismiss, onCancel, onEdit }: OutboxStatusProps) {
   const pending = items.filter((item) => item.state !== "sent" && !isSendLater(item));
   if (pending.length === 0) {
     return null;
@@ -108,6 +109,11 @@ export function OutboxStatus({ items, now, onRetry, onDismiss, onEdit }: OutboxS
                     onClick={() => onDismiss(item.id)}
                   >
                     Dismiss warning
+                  </button>
+                )}
+                {item.state === "queued" && !item.deliveryUnknown && item.draftId === undefined && onCancel && (
+                  <button type="button" className="text-[12px] leading-4 text-accent" onClick={() => onCancel(item.id)}>
+                    Cancel sending
                   </button>
                 )}
                 {item.draftId !== undefined && (item.state === "failed" || !item.deliveryUnknown) && (

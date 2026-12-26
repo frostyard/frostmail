@@ -730,7 +730,7 @@ func (d drafts) Send(ctx context.Context, p *api.DraftSendParams) (*api.OutboxIt
 				return api.Conflict("draft %d is already being sent", dr.ID)
 			}
 			if o.LastError == store.OutboxDeliveryUnknown {
-				if cur.UpdatedAt.Equal(o.DraftVersion) || (o.DraftVersion.IsZero() && !cur.UpdatedAt.After(o.CreatedAt)) {
+				if !o.DraftChanged(cur.UpdatedAt) {
 					return api.Conflict("this draft may have been sent; use Retry send or Dismiss warning in Outbox")
 				}
 				if err := tx.DetachOutboxDraft(ctx, o.ID); err != nil {

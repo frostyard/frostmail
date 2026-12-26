@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "An ordinary queued submission without a draft must have a Cancel sending action in its Outbox row, including after the undo toast has gone. Use Dismiss warning instead when an earlier submission is unconfirmed.",
+  "evidence": "The sidebar regression test renders a draftless redirect waiting to retry after a definite failure. It failed without the cancel action and now checks the outbox.cancel RPC and sidebar removal. Sync coverage checks that an unconfirmed retry cannot be cancelled as though it were unsent.",
+  "promoted_to": "docs/specs/compose-ui.md"
+}

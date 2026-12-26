@@ -41,13 +41,17 @@ it.each([undefined, 5])("offers retry or dismiss independently, even without a d
 it("does not put the failure warning on a queued retry", () => {
   render(
     <OutboxStatus
-      items={[{ ...unknown, state: "queued", draftId: 5 }]}
+      items={[{ ...unknown, state: "queued" }]}
       now={new Date()}
       onRetry={vi.fn()}
+      onDismiss={vi.fn()}
+      onCancel={vi.fn()}
       onEdit={vi.fn()}
     />,
   );
   expect(screen.getByText("Waiting to check Sent before retrying…")).toBeTruthy();
   expect(screen.queryByText(/Retrying in/)).toBeNull();
   expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel sending" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Dismiss warning" })).toBeTruthy();
 });

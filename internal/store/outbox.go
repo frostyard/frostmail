@@ -34,6 +34,15 @@ type OutboxItem struct {
 	UpdatedAt      time.Time
 }
 
+// DraftChanged reports whether the draft has changed since this send was
+// built. Legacy rows without a version use the queue time as a fallback.
+func (o OutboxItem) DraftChanged(updatedAt time.Time) bool {
+	if o.DraftVersion.IsZero() {
+		return updatedAt.After(o.CreatedAt)
+	}
+	return !updatedAt.Equal(o.DraftVersion)
+}
+
 // outboxCols are the outbox columns scanOutbox reads, in order.
 const outboxCols = `id, account_id, draft_id, state, send_at, blob_id, msgid_hdr, from_addr,
 	rcpt_json, subject, to_json, attempts, last_error, scheduled, created_at, updated_at, draft_version, draft_msgid_hdr`

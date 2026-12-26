@@ -354,7 +354,7 @@ func finishDraft(ctx context.Context, tx *store.Tx, it store.OutboxItem) error {
 	if err != nil {
 		return err
 	}
-	if !it.DraftVersion.IsZero() && !d.UpdatedAt.Equal(it.DraftVersion) {
+	if it.DraftChanged(d.UpdatedAt) {
 		return tx.DetachOutboxDraft(ctx, it.ID)
 	}
 	if _, err := tx.DeleteDraft(ctx, it.DraftID); err != nil {

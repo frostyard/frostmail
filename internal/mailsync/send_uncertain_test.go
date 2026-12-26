@@ -12,8 +12,10 @@ import (
 	"github.com/emersion/go-smtp"
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
+	"github.com/frostyard/frostmail/internal/itip"
 	"github.com/frostyard/frostmail/internal/rpctest"
 	"github.com/frostyard/frostmail/internal/smtpx/smtpxtest"
+	"github.com/frostyard/frostmail/internal/store"
 )
 
 func newUncertainHarness(t *testing.T, kind api.AccountKind) *sendHarness {
@@ -210,24 +212,37 @@ func TestEditedSendDoesNotMatchOldSentCopy(t *testing.T) {
 }
 
 func TestRetryFindsLateSentCopyAndKeepsNewerDraft(t *testing.T) {
-	h := newUncertainHarness(t, api.AccountKindGmail)
-	h.smtp.LoseNextDataReply(nil)
-	d := h.draft("Late copy", []api.Address{bob}, nil, nil)
-	item := h.sendDraft(d)
-	h.checkUnconfirmed(item.ID, d.ID, 1)
-	h.fileSent(h.smtp.Messages()[0].Data)
-	want := h.edit(d)
-	h.retry(item.ID)
-	h.waitOutbox(item.ID, api.OutboxStateSent)
-	if n := len(h.smtp.Messages()); n != 1 {
-		t.Errorf("SMTP accepted %d messages, want one (Sent copy arrived before retry)", n)
+	for _, mode := range []string{"versioned", "legacy"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newUncertainHarness(t, api.AccountKindGmail)
+			h.smtp.LoseNextDataReply(nil)
+			d := h.draft("Late copy", []api.Address{bob}, nil, nil)
+			item := h.sendDraft(d)
+			h.checkUnconfirmed(item.ID, d.ID, 1)
+			if mode == "legacy" {
+				// Simulate a row queued before draft versions were recorded.
+				if err := h.srv.DB.Tx(t.Context(), func(tx *store.Tx) error {
+					_, err := tx.ExecContext(t.Context(), `UPDATE outbox SET draft_version = NULL WHERE id = ?`, item.ID)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h.fileSent(h.smtp.Messages()[0].Data)
+			want := h.edit(d)
+			h.retry(item.ID)
+			h.waitOutbox(item.ID, api.OutboxStateSent)
+			if n := len(h.smtp.Messages()); n != 1 {
+				t.Errorf("SMTP accepted %d messages, want one (Sent copy arrived before retry)", n)
+			}
+			draft, err := h.c.Draft().Get(t.Context(), &api.DraftGetParams{ID: d.ID})
+			if err != nil || draft.Content.HTML != want.HTML {
+				t.Fatalf("newer draft = %+v, %v", draft, err)
+			}
+			// It is a usable draft again, not pinned to the sent outbox row.
+			h.sendDraft(*draft)
+		})
 	}
-	draft, err := h.c.Draft().Get(t.Context(), &api.DraftGetParams{ID: d.ID})
-	if err != nil || draft.Content.HTML != want.HTML {
-		t.Fatalf("newer draft = %+v, %v", draft, err)
-	}
-	// It is a usable draft again, not pinned to the sent outbox row.
-	h.sendDraft(*draft)
 }
 
 func (h *sendHarness) waitTerminal(id int64) {
@@ -299,9 +314,14 @@ func TestMaildRestartRecoversInterruptedSubmission(t *testing.T) {
 
 func newListSendHarness(t *testing.T) (*sendHarness, int64) {
 	t.Helper()
-	mem := imapxtest.StartMemFull(t)
 	raw := "From: List <list@x.test>\r\nTo: ann@x.test\r\nSubject: Newsletter\r\n" +
 		"Message-ID: <source@x.test>\r\nList-Id: <list.x.test>\r\nList-Unsubscribe: <mailto:leave@x.test>\r\n\r\nNews.\r\n"
+	return newMessageSendHarness(t, raw)
+}
+
+func newMessageSendHarness(t *testing.T, raw string) (*sendHarness, int64) {
+	t.Helper()
+	mem := imapxtest.StartMemFull(t)
 	if _, err := mem.User.Append("INBOX", strings.NewReader(raw), &imap.AppendOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -311,6 +331,7 @@ func newListSendHarness(t *testing.T) (*sendHarness, int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer h.c.View().Close(t.Context(), &api.ViewCloseParams{ID: v.ID})
 	rows, err := h.c.View().Range(t.Context(), &api.ViewRangeParams{ID: v.ID, Start: 0, End: v.Count})
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("inbox = %+v, %v", rows, err)
@@ -376,6 +397,9 @@ func TestDismissUnconfirmedMessagesWithoutDraft(t *testing.T) {
 					t.Fatal(err)
 				}
 				h.retry(id)
+				if _, err := h.c.Outbox().Cancel(ctx, &api.OutboxCancelParams{ID: id}); !isCode(err, api.CodeConflict) {
+					t.Fatalf("cancel of queued unconfirmed retry = %v, want conflict", err)
+				}
 				wantState = api.OutboxStateQueued
 			}
 			if err := h.c.Outbox().Dismiss(ctx, &api.OutboxDismissParams{ID: id}); err != nil {
@@ -392,5 +416,44 @@ func TestDismissUnconfirmedMessagesWithoutDraft(t *testing.T) {
 				t.Errorf("dismissal submitted another message or filed a Sent copy (SMTP accepted %d)", n)
 			}
 		})
+	}
+}
+
+func TestDismissUnconfirmedInvitationAnswer(t *testing.T) {
+	raw := "From: Bob <bob@x.test>\r\nTo: ann@x.test\r\nSubject: Invitation\r\n" +
+		"Message-ID: <invite@x.test>\r\nMIME-Version: 1.0\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n" +
+		strings.Join([]string{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Frostmail//Test//EN", "METHOD:REQUEST",
+			"BEGIN:VEVENT", "UID:review@x.test", "DTSTAMP:20261226T120000Z", "DTSTART:20270102T130000Z",
+			"DTEND:20270102T140000Z", "SUMMARY:Review", "ORGANIZER:mailto:bob@x.test",
+			"ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:ann@x.test", "END:VEVENT", "END:VCALENDAR", ""}, "\r\n")
+	h, id := newMessageSendHarness(t, raw)
+	ctx := t.Context()
+	h.smtp.LoseNextDataReply(nil)
+	if _, err := h.c.Calendar().Respond(ctx, &api.CalendarRespondParams{MessageID: &id, Answer: api.PartStatDeclined}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := h.c.Outbox().List(ctx, &api.OutboxListParams{})
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("outbox = %+v, %v; want one invitation reply", rows, err)
+	}
+	replyID := rows[0].ID
+	h.waitOutbox(replyID, api.OutboxStateFailed)
+	rows, err = h.c.Outbox().List(ctx, &api.OutboxListParams{})
+	if err != nil || len(rows) != 1 || rows[0].DraftID != nil || rows[0].DeliveryUnknown == nil || !*rows[0].DeliveryUnknown {
+		t.Fatalf("outbox = %+v, %v; want a draftless warning", rows, err)
+	}
+	if err := h.c.Outbox().Dismiss(ctx, &api.OutboxDismissParams{ID: replyID}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err = h.c.Outbox().List(ctx, &api.OutboxListParams{}); err != nil || len(rows) != 0 {
+		t.Errorf("outbox after dismissal = %+v, %v; want empty", rows, err)
+	}
+	msgs := h.smtp.Messages()
+	if len(msgs) != 1 || !slices.Equal(msgs[0].To, []string{bob.Address}) || len(h.serverMessages("Sent")) != 0 {
+		t.Fatalf("want one invitation reply and no Sent copy; SMTP accepted %+v", msgs)
+	}
+	cal, err := itip.FromMessage(msgs[0].Data)
+	if err != nil || !bytes.Contains(cal, []byte("METHOD:REPLY")) || !bytes.Contains(cal, []byte("PARTSTAT=DECLINED")) {
+		t.Errorf("SMTP sent an invalid invitation reply: %s, %v", cal, err)
 	}
 }
