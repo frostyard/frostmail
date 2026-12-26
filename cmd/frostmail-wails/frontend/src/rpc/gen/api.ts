@@ -2219,6 +2219,8 @@ export interface OutboxItem {
   attempts: number;
   /** The last error, when there was one. */
   error?: string;
+  /** The last submission may have gone out. Retrying can send another copy. */
+  deliveryUnknown?: boolean;
 }
 
 /** Params of outbox.list. */

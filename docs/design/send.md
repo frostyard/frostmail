@@ -200,27 +200,26 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   On Gmail this is the normal label sync through All Mail, not an extra copy.
   A sync error retries through normal IMAP recovery; it neither fails the
   send nor queues the message again.
-- **Errors:** an unreachable server or broken connection retries after a
-  minute (so queued mail goes out soon after the server returns); a 4xx
-  reply retries after 1, 2, 5 and 15 minutes by attempt, then hourly;
-  `last_error` is set either way. A 5xx reply, a rejected login or a
-  message over the server's `SIZE` marks the row `failed` and keeps the
-  draft, for the app to show with Retry and Edit.
+- **Definite failures:** an unreachable server or a broken connection before
+  the DATA terminator is attempted retries after a minute; an explicit 4xx
+  reply retries after 1, 2, 5 and 15 minutes by attempt, then hourly.
+  `last_error` is set either way. A 5xx reply, a rejected login or a message
+  over the server's `SIZE` marks the row `failed` and keeps the draft for
+  Retry and Edit.
+- **Unconfirmed submission:** if maild tries to finish DATA but gets no
+  conclusive reply, it checks Sent on a read-only IMAP connection. This
+  also handles `sending` claims left by a crash or account restart. A copy
+  with the exact Message-ID settles the outbox row as `sent`, without a
+  new submission or Sent copy. Outlook.com can rewrite the Message-ID;
+  its original is checked in `X-Microsoft-Original-Message-ID` (the
+  profile's `OriginalMessageID`). Replies thread on Outlook's Message-ID.
+  If no copy is found or Sent cannot be checked, the row is `failed` with
+  `deliveryUnknown`; the draft is kept, and the user is warned to check
+  Sent before choosing Retry. There is no automatic resend. The Sent copy
+  can arrive late or never be filed, so its absence cannot prove rejection.
 - **After a crash or restart:** `accepted` rows need nothing, since their
-  Sent copy is a durable op. Rows left in `sending` (found at startup, or
-  stopped mid-send by an account restart) are settled after the account's
-  next full pass has synced Sent: found there by Message-ID, they are
-  accepted without a new copy; otherwise they are queued again at once.
-  Outlook.com gives what it sends a Message-ID of its own and keeps the
-  client's in `X-Microsoft-Original-Message-ID` (the profile's
-  `OriginalMessageID`). There, a row the store does not find is looked for
-  in Sent on the server by that header (`UID SEARCH HEADER`) before it is
-  queued again. Replies thread on Outlook's Message-ID, which its Sent copy
-  carries. SMTP and SQLite cannot commit together: if the server accepts
-  before maild's acceptance commit is on disk (including when the DATA
-  reply is lost), recovery can send twice on servers that do not file sent
-  mail themselves. Restoring an older VM snapshot also discards even synced
-  commits; the outbox cannot undo a send the server already accepted.
+  Sent copy is a durable op. Restoring an older VM snapshot can discard
+  even synced commits; the outbox cannot undo a send the server accepted.
 
 ## Attachments
 

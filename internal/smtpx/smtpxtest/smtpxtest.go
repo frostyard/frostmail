@@ -1,5 +1,6 @@
 // Package smtpxtest runs an in-process SMTP submission server for tests of
-// sending: it records accepted messages and can refuse or hold them.
+// sending: it records accepted messages and can refuse or hold them, or
+// drop the connection before replying to DATA.
 package smtpxtest
 
 import (
@@ -35,12 +36,13 @@ type Server struct {
 	// accepts (offered next to PLAIN).
 	Token string
 
-	mu      sync.Mutex
-	changed chan struct{} // closed and replaced whenever state changes
-	msgs    []Message
-	rcpt    []error // replies for the next RCPT commands
-	hold    *hold
-	held    int
+	mu        sync.Mutex
+	changed   chan struct{} // closed and replaced whenever state changes
+	msgs      []Message
+	rcpt      []error // replies for the next RCPT commands
+	hold      *hold
+	held      int
+	loseReply func(Message)
 }
 
 // hold makes DATA wait until done is closed; accept is set before.
@@ -153,6 +155,18 @@ func (s *Server) Hold() (release func(accept bool)) {
 	}
 }
 
+// LoseNextDataReply accepts the next message, calls afterAccept (for example
+// to file the provider's Sent copy), then closes the connection before the
+// client gets a reply. A nil callback just drops the reply.
+func (s *Server) LoseNextDataReply(afterAccept func(Message)) {
+	if afterAccept == nil {
+		afterAccept = func(Message) {}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.loseReply = afterAccept
+}
+
 // WaitHeld waits until n messages are held in DATA.
 func (s *Server) WaitHeld(t testing.TB, n int, timeout time.Duration) {
 	t.Helper()
@@ -162,10 +176,11 @@ func (s *Server) WaitHeld(t testing.TB, n int, timeout time.Duration) {
 func (s *Server) notify() { close(s.changed); s.changed = make(chan struct{}) }
 
 // NewSession implements smtp.Backend.
-func (s *Server) NewSession(*smtp.Conn) (smtp.Session, error) { return &session{s: s}, nil }
+func (s *Server) NewSession(c *smtp.Conn) (smtp.Session, error) { return &session{s: s, conn: c}, nil }
 
 type session struct {
 	s    *Server
+	conn *smtp.Conn
 	from string
 	to   []string
 }
@@ -220,9 +235,16 @@ func (ss *session) Data(r io.Reader) error {
 		}
 	}
 	ss.s.mu.Lock()
-	defer ss.s.mu.Unlock()
-	ss.s.msgs = append(ss.s.msgs, Message{From: ss.from, To: slices.Clone(ss.to), Data: data})
+	msg := Message{From: ss.from, To: slices.Clone(ss.to), Data: data}
+	ss.s.msgs = append(ss.s.msgs, msg)
+	loseReply := ss.s.loseReply
+	ss.s.loseReply = nil
 	ss.s.notify()
+	ss.s.mu.Unlock()
+	if loseReply != nil {
+		loseReply(msg)
+		_ = ss.conn.Close()
+	}
 	return nil
 }
 

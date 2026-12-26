@@ -8,7 +8,7 @@ enums:
       - {name: sending, doc: "Being handed to the SMTP server."}
       - {name: accepted, doc: "The SMTP server took it; the Sent copy is being saved."}
       - {name: sent, doc: "Done."}
-      - {name: failed, doc: "The server refused it; the draft is kept."}
+      - {name: failed, doc: "Not retried automatically; the draft is kept."}
 types:
   - name: OutboxItem
     doc: One message on its way out.
@@ -23,6 +23,7 @@ types:
       - {name: scheduled, type: bool, doc: "Send Later: queued for a chosen time rather than in its undo window."}
       - {name: attempts, type: int}
       - {name: error, type: string, optional: true, doc: "The last error, when there was one."}
+      - {name: deliveryUnknown, type: bool, optional: true, doc: "The last submission may have gone out. Retrying can send another copy."}
 methods:
   - name: list
     doc: Messages not yet sent, oldest first.

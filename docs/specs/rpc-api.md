@@ -2115,6 +2115,7 @@ One message on its way out.
 | `scheduled` | `bool` | Send Later: queued for a chosen time rather than in its undo window. |
 | `attempts` | `int` |  |
 | `error` | `string` (optional) | The last error, when there was one. |
+| `deliveryUnknown` | `bool` (optional) | The last submission may have gone out. Retrying can send another copy. |
 
 ### Enum `OutboxState`
 
@@ -2126,7 +2127,7 @@ Where a message is on its way out.
 | `sending` | Being handed to the SMTP server. |
 | `accepted` | The SMTP server took it; the Sent copy is being saved. |
 | `sent` | Done. |
-| `failed` | The server refused it; the draft is kept. |
+| `failed` | Not retried automatically; the draft is kept. |
 
 ## people
 

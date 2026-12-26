@@ -12,6 +12,7 @@ import (
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/activity"
+	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/providers"
 	"github.com/frostyard/frostmail/internal/smtpx"
 	"github.com/frostyard/frostmail/internal/store"
@@ -22,7 +23,7 @@ import (
 // server accepted is marked accepted, its draft deleted and its Sent copy
 // queued as an offline op, all in one transaction; the IMAP actor writes
 // the copy and marks it sent. Rows left in sending by a stopped sender are
-// settled by the next IMAP pass, which looks for them in Sent.
+// checked against Sent before the next sender submits mail.
 
 // The op kinds pending_ops allows for these (migration 0001).
 const (
@@ -69,7 +70,7 @@ func (m *Manager) DraftsChanged(accountID int64) {
 }
 
 // addInterrupted records outbox rows left in sending, for the account's
-// next IMAP pass to settle.
+// next sender to check.
 func (m *Manager) addInterrupted(accountID int64, ids ...int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -99,6 +100,9 @@ func (m *Manager) collectInterrupted(ctx context.Context) error {
 // sendLoop sends the account's due messages until ctx ends, waking when a
 // message is queued and when the next one falls due.
 func (a *actor) sendLoop(ctx context.Context) {
+	if err := a.settleInterrupted(ctx); err != nil && ctx.Err() == nil {
+		a.m.log.Warn("recover outbox", "account", a.acct.ID, "err", err)
+	}
 	if a.acct.ReadOnly {
 		<-ctx.Done() // nothing is sent; making the account writable restarts the actor
 		return
@@ -173,18 +177,11 @@ func (a *actor) sendOne(ctx context.Context, it store.OutboxItem) error {
 	switch {
 	case sendErr == nil:
 		return recordErr // a storage error is not an SMTP refusal
-	case ctx.Err() != nil:
-		// Stopped mid-send: whether the server took it is unknown.
-		a.m.addInterrupted(a.acct.ID, it.ID)
-		return nil
+	case errors.Is(sendErr, smtpx.ErrDeliveryUnknown):
+		return a.settleUnconfirmed(ctx, it, sendErr)
 	case smtpx.Permanent(sendErr) || errors.Is(sendErr, errUnsendable):
 		a.record(activity.SendFailed(a.acct.ID, sendErr, false))
-		return a.m.db.Tx(wctx, func(tx *store.Tx) error {
-			if err := tx.FailOutbox(wctx, it.ID, sendErr.Error()); err != nil {
-				return err
-			}
-			return emitOutbox(wctx, tx, it, api.OutboxStateFailed)
-		})
+		return a.failSend(wctx, it, sendErr.Error())
 	default:
 		a.record(activity.SendFailed(a.acct.ID, sendErr, true))
 		next := time.Now().Add(retryDelay(sendErr, it.Attempts+1, a.m.cfg.SendRetry))
@@ -337,23 +334,10 @@ func emitOutbox(ctx context.Context, tx *store.Tx, it store.OutboxItem, state ap
 	return tx.Emit(ctx, api.OutboxChanged{ID: it.ID, AccountID: it.AccountID, State: state})
 }
 
-// settleInterrupted decides the rows a stopped sender left in sending, once
-// a full pass has brought Sent up to date: a message found there was
-// accepted; any other is queued again at once. Where the server files its
-// copy under a Message-ID of its own (Quirks.OriginalMessageID), Sent is
-// searched on cmd for the header that keeps the message's.
-func (a *actor) settleInterrupted(ctx context.Context, cmd conn) error {
+// settleInterrupted checks only claims left by a stopped sender, not the
+// current sender's in-flight SMTP attempts.
+func (a *actor) settleInterrupted(ctx context.Context) error {
 	ids := a.m.takeInterrupted(a.acct.ID)
-	if len(ids) == 0 {
-		return nil
-	}
-	sent, err := a.m.db.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleSent)
-	hasSent := err == nil
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		a.m.addInterrupted(a.acct.ID, ids...)
-		return err
-	}
-	requeued := false
 	for i, id := range ids {
 		it, err := a.m.db.GetOutbox(ctx, id)
 		if errors.Is(err, store.ErrNotFound) {
@@ -363,55 +347,116 @@ func (a *actor) settleInterrupted(ctx context.Context, cmd conn) error {
 			a.m.addInterrupted(a.acct.ID, ids[i:]...)
 			return err
 		}
-		if it.State != "sending" {
-			continue
-		}
-		found := false
-		if hasSent {
-			if found, err = a.m.db.HasMessageIn(ctx, sent.ID, it.MessageID); err == nil && !found {
-				found, err = a.filedUnderItsOwnID(ctx, cmd, sent, it.MessageID)
-			}
-			if err != nil {
-				a.m.addInterrupted(a.acct.ID, ids[i:]...)
+		if it.State == "sending" {
+			if err := a.settleUnconfirmed(ctx, it, smtpx.ErrDeliveryUnknown); err != nil {
+				a.m.addInterrupted(a.acct.ID, ids[i+1:]...)
 				return err
 			}
 		}
-		if found {
-			if err := a.accepted(ctx, it, false); err != nil {
-				return err
-			}
-			continue
-		}
-		err = a.m.db.Tx(ctx, func(tx *store.Tx) error {
-			if err := tx.RetryOutboxLater(ctx, it.ID, time.Now(), "interrupted before the server answered"); err != nil {
-				return err
-			}
-			return emitOutbox(ctx, tx, it, api.OutboxStateQueued)
-		})
-		if err != nil {
-			return err
-		}
-		requeued = true
-	}
-	if requeued {
-		a.m.OutboxChanged(a.acct.ID)
 	}
 	return nil
 }
 
-// filedUnderItsOwnID reports whether the server's Sent holds a copy of
-// message msgid filed under a Message-ID of the server's, by the header the
-// profile names; false where the server keeps the Message-ID.
-func (a *actor) filedUnderItsOwnID(ctx context.Context, cmd conn, sent store.Mailbox, msgid string) (bool, error) {
-	field := providers.ForKind(a.acct.Kind).Quirks.OriginalMessageID
-	if field == "" {
-		return false, nil
+// settleUnconfirmed accepts a matching Sent copy as evidence of submission.
+// No match, a missing mailbox and a failed lookup are all inconclusive.
+func (a *actor) settleUnconfirmed(ctx context.Context, it store.OutboxItem, sendErr error) error {
+	found, err := a.findInSent(ctx, it)
+	wctx := context.WithoutCancel(ctx)
+	switch {
+	case found:
+		if err = a.accepted(wctx, it, false); err == nil {
+			a.requestSentRefresh()
+			return nil
+		}
+	case ctx.Err() == nil:
+		if err != nil {
+			a.m.log.Warn("check Sent after unconfirmed send", "account", a.acct.ID, "outbox", it.ID, "err", err)
+		}
+		a.record(activity.SendFailed(a.acct.ID, sendErr, false))
+		if err = a.failSend(wctx, it, store.OutboxDeliveryUnknown); err == nil {
+			return nil
+		}
 	}
-	if _, err := cmd.Select(ctx, sent.Path); err != nil {
+	// A shutdown or failed store write leaves the durable sending claim
+	// in place, so the next sender checks it instead of submitting it.
+	a.m.addInterrupted(a.acct.ID, it.ID)
+	return err
+}
+
+func (a *actor) failSend(ctx context.Context, it store.OutboxItem, reason string) error {
+	return a.m.db.TxDurable(ctx, func(tx *store.Tx) error {
+		if err := tx.FailOutbox(ctx, it.ID, reason); err != nil {
+			return err
+		}
+		return emitOutbox(ctx, tx, it, api.OutboxStateFailed)
+	})
+}
+
+// findInSent uses a bounded, read-only IMAP session. This checks the server
+// even if the regular sync is offline or has not imported the copy yet.
+func (a *actor) findInSent(ctx context.Context, it store.OutboxItem) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	secret, isOAuth, err := a.credential(ctx)
+	if err != nil {
 		return false, err
 	}
-	uids, err := cmd.SearchHeader(ctx, field, msgid)
-	return len(uids) > 0, err
+	opts := a.dialOptions(secret, isOAuth)
+	opts.ReadOnly = true
+	cmd, err := imapx.Open(ctx, opts)
+	if errors.Is(err, imapx.ErrAuth) && isOAuth {
+		if opts.Password, err = a.refreshed(ctx); err == nil {
+			cmd, err = imapx.Open(ctx, opts)
+		}
+	}
+	if err != nil {
+		return false, err
+	}
+	defer cmd.Close()
+
+	path, err := a.sentPath(ctx, cmd)
+	if err != nil || path == "" {
+		return false, err
+	}
+	if _, err := cmd.Select(ctx, path); err != nil {
+		return false, err
+	}
+	fields := []string{"Message-ID"}
+	if field := providers.ForKind(a.acct.Kind).Quirks.OriginalMessageID; field != "" {
+		fields = append(fields, field)
+	}
+	if it.DraftID == 0 {
+		fields = append(fields, "Resent-Message-ID") // redirects keep the source's Message-ID
+	}
+	for _, field := range fields {
+		found, err := cmd.HasHeaderMessageID(ctx, field, it.MessageID)
+		if found || err != nil {
+			return found, err
+		}
+	}
+	return false, nil
+}
+
+func (a *actor) sentPath(ctx context.Context, cmd *imapx.Session) (string, error) {
+	// Prefer the stored role (it may be set by the user). Before the first
+	// sync, resolve the role from the server's mailbox list instead.
+	sent, err := a.m.db.MailboxByRole(ctx, a.acct.ID, api.MailboxRoleSent)
+	if err == nil {
+		return sent.Path, nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	mailboxes, err := cmd.List(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, mb := range mailboxes {
+		if mb.Role == api.MailboxRoleSent && mb.Selectable {
+			return mb.Path, nil
+		}
+	}
+	return "", nil
 }
 
 // replayAppendSent writes a sent message's copy into Sent, unless a copy

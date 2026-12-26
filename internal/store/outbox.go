@@ -8,6 +8,10 @@ import (
 	"time"
 )
 
+// OutboxDeliveryUnknown is the stored failure reason for a submission
+// whose acceptance could not be confirmed.
+const OutboxDeliveryUnknown = "delivery outcome unknown"
+
 // OutboxItem is a message on its way out (docs/design/send.md, Outbox).
 type OutboxItem struct {
 	ID         int64
@@ -134,7 +138,7 @@ func (t *Tx) RetryOutboxLater(ctx context.Context, id int64, sendAt time.Time, r
 		FormatTime(sendAt), reason, FormatTime(t.Now()), id)
 }
 
-// FailOutbox marks a message the server refused, incrementing attempts
+// FailOutbox parks a refused or unconfirmed send, incrementing attempts
 // and recording reason, only if it is sending. A missing message is an
 // error wrapping ErrNotFound; a message in another state, one wrapping
 // ErrConflict.

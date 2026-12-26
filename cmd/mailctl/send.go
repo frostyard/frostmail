@@ -90,14 +90,24 @@ func newDraft(ctx context.Context, c *api.Client, account int64, to, cc, bcc []a
 func failedError(ctx context.Context, c *api.Client, id int64) error {
 	items, err := c.Outbox().List(ctx, &api.OutboxListParams{})
 	if err != nil {
-		return fmt.Errorf("message %d not sent: %w", id, err)
+		return fmt.Errorf("cannot check delivery status of message %d: %w", id, err)
 	}
 	for _, it := range items {
-		if it.ID == id && it.Error != nil {
+		if it.ID != id {
+			continue
+		}
+		if it.DeliveryUnknown != nil && *it.DeliveryUnknown {
+			if it.Error != nil {
+				return fmt.Errorf("message %d: %s", id, *it.Error)
+			}
+			return fmt.Errorf("message %d may have been sent; check Sent before retrying", id)
+		}
+		if it.Error != nil {
 			return fmt.Errorf("message %d not sent: %s", id, *it.Error)
 		}
+		return fmt.Errorf("message %d not sent", id)
 	}
-	return fmt.Errorf("message %d not sent", id)
+	return fmt.Errorf("cannot check delivery status of message %d", id)
 }
 
 // waitForSend reads events until the outbox message reaches a final

@@ -52,6 +52,9 @@ function stateLine(item: OutboxItem, now: Date): string {
     return "Saving to Sent…";
   }
   if (item.state === "failed") {
+    if (item.deliveryUnknown) {
+      return item.error || "This message may have been sent. Check Sent before retrying.";
+    }
     return item.error ? `Not sent: ${item.error}` : "Not sent";
   }
   if (item.attempts === 0) {

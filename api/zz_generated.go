@@ -3847,7 +3847,7 @@ const (
 	OutboxStateAccepted OutboxState = "accepted"
 	// Done.
 	OutboxStateSent OutboxState = "sent"
-	// The server refused it; the draft is kept.
+	// Not retried automatically; the draft is kept.
 	OutboxStateFailed OutboxState = "failed"
 )
 
@@ -3876,6 +3876,8 @@ type OutboxItem struct {
 	Attempts  int64 `json:"attempts"`
 	// The last error, when there was one.
 	Error *string `json:"error,omitzero"`
+	// The last submission may have gone out. Retrying can send another copy.
+	DeliveryUnknown *bool `json:"deliveryUnknown,omitzero"`
 }
 
 // OutboxListParams holds the params of outbox.list.

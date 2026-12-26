@@ -44,6 +44,11 @@ func newSendHarness(t *testing.T, undo time.Duration) *sendHarness {
 // with a held APPEND.
 func newSendHarnessMem(t *testing.T, undo time.Duration, mem *imapxtest.Mem) *sendHarness {
 	t.Helper()
+	return newSendHarnessKind(t, undo, mem, api.AccountKindIMAP)
+}
+
+func newSendHarnessKind(t *testing.T, undo time.Duration, mem *imapxtest.Mem, kind api.AccountKind) *sendHarness {
+	t.Helper()
 	sm := smtpxtest.Start(t, imapxtest.Password)
 	cfg := testConfig
 	cfg.DraftQuiet = 20 * time.Millisecond
@@ -60,7 +65,7 @@ func newSendHarnessMem(t *testing.T, undo time.Duration, mem *imapxtest.Mem) *se
 	}
 	o := mem.DialOptions()
 	a, err := c.Account().Create(ctx, &api.AccountCreateParams{
-		Kind: api.AccountKindIMAP, Email: "ann@x.test", DisplayName: "Ann Example", Auth: api.AuthKindPassword,
+		Kind: kind, Email: "ann@x.test", DisplayName: "Ann Example", Auth: api.AuthKindPassword,
 		IMAP: &api.ServerConfig{Host: o.Host, Port: int64(o.Port), TLS: o.TLS, Username: o.Username},
 		SMTP: sm.Config(imapxtest.Username),
 	})
@@ -474,10 +479,11 @@ func TestUntouchedDraftHasNoServerCopy(t *testing.T) {
 	}
 }
 
-func TestInterruptedSendIsSentOnce(t *testing.T) {
+func TestInterruptedSendWithoutSentCopyWaitsForUser(t *testing.T) {
 	h := newSendHarness(t, 0)
 	ctx := t.Context()
 	release := h.smtp.Hold()
+	t.Cleanup(func() { release(false) })
 	d := h.draft("Once", []api.Address{bob}, nil, nil)
 	item, err := h.c.Draft().Send(ctx, &api.DraftSendParams{ID: d.ID})
 	if err != nil {
@@ -489,6 +495,10 @@ func TestInterruptedSendIsSentOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	release(false)
+	h.checkUnconfirmed(item.ID, d.ID, 0)
+	if err := h.c.Outbox().Retry(ctx, &api.OutboxRetryParams{ID: item.ID}); err != nil {
+		t.Fatal(err)
+	}
 	h.waitOutbox(item.ID, api.OutboxStateSent)
 	if n := len(h.smtp.Messages()); n != 1 {
 		t.Fatalf("SMTP server got %d messages, want 1", n)

@@ -211,8 +211,10 @@ alone.
   again and Edit opens its draft. State lines: queued with no attempt
   "Waiting to send"; queued after a failed attempt "Retrying in N min: " and
   the error (N at least 1, rounded up); sending "Sending…"; accepted
-  "Saving to Sent…"; failed "Not sent: " and the error, in `--flag-1`.
-  Queued messages offer Edit; failed ones offer Retry and Edit.
+  "Saving to Sent…"; failed "Not sent: " and the error, in `--flag-1`. A
+  failed row with `deliveryUnknown` instead warns that the message may
+  have been sent, and to check Sent before retrying. Queued messages
+  offer Edit; failed ones offer Retry and Edit.
 
 ### Send Later
 

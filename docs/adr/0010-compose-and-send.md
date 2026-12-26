@@ -35,12 +35,16 @@ the socket is a poor carrier for that.
   sends due rows over SMTP (go-smtp: implicit TLS or STARTTLS, AUTH PLAIN;
   XOAUTH2 in M4), then appends the message to Sent unless the provider saves
   sent mail itself. States: queued → sending → accepted → sent, or failed
-  (permanent SMTP errors) with transient errors retried with backoff.
-- **No duplicate sends after a crash.** A row is marked `accepted` in the same
-  moment the SMTP server accepts the message, before the Sent copy. On
-  startup, `accepted` rows only finish their Sent copy. Rows left in
-  `sending` are first looked up in Sent by Message-ID; only if absent are
-  they sent again.
+  (permanent SMTP errors or an unconfirmed outcome) with definite transient
+  failures retried with backoff.
+- **Do not resend after an uncertain DATA outcome.** A row is marked
+  `accepted` as soon as the final SMTP reply confirms acceptance, before
+  the Sent copy. On startup, `accepted` rows only finish their Sent copy.
+  If the final DATA reply is lost, or an interrupted attempt leaves a row
+  in `sending`, look for the message in Sent. A match settles the row as
+  `sent` without another submission or copy. No match (or Sent cannot be
+  checked) does not prove non-delivery. Keep the draft and show the unknown
+  outcome in the outbox, where the user can choose whether to retry.
 - **Attachments travel as file paths.** The app hands maild a local path
   (`draft.attach`); maild copies the file into its blob store at once, so later
   edits to the file do not change the draft. Forwarding attaches the source
@@ -75,8 +79,8 @@ the socket is a poor carrier for that.
   parity target, and the delay costs nothing.
 - **Recording sent Message-IDs only locally to prevent duplicates:** a crash
   between SMTP acceptance and the local write still resends; checking Sent
-  and the `accepted` state close that gap except for a crash during the SMTP
-  transaction itself.
+  and withholding automatic retries when the outcome is unknown avoid
+  repeating the submission at the cost of requiring a user decision.
 - **A compose sheet inside the main window:** Mail.app composes in separate
   windows, and several drafts at once is common.
 

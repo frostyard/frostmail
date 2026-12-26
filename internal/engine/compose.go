@@ -1097,9 +1097,11 @@ func toAPIOutbox(o store.OutboxItem) api.OutboxItem {
 		at := o.SendAt
 		out.SendAt = &at
 	}
-	if o.LastError != "" {
-		e := o.LastError
-		out.Error = &e
+	if o.LastError == store.OutboxDeliveryUnknown {
+		out.DeliveryUnknown = new(true)
+		out.Error = new("This message may have been sent. Check Sent before retrying; retrying can send another copy.")
+	} else if o.LastError != "" {
+		out.Error = &o.LastError
 	}
 	return out
 }
