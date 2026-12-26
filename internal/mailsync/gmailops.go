@@ -61,7 +61,9 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 			}
 		}
 		if from != 0 && !have[from] {
-			refuse(acct)
+			if !have[to] { // else a repeated move: it is there already
+				refuse(acct)
+			}
 			continue
 		}
 		if synced == nil {
@@ -73,19 +75,11 @@ func (m *Manager) gmailMove(ctx context.Context, tx *store.Tx, acct int64, mems 
 				refuse(acct)
 				continue
 			}
-			item, err := captureItem(ctx, tx, ms[0])
+			// Without a Gmail ID, replay refuses rather than guessing.
+			item, err := captureGmail(ctx, tx, id)
 			if err != nil {
 				return err
 			}
-			var gmailID int64
-			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(gm_msgid, 0) FROM messages WHERE id = ?`, id).Scan(&gmailID); err != nil {
-				return err
-			}
-			// Require a Gmail ID to authorize the UID-less replay. Its
-			// envelope Message-ID only shortlists candidates.
-			item.Identity.GmailID = uint64(gmailID)
-			// Even if identity metadata is missing, replay refuses rather
-			// than guessing. The inverse remains a durable queued action.
 			op := moves[all.ID]
 			if op == nil {
 				op = &moveOp{From: all.ID, To: to}
@@ -339,7 +333,7 @@ func followStar(ctx context.Context, tx *store.Tx, acct int64, mems []store.Memb
 }
 
 // replayLabels sends a label edit to the All Mail copies of its messages;
-// messages no longer in All Mail are skipped.
+// messages no longer in All Mail are reported.
 func (a *actor) replayLabels(ctx context.Context, cmd conn, op store.Op) error {
 	var p labelsOp
 	if err := json.Unmarshal(op.Payload, &p); err != nil {

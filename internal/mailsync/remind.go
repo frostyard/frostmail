@@ -61,7 +61,7 @@ func (m *Manager) fireReminders(ctx context.Context, acct int64, ids []int64, no
 			} else if len(away) > 0 {
 				_, err := m.moveTx(ctx, tx, away, 0, inbox, refuse)
 				switch {
-				case errors.Is(err, errMoveSourceUnavailable), errors.Is(err, ErrReadOnly):
+				case errors.Is(err, errMessagesUnavailable), errors.Is(err, ErrReadOnly):
 					refuse(acct)
 				case err != nil:
 					return err

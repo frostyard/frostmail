@@ -149,7 +149,7 @@ func (m *Manager) applyPlans(ctx context.Context, tx *store.Tx, plans map[int64]
 	}
 	seen := true
 	if len(read) > 0 {
-		accts, err := m.setFlagsTx(ctx, tx, read, store.FlagChange{Seen: &seen})
+		accts, err := m.setFlagsTx(ctx, tx, read, store.FlagChange{Seen: &seen}, refuse)
 		if err != nil {
 			return nil, err
 		}
@@ -157,7 +157,7 @@ func (m *Manager) applyPlans(ctx context.Context, tx *store.Tx, plans map[int64]
 	}
 	flagged := true
 	for _, color := range slices.Sorted(maps.Keys(byColor)) {
-		accts, err := m.setFlagsTx(ctx, tx, byColor[color], store.FlagChange{Flagged: &flagged, Color: &color})
+		accts, err := m.setFlagsTx(ctx, tx, byColor[color], store.FlagChange{Flagged: &flagged, Color: &color}, refuse)
 		if err != nil {
 			return nil, err
 		}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail queued mail actions: Delete, flags, copy and Gmail restore",
+  "correction": "Resolve every action type per message through one path, and report each message left out. Never turn a repeated Delete into an expunge. Before a commit, test each action against each message state on Gmail and generic IMAP, not only the reported cases.",
+  "evidence": "Independent review of c88f400d found that a second Delete before replay erased the message, one Gmail restore cancelled or silently dropped a read mark, and flags and copies were still all-or-nothing although docs/design/sync.md said otherwise. In the action and state table, 27 of 98 cases failed there.",
+  "promoted_to": "internal/mailsync/queued_matrix_internal_test.go and cmd/frostmail-wails/frontend/src/app/RepeatedDelete.test.tsx"
+}

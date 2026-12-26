@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 
@@ -14,6 +13,11 @@ import (
 )
 
 var errUnprovenTarget = errors.New("could not identify the queued message unambiguously")
+
+// refusedByServer reports an error that a retry cannot mend.
+func refusedByServer(err error) bool {
+	return imapx.IsServerError(err) || errors.Is(err, store.ErrNotFound) || errors.Is(err, errUIDValidityChanged) || errors.Is(err, errUnprovenTarget)
+}
 
 // messageIdentity is the exact envelope Message-ID, RFC822.SIZE and Date
 // (or INTERNALDATE when there was no usable Date). Do not use a subject or
@@ -56,24 +60,66 @@ func captureItem(ctx context.Context, tx *store.Tx, mem store.Membership) (moveI
 	return item, err
 }
 
-func (a *actor) selectTargets(ctx context.Context, cmd conn, mb store.Mailbox, items []moveItem) ([]uint32, imapx.Selected, error) {
-	sel, err := cmd.Select(ctx, mb.Path)
+// captureGmail names a message's All Mail copy by its Gmail ID alone, for a
+// message restored from Spam or Trash whose All Mail UID has not synced.
+func captureGmail(ctx context.Context, tx *store.Tx, id int64) (moveItem, error) {
+	item, err := captureItem(ctx, tx, store.Membership{MessageID: id})
 	if err != nil {
-		return nil, sel, err
+		return item, err
 	}
-	_, uids, err := a.resolveTargets(ctx, cmd, sel, items, 0, false)
-	return uids, sel, err
+	var gmailID int64
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(gm_msgid, 0) FROM messages WHERE id = ?`, id).Scan(&gmailID)
+	item.Identity.GmailID = uint64(gmailID)
+	return item, err
 }
 
-// resolveTargets preflights the UID set. With presence checking, missing
-// and unproven items (including both sides of a proof collision) are left
-// out, even if a previous MOVE succeeded but its reply was lost.
-func (a *actor) resolveTargets(ctx context.Context, cmd conn, sel imapx.Selected, items []moveItem, validity uint32, checkPresence bool) ([]moveItem, []uint32, error) {
+// flagTargets returns the server copies that hold a message's flags, given
+// all its memberships; none means that no copy can be named. A Gmail label
+// is not a copy, even while a restore into it is pending.
+func flagTargets(ctx context.Context, tx *store.Tx, gmail bool, mems []store.Membership) ([]flagsAt, error) {
+	var at []flagsAt
+	labelOnly := gmail
+	for _, mem := range mems {
+		if gmail && !isSynced(mem.Role) {
+			continue
+		}
+		labelOnly = false
+		if mem.UID == 0 && !mem.Pending {
+			continue
+		}
+		item, err := captureItem(ctx, tx, mem)
+		if err != nil {
+			return nil, err
+		}
+		at = append(at, flagsAt{Mailbox: mem.MailboxID, moveItem: item})
+	}
+	if !labelOnly {
+		return at, nil
+	}
+	all, err := tx.MailboxByRole(ctx, mems[0].AccountID, api.MailboxRoleAll)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	item, err := captureGmail(ctx, tx, mems[0].MessageID)
+	if err != nil || item.Identity.GmailID == 0 {
+		return nil, err
+	}
+	return []flagsAt{{Mailbox: all.ID, moveItem: item}}, nil
+}
+
+// resolveTargets proves each item on its own in the selected mailbox and
+// returns the ones that are there, with their UIDs. Every action type goes
+// through it: a missing or unproven item, or both sides of a proof
+// collision, is left out for the caller to report, and stops no other item.
+func (a *actor) resolveTargets(ctx context.Context, cmd conn, sel imapx.Selected, items []moveItem, validity uint32) ([]moveItem, []uint32, error) {
 	uids := make([]uint32, len(items))
 	counts := map[uint32]int{}
 	for i, it := range items {
 		uid, err := a.resolveTarget(ctx, cmd, sel, it, validity)
-		if checkPresence && errors.Is(err, errUnprovenTarget) {
+		if errors.Is(err, errUnprovenTarget) {
 			continue
 		}
 		if err != nil {
@@ -81,12 +127,6 @@ func (a *actor) resolveTargets(ctx context.Context, cmd conn, sel imapx.Selected
 		}
 		uids[i] = uid
 		counts[uid]++
-		if !checkPresence && counts[uid] > 1 {
-			return nil, nil, errUnprovenTarget
-		}
-	}
-	if !checkPresence {
-		return items, uids, nil
 	}
 	var unique []uint32
 	for _, uid := range uids {
@@ -194,83 +234,85 @@ func proofError(err error) error {
 	return err
 }
 
-// replayStores resolves each mailbox group before sending any of the batch.
-// For a legacy operation lacking its original placement, current membership
-// may locate the mailbox, but cannot supply a trusted UID.
+// replayStores sends a flag change, label edit or copy to the messages it
+// can prove, one mailbox at a time, and reports the others. A message of a
+// legacy operation without its placement is looked up: its membership may
+// name the mailbox, but cannot supply a trusted UID.
 func (a *actor) replayStores(ctx context.Context, cmd conn, at []flagsAt, messages []int64, op store.Op, send func([]uint32) error) error {
-	labels := op.Kind == opLabels
-	if len(at) == 0 {
-		if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
-			mems, err := tx.Memberships(ctx, messages)
-			if err != nil {
-				return err
-			}
-			for _, mem := range mems {
-				if mem.UID != 0 && (!labels || mem.Role == api.MailboxRoleAll) {
-					at = append(at, flagsAt{Mailbox: mem.MailboxID, moveItem: moveItem{Message: mem.MessageID, UID: mem.UID}})
-				}
-			}
-			return nil
-		}); err != nil {
-			return err
-		}
-	}
-	if len(at) == 0 && len(messages) > 0 {
-		return errUnprovenTarget
-	}
 	groups := map[int64][]moveItem{}
+	placed := map[int64]bool{}
 	for _, it := range at {
 		groups[it.Mailbox] = append(groups[it.Mailbox], it.moveItem)
+		placed[it.Message] = true
 	}
-	type resolved struct {
-		path string
-		gen  uint32
-		uids []uint32
+	legacy := slices.DeleteFunc(slices.Clone(messages), func(id int64) bool { return placed[id] })
+	if err := a.m.db.Tx(ctx, func(tx *store.Tx) error {
+		mems, err := tx.Memberships(ctx, legacy)
+		for _, mem := range mems {
+			if mem.UID != 0 && (op.Kind != opLabels || mem.Role == api.MailboxRoleAll) {
+				groups[mem.MailboxID] = append(groups[mem.MailboxID], moveItem{Message: mem.MessageID, UID: mem.UID})
+			}
+		}
+		return err
+	}); err != nil {
+		return err
 	}
-	var plans []resolved
-	resolvedCount := 0
+	done := map[int64]bool{}
+	var missed []int64 // mailboxes whose optimistic change must be refetched
+	reason := errUnprovenTarget
 	for _, id := range slices.Sorted(maps.Keys(groups)) {
-		mb, err := a.mailbox(ctx, id)
-		if err != nil {
+		sent, err := a.sendTo(ctx, cmd, id, groups[id], send)
+		if err != nil && !refusedByServer(err) {
 			return err
 		}
-		sel, err := cmd.Select(ctx, mb.Path)
 		if err != nil {
-			return err
+			reason = err
+			a.m.log.Warn("could not replay part of an offline action", "account", a.acct.ID, "op", op.Kind, "mailbox", id, "err", err)
 		}
-		_, uids, err := a.resolveTargets(ctx, cmd, sel, groups[id], 0, labels)
-		if err != nil {
-			return err
+		if len(sent) < len(groups[id]) {
+			missed = append(missed, id)
 		}
-		if len(uids) > 0 {
-			plans = append(plans, resolved{mb.Path, sel.UIDValidity, uids})
-			resolvedCount += len(uids)
+		for _, it := range sent {
+			done[it.Message] = true
 		}
 	}
-	for _, plan := range plans {
-		if len(groups) > 1 { // reselect each group in a multi-mailbox batch
-			sel, err := cmd.Select(ctx, plan.path)
-			if err != nil {
+	if len(done) == 0 && len(messages) > 0 {
+		return reason
+	}
+	return a.settleStores(ctx, op, len(done) < len(messages), missed)
+}
+
+// sendTo sends to the items it can prove in one mailbox, and returns them.
+func (a *actor) sendTo(ctx context.Context, cmd conn, mailbox int64, items []moveItem, send func([]uint32) error) ([]moveItem, error) {
+	path, err := a.mailboxPath(ctx, mailbox)
+	if err != nil {
+		return nil, err
+	}
+	sel, err := cmd.Select(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	kept, uids, err := a.resolveTargets(ctx, cmd, sel, items, 0)
+	if err != nil || len(kept) == 0 {
+		return nil, err
+	}
+	if err := send(uids); err != nil {
+		return nil, err
+	}
+	return kept, nil
+}
+
+// settleStores completes an op, reporting whether it left messages out.
+func (a *actor) settleStores(ctx context.Context, op store.Op, refused bool, missed []int64) error {
+	return a.m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
+		if refused {
+			refuse(a.acct.ID)
+		}
+		for _, id := range missed {
+			if err := tx.ForgetFlagState(ctx, id); err != nil {
 				return err
 			}
-			if sel.UIDValidity != plan.gen {
-				return fmt.Errorf("select for store: %w", errUIDValidityChanged)
-			}
 		}
-		if err := send(plan.uids); err != nil {
-			return err
-		}
-	}
-	if labels {
-		if resolvedCount == 0 && len(messages) > 0 {
-			return errUnprovenTarget
-		}
-		return a.m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
-			if resolvedCount != len(messages) {
-				refuse(a.acct.ID)
-			}
-			return tx.DeleteOp(ctx, op.ID)
-		})
-	}
-	return nil
+		return tx.DeleteOp(ctx, op.ID)
+	})
 }

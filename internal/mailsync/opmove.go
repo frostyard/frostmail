@@ -37,7 +37,7 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 	if err != nil {
 		return err
 	}
-	items, uids, err := a.resolveTargets(ctx, cmd, sel, p.Items, 0, true)
+	items, uids, err := a.resolveTargets(ctx, cmd, sel, p.Items, 0)
 	if err != nil {
 		return err
 	}

@@ -226,6 +226,10 @@ S: * OK [PERMANENTFLAGS (\Seen \Answered \Flagged \Deleted \Draft $MDNSent $Forw
 S: * OK [UIDVALIDITY 11] UIDVALIDITY sdhrz
 S: * OK [UIDNEXT 83] The next qogwwj cutalfisov sdhrz
 S: T25 OK [READ-WRITE] SELECT completed.
+# Synthetic source-presence check before replaying a flag change.
+C: T26a UID FETCH 78 (UID FLAGS)
+S: * 18 FETCH (UID 78 FLAGS ())
+S: T26a OK FETCH completed.
 C: T26 UID STORE 78 +FLAGS.SILENT (\Flagged)
 S: T26 OK STORE completed.
 C: T27 LIST "" "*"
@@ -393,6 +397,10 @@ S: * OK [PERMANENTFLAGS (\Seen \Answered \Flagged \Deleted \Draft $MDNSent $Forw
 S: * OK [UIDVALIDITY 11] UIDVALIDITY sdhrz
 S: * OK [UIDNEXT 84] The next qogwwj cutalfisov sdhrz
 S: T44 OK [READ-WRITE] SELECT completed.
+# Synthetic source-presence check before replaying a flag change.
+C: T45a UID FETCH 78 (UID FLAGS)
+S: * 18 FETCH (UID 78 FLAGS ())
+S: T45a OK FETCH completed.
 C: T45 UID STORE 78 -FLAGS.SILENT (\Seen)
 S: T45 OK STORE completed.
 C: T46 LIST "" "*"
@@ -917,6 +925,10 @@ S: * OK [UNSEEN 18] Is the ngjng udpacb message
 S: * OK [UIDVALIDITY 11] UIDVALIDITY sdhrz
 S: * OK [UIDNEXT 85] The next qogwwj cutalfisov sdhrz
 S: T102 OK [READ-WRITE] SELECT completed.
+# Synthetic source-presence check before replaying a flag change.
+C: T103a UID FETCH 84 (UID FLAGS)
+S: * 18 FETCH (UID 84 FLAGS ())
+S: T103a OK FETCH completed.
 C: T103 UID STORE 84 +FLAGS.SILENT (\Seen)
 S: T103 OK STORE completed.
 C: T104 UID STORE 84 -FLAGS.SILENT (\Flagged)

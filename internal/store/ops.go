@@ -302,3 +302,11 @@ func (t *Tx) RewriteOp(ctx context.Context, id int64, payload any, messages []in
 	}
 	return nil
 }
+
+// HasQueuedOp reports whether a queued action of one kind covers a message.
+func (t *Tx) HasQueuedOp(ctx context.Context, messageID int64, kind string) (bool, error) {
+	var queued bool
+	err := t.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pending_op_messages pm JOIN pending_ops p ON p.id = pm.op_id
+		WHERE pm.message_id = ? AND p.kind = ? AND p.state = 'queued')`, messageID, kind).Scan(&queued)
+	return queued, err
+}

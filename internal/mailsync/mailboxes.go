@@ -402,18 +402,19 @@ func (m *Manager) MarkMailboxRead(ctx context.Context, id int64) (int, error) {
 	}
 	seen := true
 	n := 0
-	err = m.db.Tx(ctx, func(tx *store.Tx) error {
+	err = m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
 		ids, err := tx.UnseenInMailbox(ctx, mb.ID)
 		if err != nil {
 			return err
 		}
-		n = len(ids)
 		for batch := range slices.Chunk(ids, markReadBatch) {
-			if _, err := m.setFlagsTx(ctx, tx, batch, store.FlagChange{Seen: &seen}); err != nil {
+			if _, err := m.setFlagsTx(ctx, tx, batch, store.FlagChange{Seen: &seen}, refuse); err != nil {
 				return err
 			}
 		}
-		return nil
+		left, err := tx.UnseenInMailbox(ctx, mb.ID) // the refused ones
+		n = len(ids) - len(left)
+		return err
 	})
 	if err != nil {
 		return 0, err

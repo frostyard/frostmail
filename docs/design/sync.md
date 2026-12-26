@@ -235,13 +235,20 @@ generation, so a reset restarts the local age used by retention (ADR-0051).
 
 Flags go as `+FLAGS`/`-FLAGS` deltas. Until replay finishes, reconcile leaves
 the flags of messages covered by a queued action alone. A dropped action
-restores local placement or clears flag state for refetch. When a queued
-move, Gmail label edit, or delete is refused or its target cannot be proven,
-maild records a refusal for the main window and logs it in Activity.
-Missing or unproven messages do not stop other proven targets in the same
-batch. Actions that depended on an unproven move result are dropped and
-reported, not sent against another copy. Connection failures leave work
-queued for retry rather than declaring the actions refused.
+restores local placement or clears flag state for refetch. Every action
+(move, delete, flags, copy, Gmail label edit) finds its messages on the
+server one by one: it applies to those it can prove, and for the missing or
+unproven ones maild records a refusal for the main window and logs it in
+Activity. On Gmail, a flag change made before a message restored from Spam or
+Trash is synced in All Mail finds it there by Gmail message ID. Actions
+that depended on an unproven move result are dropped and reported, not sent
+against another copy. Connection failures leave work queued for retry rather
+than declaring the actions refused.
+
+A Delete of a message whose move to Trash is still queued is refused, not
+turned into an expunge: it may be the same Delete repeated. Once the move
+completes, Delete in Trash erases. The desktop also leaves out a message that
+reached Trash after the list was drawn.
 
 Moves use MOVE, or COPY + `\Deleted` + `UID EXPUNGE` with UIDPLUS, never
 bare EXPUNGE. Undo queues the inverse in the same way as a move. If the
