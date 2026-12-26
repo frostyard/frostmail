@@ -961,14 +961,7 @@ func (o outbox) Dismiss(ctx context.Context, p *api.OutboxDismissParams) error {
 func (o outbox) Retry(ctx context.Context, p *api.OutboxRetryParams) error {
 	var acct int64
 	err := o.DB.TxDurable(ctx, func(tx *store.Tx) error {
-		stale, err := tx.InvitationReplySuperseded(ctx, p.ID)
-		if err != nil {
-			return err
-		}
-		if stale {
-			return api.Conflict("invitation reply %d was superseded by a different answer", p.ID)
-		}
-		err = tx.RequeueOutbox(ctx, p.ID, tx.Now())
+		err := tx.RequeueOutbox(ctx, p.ID, tx.Now())
 		if errors.Is(err, store.ErrConflict) {
 			return api.Conflict("message %d has not failed", p.ID)
 		}

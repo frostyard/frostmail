@@ -3,12 +3,14 @@ package mailsync_test
 import (
 	"bytes"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/emersion/go-smtp"
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/itip"
+	"github.com/frostyard/frostmail/internal/smtpx/smtpxtest"
 )
 
 func (h *sendHarness) respondToInvitation(id int64, answer api.PartStat) int64 {
@@ -38,7 +40,7 @@ func TestSupersededInvitationAnswerCannotBeRetried(t *testing.T) {
 	if err := h.c.Outbox().Retry(t.Context(), &api.OutboxRetryParams{ID: accept}); err == nil {
 		h.waitOutbox(accept, api.OutboxStateSent)
 		t.Error("retry sent the superseded Accept")
-	} else if !isCode(err, api.CodeNotFound) && !isCode(err, api.CodeConflict) {
+	} else if !isCode(err, api.CodeNotFound) {
 		t.Errorf("retry = %v; want the obsolete answer rejected", err)
 	}
 	msgs := h.smtp.Messages()
@@ -76,5 +78,70 @@ func TestSupersededInvitationAnswerIsNotAutomaticallyRetried(t *testing.T) {
 	}
 	if msgs := h.smtp.Messages(); len(msgs) != 1 {
 		t.Errorf("SMTP accepted %d messages; want just the Decline", len(msgs))
+	}
+}
+
+func TestSupersededUnconfirmedInvitationAnswerLeavesTheOutbox(t *testing.T) {
+	for _, inFlight := range []bool{false, true} {
+		name := "already unconfirmed"
+		if inFlight {
+			name = "unconfirmed after supersession"
+		}
+		t.Run(name, func(t *testing.T) {
+			h, messageID := newInvitationSendHarness(t)
+			finish := func() {}
+			var arrived <-chan struct{}
+			if inFlight {
+				taken, release := make(chan struct{}), make(chan struct{})
+				arrived = taken
+				finish = sync.OnceFunc(func() { close(release) })
+				t.Cleanup(finish)
+				h.smtp.LoseNextDataReply(func(smtpxtest.Message) {
+					close(taken)
+					<-release
+				})
+			} else {
+				h.smtp.LoseNextDataReply(nil)
+			}
+			accept := h.respondToInvitation(messageID, api.PartStatAccepted)
+			if inFlight {
+				select {
+				case <-arrived:
+				case <-time.After(10 * time.Second):
+					t.Fatal("SMTP did not take the Accept")
+				}
+			} else {
+				h.waitOutbox(accept, api.OutboxStateFailed)
+				rows, err := h.c.Outbox().List(t.Context(), &api.OutboxListParams{})
+				if err != nil || len(rows) != 1 || rows[0].DeliveryUnknown == nil || !*rows[0].DeliveryUnknown {
+					t.Fatalf("outbox = %+v, %v; want the unconfirmed Accept before Decline", rows, err)
+				}
+			}
+			checkSupersededUnconfirmedReply(t, h, messageID, accept, finish)
+		})
+	}
+}
+
+func checkSupersededUnconfirmedReply(t *testing.T, h *sendHarness, messageID, accept int64, finish func()) {
+	t.Helper()
+	decline := h.respondToInvitation(messageID, api.PartStatDeclined)
+	finish()
+	h.waitOutbox(decline, api.OutboxStateSent)
+	rows, err := h.c.Outbox().List(t.Context(), &api.OutboxListParams{})
+	if err != nil || len(rows) != 0 {
+		t.Errorf("outbox = %+v, %v; no superseded Retry should be offered", rows, err)
+	}
+	if err := h.c.Outbox().Retry(t.Context(), &api.OutboxRetryParams{ID: accept}); !isCode(err, api.CodeNotFound) {
+		t.Errorf("retry of the removed Accept = %v; want notFound", err)
+	}
+	msgs := h.smtp.Messages()
+	if len(msgs) != 2 {
+		t.Fatalf("SMTP accepted %d messages; want the original Accept and the Decline", len(msgs))
+	}
+	for i, want := range []string{"PARTSTAT=ACCEPTED", "PARTSTAT=DECLINED"} {
+		cal, err := itip.FromMessage(msgs[i].Data)
+		if err != nil || !bytes.Contains(cal, []byte(want)) {
+			t.Errorf("SMTP reply %d = %s, %v; want %s", i, cal, err, want)
+		}
 	}
 }

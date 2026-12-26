@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "Recheck undone replies atomically with queueing and distinguish a recurring meeting from its individual occurrences when retiring replies.",
+  "evidence": "Removing the transaction predicate queued a duplicate Accept after Undo Send. Removing the occurrence from the key retired an unrelated Decline. The lost-acknowledgement tests also fail if retirement skips unconfirmed replies or lets a superseded submission return to the Outbox after it settles.",
+  "promoted_to": "internal/engine/respond_undo_test.go and internal/mailsync/send_invitation_test.go"
+}

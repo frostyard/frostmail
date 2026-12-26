@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 )
 
@@ -20,16 +19,17 @@ func (k InvitationReplyKey) args() []any {
 }
 
 // RecordInvitationReply ties a queued reply to its target and retires any
-// opposite answers that we know were not sent. A claimed or unconfirmed
-// submission is left alone; it can settle but cannot be retried once stale.
+// conflicting answers in the queue or waiting for Retry, including unconfirmed
+// ones. A submission already in flight is left to settle.
 func (t *Tx) RecordInvitationReply(ctx context.Context, key InvitationReplyKey, answer string, id int64) ([]OutboxItem, error) {
+	args := append(key.args(), answer)
 	if _, err := t.ExecContext(ctx, `INSERT INTO invitation_replies (`+replyTarget+`, answer, outbox_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, append(key.args(), answer, id)...); err != nil {
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, append(args, id)...); err != nil {
 		return nil, fmt.Errorf("record invitation reply: %w", err)
 	}
-	rows, err := t.QueryContext(ctx, `DELETE FROM outbox WHERE state IN ('queued', 'failed') AND last_error != ?
+	rows, err := t.QueryContext(ctx, `DELETE FROM outbox WHERE state IN ('queued', 'failed')
 		AND id IN (SELECT outbox_id FROM invitation_replies WHERE (`+replyTarget+`) = (?, ?, ?, ?, ?) AND answer != ?)
-		RETURNING id, state`, append([]any{OutboxDeliveryUnknown}, append(key.args(), answer)...)...)
+		RETURNING id, state`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("retire superseded invitation replies: %w", err)
 	}
@@ -60,20 +60,9 @@ func (t *Tx) InvitationReplySuperseded(ctx context.Context, id int64) (bool, err
 // InvitationReplyUndone reports whether the current answer was queued but
 // every reply for it was undone. A previously sent answer still counts if
 // the user undoes a later reply that only added a note.
-func (d *DB) InvitationReplyUndone(ctx context.Context, key InvitationReplyKey, answer string) (bool, error) {
-	return invitationReplyUndone(ctx, d.db, key, answer)
-}
-
-// InvitationReplyUndone rechecks DB.InvitationReplyUndone at queue time.
 func (t *Tx) InvitationReplyUndone(ctx context.Context, key InvitationReplyKey, answer string) (bool, error) {
-	return invitationReplyUndone(ctx, t, key, answer)
-}
-
-func invitationReplyUndone(ctx context.Context, q interface {
-	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, key InvitationReplyKey, answer string) (bool, error) {
 	var undone bool
-	err := q.QueryRowContext(ctx, `WITH replies AS (
+	err := t.QueryRowContext(ctx, `WITH replies AS (
 		SELECT outbox_id, answer, undone FROM invitation_replies WHERE (`+replyTarget+`) = (?, ?, ?, ?, ?)
 	) SELECT COALESCE(MIN(undone), 0) FROM replies
 	  WHERE outbox_id > COALESCE((SELECT MAX(outbox_id) FROM replies WHERE answer != ?), 0)`,

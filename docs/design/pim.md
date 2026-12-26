@@ -410,11 +410,12 @@ query flagged messages alongside tasks, and completing one clears the flag.
     answer no writable calendar can take, is always mailed. The `REPLY`
     carries no `SCHEDULE-*` parameters. Undo cancels the mail, not the
     calendar answer. Giving that answer again queues a fresh reply if its
-    mail was undone. A different mailed answer replaces older conflicting
-    replies that are known not to have been sent, for the same account,
-    meeting, occurrence, organizer and attendee. A submission already in
-    progress can finish, and an uncertain delivery keeps its warning, but an
-    older conflicting reply is not submitted again.
+    mail was undone. It replies to the invitation being answered, or to the
+    stored event when answering from the calendar. A different mailed answer
+    removes older conflicting replies waiting to send or retry, including
+    unconfirmed ones, for the same account, meeting, occurrence, organizer
+    and attendee. A submission already in progress can finish, but if its
+    result would put it back in the Outbox, it is removed instead.
   - One occurrence of a series is answered only when the series has a
     VEVENT for it (an override); otherwise `invalidParams`.
   - Read-only accounts and calendars, cancellations and replies are
@@ -425,7 +426,9 @@ query flagged messages alongside tasks, and completing one clears the flag.
   - A message about a move or a cancellation changes no stored copy.
   - While the copy still has the old version, a different answer to the new
     one patches that copy, whose time stays, and a reply maild mails is to
-    the old version. The same answer sends nothing, as above.
+    the old version. The same answer sends nothing unless the earlier reply
+    was undone. In that case it replies to the new invitation without moving
+    the stored copy.
   - An occurrence the stored series has no `VEVENT` for is stored as a second
     object with the same `UID` when it is accepted or answered Maybe.
   - The sender check does not affect the card or the answer.

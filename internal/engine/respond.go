@@ -39,6 +39,7 @@ type response struct {
 	main      calendar.Event
 	attendee  string // the user's address as the event names it
 	organizer calendar.Attendee
+	request   *itip.Message // the invitation being answered when a stored copy also exists
 }
 
 // respondAttempts is how many times Respond answers an invitation whose
@@ -245,6 +246,7 @@ func (c calendarService) byMessage(ctx context.Context, r *response, id int64) e
 		if err != nil {
 			return err
 		}
+		r.request = msg
 		return c.useStored(ctx, r, full)
 	}
 	r.main, r.src = main, msg.Source
@@ -303,37 +305,55 @@ func (r *response) currentObject(ctx context.Context, tx *store.Tx) (store.Objec
 	return obj, err
 }
 
-// resendUndoneReply requeues the mail without rewriting the calendar copy,
-// which kept the user's answer. Recheck the undo in the writer transaction
-// so that two Accepts after Undo Send still only queue one reply.
+// resendUndoneReply requeues the mail without rewriting the calendar copy.
+// Check and consume the undo in one transaction, even for concurrent clicks.
 func (c calendarService) resendUndoneReply(ctx context.Context, r *response) error {
-	key := r.replyKey()
-	undone, err := c.DB.InvitationReplyUndone(ctx, key, r.answer)
-	if err != nil || !undone {
-		return err
-	}
-	reply, err := c.replyMail(ctx, r, r.src, true)
-	if err != nil {
-		return err
-	}
-	var queued bool
-	err = c.DB.TxDurable(ctx, func(tx *store.Tx) error {
-		if _, err := r.currentObject(ctx, tx); err != nil {
-			return err
-		}
-		undone, err := tx.InvitationReplyUndone(ctx, key, r.answer)
+	var reply *reply
+	err := c.DB.TxDurable(ctx, func(tx *store.Tx) error {
+		undone, err := tx.InvitationReplyUndone(ctx, r.replyKey(), r.answer)
 		if err != nil || !undone {
 			return err
 		}
-		queued = true
-		return queueReply(ctx, tx, r, reply)
+		if _, err := r.currentObject(ctx, tx); err != nil {
+			return err
+		}
+		to, err := r.undoneReplySource()
+		if err != nil {
+			return err
+		}
+		reply, err = c.replyMail(ctx, &to, to.src, true)
+		if err != nil {
+			return err
+		}
+		return queueReply(ctx, tx, &to, reply)
 	})
-	if !queued {
-		c.dropReply(reply)
-	} else if err == nil && c.Sync != nil {
+	if err == nil && reply != nil && c.Sync != nil {
 		c.Sync.OutboxChanged(r.acct.ID)
 	}
 	return err
+}
+
+// undoneReplySource replies to the invitation the user answered, which can
+// be newer than the calendar copy. It never uses mail from another organizer
+// or a different occurrence as the basis of a resend to the old target.
+func (r *response) undoneReplySource() (response, error) {
+	to := *r
+	if r.request == nil {
+		return to, nil
+	}
+	event := r.request.Main()
+	if r.key != "" {
+		i := slices.IndexFunc(r.request.Events, func(e calendar.Event) bool { return e.RecurrenceID == r.key })
+		if i < 0 {
+			return to, answerError(itip.ErrNoOccurrence)
+		}
+		event = r.request.Events[i]
+	}
+	if event.UID != r.main.UID || event.Organizer == nil || event.Organizer.Email != r.organizer.Email {
+		return to, api.Conflict("the invitation does not match the calendar copy's meeting and organizer")
+	}
+	to.main, to.src, to.organizer = event, r.request.Source, *event.Organizer
+	return to, nil
 }
 
 // dropReply removes a built reply's blob when its answer is not stored.
