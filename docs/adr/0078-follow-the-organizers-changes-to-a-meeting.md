@@ -14,7 +14,8 @@ confirmed, and accepting the moved meeting again tells nobody.
 
 A sender can be forged. maild has a sender check, but
 [ADR-0050](0050-warn-when-the-providers-sender-checks-fail.md) made it
-advisory only: it changes no other behavior.
+advisory only: a failure shows a warning and stops automatic loading of remote
+images.
 
 ## Decision
 
@@ -61,9 +62,9 @@ The cases these must hold in are tests, not decisions; they are listed in
 
 - The calendar is right without a click, and a new room or guest list does not
   ask the user anything.
-- Mail can now move or cancel a meeting. On a server that adds no
-  `Authentication-Results`, no check can fail, so a forger who knows the
-  meeting's `UID` and organizer could do it too.
+- Mail can now move or cancel a meeting. The check reads the first
+  `Authentication-Results` header, whoever added it. If that shows no failure,
+  a forger who knows the meeting's `UID` and organizer could do it too.
 - An honest update or cancellation that fails the check, as mail through a
   mailing list can, leaves the calendar for the user to correct.
 - maild must keep the time the user answered: once the calendar has moved, the

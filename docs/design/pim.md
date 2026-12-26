@@ -398,17 +398,17 @@ query flagged messages alongside tasks, and completing one clears the flag.
   - **The reply** (ADR-0022): a stored copy on a provider that schedules
     (`providers.DAV.Schedules`: Google, Outlook, iCloud) is answered by its
     `put` alone, unless the copy carries `SCHEDULE-AGENT=CLIENT` on
-    `ORGANIZER`; a new copy is answered by its `put` alone only where the
-    provider also schedules for copies a client creates (`SchedulesCopies`:
-    Google, and Outlook, where the answer goes to Outlook's own copy). In
-    every other case maild mails the organizer the `REPLY` (`text/calendar;
-    method=REPLY`, "Accepted: <summary>") through the outbox with the undo
-    delay, and the copy it writes gets `SCHEDULE-AGENT=CLIENT` on
-    `ORGANIZER` so the server sends no second one. Without a stored copy, a
-    decline, or an answer no writable calendar can take, is always mailed.
-    The `REPLY` carries no `SCHEDULE-*` parameters. Undo cancels the mail; a
-    stored copy keeps the answer, so the same answer again, without a
-    `comment`, sends nothing.
+    `ORGANIZER`; a new copy is answered by its `put` alone only with
+    `SchedulesCopies`: Google, which also schedules for copies a client
+    creates, and Outlook, where the `put` answers the copy Outlook already
+    has and is refused if there is none. In every other case maild mails
+    the organizer the `REPLY` (`text/calendar; method=REPLY`, "Accepted:
+    <summary>") through the outbox with the undo delay, and the copy
+    it writes gets `SCHEDULE-AGENT=CLIENT` on `ORGANIZER` so the server
+    sends no second one. Without a stored copy, a decline, or an
+    answer no writable calendar can take, is always mailed. The `REPLY`
+    carries no `SCHEDULE-*` parameters. Undo cancels the mail; a stored copy
+    keeps the answer, so the same answer again, without a `comment`, sends nothing.
   - One occurrence of a series is answered only when the series has a
     VEVENT for it (an override); otherwise `invalidParams`.
   - Read-only accounts and calendars, cancellations and replies are
@@ -689,7 +689,8 @@ Who sent it, and for whom:
 - **S3** The user answers a request that failed the check, then perhaps undoes
   the reply: its `SEQUENCE` must not make the organizer's real messages look
   old.
-- **S4** The server adds no `Authentication-Results`: the check has not failed.
+- **S4** The message has no `Authentication-Results`: the check has not failed.
+  If it has one, the first counts, whoever added it.
 - **S5** The calendar has the `UID` from another organizer: the message changes
   nothing and has no buttons.
 - **S6** The user is not an `ATTENDEE`, organizes the meeting, or has a
@@ -740,8 +741,9 @@ Answers:
   the room: the user's answer is not lost.
 - **A5** Undo Send on a reply: the user's answer is not cleared silently, the
   card does not claim the organizer was told, and the same answer again is
-  sent. Today it sends nothing.
-- **A6** The reply fails, or the server refuses the `put`: as A5.
+  sent. Today it is sent only if no stored copy holds the answer.
+- **A6** The reply fails, or the server refuses the `put`: as A5, unless the
+  organizer was already told; then the same answer is not sent again.
 - **A7** A meeting moved, the server's copy has the new time but still says
   `ACCEPTED`, and the user accepts again: the answer reaches the organizer, or
   the card says it did not. Today nothing is sent and nothing says so.
@@ -770,8 +772,9 @@ The calendar copy:
   card says so if a sync does not help. Rewritten text or guests are no
   difference; a server that always rewrites the title or room, or an organizer
   who changes a meeting without mail, must not block the answer silently.
-- **C5** Outlook's copy: `people` in `internal/graph/source.go` adds the account's
-  address as an `ATTENDEE` when Outlook does not list it, and `Answer` in
+- **C5** Outlook's copy: when it has attendees but not the account's address,
+  and the user is not the organizer, `people` in `internal/graph/source.go`
+  adds that address, if known, as an `ATTENDEE`. `Answer` in
   `internal/graph/writes.go` cannot name an address. A stale copy is never
   answered for the wrong address, also when it is found by `UID` at the write.
 - **C6** The server that schedules has no copy: Accept and Maybe go as
