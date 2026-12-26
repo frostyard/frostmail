@@ -391,8 +391,11 @@ query flagged messages alongside tasks, and completing one clears the flag.
     without a `DTSTAMP` is older than any with one. Different requests that
     still tie are ordered by their time, recurrence and details as text.
     The order of arrival never matters.
-  - A version seen or stored is not thereby answered: a request is compared
-    with the last answer.
+  - A version seen or stored is not thereby answered. The last answer that
+    counts still applies while the newest request has the time and the
+    recurrence it was given for, unless the meeting was cancelled and called
+    again in between (a cancel's `SEQUENCE` tells). An answer given elsewhere
+    has no version; only its time and recurrence are compared.
   - Only mail raises a version, never a copy's `SEQUENCE`. Sync feeds only
     the answers: a changed `PARTSTAT` that maild did not write answers the
     time and recurrence that copy shows. It never replaces an answer to a
@@ -412,30 +415,33 @@ query flagged messages alongside tasks, and completing one clears the flag.
   `ATTENDEE` of the request, somebody else organizes it, and the account and
   calendar are writable. Otherwise the card says why there are none, and
   `calendar.respond` refuses.
-- **Updates and cancellations.** maild applies them to the copies it
-  keeps; a server that schedules applies them to its own.
-  - An update that changes the time, the recurrence or the occurrence
-    itself asks again. The card shows the old and the new time and the
-    answer to the earlier version. Any other update, by `SEQUENCE` or by
-    `DTSTAMP` alone, changes the details (room, text, guests) and keeps the
-    answer and the buttons.
+- **Updates and cancellations.** After each message that counts, and each
+  answer, a copy maild keeps is made to show what the record says, whatever
+  came last. A server that schedules updates its own copies.
+  - The copy has the details of the newest request, also when a cancel covers
+    it; the cancel only marks it cancelled (`STATUS:CANCELLED`). The user's
+    `PARTSTAT` is the last answer while it still applies, else
+    `NEEDS-ACTION`. Their alarms stay.
+  - A request to which the last answer no longer applies asks again. The card
+    shows the old and the new time and the answer to the earlier version. Any
+    other update (room, text, guests), also one that is newer only by the
+    text order, keeps the answer and the buttons.
   - A cancel with the same or a higher `SEQUENCE` than the newest request
     takes effect, whatever its `DTSTAMP`, without buttons or a reply. Only a
-    request with a higher `SEQUENCE` revives the meeting. A copy maild keeps
-    stays in the calendar as cancelled (`STATUS:CANCELLED`). A server may
-    remove its own copy; maild does not put it back, and the meeting's cards
-    in Mail still show it as cancelled, from the record.
-  - An older message changes nothing, and its card says it is outdated,
-    without buttons.
-  - An update keeps the user's alarms and does not bring back a copy the
-    user deleted.
+    request with a higher `SEQUENCE` revives the meeting. A server may remove
+    its own copy; maild does not put it back, and the meeting's cards in Mail
+    still show it as cancelled, from the record.
+  - An outdated message's card says so, without buttons.
+  - An update does not bring back a copy the user deleted; Accept and Maybe
+    do.
 - **One occurrence** has its own version and answer, and the first message
   about it asks. Its `VEVENT` is merged into the series' object, so a
-  calendar holds one object per `UID`. A series update that is newer by
-  `SEQUENCE` or `DTSTAMP` outdates older messages about one occurrence, and
+  calendar holds one object per `UID`. A series request that is newer by
+  `SEQUENCE` or `DTSTAMP` outdates older requests about one occurrence, and
   their changes leave a copy maild keeps. In a tie neither outdates the
-  other, and the cancel rule holds there too. Without a stored series an
-  occurrence is stored alone, and a later series merges into it.
+  other. The cancel rule holds between them too: only a higher `SEQUENCE`
+  revives a cancelled occurrence. Without a stored series an occurrence is
+  stored alone, and a later series merges into it.
 - `calendar.invitation {messageId}` returns the card: the event as the
   message has it, the stored copy's ID, what `Decide` says of the answer
   and the buttons, the busy occurrences it overlaps and the ones just
@@ -462,15 +468,17 @@ query flagged messages alongside tasks, and completing one clears the flag.
     answers, and maild mails nothing, also when the server then removes the
     copy, as Outlook does after a decline.
   - **When the server's copy lags,** maild waits. A copy may be answered, by
-    `messageId` or `eventId`, only when its time, recurrence, occurrence,
-    title and room are those of the version being answered and its
-    `SEQUENCE`, if it has one, is not lower; an equal or higher one proves
-    nothing. The text and the guest list are not compared. Otherwise maild
-    syncs once. If the copy still differs, the card says the calendar and
-    the mail do not match, and maild takes no answer until a sync brings the
-    change. By `eventId` the version being answered is the newest recorded
-    one; a meeting known only from its copy is answered as the copy has it.
-    ADR-0078 names the cases in which the organizer then gets no reply.
+    `messageId` or `eventId`, only when it lists one of the user's addresses
+    as an `ATTENDEE` (else there is no `PARTSTAT` to patch), its time,
+    recurrence, occurrence, title and room are those of the version being
+    answered, and its `SEQUENCE`, if it has one, is not lower; an equal or
+    higher one proves nothing. The text and the other guests are not
+    compared. Otherwise maild syncs once. If the copy still differs, the card
+    says the calendar and the mail do not match, and maild takes no answer
+    until a sync brings the change. By `eventId` the version being answered
+    is the newest recorded one; a meeting known only from its copy is
+    answered as the copy has it. ADR-0078 names the cases in which the
+    organizer then gets no reply.
   - **maild replies** in every other case, and on iCloud for the copies its
     record says it created: it mails the organizer the `REPLY`
     (`text/calendar; method=REPLY`, "Accepted: <summary>") through the
@@ -481,17 +489,31 @@ query flagged messages alongside tasks, and completing one clears the flag.
     `SCHEDULE-*` parameters.
   - **Without a copy, where the server schedules,** maild syncs once first.
     If there still is none, Accept and Maybe create the copy: Google then
-    replies, on iCloud maild mails, and Outlook refuses the write. Decline is
-    not offered, and the card says why: the server may never have had the
-    meeting, or may have removed it after a decline given elsewhere.
-  - Repeating an answer to the same version, or after an update of only
-    other details, sends nothing. An answer stops counting only when nobody
-    was told: its reply was undone, or failed before the mail server took
-    it, or, where the server replies, the server refused the `put`.
-    Answering again replaces a failed mail. A mailed answer whose `put` was
-    refused still counts, so repeating it only repairs a copy maild keeps. A
-    copy stored for an answer that no longer counts stays, updates and
-    cancellations still reach it, and the card asks again.
+    replies, and on iCloud maild mails. For Outlook the write looks the `UID`
+    up once more (`answerInvitation`). A copy found then must pass the same
+    check as a lagging copy before it is answered, so the lookup also reads
+    the fields that check compares; today it answers whatever it finds. If
+    the copy fails the check, or there is none, the write is refused and the
+    answer does not count. Decline is not offered, and the card says why: the
+    server may never have had the meeting, or may have removed it after a
+    decline given elsewhere.
+  - **Repeating an answer** that still applies mails nothing without a
+    `comment`; it only writes the answer to a copy that lacks it, and never a
+    mailed answer to a copy the server keeps. With a `comment`, a mailed
+    answer is mailed again with the note. Where the server replies the note
+    is not passed on, as today; the RPC contract must say so when the code
+    changes.
+  - **Which answers count.** An answer stops counting when nobody was told:
+    its reply was undone, or failed before the mail server took it, or, where
+    the server replies, the server refused the `put`. Answering again
+    replaces a failed mail. An Accept or Maybe given through the server, here
+    or elsewhere, also stops counting when the server's copy is gone, since
+    removing it may have told the organizer of a decline. A mailed answer
+    whose `put` was refused still counts, so repeating it without a `comment`
+    only repairs a copy maild keeps. The last answer is the last one that
+    counts. A copy stored for an answer that no longer counts stays, updates
+    and cancellations still reach it, and the card asks again if no answer
+    counts.
   - By `eventId`, one occurrence of a series is answered only when the
     series has a `VEVENT` for it (an override); otherwise `invalidParams`.
   - Read-only accounts and calendars, cancellations and replies are
