@@ -1,6 +1,6 @@
 # 0078 — Decide what an invitation means in one place
 
-- **Status:** Accepted
+- **Status:** Proposed
 - **Date:** 2026-12-26
 
 ## Context
@@ -37,28 +37,55 @@ calendar copy.** It returns what the card shows, what to write to the
 calendar and who tells the organizer. The card, `calendar.respond`, the
 arrival of mail and the retry after a 412 all call it.
 
+### Which mail counts
+
+Mail about a meeting counts when all of these hold:
+
+- the sender check ([ADR-0050](0050-warn-when-the-providers-sender-checks-fail.md))
+  did not fail;
+- its `From` is its organizer;
+- its organizer is the meeting's: the calendar copy's, else the recorded
+  one, when there is either.
+
+**Only mail that counts is recorded.** Other mail raises no version, changes
+no calendar and never makes another message outdated or cancelled. Its own
+card says why, and has no buttons. One exception: a request that fails only
+the `From` rule (a forwarded invitation) can be answered when maild knows no
+version of the meeting, or knows one with the same time, recurrence and
+occurrence. That answer raises no version either.
+
 ### Versions
 
 A meeting is an account, a `UID` and a `RECURRENCE-ID`. Its version is
 `SEQUENCE`, then `DTSTAMP`; a missing `DTSTAMP` counts as equal.
 
-| Message, against the recorded version | Calendar copy, if maild keeps it | Card and answer |
-| --- | --- | --- |
-| Request, nothing known | None until answered; Accept or Maybe stores it | Ask |
-| Request, same version | No change | Show the recorded answer; repeating it sends nothing |
-| Request, same `SEQUENCE`, later `DTSTAMP`, only other details changed | Update the details | Keep the answer |
-| Request, higher `SEQUENCE`, only other details changed (room, text, guests) | Update the details | Keep the answer; the buttons stay |
-| Newer request; the time, the recurrence or the occurrence itself changed | Update; keep the user's alarms | Ask again: "You accepted an earlier version" and "moved from 10:00 to 11:00"; the same answer is sent again |
-| Cancel, same version or newer | Mark cancelled; do not remove | Show it as cancelled; no buttons, no reply |
-| Anything older | No change | "Outdated"; no buttons |
+`Decide` first asks whether a message is outdated:
 
-- "Changed" compares with the version the user last answered, so a missed
-  or late message in between does not matter.
+- A request is outdated when a newer request is recorded.
+- A cancel takes effect when its `SEQUENCE` is the same as or higher than
+  the newest request's, whatever its `DTSTAMP`. Only a request with a higher
+  `SEQUENCE` than the cancel revives the meeting.
+- A newer update of a series outdates older messages about one occurrence.
+  The cancel rule holds there too.
+
+It then compares a request with **the user's last answer**, not with the
+newest version seen. Having seen a version, or stored it on arrival, never
+means it was answered. What the calendar needs is a separate question: maild
+writes whatever a copy it keeps still lacks.
+
+| Message | Calendar copy, if maild keeps it | Card and answer |
+| --- | --- | --- |
+| Request, never answered | None until answered; Accept or Maybe stores it | Ask |
+| Request, the version answered | Write what is missing | Show the answer; repeating it sends nothing |
+| Request newer than the answer, also with a higher `SEQUENCE`; only other details changed (room, text, guests) | Update the details | Keep the answer; the buttons stay |
+| Request newer than the answer; the time, the recurrence or the occurrence itself changed | Update; keep the user's alarms | Ask again: "You accepted an earlier version" and "moved from 10:00 to 11:00"; the same answer is sent again |
+| Cancel that takes effect, and the requests it covers | Mark cancelled; do not remove | Show as cancelled; no buttons, no reply |
+| Outdated | No change | "Outdated"; no buttons |
+
 - The first message about one occurrence of a known series is a change of
   that occurrence: it asks. After that the occurrence has its own version
-  and answer. A newer update of the series outdates older ones.
-- A request newer than a cancel revives the meeting. An update does not
-  bring back a copy the user deleted.
+  and answer.
+- An update does not bring back a copy the user deleted.
 - A changed occurrence is merged into its series' object, so a calendar
   holds one object per `UID`. A cancelled one becomes a cancelled override.
   Without a stored series it is stored alone, and a later series merges
@@ -67,73 +94,102 @@ A meeting is an account, a `UID` and a `RECURRENCE-ID`. Its version is
 ### Changes without a click
 
 `Decide` runs when a message's body is stored and again when the user
-answers. Mail changes the calendar without a click only when all of these
-hold; otherwise only the card changes:
+answers. Mail that counts changes a copy maild keeps without a click. The
+change is visible: the card shows the old and the new time, and a cancelled
+meeting stays in the calendar, shown as cancelled.
 
-- its organizer is the copy's organizer;
-- its `From` is that organizer;
-- the sender check ([ADR-0050](0050-warn-when-the-providers-sender-checks-fail.md))
-  did not fail.
-
-Such a change is visible. The card shows the old and the new time, and a
-cancelled meeting stays in the calendar, shown as cancelled.
+Where the server keeps the copy, it may remove a cancelled meeting. maild
+does not put it back. The meeting's cards in Mail then still show it as
+cancelled, with its time, from maild's record.
 
 ### The record
 
 Two tables hold the only state `Decide` ranks:
 
-- **Versions:** the newest organizer version of each meeting.
-- **Answers:** each answer with its version, the time and recurrence it
-  was for, its route (mail or server) and its outbox row, written in the
-  transaction that writes the calendar and queues the reply. An answer
-  whose reply was undone or failed, or whose write the server refused,
-  does not count.
+- **Versions:** the newest version of each meeting, with its organizer and
+  details.
+- **Answers:** each answer with the version, time and recurrence it was
+  for, its route (mail or server), the copy maild created for it, and its
+  outbox row. It is written in the transaction that writes the calendar and
+  queues the reply.
 
-Sync feeds both and is never a second authority. A higher `SEQUENCE` that
-maild did not write raises the version. A changed `PARTSTAT` is an answer
-given elsewhere; on first sight of a copy it only fills a gap.
-`NEEDS-ACTION` never erases an answer.
+**An answer counts until it is certain that nobody was told:**
+
+- By mail: the reply was undone, or failed before the mail server took it.
+  Answering again replaces a failed mail; it never adds a second.
+- By the server: it refused the write.
+
+A mailed answer still counts when the calendar write is refused. Repeating
+it repairs a copy maild keeps and mails nothing.
+
+Sync feeds both tables and is never a second authority. A higher `SEQUENCE`
+that maild did not write raises the version. A changed `PARTSTAT` is an
+answer given elsewhere, **to the version that copy holds**, not to the newest
+one: a late copy with the old time leaves the move unanswered. It never
+replaces an answer to a newer version, and on first sight of a copy it only
+fills a gap. `NEEDS-ACTION` never erases an answer.
 
 ### Who replies
 
+The route is chosen before the answer is written, and one answer never uses
+both.
+
 - **Where the server schedules, the server replies.** This covers every
   copy on Google and Outlook, and the copies iCloud delivered. The server
-  applies updates and cancellations; maild writes only the answer.
-- **Otherwise maild mails the reply** and keeps the copy: providers that
-  do not schedule, and the copies maild created on iCloud. An answer that
-  leaves no copy, such as declining an invitation no calendar holds, is
-  mailed on every provider, as in ADR-0022.
-- **The route never depends on a server honoring
-  `SCHEDULE-AGENT=CLIENT`.** maild still writes it as ADR-0022 says. It
-  reads it only on iCloud, to recognize a copy it created before it kept
-  a record.
-- **When the server's copy lags, maild waits.** A copy lags when its
-  time, recurrence or occurrence is not the message's. maild syncs once.
-  If the copy still lags, the card says the calendar does not have this
-  change yet. maild then takes no answer and mails nothing, until a sync
-  brings the change.
+  applies updates and cancellations; maild writes only the answer. If the
+  server then removes the copy, as Outlook does after a decline, it has
+  still replied, and maild mails nothing.
+- **Otherwise maild mails the reply** and keeps the copy: providers that do
+  not schedule, and copies the record says maild created on iCloud. A
+  mailed answer is never also written to a copy the server keeps.
+- **A decline without a copy is mailed** on every provider, as in ADR-0022,
+  unless the server had a copy that is now gone: its removal may have told
+  the organizer, so maild mails nothing. Where the server schedules, maild
+  syncs once before it takes any copy to be absent.
+- **maild never reads `SCHEDULE-AGENT=CLIENT`,** since any client can set
+  it. maild still writes it as ADR-0022 says. An iCloud copy without a
+  record counts as delivered by iCloud.
+- **When the server's copy lags, maild waits.** This also holds for an
+  answer given in the calendar. A copy has caught up with the newest version
+  only when both hold:
+  - its time, recurrence and occurrence are the same;
+  - its `SEQUENCE`, not counting maild's own raises, is not lower. A copy
+    without one (Outlook's) must show every detail the update changed. A
+    first invitation (`SEQUENCE` 0) changed none.
+
+  What maild cannot tell counts as lagging. maild syncs once. If the copy
+  still lags, the card says the calendar does not have this change yet, and
+  maild takes no answer and mails nothing until a sync brings the change.
 
 ## Consequences
 
 - Each message order ends in the same state, and an answer has one route.
 - Mail can move or cancel a meeting in the calendar unasked. On a server
   that adds no `Authentication-Results`, a forger who knows the `UID` and
-  the organizer could do it. The copy stays, and the card shows the change.
+  the organizer could do it, and could make the real messages outdated. The
+  copy stays, and the card shows the change.
 - The sender check now does more than show a banner, which ADR-0050 ruled
-  out: a fail also stops mail from changing the calendar.
+  out: an invitation that fails it cannot be answered in Frostmail.
 - An organizer who changes only the room gets no new answer.
-- A server may itself remove a cancelled meeting from its calendar.
+- An organizer who cancels and invites again without raising `SEQUENCE`
+  stays cancelled in Frostmail.
+- A meeting its server removes on cancellation is gone from the calendar;
+  only its mail shows that it was cancelled.
 - **Some answers reach nobody.** maild accepts this rather than risk two
   replies:
-  - The server's copy never catches up. The user cannot answer the new
-    version in Frostmail, and the calendar keeps the old time. They can
-    answer in the provider's own calendar or write to the organizer.
+  - The server's copy never catches up, or maild cannot tell that it did,
+    such as when Outlook rewrites the text of an update. The user cannot
+    answer the new version in Frostmail. They can answer in the provider's
+    own calendar or write to the organizer.
   - The server's copy has the new time but still says "accepted".
     Accepting again changes nothing there, so the server may send nothing.
     Whether Google, iCloud and Outlook reset the answer is not checked.
-  - Another client put `SCHEDULE-AGENT=CLIENT` on a Google or Outlook
-    copy. If the server honors it, it stays silent, and maild does not
-    mail. ADR-0022 mailed here.
+  - maild created an iCloud copy before it kept a record. A new answer is
+    written there, and iCloud tells nobody. ADR-0022 mailed here.
+  - Another client put `SCHEDULE-AGENT=CLIENT` on a copy the server keeps.
+    If the server honors it, it stays silent. ADR-0022 mailed here too.
+  - The user declines a meeting whose server copy is already gone, and its
+    removal told nobody.
   - Outlook has no copy of the invitation. Accept and Maybe have nothing
     to change there, and the write is refused, as today.
 - It is built in steps. The step that gives the card and
@@ -155,13 +211,16 @@ given elsewhere; on first sight of a copy it only fills a gap.
   about a new room or guest.
 - **Mail the reply when the server's copy lags:** always answers, but the
   server may send a second reply when its copy changes.
+- **Trust `SCHEDULE-AGENT=CLIENT` on old iCloud copies:** keeps their
+  replies, but another client may have set it on a copy iCloud delivered,
+  and iCloud may reply as well.
 
 ## References
 
-- Supersedes in part:
+- Supersedes in part, once accepted:
   [ADR-0022](0022-mail-the-reply-the-server-will-not-send.md) (updates and
   cancellations, and `SCHEDULE-AGENT=CLIENT` as the route)
-- Amends: [ADR-0050](0050-warn-when-the-providers-sender-checks-fail.md)
+- Amends, once accepted: [ADR-0050](0050-warn-when-the-providers-sender-checks-fail.md)
   (the sender check as advisory only)
 - Shapes: [design/pim.md](../design/pim.md#invitations). The
   [card's spec](../specs/pim-ui.md#invitation-card) and the RPC contract

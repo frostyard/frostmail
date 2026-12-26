@@ -1,8 +1,6 @@
 # 0050 — Warn when the provider's sender checks fail
 
-- **Status:** Accepted; amended in part by
-  [0078](0078-decide-what-an-invitation-means-in-one-place.md): a fail also
-  stops mail from changing the calendar
+- **Status:** Accepted
 - **Date:** 2026-11-05
 
 ## Context
