@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail Gmail Delete, Archive and Move Undo",
+  "correction": "Plan one inverse MOVE out of Gmail Trash or Spam. Verify its queued destination and do not COPY or require the other labels before All Mail syncs. Use the flag, not COPY, for Starred on label-only inverses.",
+  "evidence": "Review reproduced false Undo errors for messages with Important, Sent and a user label; in the Gmail model those labels and Starred returned after sync without copying.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ConversationActions.test.tsx"
+}

@@ -4,7 +4,7 @@ import { listQuery, useMail, useUI } from "../data/stores";
 import type { ViewModel } from "../data/view";
 import type { Client, Mailbox, MessageSummary, ViewQuery } from "../rpc/gen/api";
 import { archiveOf } from "./commands";
-import { moveBack, remember, type UndoCall, UndoMailError, undo, useUndo } from "./undo";
+import { rememberMove, type UndoCall, UndoMailError, undo, useUndo } from "./undo";
 
 export type MailAction = { kind: "archive" | "delete" } | { kind: "move"; to: number };
 
@@ -298,7 +298,7 @@ async function apply(client: Client, selection: Selection, action: MailAction) {
       }
       for (const { row, from, to, erase } of batch) {
         const next = now.get(row.id);
-        if (erase && !failed && (!next || next.deleted)) erased++;
+        if (erase && (next?.deleted || (!failed && !next))) erased++;
         else if (
           !erase &&
           next &&
@@ -313,14 +313,14 @@ async function apply(client: Client, selection: Selection, action: MailAction) {
         } else {
           problems.push({
             row,
-            reason: failed || next ? "The action was not applied." : "The result could not be verified.",
+            reason: next && !next.deleted ? "The action was not applied." : "The result could not be verified.",
           });
         }
       }
     }
   }
   const { mailboxes } = useMail.getState();
-  const entry = remember(moveBack(originals, after, mailboxes), originals, mailboxes);
+  const entry = rememberMove(originals, after, mailboxes);
   const text = [
     moved &&
       `${action.kind === "archive" ? "Archived" : "Moved"} ${messageCount(moved)}${action.kind === "delete" ? " to Trash" : ""}.`,

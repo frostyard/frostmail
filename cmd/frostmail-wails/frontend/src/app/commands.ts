@@ -192,7 +192,7 @@ export async function moveMessages(
   mailboxes: Mailbox[],
 ): Promise<void> {
   if (!to || ids.length === 0) return;
-  await undoableMove(client, ids, () => client.message.move(moveParams(ids, to, source, mailboxes)));
+  await undoableMove(client, ids, () => client.message.move(moveParams(ids, to, source, mailboxes)), mailboxes);
 }
 
 /** getMail asks maild to sync every account now. */

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail Gmail Spam Undo",
+  "correction": "Use the same provider-aware planner and local placement check for Spam and Delete, Archive and Move. The Spam inverse must not attempt to COPY to All Mail or any of the server-restored labels.",
+  "evidence": "Review reproduced a false failure on Ctrl+Z after marking a Gmail message as spam. Spam omitted the mailbox metadata and the inverse tried a COPY that maild rejects.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ConversationActions.test.tsx"
+}

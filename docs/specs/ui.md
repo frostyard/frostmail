@@ -1045,26 +1045,29 @@ desktop window has a larger minimum width.
     the toast or Ctrl+Z restores the reversible changes as one action;
     it does not restore reminders. Changes queue offline; neither a local
     count nor Undo guarantees the server has applied them. Sync refusals
-    still use the account's existing error notice. When Undo returns a
-    Gmail message from Trash or Spam to a label, All Mail is implicit:
-    it is neither copied to nor required in the immediate local summary.
-    Restoring other labels can still depend on when All Mail syncs.
+    still use the account's existing error notice. If the reply is lost,
+    a verified local placement (or a deleted marker for an erasure) still
+    counts; if the result cannot be verified, say so.
 - **Undo** (M5, P-406, ADR-0028): Ctrl+Z takes back the newest of the
   main window's last 20 moves, deletes, archives, spam moves, and flag,
   flag color and read changes, made from the list, its menus and row
   actions, the toolbar, drag and drop or the keyboard. Opening a message,
   which marks it read, and copies are not undone; the list is gone when
   the window closes.
-  - **Remembering a move or delete:** `message.summaries` of the messages
-    before and after it. For each message still there afterwards, the
-    mailboxes it left and the ones it entered. Taking it back: with one
-    entered, `message.move {mailboxId: the first it left, fromMailboxId:
-    the one entered}`, then `message.copy` to any other it left; with
-    none entered (a Gmail archive), `message.copy` to each it left. For a
-    Gmail inverse out of Trash or Spam, prefer a label it left as the move
-    destination; All Mail returns implicitly. An add-only Gmail move removes
-    the added label by moving back to All Mail. An erased message cannot
-    come back even if its hidden row is still present before expunge.
+  - **Remembering a mailbox change:** For Archive, Delete, Move and Spam,
+    compare `message.summaries` before and after. Use `message.move` back
+    from the mailbox entered to one it left, and `message.copy` where
+    needed for other lost memberships. An erased message cannot come back
+    even if its hidden row is still present before expunge.
+  - **Gmail:** An inverse from Spam or Trash to All Mail or a label is one
+    move. Prefer the previous Inbox label when present, then the previous
+    All Mail folder, then the other previous label. Verify that mail left
+    Spam or Trash and reached that destination. The server's label state
+    arrives with All Mail sync: do not copy to or require the other labels
+    or All Mail as part of the immediate restore. Between labels, verify
+    the earlier placement; copy a lost label only with a synced All Mail
+    copy. Restore Starred with the flag instead of copying to it. An
+    add-only Gmail move removes the added label by moving back to All Mail.
   - **Remembering a flag change:** `message.summaries` before it. Taking
     it back: `message.setFlags` with each message's earlier `seen`, or
     earlier `flagColor` (0 when it was not flagged), for what the change

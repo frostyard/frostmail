@@ -8,13 +8,17 @@ import { useUI } from "../data/stores";
 import { formatHeaderDate } from "../lib/format";
 import {
   Client,
+  ErrorCode,
+  type MessageCopyParams,
   type MessageDeleteParams,
   type MessageMoveParams,
+  type MessageSetFlagsParams,
   type MessageSummariesParams,
   type MessageSummary,
 } from "../rpc/gen/api";
 import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
+import { RPCError } from "../rpc/transport";
 import { MainWindow } from "./MainWindow";
 import { listTargets, runMailAction, useMailAction } from "./mailActions";
 import { useUndo } from "./undo";
@@ -183,31 +187,100 @@ function gmailFixture() {
   return { data, all: all.id, older, newest, sent, other };
 }
 
-// The fake folder server in MockTransport cannot edit Gmail labels. Model
-// label-to-label moves and Archive here; the daemon's Gmail tests cover the
-// corresponding sync operations on its fake Gmail server.
+// The folder mock treats copies as new messages. Here Gmail labels share
+// one message and copying requires a synced All Mail UID. As in maild,
+// COPY to a synced folder or Starred errors; before All Mail sync a copy
+// to another label skips the message and emits message.refused.
 function openGmail(data: ReturnType<typeof mockData>, all: number) {
   const mock = open(data);
   const call = mock.call.bind(mock);
-  vi.spyOn(mock, "call").mockImplementation((method, params) => {
+  const folders = new Map(data.mailboxes.map((box) => [box.id, box]));
+  const star = data.mailboxes.find((box) => box.role === "flagged");
+  const savedLabels = new Map<number, number[]>();
+  const pendingRestore = new Set<number>();
+  const labels = (ids: number[]) => ids.filter((id) => folders.get(id)?.label);
+  const quarantine = (id: number) => id === FIXTURE.trash || id === FIXTURE.junk;
+  function saveLabels(ids: number[]) {
+    for (const id of ids) {
+      const before = mock.message(id)?.summary.mailboxIds;
+      if (before?.includes(all)) savedLabels.set(id, labels(before));
+    }
+  }
+  vi.spyOn(mock, "call").mockImplementation(async (method, params) => {
+    if (method === "message.delete") saveLabels((params as MessageDeleteParams).ids);
+    if (method === "message.setFlags" && star) {
+      const result = await call(method, params);
+      const { ids, changes } = params as MessageSetFlagsParams;
+      if (changes.flagged === undefined && changes.flagColor === undefined) return result;
+      for (const id of ids) {
+        const message = mock.message(id);
+        if (!message?.summary.mailboxIds.includes(all) || pendingRestore.has(id)) continue;
+        const mailboxIds = message.summary.mailboxIds.filter((mb) => mb !== star.id);
+        if (message.summary.flags.flagged) mailboxIds.push(star.id);
+        message.summary = { ...message.summary, mailboxIds };
+      }
+      return result;
+    }
+    if (method === "message.copy") {
+      mock.calls.push({ method, params });
+      const { ids, mailboxId } = params as MessageCopyParams;
+      if (!folders.get(mailboxId)?.label || mailboxId === star?.id) {
+        throw new RPCError(ErrorCode.invalidParams, "maild refuses this Gmail copy destination");
+      }
+      for (const id of ids) {
+        const message = mock.message(id);
+        if (!message || message.summary.mailboxIds.includes(mailboxId)) continue;
+        if (!message.summary.mailboxIds.includes(all) || pendingRestore.has(id)) {
+          mock.emit({ event: "message.refused", data: { accountId: message.summary.accountId } });
+          continue;
+        }
+        message.summary = { ...message.summary, mailboxIds: [...message.summary.mailboxIds, mailboxId] };
+      }
+      return null as never;
+    }
     if (method !== "message.move") return call(method, params);
+    mock.calls.push({ method, params });
     const { ids, fromMailboxId, mailboxId } = params as MessageMoveParams;
     for (const id of ids) {
       const message = mock.message(id);
-      if (fromMailboxId === undefined || !message?.summary.mailboxIds.includes(fromMailboxId)) continue;
-      const labels = message.summary.mailboxIds.filter((box) => box === all || box !== fromMailboxId);
-      if (!labels.includes(mailboxId)) labels.push(mailboxId);
-      message.summary = { ...message.summary, mailboxIds: labels };
+      if (!message) continue;
+      const held = message.summary.mailboxIds;
+      const from = fromMailboxId ?? (held.includes(FIXTURE.inbox) ? FIXTURE.inbox : held[0]);
+      if (from === undefined || !held.includes(from)) continue;
+      let mailboxIds: number[];
+      if (quarantine(mailboxId)) {
+        saveLabels([id]);
+        pendingRestore.delete(id);
+        mailboxIds = [mailboxId];
+      } else if (quarantine(from)) {
+        pendingRestore.add(id);
+        mailboxIds = [mailboxId];
+      } else {
+        mailboxIds = held.filter((box) => box === all || box !== from);
+        if (!mailboxIds.includes(mailboxId)) mailboxIds.push(mailboxId);
+      }
+      message.summary = { ...message.summary, mailboxIds };
     }
-    return Promise.resolve(null as never);
+    return null as never;
   });
-  return mock;
+  return {
+    mock,
+    syncRestores() {
+      for (const id of pendingRestore) {
+        const message = mock.message(id);
+        if (!message) continue;
+        const mailboxIds = [...new Set([all, ...(savedLabels.get(id) ?? []), ...labels(message.summary.mailboxIds)])];
+        mock.add([{ ...message, summary: { ...message.summary, mailboxIds } }], false);
+      }
+      pendingRestore.clear();
+    },
+  };
 }
 
 it("undoes an add-only Gmail Move from All Mail and leaves the Sent-only member alone", async () => {
   const { data, all, older, newest, sent } = gmailFixture();
   useUI.setState({ source: { kind: "mailbox", mailboxId: all } });
-  const mock = openGmail(data, all);
+  const { mock } = openGmail(data, all);
   fireEvent.contextMenu(await row(newest.id), { clientX: 50, clientY: 50 });
   fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /Move to/ }));
   fireEvent.click(await screen.findByRole("menuitem", { name: "Receipts" }));
@@ -231,7 +304,7 @@ it("keeps Archive single-message when it starts in Gmail Sent", async () => {
   const { data, all, older, newest, sent } = gmailFixture();
   sent.mailboxIds.push(FIXTURE.receipts);
   useUI.setState({ source: { kind: "role", role: "sent" } });
-  const mock = openGmail(data, all);
+  const { mock } = openGmail(data, all);
   fireEvent.click(await row(newest.id));
   fireEvent.keyDown(window, { key: "a", altKey: true, ctrlKey: true });
   expect((await screen.findByRole("status")).textContent).toBe("Archived 1 message.");
@@ -264,62 +337,120 @@ it("reports which messages a nominally successful Undo left in the destination",
   expect(placement(mock, older.id, newest.id)).toEqual([[FIXTURE.archive], [FIXTURE.inbox]]);
 });
 
-it("counts only the locally hidden erasure before maild replays the queue", async () => {
-  const { data, older, newest } = fixture();
-  older.mailboxIds = [FIXTURE.trash];
-  newest.mailboxIds = [FIXTURE.trash];
-  useUI.setState({ source: { kind: "mailbox", mailboxId: FIXTURE.trash } });
-  const mock = open(data);
-  const call = mock.call.bind(mock);
-  vi.spyOn(mock, "call").mockImplementation(async (method, params) => {
-    if (method === "message.delete") {
-      const p = params as MessageDeleteParams;
-      return call(method, { ...p, ids: p.ids.filter((id) => id !== older.id) });
-    }
-    if (method !== "message.summaries") return call(method, params);
-    const rows = await call<MessageSummary[]>(method, params);
-    // Before replay both IDs still have Trash membership. Only one was
-    // marked deleted; a successful batch RPC can have skipped the other.
-    if (
-      (params as MessageSummariesParams).ids.includes(newest.id) &&
-      mock.calls.some((c) => c.method === "message.delete")
-    ) {
-      return [...rows, { ...newest, deleted: true }] as never;
-    }
-    return rows as never;
-  });
+it.each(["acknowledged", "lost reply"] as const)(
+  "counts only the locally hidden erasure before replay (%s)",
+  async (reply) => {
+    const { data, older, newest } = fixture();
+    older.mailboxIds = [FIXTURE.trash];
+    newest.mailboxIds = [FIXTURE.trash];
+    useUI.setState({ source: { kind: "mailbox", mailboxId: FIXTURE.trash } });
+    const mock = open(data);
+    const call = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation(async (method, params) => {
+      if (method === "message.delete") {
+        const p = params as MessageDeleteParams;
+        const result = await call(method, { ...p, ids: p.ids.filter((id) => id !== older.id) });
+        if (reply === "lost reply") throw new Error("reply lost after queue commit");
+        return result;
+      }
+      if (method !== "message.summaries") return call(method, params);
+      const rows = await call<MessageSummary[]>(method, params);
+      // Before replay both IDs still have Trash membership. Only one was
+      // marked deleted; a successful batch RPC can have skipped the other.
+      if (
+        (params as MessageSummariesParams).ids.includes(newest.id) &&
+        mock.calls.some((c) => c.method === "message.delete")
+      ) {
+        return [...rows, { ...newest, deleted: true }] as never;
+      }
+      return rows as never;
+    });
+    fireEvent.click(await row(newest.id));
+    fireEvent.keyDown(window, { key: "Delete" });
+    fireEvent.click(
+      within(await screen.findByRole("alertdialog", { name: "Permanently delete 2 messages?" })).getByRole("button", {
+        name: "Delete Permanently",
+      }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("Queued permanent deletion for 1 message.")).toBeTruthy();
+    expect(within(alert).getByText(/Earlier plan/)).toBeTruthy();
+    expect(within(alert).queryByText(/Updated plan/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  },
+);
+
+function labelledGmailFixture() {
+  const f = gmailFixture();
+  const star = {
+    id: 29,
+    accountId: FIXTURE.accountId,
+    path: "Starred",
+    name: "Starred",
+    delimiter: "/",
+    role: "flagged" as const,
+    label: true,
+  };
+  f.data.mailboxes.push(star);
+  const important = markImportant(f.data);
+  const extras = [important, star.id, FIXTURE.sent, FIXTURE.projects];
+  f.older.mailboxIds = [FIXTURE.inbox, f.all];
+  f.newest.mailboxIds = [f.all, ...extras, FIXTURE.inbox];
+  f.newest.flags.flagged = true;
+  f.newest.flags.flagColor = 3;
+  return { ...f, star, extras };
+}
+
+async function chooseMove(id: number, destination: string) {
+  fireEvent.contextMenu(await row(id), { clientX: 50, clientY: 50 });
+  fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: /Move to/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: destination }));
+}
+
+it.each(["Delete", "Spam", "Move"] as const)("undoes Gmail %s without copying labels before sync", async (action) => {
+  const { data, all, older, newest, extras } = labelledGmailFixture();
+  const { mock, syncRestores } = openGmail(data, all);
   fireEvent.click(await row(newest.id));
-  fireEvent.keyDown(window, { key: "Delete" });
-  fireEvent.click(
-    within(await screen.findByRole("alertdialog", { name: "Permanently delete 2 messages?" })).getByRole("button", {
-      name: "Delete Permanently",
-    }),
-  );
-  const alert = await screen.findByRole("alert");
-  expect(within(alert).getByText("Queued permanent deletion for 1 message.")).toBeTruthy();
-  expect(within(alert).getByText(/Earlier plan/)).toBeTruthy();
-  expect(within(alert).queryByText(/Updated plan/)).toBeNull();
-  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  if (action === "Delete") fireEvent.keyDown(window, { key: "Delete" });
+  else if (action === "Spam") fireEvent.keyDown(window, { key: "J", ctrlKey: true, shiftKey: true });
+  else await chooseMove(newest.id, "Trash");
+  const targets = action === "Spam" ? [newest.id] : [older.id, newest.id];
+  const destination = action === "Spam" ? FIXTURE.junk : FIXTURE.trash;
+  await waitFor(() => {
+    expect(useUndo.getState().entries).toHaveLength(1);
+    expect(placement(mock, ...targets)).toEqual(targets.map(() => [destination]));
+  });
+  await act(async () => {
+    if (action === "Spam") fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    else fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  });
+  expect(placement(mock, ...targets)).toEqual(targets.map(() => [FIXTURE.inbox]));
+  expect(mock.calls.filter((c) => c.method === "message.copy")).toEqual([]);
+  expect(useMailAction.getState().notice).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  await act(async () => syncRestores());
+  expect(new Set(mock.message(newest.id)?.summary.mailboxIds)).toEqual(new Set([all, FIXTURE.inbox, ...extras]));
 });
 
-it("undoes a conversation Delete into Gmail Inbox before the All Mail copy is visible", async () => {
-  const { data, all, older, newest } = gmailFixture();
-  // All Mail sorts first for one message and last for the other: in both
-  // cases Undo files it back in Inbox without trying to copy to All Mail.
-  older.mailboxIds = [FIXTURE.inbox, all];
-  newest.mailboxIds = [all, FIXTURE.inbox];
-  const mock = openGmail(data, all);
-  fireEvent.click(await row(newest.id));
-  fireEvent.keyDown(window, { key: "Delete" });
-  expect((await screen.findByRole("status")).textContent).toBe("Moved 2 messages to Trash.");
-  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-  await waitFor(() => {
+it.each(["inbox", "starred"] as const)(
+  "undoes Gmail Archive from %s with the operation maild accepts",
+  async (source) => {
+    const { data, all, newest, star, extras } = labelledGmailFixture();
+    const archivedLabel = source === "inbox" ? FIXTURE.inbox : star.id;
+    useUI.setState({ source: { kind: "mailbox", mailboxId: archivedLabel }, conversations: false });
+    const { mock } = openGmail(data, all);
+    fireEvent.click(await row(newest.id));
+    fireEvent.keyDown(window, { key: "a", altKey: true, ctrlKey: true });
+    await screen.findByText(/Archived .*message/);
+    expect(mock.message(newest.id)?.summary.mailboxIds).not.toContain(archivedLabel);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Undo" })));
+    expect(new Set(mock.message(newest.id)?.summary.mailboxIds)).toEqual(new Set([all, FIXTURE.inbox, ...extras]));
+    expect(
+      mock.calls.filter((c) => c.method === "message.copy").map((c) => (c.params as MessageCopyParams).mailboxId),
+    ).toEqual(source === "inbox" ? [FIXTURE.inbox] : []);
     expect(useMailAction.getState().notice).toBeNull();
-    expect(placement(mock, older.id, newest.id)).toEqual([[FIXTURE.inbox], [FIXTURE.inbox]]);
-  });
-  expect(mock.calls.filter((c) => c.method === "message.copy")).toEqual([]);
-  expect(screen.queryByRole("alert")).toBeNull();
-});
+  },
+);
 
 function markImportant(data: ReturnType<typeof mockData>) {
   const box = data.mailboxes.find((mb) => mb.id === FIXTURE.frost);
@@ -358,7 +489,7 @@ it("ignores Important when choosing the source of a Gmail conversation in search
   older.mailboxIds = [all, FIXTURE.receipts];
   newest.mailboxIds = [all, FIXTURE.receipts, important];
   useUI.setState({ search: "Updated plan" });
-  const mock = openGmail(data, all);
+  const { mock } = openGmail(data, all);
   fireEvent.click(await row(newest.id));
   fireEvent.keyDown(window, { key: "a", altKey: true, ctrlKey: true });
   await screen.findByText("Archived 2 messages.");
@@ -390,7 +521,7 @@ it.each(["Archive", "Delete", "Move"] as const)("does not %s a draft in a conver
   draft.threadId = newest.threadId;
   draft.flags.draft = true;
   draft.mailboxIds = [all, FIXTURE.inbox, FIXTURE.drafts];
-  const mock = openGmail(data, all);
+  const { mock } = openGmail(data, all);
   fireEvent.click(await row(newest.id));
   if (action === "Archive") fireEvent.keyDown(window, { key: "a", altKey: true, ctrlKey: true });
   else if (action === "Delete") fireEvent.keyDown(window, { key: "Delete" });
@@ -493,4 +624,23 @@ it("documents the hover scope where the hover buttons are specified", () => {
   expect(hover).toContain(
     "Flag acts on that row's own message. Archive and Delete act on that row's conversation in Conversations mode",
   );
+});
+
+it("accepts verified local Undo when maild commits but loses its reply", async () => {
+  const { data, newest, older } = fixture();
+  const mock = open(data);
+  const call = mock.call.bind(mock);
+  vi.spyOn(mock, "call").mockImplementation(async (method, params) => {
+    const result = await call(method, params);
+    if (method === "message.move" && (params as MessageMoveParams).mailboxId === FIXTURE.inbox) {
+      throw new Error("reply lost after queue commit");
+    }
+    return result;
+  });
+  fireEvent.click(await row(newest.id));
+  fireEvent.keyDown(window, { key: "a", altKey: true, ctrlKey: true });
+  await screen.findByText("Archived 2 messages.");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Undo" })));
+  expect(placement(mock, older.id, newest.id)).toEqual([[FIXTURE.inbox], [FIXTURE.inbox]]);
+  expect(useMailAction.getState().notice).toBeNull();
 });
