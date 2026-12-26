@@ -116,7 +116,7 @@ radicale_setup() {
 	done
 	printf '%s' "$users" | incus file push - "$NAME/etc/radicale/users" --mode 0640
 	in_ct chown root:radicale /etc/radicale/users
-	incus file push - "$NAME/etc/radicale/config" <<'CONF'
+	incus file push - "$NAME/etc/radicale/config" --mode 0640 <<'CONF'
 [server]
 hosts = 0.0.0.0:5232
 ssl = True
@@ -134,6 +134,7 @@ type = owner_only
 [storage]
 filesystem_folder = /var/lib/radicale/collections
 CONF
+	in_ct chown root:radicale /etc/radicale/config
 	in_ct systemctl enable radicale
 	in_ct systemctl restart radicale
 	in_ct sh -c 'for _ in $(seq 30); do curl -sk -o /dev/null https://localhost:5232/ && exit 0; sleep 1; done; exit 1'
