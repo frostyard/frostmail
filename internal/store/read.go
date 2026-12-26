@@ -429,7 +429,8 @@ const summaryCols = `id, account_id, thread_id, subject, from_name, from_addr,
 	(SELECT r.remind_at FROM message_reminders r WHERE r.message_id = messages.id),
 	COALESCE((SELECT t.muted FROM threads t WHERE t.id = messages.thread_id), 0),
 	CASE WHEN ` + summaryDraft + ` THEN NOT EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = messages.account_id
-		AND o.state <> 'failed' AND o.msgid_hdr <> '' AND o.msgid_hdr = messages.msgid_hdr) ELSE 0 END,
+		AND o.state <> 'failed' AND messages.msgid_hdr <> ''
+		AND COALESCE(o.draft_msgid_hdr, o.msgid_hdr) = messages.msgid_hdr) ELSE 0 END,
 	CASE WHEN ` + summaryDraft + ` THEN messages.msgid_hdr ELSE '' END`
 
 // summaryQuery counts each requested thread once, even when the caller

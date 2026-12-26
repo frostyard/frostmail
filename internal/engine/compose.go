@@ -708,12 +708,19 @@ func (d drafts) Send(ctx context.Context, p *api.DraftSendParams) (*api.OutboxIt
 		return nil, err
 	}
 	when := sendTime(d.DB.Now(), delay, p.SendAt)
-	b, err := d.build(ctx, dr, when.date)
+	b, err := d.build(ctx, dr, when.date, "")
 	if err != nil {
 		return nil, err
 	}
 	var item store.OutboxItem
 	err = d.DB.TxDurable(ctx, func(tx *store.Tx) error {
+		cur, err := tx.GetDraft(ctx, dr.ID)
+		if err != nil {
+			return err
+		}
+		if !cur.UpdatedAt.Equal(dr.UpdatedAt) {
+			return api.Conflict("draft %d changed while preparing to send", dr.ID)
+		}
 		prior, err := tx.OutboxOfDraft(ctx, dr.ID)
 		if err != nil {
 			return err
@@ -721,6 +728,18 @@ func (d drafts) Send(ctx context.Context, p *api.DraftSendParams) (*api.OutboxIt
 		for _, o := range prior {
 			if o.State != "failed" {
 				return api.Conflict("draft %d is already being sent", dr.ID)
+			}
+			if o.LastError == store.OutboxDeliveryUnknown {
+				if cur.UpdatedAt.Equal(o.DraftVersion) || (o.DraftVersion.IsZero() && !cur.UpdatedAt.After(o.CreatedAt)) {
+					return api.Conflict("this draft may have been sent; use Retry send or Dismiss warning in Outbox")
+				}
+				if err := tx.DetachOutboxDraft(ctx, o.ID); err != nil {
+					return err
+				}
+				if err := tx.Emit(ctx, api.OutboxChanged{ID: o.ID, AccountID: o.AccountID, State: api.OutboxStateFailed}); err != nil {
+					return err
+				}
+				continue
 			}
 			if err := tx.DeleteOutbox(ctx, o.ID); err != nil {
 				return err
@@ -730,8 +749,9 @@ func (d drafts) Send(ctx context.Context, p *api.DraftSendParams) (*api.OutboxIt
 			}
 		}
 		item, err = tx.QueueOutbox(ctx, store.OutboxItem{
-			AccountID: dr.AccountID, DraftID: dr.ID, SendAt: when.at, BlobID: b.blobID,
-			MessageID: dr.MessageID, From: b.ident.Email, Recipients: b.recipients,
+			AccountID: dr.AccountID, DraftID: dr.ID, DraftVersion: dr.UpdatedAt, DraftMessageID: dr.MessageID,
+			SendAt: when.at, BlobID: b.blobID,
+			MessageID: b.messageID, From: b.ident.Email, Recipients: b.recipients,
 			Subject: dr.Content.Subject, To: dr.Content.To, Scheduled: when.scheduled,
 		})
 		if err != nil {
@@ -770,14 +790,15 @@ func sendTime(now time.Time, delay time.Duration, sendAt *time.Time) sendWhen {
 
 // built is a draft built into a message, stored as a blob.
 type built struct {
+	messageID  string
 	blobID     string
 	ident      store.Identity
 	recipients []string // the envelope's
 }
 
 // build checks that a draft can be sent from a writable account and builds
-// it with date as its Date.
-func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time) (built, error) {
+// it with date as its Date and a fresh Message-ID unless rescheduling.
+func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time, messageID string) (built, error) {
 	if d.Blobs == nil {
 		return built{}, api.Unavailable("the blob store is not running")
 	}
@@ -804,6 +825,12 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time) (built,
 			return built{}, api.InvalidParams("the attachments are larger than the %d MB limit", AttachmentLimit/1_000_000)
 		}
 	}
+	// The draft's ID identifies the server Drafts copy, not a submission.
+	// Never let a newly built send match a previous submission's Sent copy.
+	if messageID == "" {
+		messageID = compose.NewMessageID(ident.Email)
+	}
+	dr.MessageID = messageID
 	m := mailsync.DraftMessage(dr, ident, d.Blobs, d.parts(), date)
 	var buf bytes.Buffer
 	if err := compose.Build(&buf, m); errors.Is(err, compose.ErrInvalid) {
@@ -825,7 +852,7 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time) (built,
 	if err != nil {
 		return built{}, err
 	}
-	return built{blobID: blobID, ident: ident, recipients: m.Envelope()}, nil
+	return built{messageID: messageID, blobID: blobID, ident: ident, recipients: m.Envelope()}, nil
 }
 
 func formatSMTPSize(size int64) string {
@@ -912,6 +939,23 @@ func (o outbox) Cancel(ctx context.Context, p *api.OutboxCancelParams) (*api.Dra
 	}
 	r := toAPIDraft(dr)
 	return &r, nil
+}
+
+func (o outbox) Dismiss(ctx context.Context, p *api.OutboxDismissParams) error {
+	err := o.DB.TxDurable(ctx, func(tx *store.Tx) error {
+		it, err := tx.GetOutbox(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		if it.LastError != store.OutboxDeliveryUnknown || (it.State != "failed" && it.State != "queued") {
+			return api.Conflict("message %d does not have an unresolved delivery warning", p.ID)
+		}
+		if err := tx.DeleteOutbox(ctx, it.ID); err != nil {
+			return err
+		}
+		return tx.Emit(ctx, api.OutboxChanged{ID: it.ID, AccountID: it.AccountID, State: api.OutboxState(it.State), Deleted: true})
+	})
+	return apiError(err, fmt.Sprintf("outbox message %d", p.ID))
 }
 
 func (o outbox) Retry(ctx context.Context, p *api.OutboxRetryParams) error {
@@ -1099,7 +1143,9 @@ func toAPIOutbox(o store.OutboxItem) api.OutboxItem {
 	}
 	if o.LastError == store.OutboxDeliveryUnknown {
 		out.DeliveryUnknown = new(true)
-		out.Error = new("This message may have been sent. Check Sent before retrying; retrying can send another copy.")
+		if o.State == "failed" {
+			out.Error = new("This message may have been sent. Check Sent before retrying; retrying can send another copy.")
+		}
 	} else if o.LastError != "" {
 		out.Error = &o.LastError
 	}

@@ -1,34 +1,53 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import type { OutboxItem } from "../../rpc/gen/api";
 import { OutboxStatus } from "./Outbox";
 
-it("warns of possible delivery and leaves the retry to the user", () => {
+const warning = "This message may have been sent. Check Sent before retrying; retrying can send another copy.";
+const unknown: OutboxItem = {
+  id: 1,
+  accountId: 1,
+  subject: "Unconfirmed",
+  to: [],
+  state: "failed",
+  attempts: 1,
+  scheduled: false,
+  deliveryUnknown: true,
+  error: warning,
+};
+
+it.each([undefined, 5])("offers retry or dismiss independently, even without a draft (%s)", (draftId) => {
   const onRetry = vi.fn();
-  const warning = "This message may have been sent. Check Sent before retrying; retrying can send another copy.";
+  const onDismiss = vi.fn();
   render(
     <OutboxStatus
-      items={[
-        {
-          id: 1,
-          accountId: 1,
-          draftId: 5,
-          subject: "Unconfirmed",
-          to: [],
-          state: "failed",
-          attempts: 1,
-          scheduled: false,
-          deliveryUnknown: true,
-          error: warning,
-        },
-      ]}
+      items={[{ ...unknown, draftId }]}
       now={new Date()}
       onRetry={onRetry}
+      onDismiss={onDismiss}
       onEdit={vi.fn()}
     />,
   );
   expect(screen.getByText(warning)).toBeTruthy();
   expect(screen.queryByText(/Not sent/)).toBeNull();
+  expect(screen.queryAllByRole("button", { name: "Edit" })).toHaveLength(draftId === undefined ? 0 : 1);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss warning" }));
+  expect(onDismiss).toHaveBeenCalledExactlyOnceWith(1);
   expect(onRetry).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry send" }));
   expect(onRetry).toHaveBeenCalledExactlyOnceWith(1);
+});
+
+it("does not put the failure warning on a queued retry", () => {
+  render(
+    <OutboxStatus
+      items={[{ ...unknown, state: "queued", draftId: 5 }]}
+      now={new Date()}
+      onRetry={vi.fn()}
+      onEdit={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("Waiting to check Sent before retrying…")).toBeTruthy();
+  expect(screen.queryByText(/Retrying in/)).toBeNull();
+  expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
 });

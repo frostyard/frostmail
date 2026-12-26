@@ -157,12 +157,13 @@ methods:
     doc: >-
       Queue a draft for sending after the undo delay, or at sendAt (Send
       Later). Fails with invalidParams when it has no recipients, an address
-      does not parse, or it is too large.
+      does not parse, or it is too large. Use outbox.retry or outbox.dismiss
+      for an unchanged draft whose previous send is unconfirmed.
     params:
       - {name: id, type: int}
       - {name: sendAt, type: time, optional: true, doc: "Send Later: a time past the undo delay queues the message scheduled, with this time as its Date; an earlier one sends it after the undo delay."}
     result: OutboxItem
-    errors: [notFound, invalidParams]
+    errors: [notFound, invalidParams, conflict]
     callers: [local, session, agent]
     scope: send
 events:

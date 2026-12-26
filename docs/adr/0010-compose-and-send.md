@@ -44,7 +44,11 @@ the socket is a poor carrier for that.
   in `sending`, look for the message in Sent. A match settles the row as
   `sent` without another submission or copy. No match (or Sent cannot be
   checked) does not prove non-delivery. Keep the draft and show the unknown
-  outcome in the outbox, where the user can choose whether to retry.
+  outcome in the outbox. An explicit retry checks Sent again, and a refusal
+  on retry cannot clear the earlier uncertainty. The user can dismiss the
+  warning without sending or recording delivery, even for mail without a
+  draft. A newly built send has a fresh Message-ID so an older submission
+  of the same draft cannot settle it.
 - **Attachments travel as file paths.** The app hands maild a local path
   (`draft.attach`); maild copies the file into its blob store at once, so later
   edits to the file do not change the draft. Forwarding attaches the source

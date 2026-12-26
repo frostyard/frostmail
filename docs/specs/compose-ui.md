@@ -213,8 +213,12 @@ alone.
   the error (N at least 1, rounded up); sending "Sending…"; accepted
   "Saving to Sent…"; failed "Not sent: " and the error, in `--flag-1`. A
   failed row with `deliveryUnknown` instead warns that the message may
-  have been sent, and to check Sent before retrying. Queued messages
-  offer Edit; failed ones offer Retry and Edit.
+  have been sent, and to check Sent before retrying. Its actions are Retry
+  send and Dismiss warning, even without a draft. Dismissing leaves any
+  draft intact and does not mark the message sent. A queued retry of an
+  unconfirmed submission says it is waiting to check Sent before retrying.
+  Ordinary failed rows offer Retry; rows with a draft offer Edit when
+  failed or waiting for an ordinary queued send.
 
 ### Send Later
 

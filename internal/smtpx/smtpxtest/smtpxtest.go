@@ -40,6 +40,7 @@ type Server struct {
 	changed   chan struct{} // closed and replaced whenever state changes
 	msgs      []Message
 	rcpt      []error // replies for the next RCPT commands
+	dataReply *smtp.SMTPError
 	hold      *hold
 	held      int
 	loseReply func(Message)
@@ -133,6 +134,13 @@ func (s *Server) RefuseRecipients(errs ...*smtp.SMTPError) {
 	for _, e := range errs {
 		s.rcpt = append(s.rcpt, e)
 	}
+}
+
+// RefuseNextData responds with reply after reading the next complete message.
+func (s *Server) RefuseNextData(reply *smtp.SMTPError) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dataReply = reply
 }
 
 // Hold makes DATA wait, once the whole message has arrived, until release
@@ -235,6 +243,11 @@ func (ss *session) Data(r io.Reader) error {
 		}
 	}
 	ss.s.mu.Lock()
+	if reply := ss.s.dataReply; reply != nil {
+		ss.s.dataReply = nil
+		ss.s.mu.Unlock()
+		return reply
+	}
 	msg := Message{From: ss.from, To: slices.Clone(ss.to), Data: data}
 	ss.s.msgs = append(ss.s.msgs, msg)
 	loseReply := ss.s.loseReply

@@ -103,7 +103,7 @@ export function SendLaterSection() {
   );
 }
 
-/** OutboxSection is the sidebar's Outbox: messages not yet sent, with Retry and Edit. */
+/** OutboxSection wires the sidebar's Outbox actions to the daemon. */
 export function OutboxSection() {
   const client = useClient();
   const outbox = useMail((s) => s.outbox);
@@ -113,6 +113,7 @@ export function OutboxSection() {
       items={outbox}
       now={now}
       onRetry={(id) => void client.outbox.retry({ id }).catch((err: unknown) => console.warn("retry", err))}
+      onDismiss={(id) => void client.outbox.dismiss({ id }).catch((err: unknown) => console.warn("dismiss", err))}
       onEdit={(item) => {
         const open =
           item.state === "queued"

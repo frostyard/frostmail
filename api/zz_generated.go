@@ -884,8 +884,11 @@ const (
 	ActivityKindDraftcopykept ActivityKind = "draftcopykept"
 	// Sent a message (ms).
 	ActivityKindSent ActivityKind = "sent"
-	// A send failed (errorClass, code); retried unless the server refused it.
+	// A send definitely did not go out (errorClass, code); warning if
+	// automatically retried, error otherwise.
 	ActivityKindSendfailed ActivityKind = "sendfailed"
+	// A message may have been sent; no automatic retry (errorClass, code).
+	ActivityKindSendunconfirmed ActivityKind = "sendunconfirmed"
 	// Queued a message to send later (n messages).
 	ActivityKindSendlater ActivityKind = "sendlater"
 	// Rules acted on new mail (n messages).
@@ -919,7 +922,7 @@ const (
 // Valid reports whether v is one of the declared values.
 func (v ActivityKind) Valid() bool {
 	switch v {
-	case ActivityKindConnect, ActivityKindList, ActivityKindMailboxsynced, ActivityKindIdle, ActivityKindPollcaught, ActivityKindFetched, ActivityKindPushed, ActivityKindOfflinechangedropped, ActivityKindDraftsaved, ActivityKindDraftcopykept, ActivityKindSent, ActivityKindSendfailed, ActivityKindSendlater, ActivityKindRulesapplied, ActivityKindRemindfired, ActivityKindAnnounced, ActivityKindErased, ActivityKindPimsynced, ActivityKindPimrefused, ActivityKindTokenrefreshed, ActivityKindSigninneeded, ActivityKindOffline, ActivityKindFailed, ActivityKindDropped:
+	case ActivityKindConnect, ActivityKindList, ActivityKindMailboxsynced, ActivityKindIdle, ActivityKindPollcaught, ActivityKindFetched, ActivityKindPushed, ActivityKindOfflinechangedropped, ActivityKindDraftsaved, ActivityKindDraftcopykept, ActivityKindSent, ActivityKindSendfailed, ActivityKindSendunconfirmed, ActivityKindSendlater, ActivityKindRulesapplied, ActivityKindRemindfired, ActivityKindAnnounced, ActivityKindErased, ActivityKindPimsynced, ActivityKindPimrefused, ActivityKindTokenrefreshed, ActivityKindSigninneeded, ActivityKindOffline, ActivityKindFailed, ActivityKindDropped:
 		return true
 	}
 	return false
@@ -2248,7 +2251,9 @@ type DraftService interface {
 	Delete(ctx context.Context, p *DraftDeleteParams) error
 	// Send implements draft.send. Queue a draft for sending after the undo delay,
 	// or at sendAt (Send Later). Fails with invalidParams when it has no
-	// recipients, an address does not parse, or it is too large.
+	// recipients, an address does not parse, or it is too large. Use outbox.retry
+	// or outbox.dismiss for an unchanged draft whose previous send is
+	// unconfirmed.
 	Send(ctx context.Context, p *DraftSendParams) (*OutboxItem, error)
 }
 
@@ -3876,7 +3881,7 @@ type OutboxItem struct {
 	Attempts  int64 `json:"attempts"`
 	// The last error, when there was one.
 	Error *string `json:"error,omitzero"`
-	// The last submission may have gone out. Retrying can send another copy.
+	// An earlier submission may have gone out. Retrying can send another copy.
 	DeliveryUnknown *bool `json:"deliveryUnknown,omitzero"`
 }
 
@@ -3895,6 +3900,11 @@ type OutboxRetryParams struct {
 	ID int64 `json:"id"`
 }
 
+// OutboxDismissParams holds the params of outbox.dismiss.
+type OutboxDismissParams struct {
+	ID int64 `json:"id"`
+}
+
 // OutboxRescheduleParams holds the params of outbox.reschedule.
 type OutboxRescheduleParams struct {
 	ID     int64     `json:"id"`
@@ -3905,12 +3915,17 @@ type OutboxRescheduleParams struct {
 type OutboxService interface {
 	// List implements outbox.list. Messages not yet sent, oldest first.
 	List(ctx context.Context, p *OutboxListParams) ([]OutboxItem, error)
-	// Cancel implements outbox.cancel. Stop a queued message (undo send) and
-	// return its draft; a draft with id 0 for a message maild wrote itself, such
-	// as an invitation's answer.
+	// Cancel implements outbox.cancel. Stop a queued message (undo send), unless
+	// it may already have gone out. Return its draft; a draft with id 0 for a
+	// message maild wrote itself, such as an invitation's answer.
 	Cancel(ctx context.Context, p *OutboxCancelParams) (*Draft, error)
-	// Retry implements outbox.retry. Queue a failed message again, now.
+	// Retry implements outbox.retry. Queue a failed message again, now. For an
+	// unconfirmed submission, check Sent again before sending.
 	Retry(ctx context.Context, p *OutboxRetryParams) error
+	// Dismiss implements outbox.dismiss. Remove an unconfirmed submission, failed
+	// or waiting to retry, without sending or claiming delivery. Keep its draft,
+	// if any.
+	Dismiss(ctx context.Context, p *OutboxDismissParams) error
 	// Reschedule implements outbox.reschedule. Give a scheduled message a new
 	// time and rebuild it with that time as its Date; a time within the undo
 	// delay sends it after the undo delay. Conflict unless the message is queued
@@ -3939,6 +3954,13 @@ func registerOutbox(r *Router, s OutboxService) {
 			return nil, err
 		}
 		return nil, s.Retry(ctx, &p)
+	})
+	r.handle("outbox.dismiss", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p OutboxDismissParams
+		if err := decodeParams(raw, &p, []string{"id"}); err != nil {
+			return nil, err
+		}
+		return nil, s.Dismiss(ctx, &p)
 	})
 	r.handle("outbox.reschedule", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p OutboxRescheduleParams
@@ -3979,6 +4001,11 @@ func (x OutboxClient) Retry(ctx context.Context, p *OutboxRetryParams) error {
 	return x.c.Call(ctx, "outbox.retry", p, nil)
 }
 
+// Dismiss calls outbox.dismiss.
+func (x OutboxClient) Dismiss(ctx context.Context, p *OutboxDismissParams) error {
+	return x.c.Call(ctx, "outbox.dismiss", p, nil)
+}
+
 // Reschedule calls outbox.reschedule.
 func (x OutboxClient) Reschedule(ctx context.Context, p *OutboxRescheduleParams) (*OutboxItem, error) {
 	var r OutboxItem
@@ -3994,8 +4021,8 @@ type OutboxChanged struct {
 	ID        int64       `json:"id"`
 	AccountID int64       `json:"accountId"`
 	State     OutboxState `json:"state"`
-	// The message left the outbox unsent: cancelled, or replaced by a new send of
-	// its draft.
+	// The row was removed, not marked sent: cancelled, dismissed, or replaced by
+	// a new send of its draft.
 	Deleted bool `json:"deleted"`
 }
 
@@ -6456,6 +6483,7 @@ var methodCallers = map[string][]CallerKind{
 	"outbox.list":                  {CallerKindLocal, CallerKindSession},
 	"outbox.cancel":                {CallerKindLocal, CallerKindSession},
 	"outbox.retry":                 {CallerKindLocal, CallerKindSession},
+	"outbox.dismiss":               {CallerKindLocal, CallerKindSession},
 	"outbox.reschedule":            {CallerKindLocal, CallerKindSession},
 	"people.list":                  {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"people.get":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
@@ -6609,6 +6637,7 @@ var Methods = []string{
 	"outbox.list",
 	"outbox.cancel",
 	"outbox.retry",
+	"outbox.dismiss",
 	"outbox.reschedule",
 	"people.list",
 	"people.get",

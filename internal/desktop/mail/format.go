@@ -95,6 +95,17 @@ func RemindChoices(now time.Time) []Choice {
 
 // OutboxStatus is an Outbox row's status line.
 func OutboxStatus(it api.OutboxItem, now time.Time) string {
+	if it.DeliveryUnknown != nil && *it.DeliveryUnknown {
+		switch it.State {
+		case api.OutboxStateQueued:
+			return "Waiting to check Sent before retrying…"
+		case api.OutboxStateFailed:
+			if it.Error != nil && *it.Error != "" {
+				return *it.Error
+			}
+			return "This message may have been sent. Check Sent before retrying."
+		}
+	}
 	switch it.State {
 	case api.OutboxStateSending:
 		return "Sending…"

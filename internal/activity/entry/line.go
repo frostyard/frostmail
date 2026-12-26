@@ -73,6 +73,8 @@ func Line(e api.ActivityEntry, names Names) (source, text string) {
 		if e.Level == api.ActivityLevelWarn {
 			text += "; retrying"
 		}
+	case api.ActivityKindSendunconfirmed:
+		text = "message may have been sent; check Sent before retrying"
 	case api.ActivityKindSendlater:
 		text = "scheduled " + plural(val(e.N), "message", "messages") + " to send later"
 	case api.ActivityKindRulesapplied:

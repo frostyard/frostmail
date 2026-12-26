@@ -654,19 +654,22 @@ func (o outbox) Reschedule(ctx context.Context, p *api.OutboxRescheduleParams) (
 	if err != nil {
 		return nil, apiError(err, fmt.Sprintf("outbox message %d", p.ID))
 	}
-	if it.State != "queued" || !it.Scheduled || it.DraftID == 0 {
+	if it.State != "queued" || !it.Scheduled || it.Attempts != 0 || it.DraftID == 0 {
 		return nil, api.Conflict("message %d is not waiting to be sent later", p.ID)
 	}
 	dr, err := o.DB.GetDraft(ctx, it.DraftID)
 	if err != nil {
 		return nil, apiError(err, fmt.Sprintf("draft %d", it.DraftID))
 	}
+	if !it.DraftVersion.IsZero() && !dr.UpdatedAt.Equal(it.DraftVersion) {
+		return nil, api.Conflict("draft %d changed; cancel the scheduled send before sending the edited draft", dr.ID)
+	}
 	delay, err := o.undoDelay(ctx)
 	if err != nil {
 		return nil, err
 	}
 	when := sendTime(o.DB.Now(), delay, &p.SendAt)
-	b, err := o.build(ctx, dr, when.date)
+	b, err := o.build(ctx, dr, when.date, it.MessageID)
 	if err != nil {
 		return nil, err
 	}

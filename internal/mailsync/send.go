@@ -144,15 +144,25 @@ func (a *actor) sendDue(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if err := a.sendOne(ctx, it); err != nil && ctx.Err() == nil {
+		if err := a.sendOne(ctx, it.ID); err != nil && ctx.Err() == nil {
 			a.m.log.Warn("send", "account", a.acct.ID, "outbox", it.ID, "err", err)
 		}
 	}
 }
 
 // sendOne claims a queued message, submits it, and records the outcome.
-func (a *actor) sendOne(ctx context.Context, it store.OutboxItem) error {
+func (a *actor) sendOne(ctx context.Context, id int64) error {
+	var it store.OutboxItem
 	err := a.m.db.TxDurable(ctx, func(tx *store.Tx) error {
+		// Use the row we actually claim, not a snapshot from before a
+		// concurrent reschedule or draft deletion.
+		var err error
+		if it, err = tx.GetOutbox(ctx, id); err != nil {
+			return err
+		}
+		if it.SendAt.After(time.Now()) {
+			return store.ErrConflict
+		}
 		if err := tx.MoveOutbox(ctx, it.ID, "queued", "sending"); err != nil {
 			return err
 		}
@@ -163,6 +173,16 @@ func (a *actor) sendOne(ctx context.Context, it store.OutboxItem) error {
 	}
 	if err != nil {
 		return err
+	}
+	wasUnconfirmed := it.LastError == store.OutboxDeliveryUnknown
+	if wasUnconfirmed {
+		found, err := a.findInSent(ctx, it)
+		if found {
+			return a.acceptSentCopy(context.WithoutCancel(ctx), it)
+		}
+		if err != nil && ctx.Err() == nil {
+			a.logSentCheck(it, err)
+		}
 	}
 	began := time.Now()
 	// Record acceptance as soon as the final DATA reply arrives, even if
@@ -179,6 +199,10 @@ func (a *actor) sendOne(ctx context.Context, it store.OutboxItem) error {
 		return recordErr // a storage error is not an SMTP refusal
 	case errors.Is(sendErr, smtpx.ErrDeliveryUnknown):
 		return a.settleUnconfirmed(ctx, it, sendErr)
+	case wasUnconfirmed:
+		// A refusal of this attempt proves nothing about the previous one.
+		// Park it again rather than rolling the user's one retry forward.
+		return a.parkUnconfirmed(wctx, it, sendErr)
 	case smtpx.Permanent(sendErr) || errors.Is(sendErr, errUnsendable):
 		a.record(activity.SendFailed(a.acct.ID, sendErr, false))
 		return a.failSend(wctx, it, sendErr.Error())
@@ -276,8 +300,8 @@ func blobSize(r io.Reader) (int64, error) {
 }
 
 // accepted records that the server took a message: the row moves to
-// accepted, the draft and its server copy go, the recipients are counted
-// for suggestions, and the Sent copy is queued (Gmail and Outlook.com file
+// accepted, any unchanged draft and its server copy go, the recipients are
+// counted for suggestions, and the Sent copy is queued (Gmail and Outlook.com file
 // their own, the profile's SavesSent, so their rows are sent at once).
 // appendCopy false means the copy is known to be in Sent already.
 func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bool) error {
@@ -286,20 +310,8 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 		if err := tx.MoveOutbox(ctx, it.ID, "sending", "accepted"); err != nil {
 			return err
 		}
-		if it.DraftID != 0 {
-			d, err := tx.DeleteDraft(ctx, it.DraftID)
-			switch {
-			case errors.Is(err, store.ErrNotFound):
-			case err != nil:
-				return err
-			default:
-				if err := QueueDraftDeletions(ctx, tx, a.acct.ID, d); err != nil {
-					return err
-				}
-				if err := tx.Emit(ctx, api.DraftChanged{ID: d.ID, AccountID: d.AccountID, Deleted: true}); err != nil {
-					return err
-				}
-			}
+		if err := finishDraft(ctx, tx, it); err != nil {
+			return err
 		}
 		seen := append([]store.Address(nil), it.To...)
 		for _, r := range it.Recipients {
@@ -328,6 +340,30 @@ func (a *actor) accepted(ctx context.Context, it store.OutboxItem, appendCopy bo
 		a.requestSentRefresh()
 	}
 	return nil
+}
+
+// finishDraft removes only the draft version that was actually sent.
+func finishDraft(ctx context.Context, tx *store.Tx, it store.OutboxItem) error {
+	if it.DraftID == 0 {
+		return nil
+	}
+	d, err := tx.GetDraft(ctx, it.DraftID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !it.DraftVersion.IsZero() && !d.UpdatedAt.Equal(it.DraftVersion) {
+		return tx.DetachOutboxDraft(ctx, it.ID)
+	}
+	if _, err := tx.DeleteDraft(ctx, it.DraftID); err != nil {
+		return err
+	}
+	if err := QueueDraftDeletions(ctx, tx, it.AccountID, d); err != nil {
+		return err
+	}
+	return tx.Emit(ctx, api.DraftChanged{ID: d.ID, AccountID: d.AccountID, Deleted: true})
 }
 
 func emitOutbox(ctx context.Context, tx *store.Tx, it store.OutboxItem, state api.OutboxState) error {
@@ -364,16 +400,14 @@ func (a *actor) settleUnconfirmed(ctx context.Context, it store.OutboxItem, send
 	wctx := context.WithoutCancel(ctx)
 	switch {
 	case found:
-		if err = a.accepted(wctx, it, false); err == nil {
-			a.requestSentRefresh()
+		if err = a.acceptSentCopy(wctx, it); err == nil {
 			return nil
 		}
 	case ctx.Err() == nil:
 		if err != nil {
-			a.m.log.Warn("check Sent after unconfirmed send", "account", a.acct.ID, "outbox", it.ID, "err", err)
+			a.logSentCheck(it, err)
 		}
-		a.record(activity.SendFailed(a.acct.ID, sendErr, false))
-		if err = a.failSend(wctx, it, store.OutboxDeliveryUnknown); err == nil {
+		if err = a.parkUnconfirmed(wctx, it, sendErr); err == nil {
 			return nil
 		}
 	}
@@ -381,6 +415,23 @@ func (a *actor) settleUnconfirmed(ctx context.Context, it store.OutboxItem, send
 	// in place, so the next sender checks it instead of submitting it.
 	a.m.addInterrupted(a.acct.ID, it.ID)
 	return err
+}
+
+func (a *actor) acceptSentCopy(ctx context.Context, it store.OutboxItem) error {
+	if err := a.accepted(ctx, it, false); err != nil {
+		return err
+	}
+	a.requestSentRefresh()
+	return nil
+}
+
+func (a *actor) logSentCheck(it store.OutboxItem, err error) {
+	a.m.log.Warn("check Sent for unconfirmed send", "account", a.acct.ID, "outbox", it.ID, "err", err)
+}
+
+func (a *actor) parkUnconfirmed(ctx context.Context, it store.OutboxItem, err error) error {
+	a.record(activity.SendUnconfirmed(a.acct.ID, err))
+	return a.failSend(ctx, it, store.OutboxDeliveryUnknown)
 }
 
 func (a *actor) failSend(ctx context.Context, it store.OutboxItem, reason string) error {
@@ -425,9 +476,8 @@ func (a *actor) findInSent(ctx context.Context, it store.OutboxItem) (bool, erro
 	if field := providers.ForKind(a.acct.Kind).Quirks.OriginalMessageID; field != "" {
 		fields = append(fields, field)
 	}
-	if it.DraftID == 0 {
-		fields = append(fields, "Resent-Message-ID") // redirects keep the source's Message-ID
-	}
+	// A redirect's ID is in Resent-Message-ID, not the source's Message-ID.
+	fields = append(fields, "Resent-Message-ID")
 	for _, field := range fields {
 		found, err := cmd.HasHeaderMessageID(ctx, field, it.MessageID)
 		if found || err != nil {

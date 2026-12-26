@@ -21,8 +21,8 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
 - A **draft** is structured content in the `drafts` table: account,
   identity, To/Cc/Bcc, subject, HTML body, the attachments (blob ID, name,
   type, size), the reply context (`In-Reply-To`, `References`, the source
-  message), a Message-ID chosen at creation, and the server copy (its
-  mailbox path, UID and copy tag).
+  message), a stable Message-ID for its Drafts copy, and the server copy's
+  mailbox path, UID and copy tag.
 - `draft.create` makes an empty draft with the identity's signature, or a
   reply, reply-all or forward of a message (below). `draft.update` replaces
   the content and moves `updated_at` forward: to the clock, or 1 ms past its
@@ -157,9 +157,12 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   attachments within the limit), builds the message, stores it as a blob,
   and inserts an outbox row: state `queued`, `send_at` = now + the undo
   delay (10 seconds; `FROSTMAIL_UNDO_DELAY`), the envelope recipients (To,
-  Cc, Bcc), the Message-ID. A draft already queued, sending or accepted is a
-  conflict; a failed row of the same draft is replaced. The draft row is
-  kept, linked to the outbox row, until the message is accepted. The outbox
+  Cc, Bcc), and a fresh submission Message-ID, separate from the draft's
+  stable ID. A draft already queued, sending or accepted is a conflict.
+  A new send replaces a definitively failed row of the same draft; an
+  unconfirmed row keeps its snapshot and warning but loses the draft link
+  when an edited draft is sent. An unchanged unconfirmed draft must be
+  handled from Outbox. The outbox records which draft version it built. The outbox
   syncs the built blob's directory entries and commits the queue row with
   a WAL flush ([ADR-0077](../adr/0077-sync-outbox-handoffs-to-disk.md)).
 - **The undo delay** is the `undoDelay` setting (0, 10, 20 or 30 seconds,
@@ -169,7 +172,8 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   `draft.send {id, sendAt}` with a time later than the undo delay builds
   the message with `sendAt` as its `Date` and queues the row `scheduled`,
   due at `sendAt`. `outbox.reschedule {id, sendAt}` rebuilds a scheduled
-  row's message from its draft with the new `Date` and moves `send_at`; a
+  row's message from its unchanged draft with the new `Date`, keeping the
+  submission ID, and moves `send_at`; a
   `sendAt` within the undo delay makes it an ordinary send, after the undo
   delay and dated now, as `draft.send` would. `OutboxItem.scheduled` tells
   the app which rows are Send Later rather than in their undo window. The
@@ -179,7 +183,10 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
 - `outbox.cancel` on a `queued` row deletes it, emits `outbox.changed` with
   `deleted`, and returns the draft; for a scheduled row this is Edit, and
   the app reopens the draft. `outbox.retry` queues a `failed` row again,
-  now.
+  now, with the same message and envelope. `outbox.dismiss` removes an
+  unconfirmed failed row (or one still queued to retry) without submitting
+  mail, filing a Sent copy or deleting its draft. It works whether or not
+  there is a draft.
 - **Sender** (one goroutine per account beside its IMAP actor, so mail goes
   out while IMAP is down): wakes when a row is queued and when the next
   falls due; claims due rows oldest first (`queued` → `sending`, compare and
@@ -188,7 +195,7 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   PLAIN or LOGIN, the announced `SIZE` checked, `MAIL FROM` (identity),
   `RCPT TO` each recipient (any refusal aborts the whole message), `DATA`.
 - **Accepted:** one transaction marks the row `accepted`, deletes the draft
-  and queues its server copy's deletion, counts the recipients for
+  if unchanged and queues its server copy's deletion, counts the recipients for
   suggestions, and queues the Sent copy as an offline op. The IMAP actor
   replays it: unless Sent already holds the Message-ID, it APPENDs the
   message with `\Seen`, then marks the row `sent`. Gmail and Outlook.com
@@ -210,13 +217,17 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   conclusive reply, it checks Sent on a read-only IMAP connection. This
   also handles `sending` claims left by a crash or account restart. A copy
   with the exact Message-ID settles the outbox row as `sent`, without a
-  new submission or Sent copy. Outlook.com can rewrite the Message-ID;
+  new submission or Sent copy. Redirects use their `Resent-Message-ID`.
+  Outlook.com can rewrite the Message-ID;
   its original is checked in `X-Microsoft-Original-Message-ID` (the
   profile's `OriginalMessageID`). Replies thread on Outlook's Message-ID.
   If no copy is found or Sent cannot be checked, the row is `failed` with
   `deliveryUnknown`; the draft is kept, and the user is warned to check
-  Sent before choosing Retry. There is no automatic resend. The Sent copy
-  can arrive late or never be filed, so its absence cannot prove rejection.
+  Sent before choosing Retry or Dismiss warning. Retry checks Sent again
+  before submitting, in case the copy arrived late. Even a definite
+  refusal on retry leaves the original warning in place. There is no
+  automatic resend while delivery is unconfirmed. Activity reports the
+  unconfirmed submission separately from a definite failure.
 - **After a crash or restart:** `accepted` rows need nothing, since their
   Sent copy is a durable op. Restoring an older VM snapshot can discard
   even synced commits; the outbox cannot undo a send the server accepted.
@@ -316,6 +327,8 @@ methods and an event of their own, local to this machine.
 ## Operational notes
 
 - `mailctl send` builds and sends a draft from flags and stdin, for tests and
-  scripts.
+  scripts. If `--wait` times out, delivery is not confirmed; the daemon may
+  still be sending. `mailctl outbox dismiss` clears an unconfirmed warning
+  without sending or claiming delivery.
 - The test server's Postfix allows 50 MB messages (`message_size_limit`),
   so 25 MB attachments fit after base64.

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "Timing out while waiting for a send is not proof that it did not go out.",
+  "evidence": "The CLI wait test holds SMTP after the complete DATA, sees a timeout and then lets the same submission succeed.",
+  "promoted_to": "docs/design/send.md"
+}

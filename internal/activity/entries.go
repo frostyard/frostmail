@@ -88,13 +88,21 @@ func Sent(account int64, d time.Duration) Entry {
 }
 
 // SendFailed: a send failed with err. A failure that will be retried is a
-// warning, one the server refused for good an error.
+// warning; one that needs user action is an error.
 func SendFailed(account int64, err error, retried bool) Entry {
 	level := api.ActivityLevelError
 	if retried {
 		level = api.ActivityLevelWarn
 	}
 	return entry(level, api.ActivityKindSendfailed, account, func(e *api.ActivityEntry) {
+		e.Service = server(api.ActivityServerSMTP)
+		failure(e, err)
+	})
+}
+
+// SendUnconfirmed: a submission may have succeeded and needs user action.
+func SendUnconfirmed(account int64, err error) Entry {
+	return entry(api.ActivityLevelError, api.ActivityKindSendunconfirmed, account, func(e *api.ActivityEntry) {
 		e.Service = server(api.ActivityServerSMTP)
 		failure(e, err)
 	})

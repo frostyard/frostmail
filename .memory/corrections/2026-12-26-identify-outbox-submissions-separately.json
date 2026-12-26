@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "Give each fresh send its own Message-ID, separate from the Drafts copy, and preserve a draft that has changed since the send was built.",
+  "evidence": "The edited-send test files the previous submission late, cuts off the new send during DATA, and checks that the edited draft and warning survive. The late-copy retry test keeps an edited draft even when the older version is confirmed.",
+  "promoted_to": "docs/design/send.md"
+}

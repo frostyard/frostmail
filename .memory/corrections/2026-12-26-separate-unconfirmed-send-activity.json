@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "Activity must report that a submission may have gone out, not that the send failed, when delivery is unconfirmed.",
+  "evidence": "The CLI activity test accepts a message but loses the final reply and checks that the shared formatter warns without claiming failure.",
+  "promoted_to": "docs/specs/rpc-api.md"
+}

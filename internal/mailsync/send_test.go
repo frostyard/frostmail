@@ -49,6 +49,11 @@ func newSendHarnessMem(t *testing.T, undo time.Duration, mem *imapxtest.Mem) *se
 
 func newSendHarnessKind(t *testing.T, undo time.Duration, mem *imapxtest.Mem, kind api.AccountKind) *sendHarness {
 	t.Helper()
+	return newSendHarnessIn(t, undo, mem, kind, "")
+}
+
+func newSendHarnessIn(t *testing.T, undo time.Duration, mem *imapxtest.Mem, kind api.AccountKind, data string) *sendHarness {
+	t.Helper()
 	sm := smtpxtest.Start(t, imapxtest.Password)
 	cfg := testConfig
 	cfg.DraftQuiet = 20 * time.Millisecond
@@ -57,7 +62,7 @@ func newSendHarnessKind(t *testing.T, undo time.Duration, mem *imapxtest.Mem, ki
 	if os.Getenv("FROSTMAIL_TEST_LOG") != "" {
 		log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}
-	srv := rpctest.StartWith(t, rpctest.Options{Sync: &cfg, UndoDelay: undo, Log: log})
+	srv := rpctest.StartWith(t, rpctest.Options{Sync: &cfg, UndoDelay: undo, Log: log, DataDir: data})
 	c := srv.Dial(t)
 	ctx := t.Context()
 	if _, err := c.Events().Subscribe(ctx, nil); err != nil {
