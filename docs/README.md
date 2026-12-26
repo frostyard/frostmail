@@ -40,7 +40,7 @@ spec sections describe the current app.
 - [0019 — Answer invitations through the server's scheduling, else by mail](adr/0019-answer-invitations-through-the-server.md)
 - [0020 — One window for mail, calendar, people and tasks](adr/0020-one-window-for-mail-calendar-people-and-tasks.md)
 - [0021 — Run task cards with Codex](adr/0021-run-task-cards-with-codex.md)
-- [0022 — Mail the reply the server will not send](adr/0022-mail-the-reply-the-server-will-not-send.md)
+- [0022 — Mail the reply the server will not send](adr/0022-mail-the-reply-the-server-will-not-send.md) (Superseded in part by [0078](adr/0078-decide-what-an-invitation-means-in-one-place.md) for updates, cancellations and `SCHEDULE-AGENT=CLIENT` as the route)
 - [0023 — One condition language for smart mailboxes and rules](adr/0023-one-condition-language-for-smart-mailboxes-and-rules.md)
 - [0024 — Rules run in maild on new mail](adr/0024-rules-run-in-maild-on-new-mail.md)
 - [0025 — maild keeps Send Later, Remind Me and Undo Send](adr/0025-maild-keeps-send-later-remind-me-and-undo-send.md)
@@ -68,7 +68,7 @@ spec sections describe the current app.
 - [0047 — The .deb makes the secrets key at first start](adr/0047-make-the-secrets-key-at-first-start.md) (Superseded by [0076](adr/0076-remove-the-server-build.md))
 - [0048 — Tag each release on its tested candidate's commit](adr/0048-tag-each-release-on-its-tested-candidates-commit.md) (Superseded in part by [0076](adr/0076-remove-the-server-build.md) for the server package; the Flatpak release gate remains)
 - [0049 — Record problems in the local journal](adr/0049-record-problems-in-the-local-journal.md)
-- [0050 — Warn when the provider's sender checks fail](adr/0050-warn-when-the-providers-sender-checks-fail.md) (Accepted)
+- [0050 — Warn when the provider's sender checks fail](adr/0050-warn-when-the-providers-sender-checks-fail.md) (Accepted; amended in part by [0078](adr/0078-decide-what-an-invitation-means-in-one-place.md))
 - [0051 — maild erases old Trash and Junk mail when the user asks](adr/0051-erase-old-trash-and-junk-when-the-user-asks.md) (Accepted)
 - [0052 — Ctrl+F finds in the message shown](adr/0052-find-in-the-message-shown.md) (Accepted)
 - [0053 — Reply quotes the selected text, as plain text](adr/0053-reply-quotes-the-selected-text.md) (Accepted)
@@ -96,6 +96,7 @@ spec sections describe the current app.
 - [0075 — Use only the local mail daemon](adr/0075-use-only-the-local-mail-daemon.md) (Accepted)
 - [0076 — Remove the server build](adr/0076-remove-the-server-build.md) (Accepted)
 - [0077 — Sync outbox handoffs to disk](adr/0077-sync-outbox-handoffs-to-disk.md) (Proposed)
+- [0078 — Decide what an invitation means in one place](adr/0078-decide-what-an-invitation-means-in-one-place.md) (Accepted)
 
 ### Design
 

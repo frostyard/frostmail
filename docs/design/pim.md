@@ -5,7 +5,8 @@ editing events and contacts comes in
 [M5.5](../plans/0009-m5.5-edit-events-and-contacts.md). Rationale:
 [ADR-0017](../adr/0017-sync-contacts-calendars-and-tasks.md) (protocols),
 [ADR-0018](../adr/0018-keep-contacts-events-and-tasks-as-sent.md) (storage),
-[ADR-0022](../adr/0022-mail-the-reply-the-server-will-not-send.md)
+[ADR-0022](../adr/0022-mail-the-reply-the-server-will-not-send.md) and
+[ADR-0078](../adr/0078-decide-what-an-invitation-means-in-one-place.md)
 (invitations), [ADR-0020](../adr/0020-one-window-for-mail-calendar-people-and-tasks.md)
 (one window), and for editing
 [ADR-0030](../adr/0030-edit-contacts-and-events-as-patches.md) (patches
@@ -369,18 +370,50 @@ query flagged messages alongside tasks, and completing one clears the flag.
   `text/calendar`, else an `.ics` attachment), reads its `METHOD` and
   events, and writes answers: the iTIP `REPLY` (RFC 5546) and the
   `PARTSTAT` patch of a stored copy (ADR-0018).
-- `calendar.invitation {messageId}` resolves the message's `UID` against
-  the account's events (ADR-0022) and returns the card: the event as the
-  message has it, the stored copy's ID, the user's answer (the stored
-  copy's when there is one), whether the user can answer (a request to
-  them, not older than the stored copy, in a writable account and
-  calendar), the busy occurrences it overlaps and the ones just before and
-  after it that day.
+- **One place decides** what an invitation means: `Decide`, a pure
+  function of the message, maild's record of the meeting and the calendar
+  copy ([ADR-0078](../adr/0078-decide-what-an-invitation-means-in-one-place.md),
+  whose table lists every case). The card, `calendar.respond`, the arrival
+  of mail and the retry after a 412 call it.
+  **Not built yet.** Today the card and `calendar.respond` compare
+  `SEQUENCE` on their own, and an answer patches only the `PARTSTAT` of a
+  stored copy. Updates and cancellations do not reach the calendar, a
+  changed occurrence is stored as a second object, a repeated answer to a
+  moved meeting sends nothing, and a copy that carries
+  `SCHEDULE-AGENT=CLIENT` is answered by mail on every provider. The items
+  from here to `calendar.respond` describe the decided behavior.
+- **The record.** One table holds each meeting's newest organizer version
+  (account, `UID`, `RECURRENCE-ID`; `SEQUENCE`, then `DTSTAMP`), another
+  the user's answers, each with its version, time, route and outbox row.
+  Sync feeds both. The card reads the answer from the record, not from the
+  copy's `PARTSTAT`.
+- **Updates and cancellations.** maild applies them to the copies it
+  keeps; a server that schedules applies them to its own.
+  - An update that changes the time, the recurrence or the occurrence
+    itself asks again. The card shows the old and the new time and the
+    answer to the earlier version. Any other update changes the details
+    and keeps the answer.
+  - A cancelled meeting stays in the calendar as cancelled
+    (`STATUS:CANCELLED`), without buttons or a reply.
+  - An older message changes nothing, and its card says it is outdated.
+  - An update keeps the user's alarms and does not bring back a copy the
+    user deleted.
+  - Mail changes the calendar without a click only when its organizer is
+    the copy's, its `From` is that organizer and the
+    [sender check](rendering.md#sender-check) did not fail. Otherwise only
+    the card changes until the user answers.
+- **One occurrence** has its own version and answer. Its `VEVENT` is merged
+  into the series' object, so a calendar holds one object per `UID`.
+- `calendar.invitation {messageId}` returns the card: the event as the
+  message has it, the stored copy's ID, what `Decide` says of the answer
+  and the buttons (none in a read-only account or calendar), the busy
+  occurrences it overlaps and the ones just before and after it that day.
 - `calendar.respond {messageId | eventId, answer, recurrenceId?,
   comment?}`:
-  - **A stored copy** (the event, or the message's `UID` in a calendar)
-    gets the user's `PARTSTAT` patched and its `put` queued on the ETag it
-    was read with. A message older than the copy (`SEQUENCE`) is refused.
+  - **A stored copy** that maild keeps gets the message's version, with the
+    user's `PARTSTAT` and alarms; in one the server keeps, only the
+    `PARTSTAT` changes. Its `put` is queued on the ETag it was read with.
+    An outdated message is refused.
   - **Only the message:** an accepted or tentative invitation goes into the
     account's default calendar (the invitation without `METHOD`, a `put`
     that creates it); a declined one is not stored. A default the user did
@@ -389,19 +422,25 @@ query flagged messages alongside tasks, and completing one clears the flag.
     `schedule-default-calendar-URL` on the scheduling inbox), asked for
     then, with a 10 s limit; before, the first calendar listed was the
     default, which on iCloud can be a shared one.
-  - **The reply** (ADR-0022): a stored copy on a provider that schedules
-    (`providers.DAV.Schedules`: Google, iCloud) is answered by its `put`
-    alone, unless the copy carries `SCHEDULE-AGENT=CLIENT` on `ORGANIZER`;
-    a new copy is answered by its `put` alone only where the provider also
-    schedules for copies a client creates (`SchedulesCopies`: Google). In
-    every other case maild mails the organizer the `REPLY` (`text/calendar;
-    method=REPLY`, "Accepted: <summary>") through the outbox with the undo
-    delay, and the copy it writes gets `SCHEDULE-AGENT=CLIENT` on
-    `ORGANIZER` so the server sends no second one. A declined or unstored
-    answer is always mailed. The `REPLY` carries no `SCHEDULE-*`
-    parameters. Undo cancels the mail; the calendar keeps the answer.
-  - One occurrence of a series is answered only when the series has a
-    VEVENT for it (an override); otherwise `invalidParams`.
+  - **The server replies** where it schedules (`providers.DAV.Schedules`):
+    for every copy on a provider that also schedules for copies a client
+    creates (`SchedulesCopies`: Google, Outlook), and on iCloud for the
+    copies iCloud delivered. The `put` alone answers, and maild mails
+    nothing. If the server's copy does not have the message's time,
+    recurrence or occurrence yet, maild syncs once. If it still lags, the
+    card says so, and maild takes no answer until a sync brings the change.
+    ADR-0078 names the cases in which the organizer then gets no reply.
+  - **maild replies** in every other case: it mails the organizer the
+    `REPLY` (`text/calendar; method=REPLY`, "Accepted: <summary>") through
+    the outbox with the undo delay. An answer that leaves no copy is always
+    mailed. The copy it writes gets `SCHEDULE-AGENT=CLIENT` on `ORGANIZER`
+    for servers that honor it; no route depends on that. The `REPLY` names
+    the version answered and carries no `SCHEDULE-*` parameters.
+  - Repeating an answer to the same version sends nothing. An answer whose
+    reply was undone or failed, or whose `put` the server refused, does not
+    count, so the same answer can be sent again.
+  - By `eventId`, one occurrence of a series is answered only when the
+    series has a `VEVENT` for it (an override); otherwise `invalidParams`.
   - Read-only accounts and calendars, cancellations and replies are
     refused with `conflict`.
 - `calendar.addFromMessage {messageId, calendarId?}`

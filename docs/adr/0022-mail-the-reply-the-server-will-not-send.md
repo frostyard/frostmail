@@ -1,6 +1,8 @@
 # 0022 — Mail the reply the server will not send
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by
+  [0078](0078-decide-what-an-invitation-means-in-one-place.md) for updates,
+  cancellations and `SCHEDULE-AGENT=CLIENT` as the route
 - **Date:** 2026-10-10
 
 ## Context
