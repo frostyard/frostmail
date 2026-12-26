@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail Gmail Undo",
+  "correction": "For an inverse move out of Gmail Trash or Spam to a label, All Mail is implicit. Do not copy to All Mail or require it in the immediate summary; still require the label and report other placement differences.",
+  "evidence": "Review found a queued Gmail Undo incorrectly reported failure while only Inbox was visible. It also tried an unsupported copy to All Mail.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ConversationActions.test.tsx"
+}

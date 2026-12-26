@@ -57,7 +57,7 @@ function memberships(row: MessageSummary, mailboxes: Mailbox[]) {
   return mailboxes.filter((mb) => mb.accountId === row.accountId && row.mailboxIds.includes(mb.id));
 }
 
-function fromMailbox(row: MessageSummary, query: ViewQuery, single: boolean, mailboxes: Mailbox[]) {
+function fromMailbox(row: MessageSummary, query: ViewQuery, single: boolean, action: MailAction, mailboxes: Mailbox[]) {
   const held = memberships(row, mailboxes);
   if (query.mailboxId !== undefined || query.role !== undefined) {
     const matching = held.filter((mb) =>
@@ -68,16 +68,18 @@ function fromMailbox(row: MessageSummary, query: ViewQuery, single: boolean, mai
   }
   const inbox = held.filter((mb) => mb.role === "inbox");
   if (inbox.length > 0) return inbox.length === 1 ? inbox[0] : undefined;
-  const folders = held.filter((mb) => mb.role !== "all" && mb.role !== "flagged");
-  if (folders.length > 0) return folders.length === 1 ? folders[0] : undefined;
-  return held.find((mb) => mb.role === "all");
+  const folders = held.filter((mb) => mb.role !== "all" && mb.role !== "flagged" && !mb.important);
+  const all = held.find((mb) => mb.role === "all");
+  if (folders.length === 1) return folders[0];
+  // Delete This Message targets an exact ID, not one of its Gmail labels.
+  return folders.length === 0 || (single && action.kind === "delete") ? all : undefined;
 }
 
 function sentOnly(row: MessageSummary, mailboxes: Mailbox[]) {
   const held = memberships(row, mailboxes);
   return (
     held.some((mb) => mb.role === "sent" && mb.label) &&
-    held.every((mb) => mb.role === "sent" || mb.role === "all" || mb.role === "flagged")
+    held.every((mb) => mb.role === "sent" || mb.role === "all" || mb.role === "flagged" || mb.important)
   );
 }
 
@@ -140,7 +142,7 @@ async function plan(client: Client, selection: Selection, action: MailAction, pr
     const { id, single, row: shown } = target;
     const row = current.get(id);
     const unavailable = (reason: string) => problems.push({ row: shown ?? row ?? { id, subject: "" }, reason });
-    if (!row || !shown || row.accountId !== shown.accountId || row.threadId !== shown.threadId) {
+    if (!row || row.deleted || !shown || row.accountId !== shown.accountId || row.threadId !== shown.threadId) {
       unavailable("The original message is no longer available in this view.");
       continue;
     }
@@ -152,7 +154,7 @@ async function plan(client: Client, selection: Selection, action: MailAction, pr
       unavailable("Move needs one destination in the selected mail's account.");
       continue;
     }
-    const from = fromMailbox(shown, query, single, mailboxes);
+    const from = fromMailbox(shown, query, single, action, mailboxes);
     if (!from || !row.mailboxIds.includes(from.id)) {
       unavailable("No longer in the original mailbox, or more than one source is possible.");
       continue;
@@ -263,7 +265,7 @@ async function apply(client: Client, selection: Selection, action: MailAction) {
           );
           batch = batch.filter(({ row }) => {
             const now = current.get(row.id);
-            if (now && sameMembership(row, now)) return true;
+            if (now && !now.deleted && sameMembership(row, now)) return true;
             problems.push({ row, reason: "The message changed mailboxes before confirmation." });
             return false;
           });
@@ -296,10 +298,11 @@ async function apply(client: Client, selection: Selection, action: MailAction) {
       }
       for (const { row, from, to, erase } of batch) {
         const next = now.get(row.id);
-        if (erase && !next && !failed) erased++;
+        if (erase && !failed && (!next || next.deleted)) erased++;
         else if (
           !erase &&
           next &&
+          !next.deleted &&
           to &&
           next.mailboxIds.includes(to.id) &&
           (from.role === "all" && to.label ? !row.mailboxIds.includes(to.id) : !next.mailboxIds.includes(from.id))
@@ -316,17 +319,12 @@ async function apply(client: Client, selection: Selection, action: MailAction) {
       }
     }
   }
-  const allMail = new Map(
-    useMail
-      .getState()
-      .mailboxes.filter((mb) => mb.role === "all")
-      .map((mb) => [mb.accountId, mb.id]),
-  );
-  const entry = remember(moveBack(originals, after, allMail), originals);
+  const { mailboxes } = useMail.getState();
+  const entry = remember(moveBack(originals, after, mailboxes), originals, mailboxes);
   const text = [
     moved &&
       `${action.kind === "archive" ? "Archived" : "Moved"} ${messageCount(moved)}${action.kind === "delete" ? " to Trash" : ""}.`,
-    erased && `Permanently deleted ${messageCount(erased)}.`,
+    erased && `Queued permanent deletion for ${messageCount(erased)}.`,
     !moved && !erased && "No messages changed.",
   ]
     .filter(Boolean)
@@ -335,10 +333,23 @@ async function apply(client: Client, selection: Selection, action: MailAction) {
 }
 
 let lastAction = Promise.resolve();
+const pendingDeletes = new WeakMap<Client, Map<string, Promise<void>>>();
 
 /** Run one action at a time so a stale repeat cannot promote a move to an erase. */
 export function runMailAction(client: Client, selection: Selection, action: MailAction): Promise<void> {
   if (selection.targets.length === 0 || useMailAction.getState().confirm) return Promise.resolve();
+  // Coalesce a second press on the same rows before the first Delete
+  // finishes, keeping its count and Undo available.
+  const key =
+    action.kind === "delete"
+      ? JSON.stringify([
+          selection.query,
+          [...selection.targets].sort((a, b) => a.id - b.id).map(({ id, single }) => [id, single]),
+        ])
+      : undefined;
+  const pending = pendingDeletes.get(client) ?? new Map<string, Promise<void>>();
+  const existing = key === undefined ? undefined : pending.get(key);
+  if (existing) return existing;
   lastAction = lastAction
     .then(() => apply(client, selection, action))
     .catch(() => {
@@ -351,7 +362,14 @@ export function runMailAction(client: Client, selection: Selection, action: Mail
           })),
         },
       });
+    })
+    .finally(() => {
+      if (key !== undefined) pending.delete(key);
     });
+  if (key !== undefined) {
+    pending.set(key, lastAction);
+    pendingDeletes.set(client, pending);
+  }
   return lastAction;
 }
 

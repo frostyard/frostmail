@@ -2696,6 +2696,9 @@ type Mailbox struct {
 	// A Gmail label: a message can be in several labels at once, moving it out of
 	// one removes only that label, and All Mail is where Archive moves to.
 	Label bool `json:"label"`
+	// Present and true for the Gmail Important system label, identified by its
+	// server attribute rather than its name.
+	Important *bool `json:"important,omitzero"`
 }
 
 // MailboxListParams holds the params of mailbox.list.
@@ -3049,6 +3052,9 @@ type MessageSummary struct {
 	RemindAt *time.Time `json:"remindAt,omitzero"`
 	// Present and true when the message's conversation is muted (ADR-0028).
 	Muted *bool `json:"muted,omitzero"`
+	// Present and true when hidden locally as deleted, even if the row still
+	// exists before expunge.
+	Deleted *bool `json:"deleted,omitzero"`
 	// In a threaded view row: the unread messages of the row's conversation
 	// within the view's scope, the view's unread condition aside (0 when none).
 	// Absent elsewhere, as in message.summaries.

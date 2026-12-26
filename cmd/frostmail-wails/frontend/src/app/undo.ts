@@ -1,6 +1,13 @@
 import { create } from "zustand";
 
-import type { Client, FlagChanges, MessageCopyParams, MessageSetFlagsParams, MessageSummary } from "../rpc/gen/api";
+import type {
+  Client,
+  FlagChanges,
+  Mailbox,
+  MessageCopyParams,
+  MessageSetFlagsParams,
+  MessageSummary,
+} from "../rpc/gen/api";
 
 /** UNDO_LIMIT is the number of actions the main window remembers. */
 export const UNDO_LIMIT = 20;
@@ -26,13 +33,20 @@ function mergeCalls(calls: UndoCall[]): UndoCall[] {
   return [...merged.values()];
 }
 
+const fromTrashOrJunk = (from?: Mailbox) => from?.role === "trash" || from?.role === "junk";
+
+function gmailAllMail(mailboxes: Mailbox[]) {
+  const gmail = new Set(mailboxes.filter((box) => box.label).map((box) => box.accountId));
+  return new Map(
+    mailboxes.filter((box) => box.role === "all" && gmail.has(box.accountId)).map((box) => [box.accountId, box.id]),
+  );
+}
+
 /** moveBack restores the memberships each surviving message left. */
-export function moveBack(
-  before: MessageSummary[],
-  after: MessageSummary[],
-  allMail = new Map<number, number>(),
-): UndoCall[] {
+export function moveBack(before: MessageSummary[], after: MessageSummary[], mailboxes: Mailbox[] = []): UndoCall[] {
   const current = new Map(after.map((row) => [row.id, row]));
+  const byID = new Map(mailboxes.map((box) => [box.id, box]));
+  const allMail = gmailAllMail(mailboxes);
   const moves: UndoCall[] = [];
   const copies: UndoCall[] = [];
   for (const row of before) {
@@ -40,10 +54,14 @@ export function moveBack(
     if (!next) continue;
     const left = row.mailboxIds.filter((id) => !next.mailboxIds.includes(id));
     const entered = next.mailboxIds.filter((id) => !row.mailboxIds.includes(id));
-    const mailboxId = left[0];
+    const all = allMail.get(row.accountId);
     const fromMailboxId = entered[0];
+    const from = fromMailboxId === undefined ? undefined : byID.get(fromMailboxId);
+    // Restoring from Trash/Spam directly to a Gmail label files the
+    // message back in All Mail on the server. Never COPY to All Mail.
+    const label = fromTrashOrJunk(from) ? left.find((id) => byID.get(id)?.label) : undefined;
+    const mailboxId = label ?? left[0];
     if (mailboxId === undefined) {
-      const all = allMail.get(row.accountId);
       if (all !== undefined && row.mailboxIds.includes(all) && fromMailboxId !== undefined) {
         moves.push({ method: "move", params: { ids: [row.id], mailboxId: all, fromMailboxId } });
       }
@@ -52,7 +70,8 @@ export function moveBack(
     if (fromMailboxId !== undefined) {
       moves.push({ method: "move", params: { ids: [row.id], mailboxId, fromMailboxId } });
     }
-    for (const id of fromMailboxId === undefined ? left : left.slice(1)) {
+    for (const id of left) {
+      if ((fromMailboxId !== undefined && id === mailboxId) || id === all) continue;
       copies.push({ method: "copy", params: { ids: [row.id], mailboxId: id } });
     }
   }
@@ -76,7 +95,7 @@ export function flagsBack(before: MessageSummary[], changes: FlagChanges): UndoC
 
 // The app verifies mailbox placement for the grouped actions. Flag and Spam
 // entries keep their existing behavior.
-const originals = new WeakMap<UndoCall[], MessageSummary[]>();
+const originals = new WeakMap<UndoCall[], { rows: MessageSummary[]; implicitAllMail: Map<number, number> }>();
 
 export class UndoMailError extends Error {
   constructor(readonly rows: MessageSummary[]) {
@@ -84,9 +103,24 @@ export class UndoMailError extends Error {
   }
 }
 
-export function remember(calls: UndoCall[], before?: MessageSummary[]): UndoCall[] | undefined {
+export function remember(
+  calls: UndoCall[],
+  before?: MessageSummary[],
+  mailboxes: Mailbox[] = [],
+): UndoCall[] | undefined {
   if (calls.length === 0) return undefined;
-  if (before) originals.set(calls, before);
+  if (before) {
+    const byID = new Map(mailboxes.map((box) => [box.id, box]));
+    const allMail = gmailAllMail(mailboxes);
+    const implicitAllMail = new Map<number, number>();
+    for (const call of calls) {
+      if (call.method !== "move" || !fromTrashOrJunk(byID.get(call.params.fromMailboxId))) continue;
+      const to = byID.get(call.params.mailboxId);
+      const all = to?.label ? allMail.get(to.accountId) : undefined;
+      if (all !== undefined) for (const id of call.params.ids) implicitAllMail.set(id, all);
+    }
+    originals.set(calls, { rows: before, implicitAllMail });
+  }
   useUndo.setState((state) => ({ entries: [...state.entries, calls].slice(-UNDO_LIMIT) }));
   return calls;
 }
@@ -134,17 +168,19 @@ export async function undo(client: Client, expected?: UndoCall[]): Promise<boole
   const before = originals.get(entry);
   if (before) {
     const missing: MessageSummary[] = [];
-    for (let i = 0; i < before.length; i += 200) {
-      const batch = before.slice(i, i + 200);
+    for (let i = 0; i < before.rows.length; i += 200) {
+      const batch = before.rows.slice(i, i + 200);
       try {
         const rows = await client.message.summaries({ ids: batch.map(({ id }) => id) });
         const byId = new Map(rows.map((row) => [row.id, row]));
         for (const row of batch) {
           const now = byId.get(row.id);
+          const implicitAll = before.implicitAllMail.get(row.id);
           if (
             !now ||
-            now.mailboxIds.length !== row.mailboxIds.length ||
-            row.mailboxIds.some((id) => !now.mailboxIds.includes(id))
+            now.deleted ||
+            now.mailboxIds.some((id) => !row.mailboxIds.includes(id)) ||
+            row.mailboxIds.some((id) => id !== implicitAll && !now.mailboxIds.includes(id))
           ) {
             missing.push(row);
           }

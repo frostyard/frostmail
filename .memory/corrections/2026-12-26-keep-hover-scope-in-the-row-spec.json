@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail hover actions spec",
+  "correction": "Document hover scope where the buttons are defined: Flag targets the representative; Archive and Delete target the hovered conversation in Conversations mode, without changing selection.",
+  "evidence": "Review found the row-action section contradicted the new conversation behavior by documenting Archive and Delete as message-only.",
+  "promoted_to": "docs/specs/ui.md and cmd/frostmail-wails/frontend/src/app/ConversationActions.test.tsx"
+}

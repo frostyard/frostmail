@@ -1511,6 +1511,11 @@ export interface Mailbox {
    * of one removes only that label, and All Mail is where Archive moves to.
    */
   label: boolean;
+  /**
+   * Present and true for the Gmail Important system label, identified by its
+   * server attribute rather than its name.
+   */
+  important?: boolean;
 }
 
 /** Params of mailbox.list. */
@@ -1706,6 +1711,11 @@ export interface MessageSummary {
   remindAt?: string /* RFC 3339 */;
   /** Present and true when the message's conversation is muted (ADR-0028). */
   muted?: boolean;
+  /**
+   * Present and true when hidden locally as deleted, even if the row still
+   * exists before expunge.
+   */
+  deleted?: boolean;
   /**
    * In a threaded view row: the unread messages of the row's conversation
    * within the view's scope, the view's unread condition aside (0 when none).

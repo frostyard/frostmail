@@ -24,7 +24,11 @@ type Mailbox struct {
 	Total     int64
 	Unread    int64
 	Label     bool // a Gmail label (ADR-0012)
+	Important bool // Gmail's Important system label
 }
+
+// gmailImportant uses the LIST attribute, including localized display names.
+const gmailImportant = `is_gmail_label AND EXISTS (SELECT 1 FROM json_each(attrs_json) WHERE value = '\Important' COLLATE NOCASE)`
 
 // ListMailboxes returns mailboxes ordered by account, role (inbox first,
 // user folders last) and path. accountID 0 means every account.
@@ -44,9 +48,9 @@ func (t *Tx) ListMailboxes(ctx context.Context, accountID int64) ([]Mailbox, err
 func (d *DB) MailboxByID(ctx context.Context, accountID, id int64) (Mailbox, error) {
 	mb := Mailbox{ID: id, AccountID: accountID}
 	var role string
-	err := d.db.QueryRowContext(ctx, `SELECT path, name, delimiter, role, is_gmail_label
+	err := d.db.QueryRowContext(ctx, `SELECT path, name, delimiter, role, is_gmail_label, `+gmailImportant+`
 		FROM mailboxes WHERE id = ? AND account_id = ?`, id, accountID).
-		Scan(&mb.Path, &mb.Name, &mb.Delimiter, &role, &mb.Label)
+		Scan(&mb.Path, &mb.Name, &mb.Delimiter, &role, &mb.Label, &mb.Important)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Mailbox{}, fmt.Errorf("mailbox %d: %w", id, ErrNotFound)
 	}
@@ -63,9 +67,9 @@ func (d *DB) MailboxByID(ctx context.Context, accountID, id int64) (Mailbox, err
 func (d *DB) MailboxByPath(ctx context.Context, accountID int64, path string) (Mailbox, error) {
 	mb := Mailbox{AccountID: accountID, Path: path}
 	var role string
-	err := d.db.QueryRowContext(ctx, `SELECT id, name, delimiter, role, is_gmail_label
+	err := d.db.QueryRowContext(ctx, `SELECT id, name, delimiter, role, is_gmail_label, `+gmailImportant+`
 		FROM mailboxes WHERE account_id = ? AND path = ?`, accountID, path).
-		Scan(&mb.ID, &mb.Name, &mb.Delimiter, &role, &mb.Label)
+		Scan(&mb.ID, &mb.Name, &mb.Delimiter, &role, &mb.Label, &mb.Important)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Mailbox{}, fmt.Errorf("mailbox %q: %w", path, ErrNotFound)
 	}
@@ -111,7 +115,7 @@ func queryIDs(ctx context.Context, q querier, op, query string, args ...any) ([]
 
 func listMailboxes(ctx context.Context, q querier, accountID int64) ([]Mailbox, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT mb.id, mb.account_id, mb.path, mb.name, mb.delimiter, mb.role, mb.is_gmail_label,
+		SELECT mb.id, mb.account_id, mb.path, mb.name, mb.delimiter, mb.role, mb.is_gmail_label, `+gmailImportant+`,
 		       COUNT(mm.message_id), COALESCE(SUM(m.seen = 0), 0)
 		FROM mailboxes mb
 		LEFT JOIN message_mailbox mm ON mm.mailbox_id = mb.id
@@ -131,7 +135,7 @@ func listMailboxes(ctx context.Context, q querier, accountID int64) ([]Mailbox, 
 	for rows.Next() {
 		var mb Mailbox
 		var role string
-		if err := rows.Scan(&mb.ID, &mb.AccountID, &mb.Path, &mb.Name, &mb.Delimiter, &role, &mb.Label, &mb.Total, &mb.Unread); err != nil {
+		if err := rows.Scan(&mb.ID, &mb.AccountID, &mb.Path, &mb.Name, &mb.Delimiter, &role, &mb.Label, &mb.Important, &mb.Total, &mb.Unread); err != nil {
 			return nil, fmt.Errorf("list mailboxes: %w", err)
 		}
 		mb.Role = api.MailboxRole(role)

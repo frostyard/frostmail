@@ -26,6 +26,7 @@ types:
       - {name: total, type: int, doc: "Messages stored locally for this mailbox."}
       - {name: unread, type: int, doc: "Unread messages stored locally for this mailbox."}
       - {name: label, type: bool, doc: "A Gmail label: a message can be in several labels at once, moving it out of one removes only that label, and All Mail is where Archive moves to."}
+      - {name: important, type: bool, optional: true, doc: "Present and true for the Gmail Important system label, identified by its server attribute rather than its name."}
 methods:
   - name: list
     doc: Mailboxes ordered by account, role, then path.

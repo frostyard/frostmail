@@ -35,13 +35,14 @@ async function setup(mailbox: number) {
   return { mock, id: message.summary.id, deletes };
 }
 
-it("moves to Trash once when Delete repeats before the list updates", async () => {
+it("keeps the first Trash notice and Undo on a rapid stale second Delete", async () => {
   const { mock, id, deletes } = await setup(FIXTURE.inbox);
-  act(() => {
+  await act(async () => {
     fireEvent.keyDown(window, { key: "Delete" });
     fireEvent.keyDown(window, { key: "Delete" });
   });
-  await screen.findByText("No messages changed.");
+  expect(screen.getByRole("status").textContent).toBe("Moved 1 message to Trash.");
+  expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
   expect(deletes()).toBe(1);
   expect(mock.message(id)?.summary.mailboxIds).toEqual([FIXTURE.trash]);
   expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -55,7 +56,7 @@ it("requires a fresh key press and a confirmation before erasing", async () => {
   expect(document.activeElement).toBe(within(prompt).getByRole("button", { name: "Cancel" }));
   expect(deletes()).toBe(0);
   fireEvent.click(within(prompt).getByRole("button", { name: "Delete Permanently" }));
-  await screen.findByText("Permanently deleted 1 message.");
+  await screen.findByText("Queued permanent deletion for 1 message.");
   expect(deletes()).toBe(1);
   expect(mock.message(id)).toBeUndefined();
 });

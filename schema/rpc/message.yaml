@@ -54,6 +54,7 @@ types:
       - {name: threadCount, type: int, doc: "Non-draft messages in the thread across every mailbox; 1 for a draft or a message alone."}
       - {name: remindAt, type: time, optional: true, doc: "When a pending Remind Me reminder brings the message back."}
       - {name: muted, type: bool, optional: true, doc: "Present and true when the message's conversation is muted (ADR-0028)."}
+      - {name: deleted, type: bool, optional: true, doc: "Present and true when hidden locally as deleted, even if the row still exists before expunge."}
       - {name: threadUnread, type: int, optional: true, doc: "In a threaded view row: the unread messages of the row's conversation within the view's scope, the view's unread condition aside (0 when none). Absent elsewhere, as in message.summaries."}
       - {name: viewIndex, type: int, optional: true, doc: "The row index in a live view.range snapshot, even if another row in the range has since been expunged."}
   - name: Part

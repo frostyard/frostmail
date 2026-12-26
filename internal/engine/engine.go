@@ -440,9 +440,13 @@ func (m mailboxes) List(ctx context.Context, p *api.MailboxListParams) ([]api.Ma
 }
 
 func toAPIMailbox(mb store.Mailbox) api.Mailbox {
+	var important *bool
+	if mb.Important {
+		important = new(true)
+	}
 	return api.Mailbox{
 		ID: mb.ID, AccountID: mb.AccountID, Path: mb.Path, Name: mb.Name,
-		Delimiter: mb.Delimiter, Role: mb.Role, Total: mb.Total, Unread: mb.Unread, Label: mb.Label,
+		Delimiter: mb.Delimiter, Role: mb.Role, Total: mb.Total, Unread: mb.Unread, Label: mb.Label, Important: important,
 	}
 }
 

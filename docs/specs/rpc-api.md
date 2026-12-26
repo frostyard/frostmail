@@ -1503,6 +1503,7 @@ One mailbox of one account.
 | `total` | `int` | Messages stored locally for this mailbox. |
 | `unread` | `int` | Unread messages stored locally for this mailbox. |
 | `label` | `bool` | A Gmail label: a message can be in several labels at once, moving it out of one removes only that label, and All Mail is where Archive moves to. |
+| `important` | `bool` (optional) | Present and true for the Gmail Important system label, identified by its server attribute rather than its name. |
 
 ### Enum `MailboxRole`
 
@@ -1840,6 +1841,7 @@ A row of a message list.
 | `threadCount` | `int` | Non-draft messages in the thread across every mailbox; 1 for a draft or a message alone. |
 | `remindAt` | `time` (optional) | When a pending Remind Me reminder brings the message back. |
 | `muted` | `bool` (optional) | Present and true when the message's conversation is muted (ADR-0028). |
+| `deleted` | `bool` (optional) | Present and true when hidden locally as deleted, even if the row still exists before expunge. |
 | `threadUnread` | `int` (optional) | In a threaded view row: the unread messages of the row's conversation within the view's scope, the view's unread condition aside (0 when none). Absent elsewhere, as in message.summaries. |
 | `viewIndex` | `int` (optional) | The row index in a live view.range snapshot, even if another row in the range has since been expunged. |
 

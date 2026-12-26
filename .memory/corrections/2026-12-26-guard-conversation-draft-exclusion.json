@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "Frostmail conversation mail actions",
+  "correction": "Exercise Archive, Delete and Move with a draft that shares the source and thread with ordinary mail. The ordinary members move; the draft does not.",
+  "evidence": "Review removed the draft membership check and the app tests still passed.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ConversationActions.test.tsx"
+}
