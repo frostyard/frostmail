@@ -221,8 +221,8 @@ func (m *Manager) startLocked(acct store.Account) {
 	a := &actor{
 		m: m, acct: acct, cancel: cancel, done: make(chan struct{}),
 		wake: make(chan struct{}, 1), ops: make(chan struct{}, 1), bodies: make(chan bodyRequest), prefetch: make(chan struct{}, 1),
-		outbox: make(chan struct{}, 1), drafts: make(chan struct{}, 1), unsaved: map[int64]time.Time{},
-		status: api.SyncStatus{AccountID: acct.ID, Phase: api.SyncPhaseConnecting},
+		outbox: make(chan struct{}, 1), drafts: make(chan struct{}, 1), sentRefresh: make(chan struct{}, 1),
+		unsaved: map[int64]time.Time{}, status: api.SyncStatus{AccountID: acct.ID, Phase: api.SyncPhaseConnecting},
 	}
 	m.actors[acct.ID] = a
 	m.wg.Go(func() {
