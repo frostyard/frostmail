@@ -96,7 +96,7 @@ spec sections describe the current app.
 - [0075 — Use only the local mail daemon](adr/0075-use-only-the-local-mail-daemon.md) (Accepted)
 - [0076 — Remove the server build](adr/0076-remove-the-server-build.md) (Accepted)
 - [0077 — Sync outbox handoffs to disk](adr/0077-sync-outbox-handoffs-to-disk.md) (Proposed)
-- [0078 — Decide what an invitation means in one place](adr/0078-decide-what-an-invitation-means-in-one-place.md) (Proposed)
+- [0078 — Follow the organizer's changes to a meeting](adr/0078-follow-the-organizers-changes-to-a-meeting.md) (Proposed)
 
 ### Design
 
