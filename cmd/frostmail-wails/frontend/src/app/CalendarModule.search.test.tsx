@@ -1,4 +1,4 @@
-// Calendar's search in the window (docs/specs/pim-ui.md, Calendar search).
+// Calendar's search and detail selection in the window (docs/specs/pim-ui.md).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -143,6 +143,50 @@ describe("Calendar search", () => {
     expect(useUI.getState().calendarSelected).not.toBeNull();
     expect(useUI.getState().calendarSearch).toBe("");
     fireEvent.keyDown(window, { key: "Escape" });
+    expect(useUI.getState().calendarSelected).toBeNull();
+  });
+
+  it("clears the event details when the shown search results omit the selection", async () => {
+    await setup();
+    await search("team sync");
+    fireEvent.click(screen.getByRole("option", { name: /Wed, Oct 7/ }));
+    await pane().findByRole("heading", { name: "Team sync" });
+
+    fireEvent.change(field(), { target: { value: "room 9" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(screen.getByRole("option", { name: /Wed, Oct 7/, selected: true })).toBeTruthy());
+    expect(pane().getByRole("heading", { name: "Team sync" })).toBeTruthy();
+
+    fireEvent.change(field(), { target: { value: "lunch" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await screen.findByRole("option", { name: /^Lunch with Ann/ });
+    await pane().findByText("No Event Selected");
+    expect(useUI.getState().calendarSelected).toBeNull();
+  });
+
+  it("clears the event details when paging to a week with only other occurrences of the series", async () => {
+    await setup();
+    const thursday = within(screen.getByRole("group", { name: "Thursday, October 8, 2026" }));
+    fireEvent.click(await thursday.findByRole("button", { name: /^Standup/ }));
+    await pane().findByRole("heading", { name: "Standup" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Next Week" }));
+    const nextThursday = within(await screen.findByRole("group", { name: "Thursday, October 15, 2026" }));
+    await nextThursday.findByRole("button", { name: /^Standup/ });
+    await pane().findByText("No Event Selected");
+    expect(useUI.getState().calendarSelected).toBeNull();
+  });
+
+  it("clears the event details when a calendar change removes the event from the shown week", async () => {
+    const { client } = await setup();
+    fireEvent.click(await screen.findByRole("button", { name: /^Lunch with Ann/ }));
+    await pane().findByRole("heading", { name: "Lunch with Ann" });
+
+    await act(async () => {
+      await client.calendar.respond({ eventId: 303, answer: "declined" });
+    });
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Lunch with Ann/ })).toBeNull());
+    await pane().findByText("No Event Selected");
     expect(useUI.getState().calendarSelected).toBeNull();
   });
 

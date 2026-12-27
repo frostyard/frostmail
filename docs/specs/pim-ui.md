@@ -525,8 +525,8 @@ its toolbar has no room for one.
   Enter or a double click opens the event editor, as in the views; Delete
   deletes as the pane's Delete does.
 - **Escape** empties and closes the field and shows the view again, on
-  the selected date, with the occurrence still selected; a second Escape
-  clears the selection.
+  the selected date. If the occurrence is still selected, a second Escape
+  clears it.
 - **Data:** a `calendar.changed` event asks the search again, as it does
   the ranges.
 
@@ -535,7 +535,9 @@ its toolbar has no room for one.
 - **State** (`useUI`): `calendarView` (`day`, `week` or `month`; first
   `week`), `calendarDate` (the selected date; first today), the selected
   occurrence (`eventId` and `recurrenceId`, or none), and the focused pane.
-  Window state, not persisted.
+  When the shown search results or week no longer contain the selected
+  occurrence, the selection clears and the event pane returns to "No Event
+  Selected". Window state, not persisted.
 - **Keys:** Ctrl+Alt+1, Ctrl+Alt+2 and Ctrl+Alt+3 show Day, Week and Month;
   Ctrl+T selects today; Ctrl+← and Ctrl+→ page the view by its period;
   with the view focused, ← → move the selected date by a day and ↑ ↓ by a

@@ -5,6 +5,7 @@ import { useClient } from "../data/session";
 import { type Pane, useUI } from "../data/stores";
 import { CalendarSidebar } from "../features/calendar/CalendarSidebar";
 import { EventPane } from "../features/calendar/EventPane";
+import { eventSelected } from "../features/calendar/eventStyle";
 import { MonthGrid } from "../features/calendar/MonthGrid";
 import { useNotify } from "../features/calendar/NotifySheet";
 import { ScopeSheet } from "../features/calendar/ScopeSheet";
@@ -214,11 +215,27 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
   const [card, setCard] = useState<Omit<ContactCardContainerProps, "onClose"> | null>(null);
   const [deleting, setDeleting] = useState<CalendarEvent | null>(null);
   const data = props.data;
+  const { calendarSelected, selectOccurrence } = ui;
+  const searching = ui.calendarSearch !== "";
+  const shown = narrow
+    ? null
+    : searching
+      ? data.search.occurrences
+      : ui.calendarView === "week" && data.rangeReady
+        ? data.occurrences
+        : null;
+  const selectionMissing =
+    calendarSelected !== null &&
+    shown !== null &&
+    !shown.some((o) => (searching || o.answer !== "declined") && eventSelected(o, calendarSelected));
+  useEffect(() => {
+    if (selectionMissing) selectOccurrence(null);
+  }, [selectionMissing, selectOccurrence]);
+  const event = selectionMissing ? null : data.event;
   const section = data.sections.find((section) =>
-    section.calendars.some((calendar) => calendar.id === data.event?.calendarId),
+    section.calendars.some((calendar) => calendar.id === event?.calendarId),
   );
-  const calendar = section?.calendars.find((calendar) => calendar.id === data.event?.calendarId);
-  const event = data.event;
+  const calendar = section?.calendars.find((calendar) => calendar.id === event?.calendarId);
   const writable = !!event && !!calendar && !calendar.readOnly && !event.readOnly;
   const invitation = !!event?.organizer && !event.organizer.isUser;
   const edit = () => {
@@ -283,7 +300,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
   );
   const eventPane = (
     <EventPane
-      event={data.event}
+      event={event}
       calendar={calendar && section ? { ...calendar, account: section.title } : null}
       timeZone={data.timeZone}
       locale={data.locale}

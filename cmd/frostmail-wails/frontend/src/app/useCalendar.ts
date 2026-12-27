@@ -110,14 +110,31 @@ export function useCalendarRange(
   timeZone: string,
   refreshAt = 0,
 ) {
-  const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
-  const request = useMemo(() => ({ from, to, timeZone, refreshAt }), [from, to, timeZone, refreshAt]);
+  return useCalendarRangeAnswer(client, active, from, to, timeZone, refreshAt).occurrences;
+}
+
+function useCalendarRangeAnswer(
+  client: Client,
+  active: boolean,
+  from: string,
+  to: string,
+  timeZone: string,
+  refreshAt = 0,
+) {
+  const request = useMemo(
+    () => ({ active, client, from, to, timeZone, refreshAt }),
+    [active, client, from, to, timeZone, refreshAt],
+  );
+  const [answer, setAnswer] = useState<{ request: typeof request | null; occurrences: Occurrence[] }>({
+    request: null,
+    occurrences: [],
+  });
   const load = useCallback(() => {
     let stopped = false;
     void client.calendar
       .range({ from: request.from, to: request.to, timeZone: request.timeZone })
-      .then((result) => {
-        if (!stopped) setOccurrences(result);
+      .then((occurrences) => {
+        if (!stopped) setAnswer({ request, occurrences });
       })
       .catch((err: unknown) => console.warn("calendar range", err));
     return () => {
@@ -125,7 +142,8 @@ export function useCalendarRange(
     };
   }, [client, request]);
   useRefresh(client, active, "calendar.changed", load);
-  return occurrences;
+  // Keep rendering the previous answer while loading, but don't use it to clear a selection.
+  return { occurrences: answer.occurrences, rangeReady: answer.request === request };
 }
 
 function useEvent(client: Client, active: boolean) {
@@ -197,7 +215,7 @@ export function useCalendar() {
   const frame = useCalendarFrame();
   const range = viewRange(view, frame.date, frame.weekStart);
   const days = useMemo(() => monthGrid(frame.date, frame.weekStart), [frame.date, frame.weekStart]);
-  const occurrences = useCalendarRange(client, active, range.from, range.to, frame.timeZone);
+  const { occurrences, rangeReady } = useCalendarRangeAnswer(client, active, range.from, range.to, frame.timeZone);
   const smallMonth = useCalendarRange(
     client,
     active,
@@ -209,7 +227,7 @@ export function useCalendar() {
   const event = useEvent(client, active);
   const calendars = useCalendars(client, active);
   const search = useCalendarSearch(client, active, frame.timeZone);
-  return { ...frame, ...calendars, occurrences, busy, event, search };
+  return { ...frame, ...calendars, occurrences, rangeReady, busy, event, search };
 }
 
 /** CalendarData is the connected Calendar module's data. */
