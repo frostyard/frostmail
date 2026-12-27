@@ -11,7 +11,7 @@ import { CodeNotConnected } from "../rpc/session";
 import { RPCError } from "../rpc/transport";
 import { invoke, isDesktop } from "../shell/core";
 import { listen } from "../shell/event";
-import { startDraft } from "./compose";
+import { openResponse } from "./compose";
 
 type Source = ReturnType<typeof useUI.getState>["source"];
 interface Target {
@@ -83,7 +83,7 @@ function deliver(): void {
       if (t) apply(t);
       pending = null;
       if (t && req.reply) {
-        void startDraft(client, "reply", req.id).catch((err: unknown) => console.warn("reply to message", err));
+        void openResponse(client, "reply", req.id);
       }
     })
     .catch((err: unknown) => {

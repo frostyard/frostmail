@@ -12,12 +12,12 @@ type Launch = number | { message: number; reply?: boolean };
 const env = vi.hoisted(() => ({
   startup: null as Launch | null,
   invoke: vi.fn(),
-  startDraft: vi.fn(async (..._args: unknown[]) => {}),
+  openResponse: vi.fn(async (..._args: unknown[]) => {}),
   handlers: new Set<(e: { payload: Launch }) => void>(),
 }));
 
 vi.mock("../shell/core", () => ({ invoke: env.invoke, isDesktop: () => true }));
-vi.mock("./compose", () => ({ startDraft: env.startDraft }));
+vi.mock("./compose", () => ({ openResponse: env.openResponse }));
 vi.mock("../shell/event", () => ({
   listen: async (_name: string, h: (e: { payload: Launch }) => void) => {
     env.handlers.add(h);
@@ -59,7 +59,7 @@ beforeEach(async () => {
   env.startup = null;
   env.handlers.clear();
   env.invoke.mockReset();
-  env.startDraft.mockClear();
+  env.openResponse.mockClear();
   env.invoke.mockImplementation(async () => env.startup);
   mod = await import("./openMessage");
   ({ RPCError } = await import("../rpc/transport"));
@@ -139,7 +139,7 @@ describe("watchOpenRequests", () => {
     mod.watchOpenRequests(c);
     await flush();
     expect(useUIRef.getState().anchor).toBe(4);
-    expect(env.startDraft.mock.calls).toEqual([[c, "reply", 4]]);
+    expect(env.openResponse.mock.calls).toEqual([[c, "reply", 4]]);
   });
 
   it("starts a reply for a later launch's --reply-message, and none for --open-message", async () => {
@@ -149,11 +149,11 @@ describe("watchOpenRequests", () => {
     emit(9);
     await flush();
     expect(useUIRef.getState().anchor).toBe(9);
-    expect(env.startDraft).not.toHaveBeenCalled();
+    expect(env.openResponse).not.toHaveBeenCalled();
     emit({ message: 6, reply: true });
     await flush();
     expect(useUIRef.getState().anchor).toBe(6);
-    expect(env.startDraft.mock.calls).toEqual([[c, "reply", 6]]);
+    expect(env.openResponse.mock.calls).toEqual([[c, "reply", 6]]);
   });
 
   it("starts no reply to a message maild does not have, and takes no id that is not one", async () => {
@@ -162,7 +162,7 @@ describe("watchOpenRequests", () => {
     await flush();
     emit({ message: 6, reply: true });
     await flush();
-    expect(env.startDraft).not.toHaveBeenCalled();
+    expect(env.openResponse).not.toHaveBeenCalled();
     emit(0);
     emit({ message: -2, reply: true });
     emit({ message: 1.5 });

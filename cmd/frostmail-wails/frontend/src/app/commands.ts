@@ -5,7 +5,7 @@ import { isUnread } from "../data/unread";
 import type { ViewModel } from "../data/view";
 import type { QuoteSelection } from "../features/reader/quoteSelection";
 import type { Client, Mailbox, MessageSummary } from "../rpc/gen/api";
-import { startDraft, startNewMessage } from "./compose";
+import { openResponse, startNewMessage } from "./compose";
 import { undoableFlags, undoableMove } from "./undo";
 
 /** DRAG_TYPE identifies messages dragged from the list to a mailbox. */
@@ -268,5 +268,5 @@ export async function compose(
         : action === "forwardAttachment"
           ? "attached"
           : "forward";
-  await startDraft(client, kind, source, selected?.text);
+  await openResponse(client, kind, source, selected?.text);
 }

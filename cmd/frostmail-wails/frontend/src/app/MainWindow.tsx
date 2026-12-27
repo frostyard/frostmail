@@ -25,6 +25,7 @@ import { activityAvailable, openActivity } from "./activity";
 import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";
 import { compose, getMail, toggleFlag, toggleRead, toggleSpam } from "./commands";
+import { useComposeOpening } from "./compose";
 import { watchBadge, watchShellCommands } from "./desktop";
 import { watchDraftSelection } from "./draftSelection";
 import { FirstRun, useOpenSettingsOnFirstRun } from "./FirstRun";
@@ -652,6 +653,30 @@ function useMailModel(client: Client) {
   return matches && model.ready ? model : null;
 }
 
+function ComposeOpeningFeedback() {
+  const { pending, failed } = useComposeOpening();
+  if (pending === 0 && !failed) return null;
+  const notice = "rounded-lg border border-separator bg-toolbar px-3 py-2 text-sm shadow-popover";
+  return (
+    <div className="pointer-events-none fixed top-16 left-1/2 z-20 flex w-max max-w-[90vw] -translate-x-1/2 flex-col items-center gap-2">
+      {pending > 0 && <output className={`${notice} text-secondary`}>Opening compose window…</output>}
+      {failed && (
+        <div className={`${notice} pointer-events-auto flex items-center gap-3`}>
+          <p role="alert">Could not open the compose window.</p>
+          <button
+            type="button"
+            aria-label="Dismiss compose error"
+            className="text-accent"
+            onClick={() => useComposeOpening.setState({ failed: false })}
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** MainWindow lays out the active module and owns Mail's view and People's data. */
 export function MainWindow() {
   const client = useClient();
@@ -721,6 +746,7 @@ export function MainWindow() {
           )}
         </>
       )}
+      <ComposeOpeningFeedback />
       <UndoToasts />
       <MailActionFeedback />
       <RefusedNotices />
