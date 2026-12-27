@@ -141,3 +141,16 @@ export function changedFields(contact: Contact | null, draft: ContactDraft): Con
   if (contact ? birthday !== contact.birthday : birthday !== "") fields.birthday = birthday;
   return fields;
 }
+
+/** shownFields is what the editor showed of contact for the fields a save sets, which maild compares with the contact it
+ *  has (ADR-0081). */
+export function shownFields(contact: Contact, fields: ContactFields): ContactFields {
+  const keys = Object.keys(fields) as (keyof ContactFields)[];
+  return Object.fromEntries(keys.map((key) => [key, contact[key]]));
+}
+
+/** savedFields is the contact an editor goes on from after a save of some of its fields: those as saved, and the rest as
+ *  the editor showed them. */
+export function savedFields(contact: Contact, fields: ContactFields, saved: Contact | undefined): Contact {
+  return { ...contact, ...fields, ...(saved ? shownFields(saved, fields) : {}) };
+}

@@ -111,6 +111,9 @@ func (c calendarService) prepareUpdate(ctx context.Context, p *api.CalendarUpdat
 	if err != nil {
 		return nil, err
 	}
+	if err := c.checkEventShown(ctx, t, p); err != nil {
+		return nil, err
+	}
 	if p.Fields.Attendees != nil {
 		people, err := c.inviteesOf(ctx, t.col, p.Fields.Attendees, t.emails)
 		if err != nil {

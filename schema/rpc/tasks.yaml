@@ -18,6 +18,12 @@ types:
       - {name: completedAt, type: time, optional: true}
       - {name: messageId, type: int, optional: true, doc: "The stored message a task made from mail in Gmail links to."}
       - {name: readOnly, type: bool}
+  - name: TaskShown
+    doc: What an editor showed for the fields a tasks.update sets.
+    fields:
+      - {name: title, type: string, optional: true}
+      - {name: notes, type: string, optional: true}
+      - {name: due, type: string, optional: true, doc: "YYYY-MM-DD, or empty for none."}
 methods:
   - name: list
     doc: >-
@@ -58,6 +64,7 @@ methods:
       - {name: notes, type: string, optional: true}
       - {name: due, type: string, optional: true, doc: "YYYY-MM-DD, or empty to clear."}
       - {name: completed, type: bool, optional: true}
+      - {name: shown, type: TaskShown, optional: true, doc: "What the editor showed for the fields it sets, as tasks.list gave them. When one differs from the task here, nothing is saved (conflict; ADR-0081)."}
     result: Task
     errors: [invalidParams, notFound, conflict]
     callers: [local, session, agent]

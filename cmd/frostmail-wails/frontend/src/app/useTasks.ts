@@ -1,12 +1,14 @@
 // Shared Tasks and To-Do bar data, with event refreshes and optimistic writes.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useClient } from "../data/session";
 import { useMail, useUI } from "../data/stores";
 import { ViewModel } from "../data/view";
-import type { TaskEdit } from "../features/tasks/TaskPane";
+import type { TaskEdit, UnsavedEdit } from "../features/tasks/TaskPane";
 import type { TaskListSection } from "../features/tasks/TasksSidebar";
+import { TaskEdits, type TaskField } from "../lib/taskEdits";
 import { openCount, sourceTasks } from "../lib/taskText";
-import type { Client, Collection, Event, MessageSummary, Task } from "../rpc/gen/api";
+import { type Client, type Collection, ErrorCode, type Event, type MessageSummary, type Task } from "../rpc/gen/api";
+import { RPCError } from "../rpc/transport";
 import { revealMessage } from "./openMessage";
 import { useCalendarFrame } from "./useCalendar";
 
@@ -80,6 +82,72 @@ function useTaskRecords(client: Client, active: boolean) {
   return { tasks, collections, setTasks, refresh, generation };
 }
 
+type Unsaved = Record<number, UnsavedEdit>;
+
+// without is an unsaved edit less some of its fields, or undefined when
+// nothing is left of it.
+function without(unsaved: UnsavedEdit | undefined, fields: readonly TaskField[]): UnsavedEdit | undefined {
+  if (!unsaved) return undefined;
+  const edit = { ...unsaved.edit };
+  const shown = { ...unsaved.shown };
+  for (const field of fields) {
+    delete edit[field];
+    delete shown[field];
+  }
+  return Object.keys(edit).length > 0 ? { ...unsaved, edit, shown } : undefined;
+}
+
+// useTaskEdits saves the task pane's edits, and keeps the draft of each one
+// that maild refused because the task changed elsewhere (ADR-0081), also
+// after the user went to another task.
+function useTaskEdits(client: Client, tasks: Task[]) {
+  const [unsaved, setUnsaved] = useState<Unsaved>({});
+  const edits = useMemo(
+    () => new TaskEdits((id, change, shown) => client.tasks.update({ id, ...change, shown })),
+    [client],
+  );
+  useEffect(() => {
+    edits.loaded(tasks);
+    // A draft that the task has by now, or whose task is gone, is settled.
+    setUnsaved((current) => {
+      const next: Unsaved = {};
+      let changed = false;
+      for (const [key, kept] of Object.entries(current)) {
+        const task = tasks.find((item) => item.id === Number(key));
+        const same = (Object.keys(kept.edit) as TaskField[]).filter(
+          (field) => !task || kept.edit[field] === task[field],
+        );
+        const left = same.length > 0 ? without(kept, same) : kept;
+        if (left) next[Number(key)] = left;
+        changed ||= left !== kept;
+      }
+      return changed ? next : current;
+    });
+  }, [edits, tasks]);
+  const replace = (id: number, next: (previous: UnsavedEdit | undefined) => UnsavedEdit | undefined) =>
+    setUnsaved(({ [id]: previous, ...rest }) => {
+      const left = next(previous);
+      return left ? { ...rest, [id]: left } : rest;
+    });
+  const edit = (id: number, change: TaskEdit, shown: TaskEdit) => {
+    const fields = Object.keys(change) as TaskField[];
+    void edits
+      .edit(id, change, shown)
+      .then(() => replace(id, (previous) => without(previous, fields)))
+      .catch((err: unknown) => {
+        console.warn("edit task", err);
+        if (!(err instanceof RPCError) || err.code !== ErrorCode.conflict) return;
+        replace(id, (previous) => ({
+          edit: { ...previous?.edit, ...change },
+          shown: { ...previous?.shown, ...shown },
+          error: err.message,
+        }));
+      });
+  };
+  const discard = (id: number, field: TaskField) => replace(id, (previous) => without(previous, [field]));
+  return { unsaved, edit, discard };
+}
+
 /** useTasks supplies the Tasks module and Mail's optional To-Do bar. */
 export function useTasks() {
   const client = useClient();
@@ -90,6 +158,7 @@ export function useTasks() {
   const { tasks, collections, setTasks, refresh, generation } = records;
   const accounts = useMail((state) => state.accounts);
   const flagged = useFlagged(client, active);
+  const edits = useTaskEdits(client, tasks);
   const [ticks, setTicks] = useState({ source: ui.tasksSource, ids: new Set<number>() });
   const ticked = ticks.source === ui.tasksSource ? ticks.ids : new Set<number>();
   useEffect(() => setTicks({ source: ui.tasksSource, ids: new Set() }), [ui.tasksSource]);
@@ -154,9 +223,8 @@ export function useTasks() {
   const createDefault = (title: string) => {
     void client.tasks.create({ title }).catch((err: unknown) => console.warn("create task", err));
   };
-  const edit = (id: number, change: TaskEdit) => {
-    if (!writable(id)) return;
-    void client.tasks.update({ id, ...change }).catch((err: unknown) => console.warn("edit task", err));
+  const edit = (id: number, change: TaskEdit, over: TaskEdit) => {
+    if (writable(id)) edits.edit(id, change, over);
   };
   const remove = (id: number) => {
     if (!writable(id)) return;
@@ -205,6 +273,8 @@ export function useTasks() {
     createSubtask,
     createDefault,
     edit,
+    unsaved: edits.unsaved,
+    discard: edits.discard,
     remove,
     clearFlag,
     openMessage,

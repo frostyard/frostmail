@@ -84,7 +84,9 @@ func (p people) Update(ctx context.Context, params *api.PeopleUpdateParams) (*ap
 	if err != nil {
 		return nil, err
 	}
-	return p.edit(ctx, params.ID, f)
+	return p.edit(ctx, params.ID, f, func(obj store.Object) error {
+		return checkContactShown(obj, params.Fields, params.Shown)
+	})
 }
 
 // SetPhoto sets or removes a contact's photo.
@@ -103,16 +105,22 @@ func (p people) SetPhoto(ctx context.Context, params *api.PeopleSetPhotoParams) 
 		}
 		photo = vcardx.Photo{Type: params.Photo.ContentType, Data: data}
 	}
-	return p.edit(ctx, params.ID, vcardx.Fields{Photo: &photo})
+	return p.edit(ctx, params.ID, vcardx.Fields{Photo: &photo}, func(store.Object) error {
+		return p.checkPhotoShown(ctx, params.ID, params.Shown)
+	})
 }
 
 // edit patches a contact, and queues the put or adds the change to the
 // waiting one, with the base it was made on (ADR-0030). A contact a sync
 // pass replaced since it was read is read again, up to writeAttempts times.
-func (p people) edit(ctx context.Context, id int64, f vcardx.Fields) (*api.ContactWrite, error) {
+// check refuses an edit of what the contact, as it was read, no longer has.
+func (p people) edit(ctx context.Context, id int64, f vcardx.Fields, check func(store.Object) error) (*api.ContactWrite, error) {
 	return retryWrite("the contact", func() (*api.ContactWrite, error) {
 		w, err := p.prepareEdit(ctx, id, f)
 		if err != nil {
+			return nil, err
+		}
+		if err := check(w.obj); err != nil {
 			return nil, err
 		}
 		return p.writeEdit(ctx, w)

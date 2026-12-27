@@ -59,10 +59,10 @@ describe("TaskPane", () => {
     expect(props.onChange).not.toHaveBeenCalled();
     fireEvent.change(title(), { target: { value: "Report v2" } });
     fireEvent.keyDown(title(), { key: "Enter" });
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { title: "Report v2" });
+    expect(props.onChange).toHaveBeenLastCalledWith(1, { title: "Report v2" }, { title: "Report" });
     fireEvent.change(title(), { target: { value: "Report v3 " } });
     fireEvent.blur(title());
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { title: "Report v3" });
+    expect(props.onChange).toHaveBeenLastCalledWith(1, { title: "Report v3" }, { title: "Report" });
   });
 
   it("returns to the old title when emptied or on Escape", () => {
@@ -86,9 +86,9 @@ describe("TaskPane", () => {
   it("commits the due date at once, and clears it", () => {
     const { props } = pane();
     fireEvent.change(due(), { target: { value: "2026-10-12" } });
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { due: "2026-10-12" });
+    expect(props.onChange).toHaveBeenLastCalledWith(1, { due: "2026-10-12" }, { due: "2026-10-10" });
     fireEvent.click(screen.getByRole("button", { name: "Clear Due Date" }));
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { due: "" });
+    expect(props.onChange).toHaveBeenLastCalledWith(1, { due: "" }, { due: "2026-10-10" });
   });
 
   it("has no Clear without a due date", () => {
@@ -103,7 +103,7 @@ describe("TaskPane", () => {
     expect(props.onChange).not.toHaveBeenCalled();
     fireEvent.change(notes(), { target: { value: "Q4 numbers" } });
     fireEvent.blur(notes());
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { notes: "Q4 numbers" });
+    expect(props.onChange).toHaveBeenLastCalledWith(1, { notes: "Q4 numbers" }, { notes: "Q3 numbers\nand charts" });
   });
 
   it("shows when a task was completed, in the app's zone", () => {

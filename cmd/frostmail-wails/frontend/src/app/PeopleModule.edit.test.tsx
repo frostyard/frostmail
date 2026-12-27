@@ -51,7 +51,11 @@ describe("editing contacts", () => {
     fireEvent.change(company, { target: { value: "Northwind Traders" } });
     fireEvent.click(within(pane()).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(calls("people.update")).toHaveLength(1));
-    expect(calls("people.update")[0]?.params).toEqual({ id: 201, fields: { organization: "Northwind Traders" } });
+    expect(calls("people.update")[0]?.params).toEqual({
+      id: 201,
+      fields: { organization: "Northwind Traders" },
+      shown: { organization: "Northwind" },
+    });
     await waitFor(() => expect(within(pane()).queryByRole("button", { name: "Done" })).toBeNull());
     await within(pane()).findByText("Head of Operations · Northwind Traders");
     expect(useUI.getState().peopleEditing).toBeNull();

@@ -783,6 +783,7 @@ Change an event, an occurrence, or a series from an occurrence on (ADR-0031). An
 | `recurrenceId` | `string` (optional) | The occurrence, for an event that repeats. |
 | `scope` | `EventScope` (optional) | Required with recurrenceId. |
 | `fields` | `EventFields` |  |
+| `shown` | `EventFields` (optional) | What the editor showed for the fields it sets, as calendar.event gave them for id and recurrenceId; for a change of the times, all of them. When one differs from the event here, nothing is saved (conflict; ADR-0081). |
 | `notify` | `bool` (optional) | true sends what the change tells invitees; required when it tells any (notifyRequired). false is invalidParams where the server cannot be kept quiet (ADR-0035). |
 
 Result: `EventWrite`.
@@ -2242,6 +2243,7 @@ Change a contact; the vCard keeps everything the fields do not touch (ADR-0030).
 | --- | --- | --- |
 | `id` | `int` | The contact's ID. |
 | `fields` | `ContactFields` |  |
+| `shown` | `ContactFields` (optional) | What the editor showed for the fields it sets, as Contact gave them. When one differs from the contact here, nothing is saved (conflict; ADR-0081). |
 
 Result: `ContactWrite`.
 Errors: `invalidParams`, `notFound`, `conflict`.
@@ -2265,6 +2267,7 @@ Set or remove a contact's photo; the app scales it to at most 512 by 512 first.
 | --- | --- | --- |
 | `id` | `int` |  |
 | `photo` | `Photo` (optional) | JPEG or PNG, at most 256 KB; absent removes the photo. |
+| `shown` | `ShownPhoto` (optional) | The photo of the contact's person that the editor showed. When theirs is another now, nothing is saved (conflict; ADR-0081). |
 
 Result: `ContactWrite`.
 Errors: `invalidParams`, `notFound`, `conflict`.
@@ -2405,6 +2408,14 @@ A person's photo.
 | --- | --- | --- |
 | `contentType` | `string` | Such as image/jpeg. |
 | `data` | `string` | The image, base64-encoded. |
+
+### Type `ShownPhoto`
+
+The photo an editor showed.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `photo` | `Photo` (optional) | As people.photo gave it; absent when it showed none. |
 
 ### Type `SenderPhoto`
 
@@ -3010,6 +3021,7 @@ Change a task; omitted fields keep their values.
 | `notes` | `string` (optional) |  |
 | `due` | `string` (optional) | YYYY-MM-DD, or empty to clear. |
 | `completed` | `bool` (optional) |  |
+| `shown` | `TaskShown` (optional) | What the editor showed for the fields it sets, as tasks.list gave them. When one differs from the task here, nothing is saved (conflict; ADR-0081). |
 
 Result: `Task`.
 Errors: `invalidParams`, `notFound`, `conflict`.
@@ -3052,6 +3064,16 @@ A task.
 | `completedAt` | `time` (optional) |  |
 | `messageId` | `int` (optional) | The stored message a task made from mail in Gmail links to. |
 | `readOnly` | `bool` |  |
+
+### Type `TaskShown`
+
+What an editor showed for the fields a tasks.update sets.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `title` | `string` (optional) |  |
+| `notes` | `string` (optional) |  |
+| `due` | `string` (optional) | YYYY-MM-DD, or empty for none. |
 
 ## thread
 

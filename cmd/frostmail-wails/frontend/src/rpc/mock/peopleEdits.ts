@@ -12,6 +12,7 @@ import {
 } from "../gen/api";
 import { RPCError } from "../transport";
 import type { MockPeopleData } from "./people";
+import { checkShown } from "./shown";
 
 interface Restore {
   contactId: number;
@@ -117,8 +118,9 @@ export class MockContactEdits {
   }
 
   /** update replaces the supplied fields, preserving a custom display name. */
-  update(id: number, fields: ContactFields): ContactWrite {
+  update(id: number, fields: ContactFields, shown?: unknown): ContactWrite {
     const { person, contact, position } = this.writableContact(id);
+    checkShown("contact", fields, shown, contact);
     const changed = patch(contact, fields);
     const restoreId = this.keep(person, contact);
     person.contacts[position] = changed;
@@ -134,9 +136,11 @@ export class MockContactEdits {
   }
 
   /** setPhoto stores a validated photo under the person ID, or removes it. */
-  setPhoto(id: number, photo?: Photo): ContactWrite {
+  setPhoto(id: number, photo?: Photo, shown?: unknown): ContactWrite {
     const { person, contact } = this.writableContact(id);
     if (photo) validatePhoto(photo);
+    if (shown)
+      checkShown("contact", { photo: true }, { photo: undefined, ...shown }, { photo: this.data.photos?.[person.id] });
     const restoreId = this.keep(person, contact);
     this.putPhoto(person.id, photo);
     return this.written(person, contact, restoreId);

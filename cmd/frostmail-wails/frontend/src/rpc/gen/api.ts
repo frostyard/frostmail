@@ -985,6 +985,13 @@ export interface CalendarUpdateParams {
   scope?: EventScope;
   fields: EventFields;
   /**
+   * What the editor showed for the fields it sets, as calendar.event gave
+   * them for id and recurrenceId; for a change of the times, all of them.
+   * When one differs from the event here, nothing is saved (conflict;
+   * ADR-0081).
+   */
+  shown?: EventFields;
+  /**
    * true sends what the change tells invitees; required when it tells any
    * (notifyRequired). false is invalidParams where the server cannot be kept
    * quiet (ADR-0035).
@@ -2430,6 +2437,12 @@ export interface Photo {
   data: string;
 }
 
+/** The photo an editor showed. */
+export interface ShownPhoto {
+  /** As people.photo gave it; absent when it showed none. */
+  photo?: Photo;
+}
+
 /** An address whose person has a photo (people.photo). */
 export interface SenderPhoto {
   /** Lowercased. */
@@ -2516,6 +2529,11 @@ export interface PeopleUpdateParams {
   /** The contact's ID. */
   id: number;
   fields: ContactFields;
+  /**
+   * What the editor showed for the fields it sets, as Contact gave them. When
+   * one differs from the contact here, nothing is saved (conflict; ADR-0081).
+   */
+  shown?: ContactFields;
 }
 
 /** Params of people.delete. */
@@ -2528,6 +2546,11 @@ export interface PeopleSetPhotoParams {
   id: number;
   /** JPEG or PNG, at most 256 KB; absent removes the photo. */
   photo?: Photo;
+  /**
+   * The photo of the contact's person that the editor showed. When theirs is
+   * another now, nothing is saved (conflict; ADR-0081).
+   */
+  shown?: ShownPhoto;
 }
 
 /** Params of people.restore. */
@@ -3145,6 +3168,14 @@ export interface Task {
   readOnly: boolean;
 }
 
+/** What an editor showed for the fields a tasks.update sets. */
+export interface TaskShown {
+  title?: string;
+  notes?: string;
+  /** YYYY-MM-DD, or empty for none. */
+  due?: string;
+}
+
 /** Params of tasks.list. */
 export interface TasksListParams {
   /** Only this list. */
@@ -3179,6 +3210,12 @@ export interface TasksUpdateParams {
   /** YYYY-MM-DD, or empty to clear. */
   due?: string;
   completed?: boolean;
+  /**
+   * What the editor showed for the fields it sets, as tasks.list gave them.
+   * When one differs from the task here, nothing is saved (conflict;
+   * ADR-0081).
+   */
+  shown?: TaskShown;
 }
 
 /** Params of tasks.delete. */

@@ -210,7 +210,11 @@ pane, since a person's contacts live in different address books.
   contact, a list as a whole when anything in it changed, then
   `people.setPhoto` when the photo changed. It closes the editor when both
   succeed and otherwise shows maild's error under the footer
-  (`role="alert"`). **Cancel** and Escape discard the editor.
+  (`role="alert"`). "Differ" is from the contact as the editor opened: a
+  change from another device meanwhile replaces nothing in the open editor.
+  Both calls say what the editor showed (`shown`, ADR-0081). When one of the
+  fields being saved, or the photo, changed since, maild refuses it and the
+  editor stays open with the draft. **Cancel** and Escape discard the editor.
 - **While editing,** the People list, sidebar, search field and module
   bar are inert (the `inert` attribute), and Ctrl+1 to Ctrl+4 do
   nothing: Done or Cancel ends the edit. Nothing is lost by a stray
@@ -641,7 +645,10 @@ and draws its own 32-high title strip with a Close button.
 - **Save** sends `calendar.create`, or `calendar.update` with the fields
   that changed (an occurrence of a series asks the scope sheet first;
   `attendees` when the invitees changed), closes the window when it
-  succeeds, and shows maild's error otherwise. A save, or Delete Event,
+  succeeds, and shows maild's error otherwise. `calendar.update` says what
+  the editor showed for those fields (`shown`, ADR-0081): when one changed
+  since the window opened, maild refuses the save and the window stays open
+  with the draft. A save, or Delete Event,
   that would tell invitees asks first with the notify sheet; Cancel
   there leaves the editor open with the draft.
   Closing the window with changes asks "Save changes to "<title>"?" with
@@ -825,6 +832,15 @@ in Mail.app's panes, with Outlook's keys.
 - **Notes:** a heading "Notes" 12/16 `--text-secondary`, then a textarea
   named "Notes", 13/18, at least 120 high, 1px `--separator` rounded 6,
   8px padding; leaving it commits a change.
+- **Changed elsewhere** (ADR-0081): a title or notes field with a draft
+  keeps it when the task changes; one without follows the task. An edit says
+  what the field showed when the user began it (`shown`). When maild refuses
+  it, the draft stays in its field (a due date too), with maild's error and
+  a **Discard My Change** button under it (12/16 `--flag-1`,
+  `role="alert"`), which shows the task's value. After the user went to
+  another task, `Your change to “<title>” was not saved.` and **Show My
+  Change** stand above the pane (in a narrow window, above the list) until
+  the draft is saved or discarded. Drafts are kept until the app closes.
 - Switching to another module commits the task's edited title and notes
   after the fields take their last input. Returning keeps the selection.
 - **Delete Task:** a text button 13/16 `--flag-1` at the bottom; it
@@ -1055,6 +1071,9 @@ The reader shows an invitation as a card above the message's body
 ## References
 
 - Rationale: [ADR-0020](../adr/0020-one-window-for-mail-calendar-people-and-tasks.md),
-  [ADR-0017](../adr/0017-sync-contacts-calendars-and-tasks.md)
-- Context: [design/pim.md](../design/pim.md), [ui.md](ui.md)
+  [ADR-0017](../adr/0017-sync-contacts-calendars-and-tasks.md),
+  [ADR-0081](../adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md)
+- Context: [design/pim.md](../design/pim.md),
+  [design/calendar-write-states.md](../design/calendar-write-states.md),
+  [ui.md](ui.md)
 - Plan: [plans/0007-m4.5-people-calendar-tasks.md](../plans/0007-m4.5-people-calendar-tasks.md)

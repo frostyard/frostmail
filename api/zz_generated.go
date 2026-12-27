@@ -1705,6 +1705,10 @@ type CalendarUpdateParams struct {
 	// Required with recurrenceId.
 	Scope  *EventScope `json:"scope,omitzero"`
 	Fields EventFields `json:"fields"`
+	// What the editor showed for the fields it sets, as calendar.event gave them
+	// for id and recurrenceId; for a change of the times, all of them. When one
+	// differs from the event here, nothing is saved (conflict; ADR-0081).
+	Shown *EventFields `json:"shown,omitzero"`
 	// true sends what the change tells invitees; required when it tells any
 	// (notifyRequired). false is invalidParams where the server cannot be kept
 	// quiet (ADR-0035).
@@ -4148,6 +4152,12 @@ type Photo struct {
 	Data string `json:"data"`
 }
 
+// ShownPhoto: The photo an editor showed.
+type ShownPhoto struct {
+	// As people.photo gave it; absent when it showed none.
+	Photo *Photo `json:"photo,omitzero"`
+}
+
 // SenderPhoto: An address whose person has a photo (people.photo).
 type SenderPhoto struct {
 	// Lowercased.
@@ -4224,6 +4234,9 @@ type PeopleUpdateParams struct {
 	// The contact's ID.
 	ID     int64         `json:"id"`
 	Fields ContactFields `json:"fields"`
+	// What the editor showed for the fields it sets, as Contact gave them. When
+	// one differs from the contact here, nothing is saved (conflict; ADR-0081).
+	Shown *ContactFields `json:"shown,omitzero"`
 }
 
 // PeopleDeleteParams holds the params of people.delete.
@@ -4236,6 +4249,9 @@ type PeopleSetPhotoParams struct {
 	ID int64 `json:"id"`
 	// JPEG or PNG, at most 256 KB; absent removes the photo.
 	Photo *Photo `json:"photo,omitzero"`
+	// The photo of the contact's person that the editor showed. When theirs is
+	// another now, nothing is saved (conflict; ADR-0081).
+	Shown *ShownPhoto `json:"shown,omitzero"`
 }
 
 // PeopleRestoreParams holds the params of people.restore.
@@ -5511,6 +5527,14 @@ type Task struct {
 	ReadOnly  bool   `json:"readOnly"`
 }
 
+// TaskShown: What an editor showed for the fields a tasks.update sets.
+type TaskShown struct {
+	Title *string `json:"title,omitzero"`
+	Notes *string `json:"notes,omitzero"`
+	// YYYY-MM-DD, or empty for none.
+	Due *string `json:"due,omitzero"`
+}
+
 // TasksListParams holds the params of tasks.list.
 type TasksListParams struct {
 	// Only this list.
@@ -5545,6 +5569,9 @@ type TasksUpdateParams struct {
 	// YYYY-MM-DD, or empty to clear.
 	Due       *string `json:"due,omitzero"`
 	Completed *bool   `json:"completed,omitzero"`
+	// What the editor showed for the fields it sets, as tasks.list gave them.
+	// When one differs from the task here, nothing is saved (conflict; ADR-0081).
+	Shown *TaskShown `json:"shown,omitzero"`
 }
 
 // TasksDeleteParams holds the params of tasks.delete.

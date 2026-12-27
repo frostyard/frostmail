@@ -125,11 +125,11 @@ export class MockPeople {
       case "people.create":
         return this.edits.create(p.fields as ContactFields, p.collectionId as number | undefined);
       case "people.update":
-        return this.edits.update(Number(p.id), p.fields as ContactFields);
+        return this.edits.update(Number(p.id), p.fields as ContactFields, p.shown);
       case "people.delete":
         return this.edits.delete(Number(p.id));
       case "people.setPhoto":
-        return this.edits.setPhoto(Number(p.id), p.photo as Photo | undefined);
+        return this.edits.setPhoto(Number(p.id), p.photo as Photo | undefined, p.shown);
       case "people.restore":
         return this.edits.restore(String(p.restoreId));
       case "account.services":

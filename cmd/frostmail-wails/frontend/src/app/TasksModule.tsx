@@ -9,6 +9,7 @@ import { TasksSidebar } from "../features/tasks/TasksSidebar";
 import type { Command } from "../lib/keymap";
 import { panePercent } from "../lib/panes";
 import { taskLines } from "../lib/taskText";
+import type { Task } from "../rpc/gen/api";
 import { Splitter } from "../ui/Splitter";
 import { tasksPane, useNarrow } from "./narrow";
 import type { TasksData } from "./useTasks";
@@ -132,6 +133,15 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       onCreate={data.create}
     />
   );
+  // A draft refused after the user went on to another task.
+  const left = data.tasks.find((other) => other.id !== task?.id && data.unsaved[other.id]);
+  const showLeft = (other: Task) => {
+    if (!data.shown.some((row) => row.id === other.id)) {
+      ui.setTasksSource(other.listId);
+      if (other.completed && !ui.tasksShowCompleted) ui.toggleShowCompleted();
+    }
+    ui.selectTask(other.id);
+  };
   const taskPane = (
     <TaskPane
       task={task}
@@ -142,11 +152,21 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       now={data.now}
       titleRef={title}
       onChange={data.edit}
+      unsaved={task ? data.unsaved[task.id] : undefined}
+      onDiscard={data.discard}
       onNewSubtask={data.createSubtask}
       onDelete={data.remove}
       onOpenMessage={data.openMessage}
       onClearFlag={data.clearFlag}
     />
+  );
+  const leftNotice = left && (
+    <p role="alert" className="m-3 mb-0 text-[12px] leading-4 text-flag-1">
+      Your change to “{left.title}” was not saved.{" "}
+      <button type="button" className="underline" onClick={() => showLeft(left)}>
+        Show My Change
+      </button>
+    </p>
   );
   if (narrow) {
     // One pane at a time (docs/specs/ui.md, Narrow windows): the lists or
@@ -160,9 +180,10 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
           tabIndex={-1}
           inert={pane !== "tasks"}
           {...focus("list")}
-          className="min-h-0 flex-1 outline-none"
+          className="flex min-h-0 flex-1 flex-col outline-none"
         >
-          {taskList}
+          {leftNotice}
+          <div className="min-h-0 flex-1">{taskList}</div>
         </section>
         {pane === "taskLists" && (
           <fieldset
@@ -228,9 +249,10 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
         aria-label="Task details"
         tabIndex={-1}
         {...focus("reader")}
-        className="h-full w-[320px] shrink-0 border-l border-separator outline-none"
+        className="flex h-full w-[320px] shrink-0 flex-col border-l border-separator outline-none"
       >
-        {taskPane}
+        {leftNotice}
+        <div className="min-h-0 flex-1">{taskPane}</div>
       </section>
     </div>
   );

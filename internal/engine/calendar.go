@@ -269,21 +269,11 @@ func (c calendarService) Event(ctx context.Context, p *api.CalendarEventParams) 
 	}
 	var first *bool
 	if p.RecurrenceID != nil && *p.RecurrenceID != e.RecurrenceID {
-		if e.Recurrence == "" || e.RecurrenceID != "" {
-			return nil, api.NotFound("event is not a series master")
+		var isFirst bool
+		if e, isFirst, err = occurrenceOf(e, *p.RecurrenceID); err != nil {
+			return nil, err
 		}
-		layout := store.TimeFormat
-		if e.AllDay {
-			layout = time.DateOnly
-		}
-		start, err := time.Parse(layout, *p.RecurrenceID)
-		if err != nil || calendar.RecurrenceKey(start, e.AllDay) != *p.RecurrenceID {
-			return nil, api.NotFound("invalid recurrence id")
-		}
-		isFirst := start.Equal(e.Start)
 		first = &isFirst
-		e.End, e.Start = start.Add(e.End.Sub(e.Start)), start
-		e.RecurrenceID = *p.RecurrenceID
 	} else if e.RecurrenceID != "" {
 		if first, err = c.firstOccurrence(ctx, e); err != nil {
 			return nil, err
@@ -296,6 +286,26 @@ func (c calendarService) Event(ctx context.Context, p *api.CalendarEventParams) 
 	out := calendarEventAPI(e, emails)
 	out.First = first
 	return &out, nil
+}
+
+// occurrenceOf is a series master as one of its occurrences, and whether that
+// is the first.
+func occurrenceOf(master store.EventRow, recurrenceID string) (store.EventRow, bool, error) {
+	if master.Recurrence == "" || master.RecurrenceID != "" {
+		return master, false, api.NotFound("event is not a series master")
+	}
+	layout := store.TimeFormat
+	if master.AllDay {
+		layout = time.DateOnly
+	}
+	start, err := time.Parse(layout, recurrenceID)
+	if err != nil || calendar.RecurrenceKey(start, master.AllDay) != recurrenceID {
+		return master, false, api.NotFound("invalid recurrence id")
+	}
+	first := start.Equal(master.Start)
+	master.End, master.Start = start.Add(master.End.Sub(master.Start)), start
+	master.RecurrenceID = recurrenceID
+	return master, first, nil
 }
 
 // firstOccurrence reports whether an override replaces its series' first

@@ -206,10 +206,18 @@ describe("Tasks module", () => {
     const title = screen.getByRole("textbox", { name: "Title" });
     fireEvent.change(title, { target: { value: "Buy oat milk and eggs" } });
     fireEvent.keyDown(title, { key: "Enter" });
-    await waitFor(() => expect(calls("tasks.update")).toContainEqual({ id: 407, title: "Buy oat milk and eggs" }));
+    await waitFor(() =>
+      expect(calls("tasks.update")).toContainEqual({
+        id: 407,
+        title: "Buy oat milk and eggs",
+        shown: { title: "Buy oat milk" },
+      }),
+    );
     await waitFor(() => expect(option("Errands", 407).textContent).toContain("Buy oat milk and eggs"));
     fireEvent.change(screen.getByLabelText("Due"), { target: { value: "2026-12-01" } });
-    await waitFor(() => expect(calls("tasks.update")).toContainEqual({ id: 407, due: "2026-12-01" }));
+    await waitFor(() =>
+      expect(calls("tasks.update")).toContainEqual({ id: 407, due: "2026-12-01", shown: { due: "" } }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Delete Task" }));
     await waitFor(() => expect(calls("tasks.delete")).toContainEqual({ id: 407 }));
     await waitFor(() => expect(ids("Errands")).toEqual(["406"]));

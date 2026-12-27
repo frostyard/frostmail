@@ -79,6 +79,10 @@ types:
     fields:
       - {name: contentType, type: string, doc: "Such as image/jpeg."}
       - {name: data, type: string, doc: "The image, base64-encoded."}
+  - name: ShownPhoto
+    doc: The photo an editor showed.
+    fields:
+      - {name: photo, type: Photo, optional: true, doc: "As people.photo gave it; absent when it showed none."}
   - name: SenderPhoto
     doc: An address whose person has a photo (people.photo).
     fields:
@@ -153,6 +157,7 @@ methods:
     params:
       - {name: id, type: int, doc: "The contact's ID."}
       - {name: fields, type: ContactFields}
+      - {name: shown, type: ContactFields, optional: true, doc: "What the editor showed for the fields it sets, as Contact gave them. When one differs from the contact here, nothing is saved (conflict; ADR-0081)."}
     result: ContactWrite
     errors: [invalidParams, notFound, conflict]
   - name: delete
@@ -166,6 +171,7 @@ methods:
     params:
       - {name: id, type: int}
       - {name: photo, type: Photo, optional: true, doc: "JPEG or PNG, at most 256 KB; absent removes the photo."}
+      - {name: shown, type: ShownPhoto, optional: true, doc: "The photo of the contact's person that the editor showed. When theirs is another now, nothing is saved (conflict; ADR-0081)."}
     result: ContactWrite
     errors: [invalidParams, notFound, conflict]
   - name: restore

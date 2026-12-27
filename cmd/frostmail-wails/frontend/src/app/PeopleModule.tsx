@@ -11,11 +11,12 @@ import { PersonPane } from "../features/people/PersonPane";
 import { IndexHeader, PersonRow } from "../features/people/PersonRow";
 import { PhotoWell } from "../features/people/PhotoWell";
 import { ModuleBar } from "../features/sidebar/ModuleBar";
+import { savedFields, shownFields } from "../lib/contactDraft";
 import type { Command } from "../lib/keymap";
 import { panePercent } from "../lib/panes";
 import { type PeopleRow, peopleRows } from "../lib/peopleRows";
-import { type PhotoChange, photoURL, scalePhoto } from "../lib/photo";
-import type { PersonSummary } from "../rpc/gen/api";
+import { type PhotoChange, photoOf, photoURL, scalePhoto } from "../lib/photo";
+import type { PersonSummary, ShownPhoto } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
 import { ask } from "../shell/dialog";
 import { Splitter } from "../ui/Splitter";
@@ -174,12 +175,30 @@ function PeopleList({ people }: { people: PersonSummary[] }) {
   );
 }
 
+// The photo the editor shows, for the save that replaces it: undefined
+// until the person's photo loaded. A photo that loads again leaves the one
+// shown before, so a pick in between counts as made over that one.
+function useShownPhoto(hasPhoto: boolean, url: string | undefined) {
+  const shown = useRef<ShownPhoto | undefined>(undefined);
+  useEffect(() => {
+    if (!hasPhoto) shown.current = {};
+    else if (url !== undefined) shown.current = { photo: photoOf(url) };
+  }, [hasPhoto, url]);
+  return shown;
+}
+
 function PeopleEditor({
-  contact,
+  contact: current,
   books,
+  hasPhoto,
   currentPhoto,
-}: Pick<ContactEditorProps, "contact" | "books"> & { currentPhoto?: string }) {
+}: Pick<ContactEditorProps, "contact" | "books"> & { hasPhoto: boolean; currentPhoto?: string }) {
   const client = useClient();
+  // The contact as the editor showed it when it opened, not as it is now: a
+  // save compares and sends only what the user changed (ADR-0081).
+  const [contact, setContact] = useState(current);
+  const shownPhoto = useShownPhoto(hasPhoto, currentPhoto);
+  const replaces = useRef<ShownPhoto | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [photo, setPhoto] = useState<PhotoChange>();
@@ -194,11 +213,15 @@ function PeopleEditor({
   const pick = async (file: File) => {
     if (busy) return;
     const request = ++photoRequest.current;
+    const over = shownPhoto.current;
     setScaling(true);
     setError(undefined);
     try {
       const scaled = await scalePhoto(file);
-      if (request === photoRequest.current) setPhoto(scaled);
+      if (request === photoRequest.current) {
+        replaces.current = over;
+        setPhoto(scaled);
+      }
     } catch (err: unknown) {
       if (request === photoRequest.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -218,8 +241,16 @@ function PeopleEditor({
       let id = contact?.id;
       if (contact) {
         if (Object.keys(fields).length > 0) {
-          const { restoreId } = await client.people.update({ id: contact.id, fields });
-          rememberRestore({ module: "people", restoreId });
+          const result = await client.people.update({ id: contact.id, fields, shown: shownFields(contact, fields) });
+          rememberRestore({ module: "people", restoreId: result.restoreId });
+          // The photo may still be refused; another Done goes on from here.
+          setContact(
+            savedFields(
+              contact,
+              fields,
+              result.person?.contacts.find((item) => item.id === contact.id),
+            ),
+          );
         }
       } else {
         const result = await client.people.create({
@@ -231,7 +262,12 @@ function PeopleEditor({
         if (result.person) useUI.getState().selectPerson(result.person.id);
       }
       if (photo !== undefined && id !== undefined) {
-        const { restoreId } = await client.people.setPhoto({ id, ...(photo === null ? {} : { photo }) });
+        const { restoreId } = await client.people.setPhoto({
+          id,
+          ...(photo === null ? {} : { photo }),
+          // A new contact had no photo to show.
+          ...(contact && replaces.current ? { shown: replaces.current } : {}),
+        });
         rememberRestore({ module: "people", restoreId });
       }
       cancel();
@@ -280,6 +316,7 @@ function PeopleEditor({
           onRemove={() => {
             if (busy) return;
             photoRequest.current++;
+            replaces.current = shownPhoto.current;
             setScaling(false);
             setPhoto(null);
           }}
@@ -312,6 +349,7 @@ function PeopleDetail({ data }: { data: PeopleData }) {
             key={editing}
             contact={contact ?? null}
             books={data.writableBooks}
+            hasPhoto={contact ? (data.person?.hasPhoto ?? false) : false}
             currentPhoto={contact ? data.photo : undefined}
           />
         ) : undefined
