@@ -143,7 +143,9 @@ The last rule is built (PR 3):
   `internal/engine/shown.go` compares each with what the API gives now, and
   answers `conflict`, which names the fields, when one differs. Nothing is
   written or queued. A field that is set but missing from `shown` is
-  `invalidParams`; an event's times count as one field.
+  `invalidParams`, a task's completion too; an event's times count as one
+  field. A photo is compared with the contact's own (`people.contactPhoto`),
+  which the save replaces, not with the one its person shows.
 - The comparison is with what was read no earlier than the object the write
   patches. A sync pass that replaces the object before the write commits
   makes both start again (`retryWrite`), so no change falls between them.
@@ -152,10 +154,12 @@ The last rule is built (PR 3):
 - A caller without `shown` (`mailctl`, a drag in the calendar, a task's tick)
   writes as before.
 - The editors keep the values they opened with, beside the draft: a refresh
-  replaces neither. The event window and the contact editor stay open on a
-  refusal. The task pane saves each field as it is left, so it sends one
-  task's edits in order and counts the user's own last save as shown; a
-  refused draft stays with its task after the user goes to another
+  replaces neither, nor does the answer to a save, which can hold another
+  device's change. After a save the values shown are those it sent. The
+  event window and the contact editor stay open on a refusal. The task pane
+  saves each field as it is left, one save of a field at a time
+  (`lib/taskDrafts.ts`). A refused draft stays with its task, also after the
+  user goes to another, until the user discards it
   ([specs/pim-ui.md](../specs/pim-ui.md#task-pane-taskpane)).
 - The check runs when the user saves. The one before each send is section 3's.
 

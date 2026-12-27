@@ -85,7 +85,7 @@ func (p people) Update(ctx context.Context, params *api.PeopleUpdateParams) (*ap
 		return nil, err
 	}
 	return p.edit(ctx, params.ID, f, func(obj store.Object) error {
-		return checkContactShown(obj, params.Fields, params.Shown)
+		return checkContactShown(obj, params.Fields, params.Shown, p.DB.Now())
 	})
 }
 
@@ -105,8 +105,8 @@ func (p people) SetPhoto(ctx context.Context, params *api.PeopleSetPhotoParams) 
 		}
 		photo = vcardx.Photo{Type: params.Photo.ContentType, Data: data}
 	}
-	return p.edit(ctx, params.ID, vcardx.Fields{Photo: &photo}, func(store.Object) error {
-		return p.checkPhotoShown(ctx, params.ID, params.Shown)
+	return p.edit(ctx, params.ID, vcardx.Fields{Photo: &photo}, func(obj store.Object) error {
+		return checkPhotoShown(obj, params.Shown)
 	})
 }
 

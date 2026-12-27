@@ -212,6 +212,9 @@ pane, since a person's contacts live in different address books.
   succeed and otherwise shows maild's error under the footer
   (`role="alert"`). "Differ" is from the contact as the editor opened: a
   change from another device meanwhile replaces nothing in the open editor.
+  After a save whose photo was refused, it is from what that save sent. The
+  photo is the contact's own (`people.contactPhoto`), read once as the
+  editor opens; **Change Photo** is disabled until it is there.
   Both calls say what the editor showed (`shown`, ADR-0081). When one of the
   fields being saved, or the photo, changed since, maild refuses it and the
   editor stays open with the draft. **Cancel** and Escape discard the editor.
@@ -834,13 +837,15 @@ in Mail.app's panes, with Outlook's keys.
   8px padding; leaving it commits a change.
 - **Changed elsewhere** (ADR-0081): a title or notes field with a draft
   keeps it when the task changes; one without follows the task. An edit says
-  what the field showed when the user began it (`shown`). When maild refuses
-  it, the draft stays in its field (a due date too), with maild's error and
-  a **Discard My Change** button under it (12/16 `--flag-1`,
-  `role="alert"`), which shows the task's value. After the user went to
-  another task, `Your change to “<title>” was not saved.` and **Show My
-  Change** stand above the pane (in a narrow window, above the list) until
-  the draft is saved or discarded. Drafts are kept until the app closes.
+  what the field showed when the user began it, or what the user saved in it
+  last (`shown`). A field has one save under way at a time. When maild
+  refuses it, the draft stays in its field (a due date too), read-only, with
+  maild's error and a **Discard My Change** button under it (12/16
+  `--flag-1`, `role="alert"`), which shows the task's value to edit again.
+  After the user went to another task, `Your change to “<title>” was not
+  saved.` and **Show My Change** stand above the pane (in a narrow window,
+  above whichever pane shows) until the draft is discarded or the task has
+  its value. Refused drafts are kept until the app closes.
 - Switching to another module commits the task's edited title and notes
   after the fields take their last input. Returning keeps the selection.
 - **Delete Task:** a text button 13/16 `--flag-1` at the bottom; it

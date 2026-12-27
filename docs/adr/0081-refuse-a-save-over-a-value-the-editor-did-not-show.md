@@ -29,7 +29,11 @@ task pane replaced what the user was typing when the task changed.
   it patches, and makes it again when a pass replaces that object before the
   write commits.
 - An editor keeps the values it showed when the user began, and keeps the
-  draft after a refusal.
+  draft after a refusal. After a save of its own, it goes on from what it
+  sent. What a later read or the answer to a save brings is not a value it
+  showed, until the user can see it.
+- A photo is compared with that of the contact being saved. A person's photo
+  can be another contact's, so `people.contactPhoto` gives the contact's own.
 
 ## Consequences
 
@@ -43,8 +47,9 @@ task pane replaced what the user was typing when the task changed.
 - An occurrence is compared as the editor showed it. When an occurrence with
   values of its own is saved for all events, a change to the series' own
   value, which the editor did not show, is not found.
-- The task pane saves field by field, so it has to know its own earlier saves
-  from another device's changes.
+- The task pane saves field by field, so it sends one save of a field at a
+  time, each made over the one before.
+- No photo can be picked until the contact editor shows the one there is.
 
 ## Alternatives considered
 

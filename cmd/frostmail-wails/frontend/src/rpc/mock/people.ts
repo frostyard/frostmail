@@ -26,7 +26,7 @@ import { MockContactEdits } from "./peopleEdits";
 export interface MockPeopleData {
   collections: Collection[];
   people: Person[];
-  /** Photos by person ID. */
+  /** Photos by contact ID; a person has that of their first contact with one. */
   photos?: Record<number, Photo>;
   /** Services by account ID, contacts, calendar, tasks; absent means none on. */
   services?: Record<number, ServiceSettings[]>;
@@ -112,14 +112,17 @@ export class MockPeople {
         if (addresses.length > 500) throw new RPCError(ErrorCode.invalidParams, "at most 500 addresses");
         return [...new Set(addresses)].sort().flatMap((address) => {
           const person = this.byEmail(address);
-          return person && this.data.photos?.[person.id] ? [{ address, personId: person.id }] : [];
+          return person && this.edits.personPhoto(person) ? [{ address, personId: person.id }] : [];
         });
       }
       case "people.photo": {
-        const photo = this.data.photos?.[Number(p.id)];
+        const person = this.data.people.find((each) => each.id === Number(p.id));
+        const photo = person && this.edits.personPhoto(person);
         if (!photo) throw new RPCError(ErrorCode.notFound, `person photo ${Number(p.id)} does not exist`);
         return structuredClone(photo);
       }
+      case "people.contactPhoto":
+        return this.edits.contactPhoto(Number(p.id));
       case "people.add":
         return this.add(String(p.email ?? ""), typeof p.name === "string" ? p.name : "");
       case "people.create":

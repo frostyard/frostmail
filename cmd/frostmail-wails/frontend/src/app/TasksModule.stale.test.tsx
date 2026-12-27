@@ -1,7 +1,7 @@
 // An edit of a task field that changed elsewhere since the user began it is
 // refused, and the draft stays (docs/design/calendar-write-states.md, PR 3).
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
@@ -9,6 +9,7 @@ import { Client, type Task } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
+import { NARROW } from "./narrow";
 
 const row = (id: number) => {
   const found = document.querySelector<HTMLElement>(`[role="option"][data-id="${id}"]`);
@@ -42,14 +43,49 @@ async function open() {
     await waitFor(() => expect(mock.calls.filter((c) => c.method === "tasks.list").length).toBeGreaterThan(loads));
     await act(async () => {});
   };
-  return { other, task, elsewhere };
+  // The next tasks.update is answered once reply runs; first, change is
+  // made elsewhere, after this one was written.
+  const holdNext = (change?: { title?: string }) => {
+    const call = mock.call.bind(mock);
+    let reply = () => {};
+    const held = new Promise<void>((resolve) => {
+      reply = resolve;
+    });
+    vi.spyOn(mock, "call").mockImplementationOnce(async <T,>(method: string, params: unknown) => {
+      const answer = await call<T>(method, params).then(
+        (value) => () => value,
+        (err: unknown) => () => {
+          throw err;
+        },
+      );
+      const now = change ? await call<T>("tasks.update", { id: 407, ...change }) : undefined;
+      await held;
+      return now ?? answer();
+    });
+    return () => act(async () => reply());
+  };
+  const updates = () => mock.calls.filter((c) => c.method === "tasks.update").map((c) => c.params);
+  return { other, task, elsewhere, holdNext, updates };
 }
+
+const narrow = () =>
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    matches: media === NARROW,
+    media,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 
 const refused = async () => expect((await screen.findByRole("alert")).textContent).toContain("nothing was saved");
 
 beforeEach(() => {
   localStorage.clear();
   useUI.setState(useUI.getInitialState());
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("a stale task edit", () => {
@@ -97,6 +133,73 @@ describe("a stale task edit", () => {
     await waitFor(() => expect(notes().value).toBe("My notes"));
     await refused();
     expect((await task()).notes).toBe("Notes from elsewhere");
+  });
+
+  it("is refused for a change that came with the answer to the user's save before", async () => {
+    const { task, holdNext, updates } = await open();
+    const reply = holdNext({ title: "Elsewhere" });
+    type(title(), "One");
+    fireEvent.keyDown(title(), { key: "Enter" });
+    type(title(), "Two");
+    fireEvent.keyDown(title(), { key: "Enter" });
+    await reply();
+    await refused();
+    expect((await task()).title).toBe("Elsewhere");
+    expect(title().value).toBe("Two");
+    expect(updates().at(-1)).toEqual({ id: 407, title: "Two", shown: { title: "One" } });
+  });
+
+  it("shows the draft when the refusal comes after the user left and returned", async () => {
+    const { other, holdNext } = await open();
+    void other.tasks.update({ id: 407, title: "Elsewhere" });
+    const reply = holdNext();
+    type(title(), "My title");
+    fireEvent.blur(title());
+    fireEvent.click(row(406));
+    fireEvent.click(row(407));
+    await waitFor(() => expect(within(row(407)).getByText("Elsewhere")).toBeTruthy());
+    await reply();
+    await refused();
+    expect(title().value).toBe("My title");
+  });
+
+  it("is given up by Discard My Change, also from the field itself", async () => {
+    const { other, elsewhere, updates } = await open();
+    void other.tasks.update({ id: 407, title: "Elsewhere" });
+    act(() => title().focus());
+    type(title(), "My title");
+    fireEvent.keyDown(title(), { key: "Enter" });
+    await refused();
+    const sent = updates().length;
+    // A click takes the focus from the field first.
+    act(() => title().blur());
+    fireEvent.click(screen.getByRole("button", { name: "Discard My Change" }));
+    await waitFor(() => expect(title().value).toBe("Elsewhere"));
+    await elsewhere({ notes: "Later" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(updates()).toHaveLength(sent + 1); // the one made elsewhere
+    type(title(), "Mine after all");
+    fireEvent.blur(title());
+    await waitFor(() =>
+      expect(updates().at(-1)).toEqual({ id: 407, title: "Mine after all", shown: { title: "Elsewhere" } }),
+    );
+  });
+
+  it.each(["task", "taskLists"])("can be shown in a narrow window over its pane %s", async (pane) => {
+    const { other } = await open();
+    void other.tasks.update({ id: 407, notes: "Notes from elsewhere" });
+    type(notes(), "My notes");
+    fireEvent.blur(notes());
+    narrow();
+    act(() => {
+      useUI.getState().selectTask(406);
+      useUI.getState().openTaskLists(pane === "taskLists");
+    });
+    const show = await screen.findByRole("button", { name: "Show My Change" });
+    expect(document.querySelector("[data-narrow-pane]")?.getAttribute("data-narrow-pane")).toBe(pane);
+    expect(show.closest("[inert]")).toBeNull();
+    fireEvent.click(show);
+    await waitFor(() => expect(notes().value).toBe("My notes"));
   });
 
   it("stops warning once the task has the draft's value", async () => {

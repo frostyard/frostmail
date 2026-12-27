@@ -2199,6 +2199,17 @@ A person's photo, from the first of their contacts that has one.
 Result: `Photo`.
 Errors: `notFound`.
 
+### `people.contactPhoto`
+
+One contact's own photo, which people.setPhoto replaces; the person's may be another contact's.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` | The contact's ID. |
+
+Result: `ContactPhoto`.
+Errors: `notFound`.
+
 ### `people.senders`
 
 Which of these addresses belong to a person with a photo, for contact photos in the message list. Addresses without one are left out.
@@ -2267,7 +2278,7 @@ Set or remove a contact's photo; the app scales it to at most 512 by 512 first.
 | --- | --- | --- |
 | `id` | `int` |  |
 | `photo` | `Photo` (optional) | JPEG or PNG, at most 256 KB; absent removes the photo. |
-| `shown` | `ShownPhoto` (optional) | The photo of the contact's person that the editor showed. When theirs is another now, nothing is saved (conflict; ADR-0081). |
+| `shown` | `ContactPhoto` (optional) | The contact's own photo as the editor showed it, from people.contactPhoto. When it is another now, nothing is saved (conflict; ADR-0081). |
 
 Result: `ContactWrite`.
 Errors: `invalidParams`, `notFound`, `conflict`.
@@ -2358,6 +2369,7 @@ One vCard of a person, from one address book, read from its source.
 | `urls` | `[]LabeledValue` |  |
 | `birthday` | `string` | YYYY-MM-DD, or --MM-DD without a year; empty when unknown. |
 | `note` | `string` |  |
+| `hasPhoto` | `bool` (optional) | true when this contact has a photo of its own (people.contactPhoto); absent otherwise. |
 | `readOnly` | `bool` |  |
 
 ### Type `ContactFields`
@@ -2409,13 +2421,14 @@ A person's photo.
 | `contentType` | `string` | Such as image/jpeg. |
 | `data` | `string` | The image, base64-encoded. |
 
-### Type `ShownPhoto`
+### Type `ContactPhoto`
 
-The photo an editor showed.
+One contact's own photo; empty when it has none.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `photo` | `Photo` (optional) | As people.photo gave it; absent when it showed none. |
+| `photo` | `Photo` (optional) |  |
+| `link` | `string` (optional) | The address of a photo the contact only links to, which is not fetched. |
 
 ### Type `SenderPhoto`
 
@@ -3074,6 +3087,7 @@ What an editor showed for the fields a tasks.update sets.
 | `title` | `string` (optional) |  |
 | `notes` | `string` (optional) |  |
 | `due` | `string` (optional) | YYYY-MM-DD, or empty for none. |
+| `completed` | `bool` (optional) |  |
 
 ## thread
 

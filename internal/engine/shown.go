@@ -1,13 +1,13 @@
 package engine
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/store"
@@ -71,7 +71,12 @@ func (c calendarService) checkEventShown(ctx context.Context, t eventTarget, p *
 	if err != nil {
 		return err
 	}
-	s, f, shown := &shownCheck{what: "event"}, p.Fields, *p.Shown
+	return compareEvent(p.Fields, *p.Shown, here)
+}
+
+// compareEvent compares every field of f that is set.
+func compareEvent(f, shown api.EventFields, here api.CalendarEvent) error {
+	s := &shownCheck{what: "event"}
 	shownValue(s, "title", f.Summary, shown.Summary, here.Summary)
 	shownValue(s, "location", f.Location, shown.Location, here.Location)
 	shownValue(s, "notes", f.Description, shown.Description, here.Description)
@@ -171,7 +176,7 @@ func attendeeKeys(attendees []api.Attendee) []string {
 }
 
 // checkContactShown compares a contact's save with the object it patches.
-func checkContactShown(obj store.Object, f api.ContactFields, shown *api.ContactFields) error {
+func checkContactShown(obj store.Object, f api.ContactFields, shown *api.ContactFields, now time.Time) error {
 	if shown == nil {
 		return nil
 	}
@@ -179,7 +184,60 @@ func checkContactShown(obj store.Object, f api.ContactFields, shown *api.Contact
 	if err != nil {
 		return err
 	}
-	here, s := contactFromCard(card), &shownCheck{what: "contact"}
+	here := contactFromCard(card)
+	if compareContact(f, *shown, here) == nil {
+		return nil
+	}
+	return compareContact(f, asWritten(obj.Raw, *shown, now), here)
+}
+
+// asWritten is shown as it reads once it is in the card. An editor that
+// goes on after a save shows what it sent, and a card can give that back
+// another way: a trimmed label, an address given twice only once.
+func asWritten(raw []byte, shown api.ContactFields, now time.Time) api.ContactFields {
+	f, err := fieldsOf(shown)
+	if err != nil {
+		return shown
+	}
+	written, err := vcardx.Patch(raw, f, now)
+	if err != nil {
+		return shown
+	}
+	card, err := vcardx.Parse(written)
+	if err != nil {
+		return shown
+	}
+	c := contactFromCard(card)
+	set(&shown.GivenName, c.GivenName)
+	set(&shown.FamilyName, c.FamilyName)
+	set(&shown.Nickname, c.Nickname)
+	set(&shown.Organization, c.Organization)
+	set(&shown.Title, c.Title)
+	set(&shown.Birthday, c.Birthday)
+	set(&shown.Note, c.Note)
+	setList(&shown.Emails, c.Emails)
+	setList(&shown.Phones, c.Phones)
+	setList(&shown.URLs, c.URLs)
+	setList(&shown.Addresses, c.Addresses)
+	return shown
+}
+
+// set and setList replace a field that is there.
+func set(field **string, value string) {
+	if *field != nil {
+		*field = &value
+	}
+}
+
+func setList[T any](field *[]T, value []T) {
+	if *field != nil {
+		*field = value
+	}
+}
+
+// compareContact compares every field of f that is set.
+func compareContact(f, shown api.ContactFields, here api.Contact) error {
+	s := &shownCheck{what: "contact"}
 	shownValue(s, "first name", f.GivenName, shown.GivenName, here.GivenName)
 	shownValue(s, "last name", f.FamilyName, shown.FamilyName, here.FamilyName)
 	shownValue(s, "nickname", f.Nickname, shown.Nickname, here.Nickname)
@@ -194,32 +252,45 @@ func checkContactShown(obj store.Object, f api.ContactFields, shown *api.Contact
 	return s.err()
 }
 
-// checkPhotoShown compares the photo an editor showed with the one
-// people.photo gives now for the contact's person.
-func (p people) checkPhotoShown(ctx context.Context, id int64, shown *api.ShownPhoto) error {
+// checkPhotoShown compares the photo an editor showed with the one the
+// contact has: its own, which the save replaces. The person's can be that of
+// another of their contacts.
+func checkPhotoShown(obj store.Object, shown *api.ContactPhoto) error {
 	if shown == nil {
 		return nil
 	}
-	var data []byte
-	var typ string
-	person, err := p.DB.PersonOfContact(ctx, id)
-	if err == nil {
-		data, typ, err = p.DB.PersonPhoto(ctx, person.ID)
-	}
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	here, err := contactPhotoOf(obj.Raw)
+	if err != nil {
 		return err
 	}
-	same := len(data) == 0
-	if shown.Photo != nil {
-		was, err := base64.StdEncoding.DecodeString(shown.Photo.Data)
-		if err != nil {
-			return api.InvalidParams("the shown photo is not base64")
-		}
-		same = shown.Photo.ContentType == typ && bytes.Equal(was, data)
-	}
 	s := &shownCheck{what: "contact"}
-	s.field("photo", true, true, func() bool { return same })
+	s.field("photo", true, true, func() bool {
+		return valueOf(shown.Photo) == valueOf(here.Photo) && valueOf(shown.Link) == valueOf(here.Link)
+	})
 	return s.err()
+}
+
+func valueOf[T any](p *T) (v T) {
+	if p != nil {
+		v = *p
+	}
+	return v
+}
+
+// contactPhotoOf is a card's own photo.
+func contactPhotoOf(raw []byte) (api.ContactPhoto, error) {
+	card, err := vcardx.Parse(raw)
+	if err != nil {
+		return api.ContactPhoto{}, err
+	}
+	var out api.ContactPhoto
+	if len(card.Photo.Data) > 0 {
+		out.Photo = &api.Photo{ContentType: card.Photo.Type, Data: base64.StdEncoding.EncodeToString(card.Photo.Data)}
+	}
+	if card.Photo.URI != "" {
+		out.Link = &card.Photo.URI
+	}
+	return out, nil
 }
 
 // checkTaskShown compares a task's save with the task here, which is read
@@ -228,16 +299,22 @@ func (t tasksService) checkTaskShown(ctx context.Context, p *api.TasksUpdatePara
 	if p.Shown == nil {
 		return nil
 	}
-	here, err := t.DB.Task(ctx, p.ID)
+	row, err := t.DB.Task(ctx, p.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		return errObjectChanged // a pass took it since the object was read
 	}
 	if err != nil {
 		return err
 	}
+	return compareTask(p, t.task(ctx, row))
+}
+
+// compareTask compares every field of p that is set.
+func compareTask(p *api.TasksUpdateParams, here api.Task) error {
 	s := &shownCheck{what: "task"}
 	shownValue(s, "title", p.Title, p.Shown.Title, here.Title)
 	shownValue(s, "notes", p.Notes, p.Shown.Notes, here.Notes)
 	shownValue(s, "due date", p.Due, p.Shown.Due, here.Due)
+	shownValue(s, "completion", p.Completed, p.Shown.Completed, here.Completed)
 	return s.err()
 }

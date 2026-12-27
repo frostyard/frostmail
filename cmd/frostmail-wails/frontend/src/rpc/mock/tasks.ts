@@ -124,7 +124,7 @@ export class MockTasks {
     if (p.due !== undefined && p.due !== "" && !validDate(p.due)) {
       throw new RPCError(ErrorCode.invalidParams, "due is YYYY-MM-DD, or empty to clear it");
     }
-    checkShown("task", { title: p.title, notes: p.notes, due: p.due }, p.shown, task);
+    checkShown("task", { title: p.title, notes: p.notes, due: p.due, completed: p.completed }, p.shown, task);
     if (name !== undefined) task.title = name;
     if (typeof p.notes === "string") task.notes = p.notes;
     if (typeof p.due === "string") task.due = p.due;

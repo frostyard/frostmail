@@ -2385,6 +2385,11 @@ export interface Contact {
   /** YYYY-MM-DD, or --MM-DD without a year; empty when unknown. */
   birthday: string;
   note: string;
+  /**
+   * true when this contact has a photo of its own (people.contactPhoto);
+   * absent otherwise.
+   */
+  hasPhoto?: boolean;
   readOnly: boolean;
 }
 
@@ -2437,10 +2442,13 @@ export interface Photo {
   data: string;
 }
 
-/** The photo an editor showed. */
-export interface ShownPhoto {
-  /** As people.photo gave it; absent when it showed none. */
+/** One contact's own photo; empty when it has none. */
+export interface ContactPhoto {
   photo?: Photo;
+  /**
+   * The address of a photo the contact only links to, which is not fetched.
+   */
+  link?: string;
 }
 
 /** An address whose person has a photo (people.photo). */
@@ -2497,6 +2505,12 @@ export interface PeoplePhotoParams {
   id: number;
 }
 
+/** Params of people.contactPhoto. */
+export interface PeopleContactPhotoParams {
+  /** The contact's ID. */
+  id: number;
+}
+
 /** Params of people.senders. */
 export interface PeopleSendersParams {
   /** At most 500. */
@@ -2547,10 +2561,11 @@ export interface PeopleSetPhotoParams {
   /** JPEG or PNG, at most 256 KB; absent removes the photo. */
   photo?: Photo;
   /**
-   * The photo of the contact's person that the editor showed. When theirs is
-   * another now, nothing is saved (conflict; ADR-0081).
+   * The contact's own photo as the editor showed it, from
+   * people.contactPhoto. When it is another now, nothing is saved (conflict;
+   * ADR-0081).
    */
-  shown?: ShownPhoto;
+  shown?: ContactPhoto;
 }
 
 /** Params of people.restore. */
@@ -2594,6 +2609,11 @@ export interface PeopleClient {
   /** A person's photo, from the first of their contacts that has one. */
   photo(params: PeoplePhotoParams): Promise<Photo>;
   /**
+   * One contact's own photo, which people.setPhoto replaces; the person's may
+   * be another contact's.
+   */
+  contactPhoto(params: PeopleContactPhotoParams): Promise<ContactPhoto>;
+  /**
    * Which of these addresses belong to a person with a photo, for contact
    * photos in the message list. Addresses without one are left out.
    */
@@ -2633,6 +2653,7 @@ function peopleClient(t: Transport): PeopleClient {
     get: (params) => t.call<Person>("people.get", params),
     card: (params) => t.call<ContactCard>("people.card", params),
     photo: (params) => t.call<Photo>("people.photo", params),
+    contactPhoto: (params) => t.call<ContactPhoto>("people.contactPhoto", params),
     senders: (params) => t.call<SenderPhoto[]>("people.senders", params),
     add: (params) => t.call<Person>("people.add", params),
     create: (params) => t.call<ContactWrite>("people.create", params),
@@ -3174,6 +3195,7 @@ export interface TaskShown {
   notes?: string;
   /** YYYY-MM-DD, or empty for none. */
   due?: string;
+  completed?: boolean;
 }
 
 /** Params of tasks.list. */
@@ -3733,6 +3755,7 @@ export const METHODS = [
   "people.get",
   "people.card",
   "people.photo",
+  "people.contactPhoto",
   "people.senders",
   "people.add",
   "people.create",

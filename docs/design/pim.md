@@ -487,7 +487,9 @@ contacts and events writable through `people.create`, `update`, `delete`,
   showed for the fields it sets. The method compares it with the event,
   contact or task here (`internal/engine/shown.go`), and refuses the save
   with `conflict` when one of those fields differs: nothing is stored or
-  queued. Without `shown` nothing is compared.
+  queued. Without `shown` nothing is compared. A photo is compared with the
+  contact's own, from `people.contactPhoto`; `people.photo` gives the
+  person's, which can be another contact's.
 - **The op's payload.** An edit's `put` holds `{"changes": [fields…],
   "base": {"<component>/<PROPERTY>": [lines…]}}`. A component is `VCARD`,
   or `VEVENT` with the occurrence's `RECURRENCE-ID` (`VEVENT` alone for

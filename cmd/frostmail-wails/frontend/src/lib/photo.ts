@@ -46,9 +46,3 @@ export async function scalePhoto(file: Blob): Promise<Photo> {
 export function photoURL(photo: Photo): string {
   return `data:${photo.contentType};base64,${photo.data}`;
 }
-
-/** photoOf reads a photo back from its URL. */
-export function photoOf(url: string): Photo | undefined {
-  const [, contentType, data] = /^data:([^;,]*);base64,(.*)$/.exec(url) ?? [];
-  return contentType === undefined || data === undefined ? undefined : { contentType, data };
-}

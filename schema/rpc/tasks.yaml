@@ -24,6 +24,7 @@ types:
       - {name: title, type: string, optional: true}
       - {name: notes, type: string, optional: true}
       - {name: due, type: string, optional: true, doc: "YYYY-MM-DD, or empty for none."}
+      - {name: completed, type: bool, optional: true}
 methods:
   - name: list
     doc: >-

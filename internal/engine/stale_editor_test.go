@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -277,9 +278,9 @@ func TestStalePhotoSaveIsRefused(t *testing.T) {
 			e := openedEditor(t, davtest.ContactsHome+"default/", "ann.vcf", shownCard)
 			e.elsewhere("b25l", "dHdv")
 			before := e.raw()
-			_, err := e.people.SetPhoto(t.Context(), &api.PeopleSetPhotoParams{ID: e.id, Photo: mine, Shown: &api.ShownPhoto{Photo: photo("one")}})
+			_, err := e.people.SetPhoto(t.Context(), &api.PeopleSetPhotoParams{ID: e.id, Photo: mine, Shown: &api.ContactPhoto{Photo: photo("one")}})
 			e.wantRefused(before, err, "photo")
-			if _, err := e.people.SetPhoto(t.Context(), &api.PeopleSetPhotoParams{ID: e.id, Photo: mine, Shown: &api.ShownPhoto{Photo: photo("two")}}); err != nil {
+			if _, err := e.people.SetPhoto(t.Context(), &api.PeopleSetPhotoParams{ID: e.id, Photo: mine, Shown: &api.ContactPhoto{Photo: photo("two")}}); err != nil {
 				t.Errorf("a save over the photo it showed = %v", err)
 			}
 		})
@@ -288,9 +289,76 @@ func TestStalePhotoSaveIsRefused(t *testing.T) {
 		e := openedEditor(t, davtest.ContactsHome+"default/", "ann.vcf", strings.Replace(shownCard, "PHOTO;ENCODING=b;TYPE=JPEG:b25l\r\n", "", 1))
 		e.elsewhere("END:VCARD", "PHOTO;ENCODING=b;TYPE=JPEG:dHdv\r\nEND:VCARD")
 		before := e.raw()
-		_, err := e.people.SetPhoto(t.Context(), &api.PeopleSetPhotoParams{ID: e.id, Photo: photo("mine"), Shown: &api.ShownPhoto{}})
+		_, err := e.people.SetPhoto(t.Context(), &api.PeopleSetPhotoParams{ID: e.id, Photo: photo("mine"), Shown: &api.ContactPhoto{}})
 		e.wantRefused(before, err, "photo")
 	})
+}
+
+// A person's cards each have a photo, and the person's is that of the first.
+// A save replaces the photo of the card that is edited, so that is the one
+// an editor shows and the one compared.
+func TestStalePhotoOfALinkedCardIsRefused(t *testing.T) {
+	const home = davtest.ContactsHome + "default/"
+	ctx := t.Context()
+	mine := &api.Photo{ContentType: "image/jpeg", Data: "bWluZQ=="}
+	second := func(photo string) string {
+		return strings.NewReplacer("UID:ann", "UID:ann2", "PHOTO;ENCODING=b;TYPE=JPEG:b25l\r\n", photo).Replace(shownCard)
+	}
+	for _, tt := range []struct{ name, photo, from, to string }{
+		{"replaced", "PHOTO;ENCODING=b;TYPE=JPEG:Zmlyc3Q=\r\n", "Zmlyc3Q=", "bmV3ZXI="},
+		{"added", "", "END:VCARD", "PHOTO;ENCODING=b;TYPE=JPEG:bmV3ZXI=\r\nEND:VCARD"},
+		{"linked to another", "PHOTO;VALUE=uri:https://x.test/1.jpg\r\n", "x.test/1.jpg", "x.test/2.jpg"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := openedEditor(t, home, "ann.vcf", shownCard)
+			first := e.id
+			e.href = home + "ann2.vcf"
+			e.dav.Put(e.href, []byte(second(tt.photo)))
+			e.pass()
+			obj, err := e.db.ObjectByHref(ctx, e.book, e.href)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.id = obj.ID
+			a, errA := e.db.PersonOfContact(ctx, first)
+			b, errB := e.db.PersonOfContact(ctx, e.id)
+			if errA != nil || errB != nil || a.ID != b.ID {
+				t.Fatalf("the cards are not one person's: %+v %v, %+v %v", a, errA, b, errB)
+			}
+			opened, err := e.people.ContactPhoto(ctx, &api.PeopleContactPhotoParams{ID: e.id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.elsewhere(tt.from, tt.to)
+			before := e.raw()
+			_, err = e.people.SetPhoto(ctx, &api.PeopleSetPhotoParams{ID: e.id, Photo: mine, Shown: opened})
+			e.wantRefused(before, err, "photo")
+			now, err := e.people.ContactPhoto(ctx, &api.PeopleContactPhotoParams{ID: e.id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.people.SetPhoto(ctx, &api.PeopleSetPhotoParams{ID: e.id, Photo: mine, Shown: now}); err != nil {
+				t.Errorf("a save over the card's own photo = %v", err)
+			}
+		})
+	}
+}
+
+// An editor that goes on after a save shows what it sent, which the card may
+// give back another way. That is no change from elsewhere.
+func TestSaveOverTheEditorsOwnSave(t *testing.T) {
+	ctx := t.Context()
+	e := openedEditor(t, davtest.ContactsHome+"default/", "ann.vcf", shownCard)
+	sent := api.ContactFields{Organization: pointerTo(" Mine "), Emails: []api.LabeledValue{
+		{Label: "work", Value: "ann@example.com"}, {Label: "home", Value: "Ann@example.com"}}}
+	shown := &api.ContactFields{Organization: pointerTo("Contoso"), Emails: []api.LabeledValue{{Label: "work", Value: "ann@example.com"}}}
+	if _, err := e.people.Update(ctx, &api.PeopleUpdateParams{ID: e.id, Fields: sent, Shown: shown}); err != nil {
+		t.Fatal(err)
+	}
+	again := api.ContactFields{Organization: pointerTo("Mine again"), Emails: []api.LabeledValue{}}
+	if _, err := e.people.Update(ctx, &api.PeopleUpdateParams{ID: e.id, Fields: again, Shown: &sent}); err != nil {
+		t.Errorf("a save over the editor's own = %v", err)
+	}
 }
 
 func TestStaleTaskSaveIsRefused(t *testing.T) {
@@ -304,6 +372,9 @@ func TestStaleTaskSaveIsRefused(t *testing.T) {
 			api.TasksUpdateParams{Notes: pointerTo("Mine"), Shown: &api.TaskShown{Notes: pointerTo("About May")}}},
 		{"due date", "DUE;VALUE=DATE:20261026", "DUE;VALUE=DATE:20261027",
 			api.TasksUpdateParams{Due: pointerTo(""), Shown: &api.TaskShown{Due: pointerTo("2026-10-26")}}},
+		{"completion", "SUMMARY:Call Ann", "STATUS:COMPLETED\r\nSUMMARY:Call Ann",
+			api.TasksUpdateParams{Title: pointerTo("Mine"), Completed: pointerTo(false),
+				Shown: &api.TaskShown{Title: pointerTo("Call Ann"), Completed: pointerTo(false)}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -350,6 +421,41 @@ func TestShownMustCoverTheFieldsSaved(t *testing.T) {
 		e := openedEditor(t, davtest.CalendarsHome+"todo/", "call.ics", shownTodo)
 		_, err := e.tasks.Update(ctx, &api.TasksUpdateParams{ID: e.id, Notes: pointerTo("Mine"), Shown: &api.TaskShown{}})
 		invalid(t, err)
+	})
+}
+
+// Every field that an update can set is compared: one added to the API
+// without its comparison fails here.
+func TestEveryFieldOfAnUpdateIsCompared(t *testing.T) {
+	check := func(name string, params any, compare func(params any) error) {
+		typ := reflect.TypeOf(params)
+		for i := range typ.NumField() {
+			field := typ.Field(i)
+			if field.Name == "ID" || field.Name == "Shown" {
+				continue
+			}
+			p := reflect.New(typ)
+			if field.Type.Kind() == reflect.Slice {
+				p.Elem().Field(i).Set(reflect.MakeSlice(field.Type, 0, 0))
+			} else {
+				p.Elem().Field(i).Set(reflect.New(field.Type.Elem()))
+			}
+			var rpc *api.Error
+			if err := compare(p.Elem().Interface()); !errors.As(err, &rpc) || rpc.Code != api.CodeInvalidParams {
+				t.Errorf("a %s save that sets %s and does not show it = %v; want invalidParams", name, field.Name, err)
+			}
+		}
+	}
+	check("event", api.EventFields{}, func(f any) error {
+		return compareEvent(f.(api.EventFields), api.EventFields{}, api.CalendarEvent{})
+	})
+	check("contact", api.ContactFields{}, func(f any) error {
+		return compareContact(f.(api.ContactFields), api.ContactFields{}, api.Contact{})
+	})
+	check("task", api.TasksUpdateParams{}, func(p any) error {
+		params := p.(api.TasksUpdateParams)
+		params.Shown = &api.TaskShown{}
+		return compareTask(&params, api.Task{})
 	})
 }
 

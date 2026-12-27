@@ -4,6 +4,7 @@ import {
   type Collection,
   type Contact,
   type ContactFields,
+  type ContactPhoto,
   type ContactWrite,
   ErrorCode,
   type Event,
@@ -132,17 +133,32 @@ export class MockContactEdits {
     const { person, contact, position } = this.writableContact(id);
     const restoreId = this.keep(person, contact);
     person.contacts.splice(position, 1);
+    this.putPhoto(id);
     return this.written(person, contact, restoreId);
   }
 
-  /** setPhoto stores a validated photo under the person ID, or removes it. */
+  /** personPhoto is the first of the person's contacts' photos. */
+  personPhoto(person: Person): Photo | undefined {
+    return person.contacts.map((contact) => this.data.photos?.[contact.id]).find((photo) => photo !== undefined);
+  }
+
+  /** contactPhoto is one contact's own photo, empty without one. */
+  contactPhoto(id: number): ContactPhoto {
+    if (!this.data.people.some((person) => person.contacts.some((contact) => contact.id === id))) {
+      throw new RPCError(ErrorCode.notFound, `contact ${id} does not exist`);
+    }
+    const photo = this.data.photos?.[id];
+    return photo ? { photo: structuredClone(photo) } : {};
+  }
+
+  /** setPhoto stores a validated photo under the contact's ID, or removes it. */
   setPhoto(id: number, photo?: Photo, shown?: unknown): ContactWrite {
     const { person, contact } = this.writableContact(id);
     if (photo) validatePhoto(photo);
     if (shown)
-      checkShown("contact", { photo: true }, { photo: undefined, ...shown }, { photo: this.data.photos?.[person.id] });
+      checkShown("contact", { photo: true }, { photo: undefined, ...shown }, { photo: this.data.photos?.[id] });
     const restoreId = this.keep(person, contact);
-    this.putPhoto(person.id, photo);
+    this.putPhoto(id, photo);
     return this.written(person, contact, restoreId);
   }
 
@@ -165,7 +181,7 @@ export class MockContactEdits {
     } else if (person) {
       person.contacts = person.contacts.filter((c) => c.id !== saved.contactId);
     }
-    this.putPhoto(saved.personId, saved.photo);
+    this.putPhoto(saved.contactId, saved.photo);
     if (person) this.refresh(person);
     this.restores.delete(restoreId);
     this.emit({ event: "people.changed", data: { accountId: saved.accountId } });
@@ -206,18 +222,18 @@ export class MockContactEdits {
         personId: person.id,
         position: person.contacts.indexOf(contact),
         contact: created ? undefined : contact,
-        photo: this.data.photos?.[person.id],
+        photo: this.data.photos?.[contact.id],
       }),
     );
     return restoreId;
   }
 
-  private putPhoto(personId: number, photo?: Photo): void {
+  private putPhoto(contactId: number, photo?: Photo): void {
     if (photo) {
       this.data.photos ??= {};
-      this.data.photos[personId] = structuredClone(photo);
+      this.data.photos[contactId] = structuredClone(photo);
     } else if (this.data.photos) {
-      delete this.data.photos[personId];
+      delete this.data.photos[contactId];
     }
   }
 
@@ -225,12 +241,15 @@ export class MockContactEdits {
     const first = person.contacts[0];
     if (!first) {
       this.data.people = this.data.people.filter((p) => p.id !== person.id);
-      this.putPhoto(person.id);
       return undefined;
     }
     person.displayName = first.displayName;
     person.organization = first.organization;
-    person.hasPhoto = Boolean(this.data.photos?.[person.id]);
+    person.hasPhoto = this.personPhoto(person) !== undefined;
+    for (const contact of person.contacts) {
+      if (this.data.photos?.[contact.id]) contact.hasPhoto = true;
+      else delete contact.hasPhoto;
+    }
     return person;
   }
 
