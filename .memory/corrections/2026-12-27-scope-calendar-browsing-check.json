@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Calendar detail selection while browsing",
+  "correction": "Document the result-membership check for Week view and search results only. Paging Day or Month view does not trigger it.",
+  "evidence": "Review of f629da05 found that the spec and PR summary left the view unspecified, but the pane stayed open after navigation in Day and Month views.",
+  "promoted_to": "docs/specs/pim-ui.md"
+}
