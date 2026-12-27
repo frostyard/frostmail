@@ -2,6 +2,7 @@ package imapclient
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -235,6 +236,10 @@ func writeSearchKey(enc *imapwire.Encoder, criteria *imap.SearchCriteria) {
 
 	if criteria.GmailRaw != "" {
 		encodeItem().Atom("X-GM-RAW").SP().String(criteria.GmailRaw)
+	}
+
+	for _, id := range criteria.GmailMsgIDs { // frostmail patch
+		encodeItem().Atom("X-GM-MSGID").SP().Atom(strconv.FormatUint(id, 10))
 	}
 
 	if modSeq := criteria.ModSeq; modSeq != nil {

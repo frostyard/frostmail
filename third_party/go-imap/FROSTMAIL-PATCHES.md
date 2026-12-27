@@ -16,6 +16,7 @@ Every change is marked "frostmail patch" in a comment and covered by
 | A `message/rfc822` (or `global`) part with NIL where the envelope belongs, as Gmail sends the returned message in a bounce, is read as a basic body (`Decoder.Peek`) | `internal/imapwire/decoder.go`, `imapclient/fetch.go` |
 | `SessionTracker.Idle` (the server side, used by the in-memory test server) writes the updates queued before it registered: the client hears `+ idling` first, and a message appended in between woke no one (a lost wake-up that made IDLE tests flaky) | `imapserver/tracker.go` |
 | `SearchCriteria.GmailRaw` sends `X-GM-RAW`; `And` joins two queries with a space | `search.go`, `imapclient/search.go` |
+| `SearchCriteria.GmailMsgIDs` sends `X-GM-MSGID` with a decimal unsigned message ID | `search.go`, `imapclient/search.go` |
 | `Client.StoreGmailLabels` sends `STORE ±X-GM-LABELS` | `imapclient/store.go` |
 | `toolchain go1.27.5`, matching the root module's Go version, so mise picks Frostmail's Go in this directory instead of reading the `go 1.18` minimum (not for upstream) | `go.mod` |
 

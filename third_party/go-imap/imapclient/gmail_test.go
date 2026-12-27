@@ -96,6 +96,23 @@ func TestGmailRawSearch(t *testing.T) {
 	}
 }
 
+func TestGmailMsgIDSearch(t *testing.T) {
+	const id = uint64(18446744073709551614) // Gmail IDs are unsigned 64-bit integers.
+	c := scripted(t, []step{{
+		want:  `UID SEARCH X-GM-MSGID 18446744073709551614`,
+		reply: []string{"* SEARCH 4", "TAG OK done"},
+	}})
+	var criteria imap.SearchCriteria
+	criteria.And(&imap.SearchCriteria{GmailMsgIDs: []uint64{id}})
+	data, err := c.UIDSearch(&criteria, nil).Wait()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := data.AllUIDs(); !reflect.DeepEqual(got, []imap.UID{4}) {
+		t.Fatalf("UIDs = %v, want [4]", got)
+	}
+}
+
 func TestStoreGmailLabels(t *testing.T) {
 	c := scripted(t, []step{{
 		want:  `UID STORE 4 +X-GM-LABELS (\Starred "Muy Importante")`,

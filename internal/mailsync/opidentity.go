@@ -191,10 +191,19 @@ func (a *actor) resolveTarget(ctx context.Context, cmd conn, sel imapx.Selected,
 }
 
 func findIdentity(ctx context.Context, cmd conn, key messageIdentity, minUID uint32, chunk int) (uint32, error) {
-	if key.MessageID == "" || key.GmailID == 0 && (key.Size <= 0 || key.Date == "") {
-		return 0, errUnprovenTarget
+	var candidates []uint32
+	var err error
+	if key.GmailID != 0 {
+		if !cmd.Capabilities().Gmail {
+			return 0, errUnprovenTarget
+		}
+		candidates, err = cmd.SearchGmailMessageID(ctx, key.GmailID)
+	} else {
+		if key.MessageID == "" || key.Size <= 0 || key.Date == "" {
+			return 0, errUnprovenTarget
+		}
+		candidates, err = cmd.SearchMessageID(ctx, key.MessageID)
 	}
-	candidates, err := cmd.SearchMessageID(ctx, key.MessageID)
 	if err != nil {
 		return 0, proofError(err)
 	}
