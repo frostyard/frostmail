@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/calendar"
 	"github.com/frostyard/frostmail/internal/davx"
 	"github.com/frostyard/frostmail/internal/store"
@@ -17,18 +16,18 @@ import (
 // refusedPut handles an event put the server refused: a 412 on an edit
 // is applied again to the server's version when it fits; anything else
 // leaves the server's version and tells the app.
-func (p *pass) refusedPut(ctx context.Context, c objectServer, col store.Collection, op store.PIMOp, err error) error {
+func (p *pass) refusedPut(ctx context.Context, c objectServer, op store.PIMOp, err error) result {
 	payload, edit := ParseEventPayload(op.Payload)
 	precondition := errors.Is(err, davx.ErrPrecondition)
 	if precondition && edit && !payload.Whole {
-		return p.reapplyEvent(ctx, c, col, op, payload)
+		return p.reapplyEvent(ctx, c, op, payload, err)
 	}
 	p.m.log.Warn("event change refused", "account", p.acct.ID, "href", op.Href, "err", err)
 	reason := "refused"
 	if precondition {
 		reason = "changed"
 	}
-	return p.refusedEvent(ctx, op, col, serverCopy(ctx, c, op), reason)
+	return result{verdict: refused, err: err, reason: reason, server: serverCopy(ctx, c, op)}
 }
 
 // serverCopy is the server's version of what a refused put would have
@@ -47,68 +46,38 @@ func serverCopy(ctx context.Context, c objectServer, op store.PIMOp) *davx.Objec
 }
 
 // reapplyEvent is reapply for an event edit.
-func (p *pass) reapplyEvent(ctx context.Context, c objectServer, col store.Collection, op store.PIMOp, payload EventPayload) error {
+func (p *pass) reapplyEvent(ctx context.Context, c objectServer, op store.PIMOp, payload EventPayload, because error) result {
 	for range reapplyAttempts {
 		server, err := c.Get(ctx, op.Href)
 		if errors.Is(err, davx.ErrNotFound) {
-			return p.refusedEvent(ctx, op, col, nil, "deleted")
+			return result{verdict: refused, err: because, reason: "deleted"}
 		}
 		if err != nil {
-			return p.failed(ctx, op, err)
+			return notRead(err)
 		}
 		if !payload.Fits(server.Data) {
-			return p.refusedEvent(ctx, op, col, &server, "changed")
+			return result{verdict: refused, err: because, reason: "changed", server: &server}
 		}
 		raw, err := payload.Apply(server.Data, p.m.db.Now())
 		if err != nil {
-			return p.refusedEvent(ctx, op, col, &server, "changed")
+			return result{verdict: refused, err: because, reason: "changed", server: &server}
 		}
 		w, err := c.Put(ctx, op.Href, raw, davx.Calendars, server.ETag)
 		if errors.Is(err, davx.ErrPrecondition) {
 			continue
 		}
 		if err != nil {
-			return p.failed(ctx, op, err)
+			return notWritten(err)
 		}
 		written := davx.Object{Href: op.Href, ETag: w.ETag, Data: raw}
 		if w.ETag == "" {
 			if written, err = c.Get(ctx, op.Href); err != nil {
-				return p.failed(ctx, op, err)
+				return result{verdict: unclear, err: err}
 			}
 		}
-		return p.done(ctx, op, func(tx *store.Tx) error { return p.indexDAV(ctx, tx, col, written) })
+		return result{verdict: confirmed, server: &written}
 	}
-	return p.refusedEvent(ctx, op, col, nil, "changed")
-}
-
-// refusedEvent ends an event write the server will not take, and names
-// the event in calendar.refused: the server's version (when there is one)
-// replaces the local one; a creation, or an event the server no longer
-// has, is removed here; otherwise the next full listing brings the
-// server's version.
-func (p *pass) refusedEvent(ctx context.Context, op store.PIMOp, col store.Collection, server *davx.Object, reason string) error {
-	summary, id := p.eventOf(ctx, op)
-	return p.done(ctx, op, func(tx *store.Tx) error {
-		switch {
-		case server != nil:
-			if err := p.indexDAV(ctx, tx, col, *server); err != nil {
-				return err
-			}
-		case reason == "deleted" || op.IfMatch == "":
-			if _, err := tx.DeleteObjects(ctx, col.ID, []string{op.Href}); err != nil {
-				return err
-			}
-			id = nil
-			if err := backFromMove(ctx, tx, op); err != nil {
-				return err
-			}
-		default:
-			if err := tx.SetCollectionSync(ctx, col.ID, "", ""); err != nil {
-				return err
-			}
-		}
-		return tx.Emit(ctx, api.CalendarRefused{AccountID: p.acct.ID, EventID: id, Summary: summary, Reason: reason})
-	})
+	return result{verdict: refused, err: because, reason: "changed"}
 }
 
 // backFromMove drops the delete a refused creation's move waits for, and
@@ -159,33 +128,36 @@ func (p *pass) eventOf(ctx context.Context, op store.PIMOp) (string, *int64) {
 // put to the other calendar is queued, and is dropped, the event coming
 // back here, if the server refused that put. A 412 or another refusal
 // brings the server's version back; a 404 is a delete already done.
-func (p *pass) deleteEvent(ctx context.Context, c objectServer, col store.Collection, op store.PIMOp) error {
+func (p *pass) deleteEvent(ctx context.Context, c objectServer, col store.Collection, op store.PIMOp) (result, error) {
 	payload, _ := ParseEventPayload(op.Payload)
 	if _, queued, err := p.m.db.PIMOpState(ctx, op.ID); err != nil || !queued {
-		return err // dropped earlier in this pass, with the move's refused put
+		return result{}, err // dropped earlier in this pass, with the move's refused put
 	}
 	if payload.After != 0 {
-		state, waiting, err := p.m.db.PIMOpState(ctx, payload.After)
+		state, queued, err := p.m.db.PIMOpState(ctx, payload.After)
 		if err != nil {
-			return err
+			return result{}, err
 		}
-		if waiting && state != "failed" {
-			return nil
+		if queued && state != "failed" {
+			return result{}, nil
 		}
-		if waiting {
-			return p.refusedEvent(ctx, op, col, nil, "refused")
+		if queued {
+			return result{verdict: refused, err: errMove, reason: "refused"}, nil
 		}
 	}
 	err := c.Delete(ctx, op.Href, op.IfMatch)
 	switch {
 	case err == nil || errors.Is(err, davx.ErrNotFound):
-		return p.done(ctx, op, nil)
+		return result{verdict: confirmed}, nil
 	case errors.Is(err, davx.ErrPrecondition):
 		p.refusal(col.Kind, err)
-		return p.refusedEvent(ctx, op, col, nil, "changed")
+		return result{verdict: refused, err: err, reason: "changed"}, nil
 	case refusal(err):
 		p.refusal(col.Kind, err)
-		return p.refusedEvent(ctx, op, col, nil, "refused")
+		return result{verdict: refused, err: err, reason: "refused"}, nil
 	}
-	return p.failed(ctx, op, err)
+	return notWritten(err), nil
 }
+
+// errMove ends a move's delete whose put failed for good.
+var errMove = errors.New("pimsync: the move to the other calendar failed")
