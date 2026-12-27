@@ -215,23 +215,46 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
   const [card, setCard] = useState<Omit<ContactCardContainerProps, "onClose"> | null>(null);
   const [deleting, setDeleting] = useState<CalendarEvent | null>(null);
   const data = props.data;
-  const { calendarSelected, selectOccurrence } = ui;
-  const searching = ui.calendarSearch !== "";
-  const shown = narrow
-    ? null
-    : searching
-      ? data.search.occurrences
-      : ui.calendarView === "week" && data.rangeReady
-        ? data.occurrences
-        : null;
-  const selectionMissing =
-    calendarSelected !== null &&
-    shown !== null &&
-    !shown.some((o) => (searching || o.answer !== "declined") && eventSelected(o, calendarSelected));
+  const { calendarSelected, calendarSelectionCheck, calendarSearch, calendarView, finishCalendarSelectionCheck } = ui;
   useEffect(() => {
-    if (selectionMissing) selectOccurrence(null);
-  }, [selectionMissing, selectOccurrence]);
-  const event = selectionMissing ? null : data.event;
+    const check = calendarSelectionCheck;
+    if (!check || !calendarSelected) return;
+    const searching = calendarSearch !== "";
+    const changedWeek =
+      calendarView === "week" &&
+      (check.query !== "" ||
+        (check.view === "week" &&
+          viewRange("week", check.date || data.today, data.weekStart).from !==
+            viewRange("week", data.date, data.weekStart).from));
+    if (narrow || !(searching ? calendarSearch !== check.query : changedWeek)) {
+      finishCalendarSelectionCheck(check, false);
+      return;
+    }
+    // Only consume this navigation with its own answer, not stale rows or a
+    // later calendar.changed refresh. A failed request is not an empty result.
+    const answer = searching ? data.search.occurrences : data.rangeReady ? data.occurrences : null;
+    if (searching ? data.search.failed : data.rangeFailed) finishCalendarSelectionCheck(check, false);
+    else if (answer !== null) {
+      finishCalendarSelectionCheck(
+        check,
+        !answer.some(
+          (o) =>
+            (searching || o.answer !== "declined") &&
+            (eventSelected(o, calendarSelected) ||
+              (calendarSelected.recurrenceId === "" && o.eventId === calendarSelected.eventId)),
+        ),
+      );
+    }
+  }, [
+    calendarSelected,
+    calendarSelectionCheck,
+    calendarSearch,
+    calendarView,
+    data,
+    finishCalendarSelectionCheck,
+    narrow,
+  ]);
+  const event = data.event;
   const section = data.sections.find((section) =>
     section.calendars.some((calendar) => calendar.id === event?.calendarId),
   );

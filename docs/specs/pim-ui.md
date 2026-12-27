@@ -535,9 +535,7 @@ its toolbar has no room for one.
 - **State** (`useUI`): `calendarView` (`day`, `week` or `month`; first
   `week`), `calendarDate` (the selected date; first today), the selected
   occurrence (`eventId` and `recurrenceId`, or none), and the focused pane.
-  When the shown search results or week no longer contain the selected
-  occurrence, the selection clears and the event pane returns to "No Event
-  Selected". Window state, not persisted.
+  Window state, not persisted.
 - **Keys:** Ctrl+Alt+1, Ctrl+Alt+2 and Ctrl+Alt+3 show Day, Week and Month;
   Ctrl+T selects today; Ctrl+← and Ctrl+→ page the view by its period;
   with the view focused, ← → move the selected date by a day and ↑ ↓ by a
@@ -554,10 +552,13 @@ its toolbar has no room for one.
   names their sections. A `calendar.changed` event refetches the ranges and
   the selected event within 100 ms; `account.changed` refetches the
   calendars. The pane shows `calendar.event` for the selection.
-- **Selection** follows the occurrence's `eventId` and `recurrenceId`
-  across refetches; when it is gone the pane is empty. Clicking an
-  occurrence selects it and its date; paging keeps the selection when it
-  is still shown.
+- **Selection:** clicking an occurrence selects it and its date. When the
+  user browses to a different week or changes the search, wait for the
+  new results. If they omit the selection, clear it and show "No Event
+  Selected". Opening an event explicitly, including a whole series,
+  shows its details even outside the results or week. A refresh after an
+  edit (including an occurrence override with a new row ID) does not
+  dismiss the pane based on list membership.
 - **From elsewhere:** an Upcoming row on a contact card or the person
   pane switches to Calendar, selects the occurrence's date and the
   occurrence, and keeps the current view.

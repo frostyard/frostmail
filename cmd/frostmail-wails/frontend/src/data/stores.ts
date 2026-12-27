@@ -86,6 +86,8 @@ export type SmartSheetState = { mode: "new"; initial?: SmartDraft } | { mode: "e
 /** Pane is a focusable area of the window. */
 export type Pane = "sidebar" | "list" | "reader";
 
+type CalendarContext = { date: string; view: CalendarView; query: string };
+
 /** UIState is the window's own state. */
 export interface UIState {
   smartSheet: SmartSheetState | null;
@@ -97,6 +99,8 @@ export interface UIState {
   calendarView: CalendarView;
   calendarDate: string;
   calendarSelected: OccurrenceKey | null;
+  /** View before the user's latest browsing change, until its result is checked. */
+  calendarSelectionCheck: CalendarContext | null;
   calendarFocus: Pane;
   /** Calendar's search field shows in the toolbar (docs/specs/pim-ui.md, Calendar search). */
   calendarSearchOpen: boolean;
@@ -160,6 +164,7 @@ export interface UIActions {
   setCalendarView: (view: CalendarView) => void;
   setCalendarDate: (date: string) => void;
   selectOccurrence: (key: OccurrenceKey | null, date?: string) => void;
+  finishCalendarSelectionCheck: (check: CalendarContext, missing: boolean) => void;
   setCalendarFocus: (pane: Pane) => void;
   openCalendarSearch: () => void;
   setCalendarSearchDraft: (calendarSearchDraft: string) => void;
@@ -213,6 +218,7 @@ const initialUI: UIState = {
   calendarView: "week",
   calendarDate: "",
   calendarSelected: null,
+  calendarSelectionCheck: null,
   calendarFocus: "list",
   calendarSearchOpen: false,
   calendarSearch: "",
@@ -252,6 +258,11 @@ const initialUI: UIState = {
   contactPhotos: false,
 };
 
+function beforeCalendarBrowse(s: UIState, changed: boolean): CalendarContext | null {
+  if (!changed || s.module !== "calendar" || s.calendarSelected === null) return s.calendarSelectionCheck;
+  return s.calendarSelectionCheck ?? { date: s.calendarDate, view: s.calendarView, query: s.calendarSearch };
+}
+
 /** useUI is the window's UI store; layout preferences persist. */
 export const useUI = create<UIState & UIActions>()(
   persist(
@@ -260,16 +271,41 @@ export const useUI = create<UIState & UIActions>()(
       openSmartSheet: (smartSheet) => set({ smartSheet }),
       openPalette: (palette, quote) => set({ palette, paletteQuote: palette ? (quote ?? null) : null }),
       closeSmartSheet: () => set({ smartSheet: null }),
-      setCalendarView: (calendarView) => set({ calendarView }),
-      setCalendarDate: (calendarDate) => set({ calendarDate, calendarsOpen: false }),
+      setCalendarView: (calendarView) =>
+        set((s) => ({
+          calendarView,
+          calendarSelectionCheck: beforeCalendarBrowse(s, calendarView !== s.calendarView),
+        })),
+      setCalendarDate: (calendarDate) =>
+        set((s) => ({
+          calendarDate,
+          calendarsOpen: false,
+          calendarSelectionCheck: beforeCalendarBrowse(s, calendarDate !== s.calendarDate),
+        })),
       selectOccurrence: (calendarSelected, date) =>
-        set({ calendarSelected, ...(date === undefined ? {} : { calendarDate: date }) }),
+        set({ calendarSelected, calendarSelectionCheck: null, ...(date === undefined ? {} : { calendarDate: date }) }),
+      finishCalendarSelectionCheck: (check, missing) =>
+        set((s) =>
+          s.calendarSelectionCheck === check
+            ? { calendarSelectionCheck: null, ...(missing ? { calendarSelected: null } : {}) }
+            : s,
+        ),
       setCalendarFocus: (calendarFocus) => set({ calendarFocus }),
       openCalendarSearch: () => set({ calendarSearchOpen: true }),
       setCalendarSearchDraft: (calendarSearchDraft) => set({ calendarSearchDraft }),
-      commitCalendarSearch: (calendarSearch) => set({ calendarSearch }),
-      clearCalendarSearch: () => set({ calendarSearchOpen: false, calendarSearch: "", calendarSearchDraft: "" }),
-      setModule: (module) => set({ module }),
+      commitCalendarSearch: (calendarSearch) =>
+        set((s) => ({
+          calendarSearch,
+          calendarSelectionCheck: beforeCalendarBrowse(s, calendarSearch !== s.calendarSearch),
+        })),
+      clearCalendarSearch: () =>
+        set((s) => ({
+          calendarSearchOpen: false,
+          calendarSearch: "",
+          calendarSearchDraft: "",
+          calendarSelectionCheck: beforeCalendarBrowse(s, s.calendarSearch !== ""),
+        })),
+      setModule: (module) => set((s) => (module === s.module ? s : { module, calendarSelectionCheck: null })),
       setTasksSource: (tasksSource) => set({ tasksSource, tasksSelected: null, taskListsOpen: false }),
       selectTask: (tasksSelected) => set({ tasksSelected }),
       setTasksFocus: (tasksFocus) => set({ tasksFocus }),
@@ -328,6 +364,7 @@ export const useUI = create<UIState & UIActions>()(
           palette: initialUI.palette,
           paletteQuote: initialUI.paletteQuote,
           calendarSelected: initialUI.calendarSelected,
+          calendarSelectionCheck: initialUI.calendarSelectionCheck,
           tasksSource: initialUI.tasksSource,
           tasksSelected: initialUI.tasksSelected,
           peopleBook: initialUI.peopleBook,
