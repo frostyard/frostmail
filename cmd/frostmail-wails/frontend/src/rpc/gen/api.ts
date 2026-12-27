@@ -1933,6 +1933,11 @@ export interface Rendering {
   /** Tracking images removed; they are never loaded. */
   trackers: number;
   /**
+   * Decoded attachment sizes in bytes by part path. A part left out of the
+   * display copy or not readable has no entry.
+   */
+  attachmentSizes?: Record<string, number>;
+  /**
    * The sender's choice, including default, when the message has non-tracking
    * remote images and a sender address.
    */

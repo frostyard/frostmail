@@ -119,6 +119,7 @@ types:
       - {name: text, type: string, doc: "The readable text, as message.body returns it."}
       - {name: remote, type: int, doc: "Remote resources left out: not requested, or requested and failed."}
       - {name: trackers, type: int, doc: "Tracking images removed; they are never loaded."}
+      - {name: attachmentSizes, type: "map[string]int", optional: true, doc: "Decoded attachment sizes in bytes by part path. A part left out of the display copy or not readable has no entry."}
       - {name: remoteImagePolicy, type: RemoteImagePolicy, optional: true, doc: "The sender's choice, including default, when the message has non-tracking remote images and a sender address."}
       - {name: contentPath, type: string, optional: true, doc: "Reserved; not returned by the local daemon."}
   - name: PartFile

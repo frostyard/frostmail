@@ -3325,6 +3325,9 @@ type Rendering struct {
 	Remote int64 `json:"remote"`
 	// Tracking images removed; they are never loaded.
 	Trackers int64 `json:"trackers"`
+	// Decoded attachment sizes in bytes by part path. A part left out of the
+	// display copy or not readable has no entry.
+	AttachmentSizes map[string]int64 `json:"attachmentSizes,omitzero"`
 	// The sender's choice, including default, when the message has non-tracking
 	// remote images and a sender address.
 	RemoteImagePolicy *RemoteImagePolicy `json:"remoteImagePolicy,omitzero"`

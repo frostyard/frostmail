@@ -637,8 +637,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   `--text-secondary`.
 - **Attachments:** below the body, wrapping chips 32 high (`--bg-banner`,
   6 radius, 8px padding): a 16px `file` icon, the filename (truncated at
-  200px) and the size ("12 KB", "1.4 MB"). Clicking opens the file with the
-  system's default application.
+  200px) and, when known, the decoded file size ("12 KB", "1.4 MB"). A
+  part left out of the display copy does not get a size label until its
+  file has been fetched. Clicking opens the file with the system's default
+  application.
 - **Picture attachments** (the desktop app;
   [#205](https://github.com/frostyard/frostmail/issues/205)): a PNG, JPEG,
   GIF, WebP or BMP attachment shows as a thumbnail in place of its chip,

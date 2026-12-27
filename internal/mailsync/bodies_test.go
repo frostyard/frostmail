@@ -3,6 +3,7 @@ package mailsync_test
 import (
 	"bytes"
 	"encoding/base64"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +60,43 @@ func (h *harness) bodyFetched(id int64) bool {
 	return m.BodyFetched
 }
 
+func TestReaderDecodedAttachmentSizes(t *testing.T) {
+	mem := imapxtest.StartMem(t)
+	raw := strings.Join([]string{
+		"From: Ann <ann@example.test>", "Subject: Attachments", "MIME-Version: 1.0",
+		`Content-Type: multipart/mixed; boundary="b"`, "",
+		"--b", "Content-Type: text/plain", "", "Here are the files.",
+		"--b", `Content-Type: application/octet-stream; name="bytes.bin"`,
+		"Content-Transfer-Encoding: base64", "", "YQBi", "Y2RlZg==",
+		"--b", "Content-Type: text/plain", `Content-Disposition: attachment; filename="text.txt"`,
+		"Content-Transfer-Encoding: quoted-printable", "", "a=3Db=", "c",
+		"--b", "Content-Type: application/octet-stream", `Content-Disposition: attachment; filename="empty.bin"`, "", "",
+		"--b", "Content-Type: application/octet-stream", `Content-Disposition: attachment; filename="broken.bin"`,
+		"Content-Transfer-Encoding: base64", "", "YWJj!", "--b--", "",
+	}, "\r\n")
+	if _, err := mem.User.Append("INBOX", strings.NewReader(raw), &imap.AppendOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, mem.DialOptions(), imapxtest.Password)
+	h.waitPhase(api.SyncPhaseIdle)
+	ctx := t.Context()
+	id := h.ids(h.inbox().ID)["Attachments"]
+	r, err := h.c.Message().Render(ctx, &api.MessageRenderParams{ID: id})
+	if err != nil || r.Text != "Here are the files." {
+		t.Fatalf("render = %+v, %v", r, err)
+	}
+	want := map[string]int64{"2": 7, "3": 4, "4": 0}
+	if !maps.Equal(r.AttachmentSizes, want) {
+		t.Errorf("attachment sizes = %v, want %v", r.AttachmentSizes, want)
+	}
+	for path, size := range want {
+		f, err := h.c.Message().Part(ctx, &api.MessagePartParams{ID: id, Path: path})
+		if err != nil || f.Size != size {
+			t.Errorf("file part %s = %+v, %v; want %d decoded bytes", path, f, err, size)
+		}
+	}
+}
+
 func TestOpeningFetchesWhatTheReaderShows(t *testing.T) {
 	mem, counts := imapxtest.StartMemCounted(t)
 	for _, m := range []string{withPDF("Report"), plain("bob@example.test", "Hi")} {
@@ -75,6 +113,9 @@ func TestOpeningFetchesWhatTheReaderShows(t *testing.T) {
 	r, err := h.c.Message().Render(ctx, &api.MessageRenderParams{ID: ids["Report"]})
 	if err != nil || !strings.Contains(r.Text, "The report is attached.") {
 		t.Fatalf("render = %+v, %v", r, err)
+	}
+	if len(r.AttachmentSizes) != 0 {
+		t.Errorf("display copy reports sizes for omitted attachments: %v", r.AttachmentSizes)
 	}
 	if h.bodyFetched(ids["Report"]) || counts.Whole.Load() != 0 {
 		t.Errorf("the whole report was fetched to read it (%d whole fetches)", counts.Whole.Load())
@@ -109,8 +150,9 @@ func TestOpeningFetchesWhatTheReaderShows(t *testing.T) {
 		t.Errorf("the PDF: body fetched %v, %d whole fetches", h.bodyFetched(ids["Report"]), counts.Whole.Load())
 	}
 	// From now on the report is read from the store.
-	if _, err := h.c.Message().Render(ctx, &api.MessageRenderParams{ID: ids["Report"]}); err != nil {
-		t.Fatal(err)
+	r, err = h.c.Message().Render(ctx, &api.MessageRenderParams{ID: ids["Report"]})
+	if err != nil || !maps.Equal(r.AttachmentSizes, map[string]int64{path: f.Size}) {
+		t.Fatalf("render after opening the PDF = %+v, %v; want its decoded size", r, err)
 	}
 	src, err := h.c.Message().Source(ctx, &api.MessageSourceParams{ID: ids["Report"]})
 	if err != nil || !strings.Contains(src.Text, "JVBERi0xLjcg") || counts.Whole.Load() != 2 {

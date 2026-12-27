@@ -454,6 +454,7 @@ function ConversationMessage({
   const vipAddresses = useMemo(() => vipSet(vips), [vips]);
   const [message, setMessage] = useState<Message | null>(null);
   const [rendering, setRendering] = useState<Rendering | null>(null);
+  const [loadedSizes, setLoadedSizes] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -528,36 +529,46 @@ function ConversationMessage({
     [client, id],
   );
 
+  // If rendering didn't have the part, opening, saving or making its
+  // thumbnail can still tell us the size without a separate request.
+  const loadPart = useCallback(
+    async (part: Part) => {
+      const file = await client.message.part({ id, path: part.path });
+      setLoadedSizes((sizes) => ({ ...sizes, [part.path]: file.size }));
+      return file;
+    },
+    [client, id],
+  );
+
   const openPart = useCallback(
     (part: Part) => {
-      void client.message.part({ id, path: part.path }).then((f) => {
+      void loadPart(part).then((f) => {
         if (isDesktop())
           void invoke("open_part", { path: f.path }).catch((err: unknown) => console.warn("open part", err));
         else window.open(`/mailpart/${f.path}`, "_blank", "noopener,noreferrer");
       });
     },
-    [client, id],
+    [loadPart],
   );
 
   // The shell uses the desktop’s own dialog to choose where to save a part.
   const savePart = useCallback(
     (part: Part) => {
-      void client.message
-        .part({ id, path: part.path })
+      void loadPart(part)
         .then((f) => {
           if (isDesktop()) return invoke("save_part", { path: f.path, filename: f.filename });
         })
         .catch((err: unknown) => console.warn("save part", err));
     },
-    [client, id],
+    [loadPart],
   );
   // A small picture of an image attachment, which the shell draws.
   const thumbnail = useCallback(
     async (part: Part): Promise<string> => {
-      const f = await client.message.part({ id, path: part.path });
+      const f = await loadPart(part);
       return invoke<string>("part_thumbnail", { path: f.path });
     },
-    [client, id],
+    [loadPart],
   );
 
   const moreAction = useCallback(
@@ -770,6 +781,7 @@ function ConversationMessage({
       {message && (
         <AttachmentStrip
           parts={invitation ? message.parts.filter((p) => p !== part) : message.parts}
+          sizes={{ ...rendering?.attachmentSizes, ...loadedSizes }}
           onOpen={openPart}
           {...(isDesktop() ? { onSave: savePart } : {})}
           {...(isDesktop() ? { thumbnail } : {})}
