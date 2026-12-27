@@ -14,6 +14,7 @@ import (
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/activity"
+	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/providers"
 	"github.com/frostyard/frostmail/internal/store"
 )
@@ -673,10 +674,9 @@ func refreshThreadsOf(ctx context.Context, tx *store.Tx, ids []int64) error {
 	return tx.RefreshThreads(ctx, threads)
 }
 
-// replay sends queued ops to the server, oldest first. A refused op (a NO
-// or BAD from the server) is marked failed and its local change undone by
-// the next pass; any other error ends the session and the op is retried.
-// A read-only account keeps its ops queued.
+// replay sends queued ops to the server, oldest first. A permanently refused
+// op is marked failed and its local change undone without ending the session.
+// Connection failures and read-only accounts leave ops queued.
 func (a *actor) replay(ctx context.Context, cmd conn) error {
 	if a.acct.ReadOnly {
 		return nil
@@ -719,7 +719,7 @@ func (a *actor) replay(ctx context.Context, cmd conn) error {
 				}
 			}
 			pushed++
-		case refusedByServer(err):
+		case refusedByServer(err), errors.Is(err, imapx.ErrMoveUnsupported):
 			a.m.log.Warn("could not replay an offline action", "account", a.acct.ID, "op", op.Kind, "err", err)
 			if err := a.undo(ctx, op, err); err != nil {
 				return err
