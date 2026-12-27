@@ -243,7 +243,10 @@ Activity. On Gmail, a flag change made before a message restored from Spam or
 Trash is synced in All Mail finds it there by Gmail message ID. Actions
 that depended on an unproven move result are dropped and reported, not sent
 against another copy. Connection failures leave work queued for retry rather
-than declaring the actions refused.
+than declaring the actions refused. A server with neither MOVE nor UIDPLUS
+cannot safely move mail: the actor refuses the move (including Delete to
+Trash), restores the source placement, and reports the refusal without
+interrupting sync.
 
 A Delete of a message whose move to Trash is still queued is refused, not
 turned into an expunge: it may be the same Delete repeated. Once the move

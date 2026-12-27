@@ -820,6 +820,9 @@ func (s *Session) StoreFlags(ctx context.Context, uids []uint32, add, remove []s
 	return nil
 }
 
+// ErrMoveUnsupported means the server has neither MOVE nor UIDPLUS.
+var ErrMoveUnsupported = errors.New("imapx: server has neither MOVE nor UIDPLUS")
+
 // Move moves uids from the selected mailbox to dest and returns the new UIDs
 // by old UID when the server reports them (UIDPLUS). Without MOVE, go-imap
 // copies, flags \Deleted and expunges by UID; without UIDPLUS either, the
@@ -836,7 +839,7 @@ func (s *Session) MoveWithValidity(ctx context.Context, uids []uint32, dest stri
 		return nil, 0, ErrReadOnly
 	}
 	if !s.Caps.Move && !s.Caps.UIDPlus {
-		return nil, 0, errors.New("imapx: server has neither MOVE nor UIDPLUS")
+		return nil, 0, ErrMoveUnsupported
 	}
 	var d *imapclient.MoveData
 	err := s.run(ctx, func() error {
