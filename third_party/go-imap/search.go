@@ -63,6 +63,10 @@ type SearchCriteria struct {
 	// GmailRaw is a Gmail search query sent as X-GM-RAW (frostmail patch);
 	// requires X-GM-EXT-1.
 	GmailRaw string
+
+	// GmailMsgIDs sends X-GM-MSGID for each ID (frostmail patch);
+	// requires X-GM-EXT-1.
+	GmailMsgIDs []uint64
 }
 
 // And intersects two search criteria.
@@ -83,6 +87,7 @@ func (criteria *SearchCriteria) And(other *SearchCriteria) {
 		}
 		criteria.GmailRaw += other.GmailRaw
 	}
+	criteria.GmailMsgIDs = append(criteria.GmailMsgIDs, other.GmailMsgIDs...)
 	criteria.Text = append(criteria.Text, other.Text...)
 
 	criteria.Flag = append(criteria.Flag, other.Flag...)

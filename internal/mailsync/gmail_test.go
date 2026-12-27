@@ -58,6 +58,8 @@ type gmMsg struct {
 	messageID  string
 	copyTag    string
 	arrived    time.Time // INTERNALDATE, for SEARCH SINCE
+
+	noMessageID bool // the envelope has no Message-ID
 }
 
 func newGmailModel() *gmailModel {
@@ -189,7 +191,7 @@ func (g *gmailModel) FetchGmailHeaders(_ context.Context, uids []uint32) ([]stor
 		out = append(out, store.MessageHeader{
 			UID: g.uidIn(m, g.selected), ModSeq: m.modseq, Flags: store.FlagsFromIMAP(m.flags),
 			InternalDate: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), Date: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
-			MessageID: fmt.Sprintf("m%d@mail.gmail.com", m.id), Subject: m.subject, Size: 100,
+			MessageID: m.headerMessageID(), Subject: m.subject, Size: 100,
 			From:    store.Address{Name: "Ann", Addr: "ann@example.com"},
 			GmMsgID: m.id, GmThrID: m.thread, Labels: slices.Clone(m.labels),
 		})
@@ -302,10 +304,27 @@ func (g *gmailModel) Copy(_ context.Context, uids []uint32, dest string) (map[ui
 	return nil, fmt.Errorf("copy %s to %s: not modeled", g.selected, dest)
 }
 
+func (m *gmMsg) headerMessageID() string {
+	if m.noMessageID {
+		return ""
+	}
+	return fmt.Sprintf("m%d@mail.gmail.com", m.id)
+}
+
 func (g *gmailModel) SearchMessageID(_ context.Context, msgid string) ([]uint32, error) {
 	var out []uint32
 	for _, m := range g.in(g.selected) {
-		if fmt.Sprintf("m%d@mail.gmail.com", m.id) == msgid {
+		if m.headerMessageID() == msgid {
+			out = append(out, g.uidIn(m, g.selected))
+		}
+	}
+	return out, nil
+}
+
+func (g *gmailModel) SearchGmailMessageID(_ context.Context, id uint64) ([]uint32, error) {
+	var out []uint32
+	for _, m := range g.in(g.selected) {
+		if m.id == id {
 			out = append(out, g.uidIn(m, g.selected))
 		}
 	}
@@ -2016,8 +2035,44 @@ func TestGmailUndoRestoreFromSpamOrTrash(t *testing.T) {
 	}
 }
 
-// A lookalike in All Mail must not become the Undo target, even when it
-// is the only Message-ID search result and its other metadata matches.
+// Until the All Mail UID syncs, both a flag edit and Undo must find the
+// restored copy by its Gmail ID, even with no Message-ID in the envelope.
+func TestGmailRestoreWithoutMessageID(t *testing.T) {
+	for _, undo := range []bool{false, true} {
+		name := "mark read"
+		if undo {
+			name = "undo"
+		}
+		t.Run(name, func(t *testing.T) {
+			e := newGmailEnv(t)
+			receipt := e.g.add(gSpam, "Receipt", 0)
+			other := e.g.add(gAll, "Other", 0, `\Inbox`)
+			receipt.noMessageID, other.noMessageID = true, true
+			e.pass()
+			ids := []int64{e.id("Receipt")}
+			e.move(ids, gSpam, "INBOX")
+			e.replay() // The restore reached Gmail; All Mail has not synced.
+			if undo {
+				e.move(ids, "INBOX", gSpam)
+			} else if err := e.a.m.SetFlags(t.Context(), ids, store.FlagChange{Seen: new(true)}); err != nil {
+				t.Fatal(err)
+			}
+			e.replay()
+			if undo {
+				eq(t, "server folders", []string{receipt.folder, other.folder}, []string{gSpam, gAll})
+			} else {
+				eq(t, "server flags", receipt.flags, []string{`\Seen`})
+				eq(t, "other message's flags", other.flags, nil)
+			}
+			if n := refusals(t, e.db); n != 0 {
+				t.Errorf("durable refusal events = %d, want none", n)
+			}
+		})
+	}
+}
+
+// A lookalike in All Mail must not become the Undo target, even if SEARCH
+// returns its UID and everything except its Gmail ID matches on FETCH.
 func TestGmailUndoRestoreRefusesDifferentGmailID(t *testing.T) {
 	e := newGmailEnv(t)
 	receipt := e.g.add(gTrash, "Receipt", 0)
@@ -2046,7 +2101,7 @@ type gmailUndoLookalike struct {
 	msgID string
 }
 
-func (c gmailUndoLookalike) SearchMessageID(context.Context, string) ([]uint32, error) {
+func (c gmailUndoLookalike) SearchGmailMessageID(context.Context, uint64) ([]uint32, error) {
 	return []uint32{c.uidIn(c.other, c.selected)}, nil
 }
 
