@@ -45,7 +45,9 @@ func (m messages) Render(ctx context.Context, p *api.MessageRenderParams) (*api.
 	if err != nil {
 		return nil, err
 	}
-	out := &api.Rendering{HTML: r.HTML, Text: r.Text, Remote: int64(r.Remote), Trackers: int64(r.Trackers)}
+	out := &api.Rendering{
+		HTML: r.HTML, Text: r.Text, Remote: int64(r.Remote), Trackers: int64(r.Trackers), AttachmentSizes: r.AttachmentSizes,
+	}
 	if r.HasRemoteImages && address != "" {
 		out.RemoteImagePolicy = &policy
 	}

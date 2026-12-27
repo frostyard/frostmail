@@ -72,6 +72,7 @@ var ErrOmitted = errors.New("render: the part's content was left out")
 
 // Rendering is a message prepared for the reader (api.Rendering).
 type Rendering struct {
+	AttachmentSizes map[string]int64 // decoded bytes by part path, when known
 	HTML            string
 	Text            string
 	Remote          int  // remote resources left out
@@ -121,7 +122,7 @@ func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remo
 	if err != nil {
 		return Rendering{}, r.parseFailed(err)
 	}
-	out := Rendering{Text: text}
+	out := Rendering{Text: text, AttachmentSizes: attachmentSizes(raw)}
 	if strings.TrimSpace(src) == "" {
 		return out, nil
 	}
@@ -231,6 +232,26 @@ func (r *Renderer) fetchAll(ctx context.Context, urls []string) []string {
 	close(work)
 	wg.Wait()
 	return paths
+}
+
+// attachmentSizes counts the bytes the part decoder would hand to the user,
+// without caching files or fetching parts that the display copy left out.
+func attachmentSizes(raw []byte) map[string]int64 {
+	var sizes map[string]int64
+	// Sizing is best-effort: a broken attachment must not break the body.
+	_ = mimex.WalkParts(raw, func(p mimex.PartInfo, body io.Reader) error {
+		if p.Omitted || (p.Disposition != "attachment" && (p.Filename == "" || p.Disposition == "inline")) {
+			return nil
+		}
+		if n, err := io.Copy(io.Discard, body); err == nil {
+			if sizes == nil {
+				sizes = make(map[string]int64)
+			}
+			sizes[p.Path] = n
+		}
+		return nil
+	})
+	return sizes
 }
 
 // inlinePart is a part a cid: URL can name.

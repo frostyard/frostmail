@@ -96,13 +96,19 @@ describe("AttachmentStrip", () => {
     const pdf = part("2", { filename: "contract-signed.pdf", disposition: "attachment", size: 482_113 });
     const csv = part("3", { filename: "invoice.csv", size: 2_310 });
     const unnamed = part("4", { disposition: "attachment" });
-    render(<AttachmentStrip parts={[part("1"), pdf, csv, unnamed]} onOpen={onOpen} />);
+    render(
+      <AttachmentStrip
+        parts={[part("1"), pdf, csv, unnamed]}
+        sizes={{ "2": 365_000, "3": 1_300, "4": 750 }}
+        onOpen={onOpen}
+      />,
+    );
     const list = screen.getByRole("list", { name: "Attachments" });
     const chips = within(list).getAllByRole("button");
     expect(chips.map((c) => c.textContent)).toEqual([
-      `contract-signed.pdf${formatSize(482_113)}`,
-      `invoice.csv${formatSize(2_310)}`,
-      `Untitled${formatSize(1000)}`,
+      `contract-signed.pdf${formatSize(365_000)}`,
+      `invoice.csv${formatSize(1_300)}`,
+      `Untitled${formatSize(750)}`,
     ]);
     expect(chips[0]?.getAttribute("title")).toBe("contract-signed.pdf");
     expect(chips[0]?.className).toContain("bg-banner");

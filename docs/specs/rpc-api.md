@@ -2019,6 +2019,7 @@ A message prepared for the reader.
 | `text` | `string` | The readable text, as message.body returns it. |
 | `remote` | `int` | Remote resources left out: not requested, or requested and failed. |
 | `trackers` | `int` | Tracking images removed; they are never loaded. |
+| `attachmentSizes` | `map[string]int` (optional) | Decoded attachment sizes in bytes by part path. A part left out of the display copy or not readable has no entry. |
 | `remoteImagePolicy` | `RemoteImagePolicy` (optional) | The sender's choice, including default, when the message has non-tracking remote images and a sender address. |
 | `contentPath` | `string` (optional) | Reserved; not returned by the local daemon. |
 

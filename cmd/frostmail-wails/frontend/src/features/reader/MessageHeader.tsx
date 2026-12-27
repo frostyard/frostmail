@@ -147,6 +147,8 @@ export function MessageHeader(props: MessageHeaderProps) {
 /** AttachmentStripProps are the attachment strip's inputs. */
 export interface AttachmentStripProps {
   parts: Part[];
+  /** Decoded byte counts by part path; missing entries have no size label. */
+  sizes?: Readonly<Record<string, number>>;
   onOpen: (part: Part) => void;
   /** Saves a part to a file, where the reader offers it: to a destination the user chooses. */
   onSave?: (part: Part) => void;
@@ -191,36 +193,41 @@ export function AttachmentStrip(props: AttachmentStripProps) {
 
   return (
     <ul aria-label="Attachments" className="flex flex-wrap gap-2 px-5 pb-4">
-      {attachments.map((part) => (
-        <li key={part.path} className="flex items-end gap-0.5">
-          {props.thumbnail && THUMBNAILED.has(part.contentType.toLowerCase()) && (
-            <Thumbnail part={part} load={props.thumbnail} />
-          )}
-          <button
-            type="button"
-            title={part.filename}
-            className="flex h-8 items-center gap-2 rounded-md bg-banner px-2"
-            onClick={() => props.onOpen(part)}
-          >
-            <File size={16} className="text-secondary" />
-            <span className="max-w-[200px] truncate text-[12px]">
-              {part.filename === "" ? "Untitled" : part.filename}
-            </span>
-            <span className="text-[12px] text-secondary tabular-nums">{formatSize(part.size)}</span>
-          </button>
-          {props.onSave && (
+      {attachments.map((part) => {
+        const size = props.sizes?.[part.path];
+        return (
+          <li key={part.path} className="flex items-end gap-0.5">
+            {props.thumbnail && THUMBNAILED.has(part.contentType.toLowerCase()) && (
+              <Thumbnail part={part} load={props.thumbnail} />
+            )}
             <button
               type="button"
-              aria-label={`Save ${part.filename === "" ? "Untitled" : part.filename}`}
-              title="Save"
-              className="flex h-8 w-7 items-center justify-center rounded-md bg-banner text-secondary"
-              onClick={() => props.onSave?.(part)}
+              title={part.filename}
+              className="flex h-8 items-center gap-2 rounded-md bg-banner px-2"
+              onClick={() => props.onOpen(part)}
             >
-              <Download size={14} />
+              <File size={16} className="text-secondary" />
+              <span className="max-w-[200px] truncate text-[12px]">
+                {part.filename === "" ? "Untitled" : part.filename}
+              </span>
+              {size !== undefined && (
+                <span className="text-[12px] text-secondary tabular-nums">{formatSize(size)}</span>
+              )}
             </button>
-          )}
-        </li>
-      ))}
+            {props.onSave && (
+              <button
+                type="button"
+                aria-label={`Save ${part.filename === "" ? "Untitled" : part.filename}`}
+                title="Save"
+                className="flex h-8 w-7 items-center justify-center rounded-md bg-banner text-secondary"
+                onClick={() => props.onSave?.(part)}
+              >
+                <Download size={14} />
+              </button>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
