@@ -619,6 +619,38 @@ contacts and events writable through `people.create`, `update`, `delete`,
   organizer's copy through the server. maild mailing iTIP itself, for
   servers that do not schedule, is Later.
 
+### Kept copies
+
+A new item whose creation fails for good (refused, or the fifth try
+failed), or which the server took and then answers 404 for, is removed
+here. The same transaction first stores a copy in
+`kept_copies` ([ADR-0080](../adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md)),
+in `failed`, `refusedTask`, `giveWay` and `keep` (`internal/pimsync`): the
+account, the collection's name, the kind, title, date, last error and the
+item's source as it is here then, with the edits made while it waited. A
+Google task's source is a VTODO of its title, notes and due date. A
+series has the title and date of the series, not of a changed occurrence.
+An item the user deleted meanwhile has no copy, nor has an invitation the
+user declined in Outlook, which takes it off the calendar itself.
+
+- The copy is apart from `objects` and `pim_ops`: nothing sends, syncs or
+  edits it, and the queue and its requests are the same with it.
+- `kept.list` returns the copies without their sources, `kept.save` writes
+  one's source to a file, and `kept.dismiss` deletes one. An ID is never
+  used again. `kept.changed` (durable) follows a new copy and a dismissal.
+  The title, collection's name and error are stored as valid UTF-8 of
+  about 500 bytes at most, so that `kept.list` can always send them; the
+  source is stored whole.
+- A copy never keeps a change from finishing. When the transaction with
+  the copy fails (a full disk), it runs again without it (`finishing`) and
+  a warning is logged: the item is then removed without a copy, and a
+  creation the server took is not sent again.
+- A creation is also how an undone delete, a split series' second part and
+  a move to another calendar reach the server, so those leave copies too.
+- A contact whose undone delete is refused has no copy: that call leaves
+  the contact here and lists the address book again. The listing then
+  removes the contact when the server does not have it.
+
 ### Tasks
 
 - Google Tasks: lists, tasks with notes, a due date (Google keeps the date

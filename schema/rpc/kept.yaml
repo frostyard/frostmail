@@ -1,0 +1,51 @@
+domain: kept
+doc: >-
+  Copies of new events, contacts and tasks that maild could not confirm
+  were saved (docs/design/pim.md, Kept copies). maild never sends, syncs
+  or changes one; it stays until the user dismisses it
+  or its account is removed.
+enums:
+  - name: KeptKind
+    doc: What a kept copy is of.
+    values:
+      - {name: event}
+      - {name: contact}
+      - {name: task}
+types:
+  - name: KeptCopy
+    doc: One kept copy, without its source.
+    fields:
+      - {name: id, type: int, doc: "Never used again after a dismissal."}
+      - {name: accountId, type: int}
+      - {name: collection, type: string, doc: "The name of the calendar, address book or task list it was made in."}
+      - {name: kind, type: KeptKind}
+      - {name: title, type: string, doc: "The event's or task's title or the contact's name; may be empty."}
+      - {name: date, type: string, doc: "An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; else empty."}
+      - {name: reason, type: string, doc: "The error that ended the last try."}
+      - {name: keptAt, type: time}
+methods:
+  - name: list
+    doc: Every kept copy, oldest first.
+    result: "[]KeptCopy"
+  - name: save
+    doc: >-
+      Write a copy to path, replacing a file there: a contact as a vCard
+      (.vcf), an event or a task as iCalendar (.ics). A Google task's file
+      has its title, notes and due date. The copy stays. invalidParams for a
+      relative path.
+    params:
+      - {name: id, type: int}
+      - {name: path, type: string, doc: "An absolute path the user chose."}
+    errors: [notFound, invalidParams]
+    callers: [local]
+  - name: dismiss
+    doc: Delete one kept copy.
+    params:
+      - {name: id, type: int}
+    errors: [notFound]
+events:
+  - name: changed
+    doc: A copy was kept or dismissed.
+    durable: true
+    fields:
+      - {name: accountId, type: int}

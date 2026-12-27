@@ -471,11 +471,25 @@ async function enableServices(client: Client, id: number, services: ServiceKind[
   return error;
 }
 
-async function confirmRemove(email: string): Promise<boolean> {
-  const text = `Remove ${email}? Its mail is deleted from this computer, not from the server.`;
-  return isDesktop()
-    ? ask(text, { title: "Remove Account?", kind: "warning", okLabel: "Remove" })
-    : window.confirm(text);
+async function confirmRemove(client: Client, { id, email }: Account): Promise<boolean> {
+  // The account takes its kept copies with it (app/KeptCopies.tsx). maild can
+  // keep one while the question is open: then the answer was not about it,
+  // and the question comes again.
+  const copies = async () => (await client.kept.list()).filter((copy) => copy.accountId === id).map((copy) => copy.id);
+  let kept = await copies();
+  for (;;) {
+    let text = `Remove ${email}? Its mail is deleted from this computer, not from the server.`;
+    if (kept.length > 0) {
+      text += ` Its kept copies of items that may not be saved (${kept.length}) are deleted too. To keep them, choose Save as File in the main window first.`;
+    }
+    const yes = isDesktop()
+      ? await ask(text, { title: "Remove Account?", kind: "warning", okLabel: "Remove" })
+      : window.confirm(text);
+    if (!yes) return false;
+    const named = kept;
+    kept = await copies();
+    if (kept.every((copy) => named.includes(copy))) return true;
+  }
 }
 
 // Keyed by the selected ID so requests and field state cannot follow the
@@ -738,7 +752,7 @@ function AccountsPane() {
     const a = accounts.find((x) => x.id === id);
     if (!a) return;
     void run(async () => {
-      if (await confirmRemove(a.email)) await client.account.delete({ id });
+      if (await confirmRemove(client, a)) await client.account.delete({ id });
     });
   };
 

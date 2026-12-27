@@ -109,6 +109,12 @@ func (d *DB) GetCollection(ctx context.Context, id int64) (Collection, error) {
 	return readCollection(d.db.QueryRowContext(ctx, "SELECT "+collectionColumns+" FROM collections WHERE id = ?", id))
 }
 
+// GetCollection returns one collection as the transaction sees it, or
+// ErrNotFound.
+func (t *Tx) GetCollection(ctx context.Context, id int64) (Collection, error) {
+	return readCollection(t.QueryRowContext(ctx, "SELECT "+collectionColumns+" FROM collections WHERE id = ?", id))
+}
+
 // ReplaceCollections reconciles server metadata and removals, preserving settings
 // and sync state. It chooses a writable default and emits AccountChanged on change.
 func (t *Tx) ReplaceCollections(ctx context.Context, accountID int64, kind api.CollectionKind, list []RemoteCollection) ([]Collection, error) {

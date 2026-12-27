@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "Store server text that a list returns as valid UTF-8 of a bounded length. One text that the RPC cannot send fails the whole list and hides every other row.",
+  "evidence": "Review made kept.list fail with a CalDAV 403 clipped inside a character and with an oversized error. TestKeptListOutlivesABadText fails without the cleaning.",
+  "promoted_to": "internal/engine/kept_test.go"
+}

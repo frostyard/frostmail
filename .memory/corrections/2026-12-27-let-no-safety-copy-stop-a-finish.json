@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "An extra record stored while a change finishes must not make the finish fail, or the queue sends the change again. A savepoint is not enough: SQLite can roll the whole transaction back when the disk is full. Run the transaction again without the record, and log it.",
+  "evidence": "Review found that a copy that failed to store undid the finish of a creation the server took. TestAFailedCopyDoesNotStopTheFinish fails without the second run.",
+  "promoted_to": "internal/pimsync/kept_test.go"
+}

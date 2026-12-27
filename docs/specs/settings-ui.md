@@ -238,7 +238,12 @@ interface AccountListProps {
   - `aria-label="Add Account"` (`Plus`): calls `onAdd`; disabled while
     `selected` is `"new"`;
   - `aria-label="Remove Account"` (`Minus`): calls `onRemove(selected)`;
-    disabled unless an account is selected.
+    disabled unless an account is selected. The window asks first, and
+    for an account with kept copies
+    ([pim-ui.md](pim-ui.md#items-that-may-not-be-saved)) the question adds
+    `Its kept copies of items that may not be saved (<n>) are deleted too.
+    To keep them, choose Save as File in the main window first.` When maild
+    kept another copy while the question was open, it comes again.
 
 ### `ServerFields`
 

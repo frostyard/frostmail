@@ -58,6 +58,9 @@ lexically. Highlights:
   newest matching non-draft message represents a thread and its sort key
   sets the row's position. Each matching draft (by flag or Drafts mailbox)
   and unthreaded message keeps its own row.
+- `kept_copies`: new events, contacts and tasks that were not saved, until
+  the user dismisses them or removes the account ([pim.md](pim.md#kept-copies)); its IDs are
+  AUTOINCREMENT too.
 - `changes`: the durable event log; `seq` is AUTOINCREMENT, so it is never
   reused after `PruneChanges`.
 - `messages_unseen`: a partial index on `messages (id)` where `seen = 0 AND

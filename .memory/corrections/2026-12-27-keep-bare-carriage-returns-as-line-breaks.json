@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "Turn bare carriage returns into newlines before writing notes as iCalendar text, as EscapeText drops them and joins the lines.",
+  "evidence": "Review found 2 lines of a Google task joined in its exported file. TestKeptCopyKeepsLineBreaks fails without the change.",
+  "promoted_to": "internal/pimsync/kept_test.go"
+}

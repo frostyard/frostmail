@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail account removal",
+  "correction": "When a new table goes with its account, the question before the removal must name what is lost. Kept copies are the only copies of those items.",
+  "evidence": "Review found that removing an account deleted undismissed copies while the question named only mail. The settings window test checks the question with and without copies.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/SettingsWindow.test.tsx"
+}

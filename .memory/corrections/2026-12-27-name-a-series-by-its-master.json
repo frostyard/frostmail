@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "Take the title and date of a series from its master, the VEVENT without a RECURRENCE-ID. A source may write a changed occurrence first.",
+  "evidence": "Review found that a refused move of such a series kept the title and date of the changed occurrence. TestKeptCopyOfASeries fails when the first VEVENT is taken.",
+  "promoted_to": "internal/pimsync/kept_test.go"
+}

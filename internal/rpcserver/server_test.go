@@ -208,6 +208,7 @@ func TestSessionCallers(t *testing.T) {
 	for method, params := range map[string]any{
 		"draft.attach": map[string]any{"id": 1, "path": "/etc/passwd"},
 		"message.save": map[string]any{"id": 1, "path": "/tmp/x.eml"},
+		"kept.save":    map[string]any{"id": 1, "path": "/tmp/x.ics"},
 	} {
 		if err := c.Call(ctx, method, params, nil); !errors.Is(err, api.ErrMethodNotFound) {
 			t.Errorf("%s as a session = %v, want methodNotFound", method, err)

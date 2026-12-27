@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "A test that 2 writes share a transaction must make the second fail and find nothing of the first. Checking the result after success also passes with 2 transactions.",
+  "evidence": "Review moved the copy into its own transaction and every test passed. TestKeptCopyGoesWithTheRemoval fails the removal with a trigger in each of the 3 places, and fails with separate transactions.",
+  "promoted_to": "internal/pimsync/kept_test.go"
+}

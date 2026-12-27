@@ -1493,6 +1493,80 @@ function identityClient(t: Transport): IdentityClient {
   };
 }
 
+// ---- kept ----
+
+/** What a kept copy is of. */
+export type KeptKind = "event" | "contact" | "task";
+export const KeptKindValues: readonly KeptKind[] = ["event", "contact", "task"];
+
+/** One kept copy, without its source. */
+export interface KeptCopy {
+  /** Never used again after a dismissal. */
+  id: number;
+  accountId: number;
+  /** The name of the calendar, address book or task list it was made in. */
+  collection: string;
+  kind: KeptKind;
+  /** The event's or task's title or the contact's name; may be empty. */
+  title: string;
+  /**
+   * An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due
+   * date; else empty.
+   */
+  date: string;
+  /** The error that ended the last try. */
+  reason: string;
+  keptAt: string /* RFC 3339 */;
+}
+
+/** Params of kept.list. */
+export type KeptListParams = Record<string, never>;
+
+/** Params of kept.save. */
+export interface KeptSaveParams {
+  id: number;
+  /** An absolute path the user chose. */
+  path: string;
+}
+
+/** Params of kept.dismiss. */
+export interface KeptDismissParams {
+  id: number;
+}
+
+/** A copy was kept or dismissed. */
+export interface KeptChanged {
+  accountId: number;
+}
+
+/**
+ * Copies of new events, contacts and tasks that maild could not confirm were
+ * saved (docs/design/pim.md, Kept copies). maild never sends, syncs or
+ * changes one; it stays until the user dismisses it or its account is
+ * removed.
+ */
+export interface KeptClient {
+  /** Every kept copy, oldest first. */
+  list(params?: KeptListParams): Promise<KeptCopy[]>;
+  /**
+   * Write a copy to path, replacing a file there: a contact as a vCard
+   * (.vcf), an event or a task as iCalendar (.ics). A Google task's file has
+   * its title, notes and due date. The copy stays. invalidParams for a
+   * relative path.
+   */
+  save(params: KeptSaveParams): Promise<void>;
+  /** Delete one kept copy. */
+  dismiss(params: KeptDismissParams): Promise<void>;
+}
+
+function keptClient(t: Transport): KeptClient {
+  return {
+    list: (params = {}) => t.call<KeptCopy[]>("kept.list", params),
+    save: (params) => t.call<null>("kept.save", params).then(() => undefined),
+    dismiss: (params) => t.call<null>("kept.dismiss", params).then(() => undefined),
+  };
+}
+
 // ---- mailbox ----
 
 /** What a mailbox is for, from SPECIAL-USE attributes or name heuristics. */
@@ -3658,6 +3732,7 @@ export type Event =
   | { event: "calendar.reminders"; seq?: number; data: CalendarReminders }
   | { event: "calendar.refused"; seq?: number; data: CalendarRefused }
   | { event: "draft.changed"; seq?: number; data: DraftChanged }
+  | { event: "kept.changed"; seq?: number; data: KeptChanged }
   | { event: "mailbox.changed"; seq?: number; data: MailboxChanged }
   | { event: "message.refused"; seq?: number; data: MessageRefused }
   | { event: "message.announced"; seq?: number; data: MessageAnnounced }
@@ -3729,6 +3804,9 @@ export const METHODS = [
   "identity.update",
   "identity.create",
   "identity.delete",
+  "kept.list",
+  "kept.save",
+  "kept.dismiss",
   "mailbox.list",
   "mailbox.create",
   "mailbox.rename",
@@ -3826,6 +3904,7 @@ export class Client {
   readonly draft: DraftClient;
   readonly events: EventsClient;
   readonly identity: IdentityClient;
+  readonly kept: KeptClient;
   readonly mailbox: MailboxClient;
   readonly message: MessageClient;
   readonly oauth: OauthClient;
@@ -3851,6 +3930,7 @@ export class Client {
     this.draft = draftClient(transport);
     this.events = eventsClient(transport);
     this.identity = identityClient(transport);
+    this.kept = keptClient(transport);
     this.mailbox = mailboxClient(transport);
     this.message = messageClient(transport);
     this.oauth = oauthClient(transport);

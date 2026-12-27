@@ -17,6 +17,7 @@ import {
   type Event,
   type FlagChanges,
   type Flags,
+  type KeptCopy,
   type Mailbox,
   type MailboxRole,
   type Message,
@@ -76,6 +77,8 @@ export interface MockData {
   tasks?: MockTasksData;
   /** Named snippets; none means an empty list. */
   snippets?: Snippet[];
+  /** Kept copies of items that were not saved; none when absent. */
+  kept?: KeptCopy[];
 }
 
 /** MockOptions tune the mock. */
@@ -113,6 +116,8 @@ export class MockTransport implements Transport {
   private readonly calendar: MockCalendar;
   private readonly tasks: MockTasks;
   private readonly organize: MockOrganize;
+  /** The copies kept.list answers. */
+  kept: KeptCopy[];
   /** Lists unsubscribed from, by name. */
   private readonly unsubscribed = new Set<string>();
   private readonly remoteImagePolicies = new Map<string, RemoteImagePolicy>();
@@ -127,6 +132,7 @@ export class MockTransport implements Transport {
   ) {
     this.accounts = data.accounts;
     this.mailboxes = data.mailboxes;
+    this.kept = [...(data.kept ?? [])];
     for (const m of data.messages) this.messages.set(m.summary.id, m);
     this.compose = new MockCompose(
       this.accounts,
@@ -455,6 +461,18 @@ export class MockTransport implements Transport {
         const source = { headers, text: `${headers}\r\n\r\n${m.text}`, truncated: false };
         // Match the local content URL shape used by the reader.
         return p.content === true ? { ...source, contentPath: `m/mockmac/${m.summary.id}/message.eml` } : source;
+      }
+      case "kept.list":
+        return structuredClone(this.kept);
+      case "kept.save":
+      case "kept.dismiss": {
+        const copy = this.kept.find((c) => c.id === num(p.id));
+        if (!copy) throw new RPCError(ErrorCode.notFound, `kept copy ${String(p.id)} does not exist`);
+        if (method === "kept.dismiss") {
+          this.kept = this.kept.filter((c) => c !== copy);
+          this.emit({ event: "kept.changed", data: { accountId: copy.accountId } });
+        }
+        return null;
       }
       case "message.save":
         this.find(num(p.id));
