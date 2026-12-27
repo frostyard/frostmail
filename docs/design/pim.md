@@ -630,6 +630,10 @@ user declined in Outlook, which takes it off the calendar itself.
   The title, collection's name and error are stored as valid UTF-8 of
   about 500 bytes at most, so that `kept.list` can always send them; the
   source is stored whole.
+- A copy never keeps a change from finishing. When the transaction with
+  the copy fails (a full disk), it runs again without it (`finishing`) and
+  a warning is logged: the item is then removed without a copy, and a
+  creation the server took is not sent again.
 - A creation is also how an undone delete, a split series' second part and
   a move to another calendar reach the server, so those leave copies too.
 - A contact whose undone delete is refused has no copy: that call leaves

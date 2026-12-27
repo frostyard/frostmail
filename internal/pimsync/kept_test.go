@@ -3,6 +3,7 @@ package pimsync_test
 import (
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -419,5 +420,104 @@ func TestNoKeptCopyOfADeclinedInvitation(t *testing.T) {
 				t.Errorf("%d copies, want %d: %+v", len(list), tt.want, list)
 			}
 		})
+	}
+}
+
+// TestAFailedCopyDoesNotStopTheFinish: a copy that cannot be stored, or
+// that leaves no room for the rest, is logged, and the change finishes as
+// it does without copies. In "keep" the server took the item: it is not
+// sent a second time.
+func TestAFailedCopyDoesNotStopTheFinish(t *testing.T) {
+	refused := answer{reply: status(403)}
+	notThere := answer{reads: true, reply: status(404)}
+	long := ptr(strings.Repeat("A long description. ", 5000)) // needs pages of its own
+	event := func(b *bench) { b.createEvent(api.EventFields{Description: long}) }
+	dav := func(f func(*bench)) func(*davBench) { return func(b *davBench) { f(b.bench) } }
+	const noCopyKept = "no copy kept of an item that was not saved"
+	for _, tt := range []struct {
+		name string // the function that removes the item
+		open func(*testing.T) *bench
+		a    answer
+	}{
+		{"keep, Outlook", graphWrite("", "", event), notThere},
+		{"keep, CalDAV", davWrite(api.ServiceKindCalendar, davtest.Options{NoETagOnPut: true}, nil, dav(event)), notThere},
+		{"giveWay", davWrite(api.ServiceKindCalendar, davtest.Options{}, nil, dav(event)), refused},
+		{"failed", davWrite(api.ServiceKindContacts, davtest.Options{}, nil, func(b *davBench) {
+			must[*api.ContactWrite](b.t)(b.engine().People().Create(b.t.Context(),
+				&api.PeopleCreateParams{Fields: api.ContactFields{GivenName: ptr("Mine"), Note: long}}))
+		}), refused},
+		{"refusedTask", googleWrite(false, func(b *bench) {
+			must[*api.Task](b.t)(b.engine().Tasks().Create(b.t.Context(), &api.TasksCreateParams{Title: "Mine"}))
+			// The queue's row holds the notes too: long ones there would need
+			// the room without a copy as well.
+			b.exec(`UPDATE objects SET raw = CAST(json_set(CAST(raw AS TEXT), '$.notes', printf('%.*c', 95000, 'x')) AS BLOB)`)
+		}), refused},
+	} {
+		// finish replays the change, and again later, and describes what the
+		// replays left. The copy's own event and log line are not in it.
+		finish := func(t *testing.T, stop func(*bench)) (b *bench, left string) {
+			b = tt.open(t)
+			stop(b)
+			b.events, b.log.list = nil, nil
+			a := tt.a
+			b.wire.a = &a
+			for range 3 {
+				if err := b.m.Replay(t.Context(), b.acct); err != nil {
+					t.Fatal(err)
+				}
+				b.now = b.now.Add(2 * time.Hour)
+			}
+			if b.wire.writes != 1 {
+				t.Errorf("the item was sent %d times: %v", b.wire.writes, b.wire.sent)
+			}
+			var events, log []string
+			for _, ev := range b.events {
+				if ev.Event != "kept.changed" {
+					events = append(events, ev.Event)
+				}
+			}
+			for _, m := range b.log.list {
+				if m != noCopyKept {
+					log = append(log, m)
+				}
+			}
+			return b, strings.Join([]string{b.queue(), b.here(), strings.Join(events, " "), strings.Join(log, " ")}, "; ")
+		}
+		_, want := finish(t, func(*bench) {})
+		for _, stop := range []struct {
+			name string
+			do   func(*bench)
+		}{
+			{"the database is full", func(b *bench) {
+				// Room for the queue's row, as without copies, but not for the copy.
+				if err := b.db.Tx(b.t.Context(), func(tx *store.Tx) error {
+					var pages int
+					if err := tx.QueryRowContext(b.t.Context(), `PRAGMA page_count`).Scan(&pages); err != nil {
+						return err
+					}
+					_, err := tx.ExecContext(b.t.Context(), `PRAGMA max_page_count = `+strconv.Itoa(pages+4))
+					return err
+				}); err != nil {
+					b.t.Fatal(err)
+				}
+			}},
+			{"a later step fails", func(b *bench) {
+				b.exec(`CREATE TRIGGER stuck BEFORE DELETE ON objects WHEN EXISTS (SELECT 1 FROM kept_copies)
+					BEGIN SELECT RAISE(ABORT, 'no room'); END`)
+			}},
+		} {
+			t.Run(tt.name+", "+stop.name, func(t *testing.T) {
+				b, got := finish(t, stop.do)
+				if got != want {
+					t.Errorf("left %s\nwant %s", got, want)
+				}
+				if n := strings.Count(strings.Join(b.log.list, "\n"), noCopyKept); n != 1 {
+					t.Errorf("logged %q", b.log.list)
+				}
+				if list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context())); len(list) != 0 {
+					t.Errorf("copies = %d", len(list))
+				}
+			})
+		}
 	}
 }

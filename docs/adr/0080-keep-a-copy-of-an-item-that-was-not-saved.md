@@ -22,6 +22,8 @@ again on its own could make the item twice.
 - **An item the server took and does not have when it is read back** is
   kept the same way. An invitation the user declined in Outlook is not:
   Outlook takes it off the calendar itself.
+- **A copy that cannot be stored does not stop the change.** The
+  transaction runs again without it, and a warning is logged.
 - **The copy is outside sync.** It is not in `objects` or `pim_ops`.
   Nothing sends, syncs, lists or edits it, and the queue, its tries and
   its requests stay as they were.
@@ -44,6 +46,7 @@ again on its own could make the item twice.
   copies.
 - A contact whose undone delete is refused leaves no copy. The refusal
   does not remove it; the next listing of its address book does.
+- With no room on the disk for a copy, the item is removed without one.
 - Changes to and deletes of items the server has are not covered.
 
 ## Alternatives considered

@@ -29,14 +29,52 @@ func (p *pass) declined(obj store.Object) bool {
 	return err == nil && slices.ContainsFunc(events, func(e calendar.Event) bool { return e.RecurrenceID == "" && e.PartStat == "declined" })
 }
 
+// finishTx is a transaction that finishes a change, and can keep a copy.
+type finishTx struct {
+	*store.Tx
+	noCopy bool // keepCopy does nothing
+	copied bool // keepCopy stored a copy, or failed to
+}
+
+// finishing runs fn in a transaction. One with a copy that fails runs again
+// without it: a copy never keeps a change from finishing, or the queue
+// would send it again. A savepoint around the copy is not enough: SQLite
+// can roll the whole transaction back when the disk is full, and the copy
+// can take the room a later step or the commit needs.
+func (p *pass) finishing(ctx context.Context, op store.PIMOp, fn func(*finishTx) error) error {
+	copied := false
+	run := func(noCopy bool) error {
+		return p.m.db.Tx(ctx, func(tx *store.Tx) error {
+			f := &finishTx{Tx: tx, noCopy: noCopy}
+			err := fn(f)
+			copied = f.copied
+			return err
+		})
+	}
+	err := run(false)
+	if err == nil || !copied {
+		return err
+	}
+	if again := run(true); again != nil {
+		return again
+	}
+	p.m.log.Warn("no copy kept of an item that was not saved", "account", p.acct.ID, "href", op.Href, "err", err)
+	return nil
+}
+
 // keepCopy stores a copy of the new object op could not create, for the
 // user, before the object is removed here (ADR-0080). An object that is
-// gone already, deleted by the user, has none.
-func (p *pass) keepCopy(ctx context.Context, tx *store.Tx, op store.PIMOp, why error) error {
+// gone already, deleted by the user, has none. An error ends the
+// transaction, which finishing runs again without the copy.
+func (p *pass) keepCopy(ctx context.Context, tx *finishTx, op store.PIMOp, why error) error {
+	if tx.noCopy {
+		return nil
+	}
 	obj, err := tx.ObjectByHref(ctx, op.CollectionID, op.Href)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
+	tx.copied = true
 	if err != nil {
 		return err
 	}
