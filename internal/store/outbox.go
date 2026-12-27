@@ -202,6 +202,11 @@ func (t *Tx) CancelOutbox(ctx context.Context, id int64) (OutboxItem, error) {
 	if o.State != "queued" || o.LastError == OutboxDeliveryUnknown {
 		return OutboxItem{}, fmt.Errorf("cancel outbox %d: %w", id, ErrConflict)
 	}
+	if o.DraftID == 0 {
+		if _, err := t.ExecContext(ctx, `UPDATE invitation_replies SET undone = 1 WHERE outbox_id = ?`, id); err != nil {
+			return OutboxItem{}, fmt.Errorf("undo invitation reply %d: %w", id, err)
+		}
+	}
 	if _, err := t.ExecContext(ctx, `DELETE FROM outbox WHERE id = ? AND state = 'queued'`, id); err != nil {
 		return OutboxItem{}, fmt.Errorf("cancel outbox %d: %w", id, err)
 	}

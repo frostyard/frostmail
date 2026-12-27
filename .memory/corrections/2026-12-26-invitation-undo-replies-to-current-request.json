@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "After Undo Send, build a renewed answer from the invitation being answered, not a stale calendar copy. Do not rewrite the calendar merely to resend the mail.",
+  "evidence": "The moved-invitation test undoes Accept, accepts the newer mail, and checks the reply sequence and start time. It reproduced the old version being mailed and now checks that the calendar copy is not rewritten.",
+  "promoted_to": "docs/design/pim.md"
+}

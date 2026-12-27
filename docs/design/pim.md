@@ -385,8 +385,9 @@ query flagged messages alongside tasks, and completing one clears the flag.
     gets the user's `PARTSTAT` set and the `RSVP` parameter removed on their
     `ATTENDEE` lines, and its `put` queued on the ETag the copy has then,
     unless one is waiting. A message older than the copy (`SEQUENCE`) is
-    refused. An answer the copy already has, without a `comment`, writes
-    and sends nothing.
+    refused. An answer the copy already has, without a `comment`, changes
+    nothing in the calendar and sends nothing unless Undo Send cancelled
+    the reply for that answer.
   - **Only the message:** an accepted or tentative invitation goes into the
     account's default calendar (the invitation without `METHOD`, a `put`
     that creates it); a declined one is not stored. A default the user did
@@ -407,8 +408,14 @@ query flagged messages alongside tasks, and completing one clears the flag.
     it writes gets `SCHEDULE-AGENT=CLIENT` on `ORGANIZER` so the server
     sends no second one. Without a stored copy, a decline, or an
     answer no writable calendar can take, is always mailed. The `REPLY`
-    carries no `SCHEDULE-*` parameters. Undo cancels the mail; a stored copy
-    keeps the answer, so the same answer again, without a `comment`, sends nothing.
+    carries no `SCHEDULE-*` parameters. Undo cancels the mail, not the
+    calendar answer. Giving that answer again queues a fresh reply if its
+    mail was undone. It replies to the invitation being answered, or to the
+    stored event when answering from the calendar. A different mailed answer
+    removes older conflicting replies waiting to send or retry, including
+    unconfirmed ones, for the same account, meeting, occurrence, organizer
+    and attendee. A submission already in progress can finish, but if its
+    result would put it back in the Outbox, it is removed instead.
   - One occurrence of a series is answered only when the series has a
     VEVENT for it (an override); otherwise `invalidParams`.
   - Read-only accounts and calendars, cancellations and replies are
@@ -419,7 +426,9 @@ query flagged messages alongside tasks, and completing one clears the flag.
   - A message about a move or a cancellation changes no stored copy.
   - While the copy still has the old version, a different answer to the new
     one patches that copy, whose time stays, and a reply maild mails is to
-    the old version. The same answer sends nothing, as above.
+    the old version. The same answer sends nothing unless the earlier reply
+    was undone. In that case it replies to the new invitation without moving
+    the stored copy.
   - An occurrence the stored series has no `VEVENT` for is stored as a second
     object with the same `UID` when it is accepted or answered Maybe.
   - The sender check does not affect the card or the answer.
@@ -741,8 +750,7 @@ Answers:
   the room: the user's answer is not lost.
 - **A5** Undo Send on a reply: the user's answer is not cleared silently, the
   card does not claim the organizer was told, and the same answer again is
-  sent. Today, without a note, it is sent only if no stored copy holds the
-  answer.
+  sent.
 - **A6** The reply fails, or the server refuses the `put`: as A5, unless the
   organizer was already told; then the same answer is not sent again.
 - **A7** A meeting moved, the server's copy has the new time but still says

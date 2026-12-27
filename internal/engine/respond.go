@@ -39,6 +39,7 @@ type response struct {
 	main      calendar.Event
 	attendee  string // the user's address as the event names it
 	organizer calendar.Attendee
+	request   *itip.Message // the invitation being answered when a stored copy also exists
 }
 
 // respondAttempts is how many times Respond answers an invitation whose
@@ -87,16 +88,19 @@ func (c calendarService) respondOnce(ctx context.Context, p *api.CalendarRespond
 	if r.organizer.Email == "" || slices.Contains(r.emails, r.organizer.Email) {
 		return nil, api.Conflict("the user organizes this event")
 	}
-	if r.stored != nil && r.comment == "" && r.stored.PartStat == r.answer {
-		// The copy has this answer already (a second click, or a repeated
-		// Accept): nothing to write or tell the organizer.
-		return c.answeredStored(ctx, r)
-	}
 	dav := providers.ForKind(r.acct.Kind).DAV
 	var id int64
 	var mail bool
 	if r.stored != nil {
 		mail = !dav.Schedules || itip.ClientScheduled(r.src)
+		if r.comment == "" && r.stored.PartStat == r.answer {
+			if mail {
+				if err := c.resendUndoneReply(ctx, &r); err != nil {
+					return nil, err
+				}
+			}
+			return c.answeredStored(ctx, r)
+		}
 		id, err = c.answerStored(ctx, &r, mail)
 	} else {
 		mail = !dav.Schedules || !dav.SchedulesCopies
@@ -242,6 +246,7 @@ func (c calendarService) byMessage(ctx context.Context, r *response, id int64) e
 		if err != nil {
 			return err
 		}
+		r.request = msg
 		return c.useStored(ctx, r, full)
 	}
 	r.main, r.src = main, msg.Source
@@ -272,15 +277,9 @@ func (c calendarService) answerStored(ctx context.Context, r *response, mail boo
 		write = c.DB.TxDurable
 	}
 	err = write(ctx, func(tx *store.Tx) error {
-		current, err := tx.GetObject(ctx, r.obj.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return errStale
-		}
+		current, err := r.currentObject(ctx, tx)
 		if err != nil {
 			return err
-		}
-		if !bytes.Equal(current.Raw, r.src) {
-			return errStale
 		}
 		// The patch was made from r.src, which is current.Raw, and the
 		// object keeps the ETag and href a pass wrote.
@@ -289,12 +288,72 @@ func (c calendarService) answerStored(ctx context.Context, r *response, mail boo
 		if err := c.storeAnswer(ctx, tx, r, obj); err != nil {
 			return err
 		}
-		return queueReply(ctx, tx, reply)
+		return queueReply(ctx, tx, r, reply)
 	})
 	if errors.Is(err, errStale) {
 		c.dropReply(reply)
 	}
 	return r.stored.ID, err
+}
+
+// currentObject checks that the response still refers to the same source.
+func (r *response) currentObject(ctx context.Context, tx *store.Tx) (store.Object, error) {
+	obj, err := tx.GetObject(ctx, r.obj.ID)
+	if errors.Is(err, store.ErrNotFound) || err == nil && !bytes.Equal(obj.Raw, r.src) {
+		return store.Object{}, errStale
+	}
+	return obj, err
+}
+
+// resendUndoneReply requeues the mail without rewriting the calendar copy.
+// Check and consume the undo in one transaction, even for concurrent clicks.
+func (c calendarService) resendUndoneReply(ctx context.Context, r *response) error {
+	var reply *reply
+	err := c.DB.TxDurable(ctx, func(tx *store.Tx) error {
+		undone, err := tx.InvitationReplyUndone(ctx, r.replyKey(), r.answer)
+		if err != nil || !undone {
+			return err
+		}
+		if _, err := r.currentObject(ctx, tx); err != nil {
+			return err
+		}
+		to, err := r.undoneReplySource()
+		if err != nil {
+			return err
+		}
+		reply, err = c.replyMail(ctx, &to, to.src, true)
+		if err != nil {
+			return err
+		}
+		return queueReply(ctx, tx, &to, reply)
+	})
+	if err == nil && reply != nil && c.Sync != nil {
+		c.Sync.OutboxChanged(r.acct.ID)
+	}
+	return err
+}
+
+// undoneReplySource replies to the invitation the user answered, which can
+// be newer than the calendar copy. It never uses mail from another organizer
+// or a different occurrence as the basis of a resend to the old target.
+func (r *response) undoneReplySource() (response, error) {
+	to := *r
+	if r.request == nil {
+		return to, nil
+	}
+	event := r.request.Main()
+	if r.key != "" {
+		i := slices.IndexFunc(r.request.Events, func(e calendar.Event) bool { return e.RecurrenceID == r.key })
+		if i < 0 {
+			return to, answerError(itip.ErrNoOccurrence)
+		}
+		event = r.request.Events[i]
+	}
+	if event.UID != r.main.UID || event.Organizer == nil || event.Organizer.Email != r.organizer.Email {
+		return to, api.Conflict("the invitation does not match the calendar copy's meeting and organizer")
+	}
+	to.main, to.src, to.organizer = event, r.request.Source, *event.Organizer
+	return to, nil
 }
 
 // dropReply removes a built reply's blob when its answer is not stored.
@@ -353,7 +412,7 @@ func (c calendarService) answerMessage(ctx context.Context, r *response, mail *b
 				return err
 			}
 		}
-		return queueReply(ctx, tx, reply)
+		return queueReply(ctx, tx, r, reply)
 	})
 	if err != nil || !keep {
 		return 0, err
@@ -487,13 +546,27 @@ func (c calendarService) replyMail(ctx context.Context, r *response, src []byte,
 		To: []store.Address{{Name: to.Name, Addr: to.Addr}}}}, nil
 }
 
-func queueReply(ctx context.Context, tx *store.Tx, r *reply) error {
-	if r == nil {
+func (r *response) replyKey() store.InvitationReplyKey {
+	return store.InvitationReplyKey{AccountID: r.acct.ID, UID: r.main.UID,
+		RecurrenceID: cmpOr(r.key, r.main.RecurrenceID), Organizer: r.organizer.Email, Attendee: r.attendee}
+}
+
+func queueReply(ctx context.Context, tx *store.Tx, r *response, reply *reply) error {
+	if reply == nil {
 		return nil
 	}
-	item, err := tx.QueueOutbox(ctx, r.item)
+	item, err := tx.QueueOutbox(ctx, reply.item)
 	if err != nil {
 		return err
+	}
+	retired, err := tx.RecordInvitationReply(ctx, r.replyKey(), r.answer, item.ID)
+	if err != nil {
+		return err
+	}
+	for _, old := range retired {
+		if err := tx.Emit(ctx, api.OutboxChanged{ID: old.ID, AccountID: old.AccountID, State: api.OutboxState(old.State), Deleted: true}); err != nil {
+			return err
+		}
 	}
 	return tx.Emit(ctx, api.OutboxChanged{ID: item.ID, AccountID: item.AccountID, State: api.OutboxStateQueued})
 }

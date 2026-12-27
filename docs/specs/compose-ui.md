@@ -211,9 +211,10 @@ alone.
   "Saving to Sent…"; failed "Not sent: " and the error, in `--flag-1`. A
   failed row with `deliveryUnknown` instead warns that the message may
   have been sent, and to check Sent before retrying. Its actions are Retry
-  send and Dismiss warning, even without a draft. Dismissing leaves any
-  draft intact and does not mark the message sent. A queued retry of an
-  unconfirmed submission says it is waiting to check Sent before retrying
+  send and Dismiss warning, even without a draft. A superseded invitation
+  reply is removed from the Outbox instead of offering a Retry. Dismissing
+  leaves any draft intact and does not mark the message sent. A queued retry
+  of an unconfirmed submission says it is waiting to check Sent before retrying
   and offers Dismiss warning instead of Cancel sending. Ordinary failed
   rows offer Retry. Rows with a draft offer Edit when failed or waiting
   for an ordinary queued send. An ordinary queued message without a draft

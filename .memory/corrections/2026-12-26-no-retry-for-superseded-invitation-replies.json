@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-26",
+  "scope": "frostmail",
+  "correction": "Retire conflicting invitation replies from the Outbox instead of offering Retry on a reply that cannot be sent. Removing an unconfirmed reply does not assert it was unsent.",
+  "evidence": "SMTP tests lose the DATA acknowledgement both before and after a superseding Decline. The old failed row used to remain; now both cases check that the row and Retry are gone without another Accept reaching SMTP.",
+  "promoted_to": "docs/design/send.md and schema/rpc/outbox.yaml"
+}

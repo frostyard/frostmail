@@ -2072,7 +2072,7 @@ Errors: `notFound`, `conflict`.
 
 ### `outbox.retry`
 
-Queue a failed message again, now. For an unconfirmed submission, check Sent again before sending.
+Queue a failed message again, now. For an unconfirmed submission, check Sent again before sending. Superseded invitation replies leave the outbox and cannot be retried.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -2113,7 +2113,7 @@ An outbox message changed state.
 | `id` | `int` |  |
 | `accountId` | `int` |  |
 | `state` | `OutboxState` |  |
-| `deleted` | `bool` | The row was removed, not marked sent: cancelled, dismissed, or replaced by a new send of its draft. |
+| `deleted` | `bool` | The row was removed, not marked sent: cancelled, dismissed, superseded by a different invitation answer, or replaced by a new send of its draft. |
 
 ### Type `OutboxItem`
 

@@ -3933,7 +3933,8 @@ type OutboxService interface {
 	// message maild wrote itself, such as an invitation's answer.
 	Cancel(ctx context.Context, p *OutboxCancelParams) (*Draft, error)
 	// Retry implements outbox.retry. Queue a failed message again, now. For an
-	// unconfirmed submission, check Sent again before sending.
+	// unconfirmed submission, check Sent again before sending. Superseded
+	// invitation replies leave the outbox and cannot be retried.
 	Retry(ctx context.Context, p *OutboxRetryParams) error
 	// Dismiss implements outbox.dismiss. Remove an unconfirmed submission, failed
 	// or waiting to retry, without sending or claiming delivery. Keep its draft,
@@ -4034,8 +4035,8 @@ type OutboxChanged struct {
 	ID        int64       `json:"id"`
 	AccountID int64       `json:"accountId"`
 	State     OutboxState `json:"state"`
-	// The row was removed, not marked sent: cancelled, dismissed, or replaced by
-	// a new send of its draft.
+	// The row was removed, not marked sent: cancelled, dismissed, superseded by a
+	// different invitation answer, or replaced by a new send of its draft.
 	Deleted bool `json:"deleted"`
 }
 

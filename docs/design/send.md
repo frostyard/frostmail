@@ -188,7 +188,9 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   queues a `failed` row again, now, with the same message and envelope. `outbox.dismiss` removes an
   unconfirmed failed row (or one still queued to retry) without submitting
   mail, filing a Sent copy or deleting its draft. It works whether or not
-  there is a draft.
+  there is a draft. A superseded [invitation reply](pim.md#invitations)
+  waiting to send or retry is removed from the Outbox, even when unconfirmed.
+  Removing it does not establish whether its earlier submission went out.
 - **Sender** (one goroutine per account beside its IMAP actor, so mail goes
   out while IMAP is down): wakes when a row is queued and when the next
   falls due; claims due rows oldest first (`queued` → `sending`, compare and

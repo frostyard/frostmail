@@ -209,11 +209,11 @@ func (a *actor) sendOne(ctx context.Context, id int64) error {
 	default:
 		a.record(activity.SendFailed(a.acct.ID, sendErr, true))
 		next := time.Now().Add(retryDelay(sendErr, it.Attempts+1, a.m.cfg.SendRetry))
-		return a.m.db.Tx(wctx, func(tx *store.Tx) error {
+		return a.m.db.TxDurable(wctx, func(tx *store.Tx) error {
 			if err := tx.RetryOutboxLater(wctx, it.ID, next, sendErr.Error()); err != nil {
 				return err
 			}
-			return emitOutbox(wctx, tx, it, api.OutboxStateQueued)
+			return emitSendFailure(wctx, tx, it, api.OutboxStateQueued)
 		})
 	}
 }
@@ -439,8 +439,27 @@ func (a *actor) failSend(ctx context.Context, it store.OutboxItem, reason string
 		if err := tx.FailOutbox(ctx, it.ID, reason); err != nil {
 			return err
 		}
-		return emitOutbox(ctx, tx, it, api.OutboxStateFailed)
+		return emitSendFailure(ctx, tx, it, api.OutboxStateFailed)
 	})
+}
+
+// emitSendFailure retires a superseded reply whose submission was still in
+// flight when the new answer was queued. This does not claim that an
+// unconfirmed submission never went out.
+func emitSendFailure(ctx context.Context, tx *store.Tx, it store.OutboxItem, state api.OutboxState) error {
+	if it.DraftID == 0 {
+		stale, err := tx.InvitationReplySuperseded(ctx, it.ID)
+		if err != nil {
+			return err
+		}
+		if stale {
+			if err := tx.DeleteOutbox(ctx, it.ID); err != nil {
+				return err
+			}
+			return tx.Emit(ctx, api.OutboxChanged{ID: it.ID, AccountID: it.AccountID, State: api.OutboxStateSending, Deleted: true})
+		}
+	}
+	return emitOutbox(ctx, tx, it, state)
 }
 
 // findInSent uses a bounded, read-only IMAP session. This checks the server

@@ -2275,8 +2275,8 @@ export interface OutboxChanged {
   accountId: number;
   state: OutboxState;
   /**
-   * The row was removed, not marked sent: cancelled, dismissed, or replaced
-   * by a new send of its draft.
+   * The row was removed, not marked sent: cancelled, dismissed, superseded by
+   * a different invitation answer, or replaced by a new send of its draft.
    */
   deleted: boolean;
 }
@@ -2293,7 +2293,8 @@ export interface OutboxClient {
   cancel(params: OutboxCancelParams): Promise<Draft>;
   /**
    * Queue a failed message again, now. For an unconfirmed submission, check
-   * Sent again before sending.
+   * Sent again before sending. Superseded invitation replies leave the outbox
+   * and cannot be retried.
    */
   retry(params: OutboxRetryParams): Promise<void>;
   /**
