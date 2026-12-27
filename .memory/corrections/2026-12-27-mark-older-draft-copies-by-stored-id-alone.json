@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "older draft copies in Drafts",
+  "correction": "A notice about many drafts carries the IDs of stored messages, never the drafts: their inline images can pass the RPC message limit, and then no draft is marked. maild decides which stored message is older, so one without a Message-ID header is found too, until its first save. Any other keeps the notice until it is replaced, not until the server accepts the new one.",
+  "evidence": "TestOlderDraftCopiesOfLargeDrafts, TestOlderCopiesFromAnotherClient and TestOlderDraftCopies in Go; OlderDraftCopies.test.tsx covers an edit from before the app started and a mark kept through unrelated changes.",
+  "promoted_to": "internal/store/drafts.go"
+}

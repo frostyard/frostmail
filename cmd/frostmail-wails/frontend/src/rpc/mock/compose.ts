@@ -7,7 +7,6 @@ import {
   type Draft,
   type DraftContent,
   type DraftKind,
-  type EditedDraft,
   ErrorCode,
   type Event,
   type Identity,
@@ -27,7 +26,6 @@ export interface MockSource {
   subject: string;
   html: string;
   text: string;
-  draftMessageId?: string | undefined;
 }
 
 type Params = Record<string, unknown>;
@@ -122,14 +120,12 @@ export class MockCompose {
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
           .map((d) => structuredClone(d));
       }
-      case "draft.edited":
-        // As maild: the copy lacks the edits until another one replaces it.
-        return [...this.edited].flatMap((id): EditedDraft[] => {
-          const draft = this.drafts.get(id);
-          const copy = this.source(this.opened.get(id) ?? -1);
-          if (!draft || (this.opened.has(id) && !copy)) return [];
-          return [{ draftMessageId: copy?.draftMessageId ?? `draft-${id}@mock.test`, draft: structuredClone(draft) }];
-        });
+      case "draft.olderCopies":
+        // As maild: the copy an edited draft was opened from, while it is stored.
+        return [...this.edited]
+          .filter((id) => this.drafts.has(id))
+          .map((id) => this.opened.get(id))
+          .filter((copy) => copy !== undefined && this.source(copy) !== undefined);
       case "draft.update": {
         const d = this.draft(num(p.id));
         d.content = structuredClone(p.content as DraftContent);

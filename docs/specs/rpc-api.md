@@ -1136,13 +1136,13 @@ The drafts no stored message holds yet (none of the account's has their Message-
 
 Result: `[]Draft`.
 
-### `draft.edited`
+### `draft.olderCopies`
 
-The drafts whose server copy is missing or older than their content (offline, with sync off, within the quiet period, or refused by the server), so a client can tell that a stored copy is not the newest version. It only reads; docs/design/send.md, Drafts.
+The IDs of the stored draft copies that maild holds a newer version of (edited offline, with sync off, within the quiet period, or refused by the server), until the newer copy is stored in their place. A draft with no stored copy has none to list: draft.unsaved lists it. It only reads; docs/design/send.md, Drafts.
 
 No params.
 
-Result: `[]EditedDraft`.
+Result: `[]int`.
 
 ### `draft.update`
 
@@ -1283,15 +1283,6 @@ A message being written.
 | `sourceId` | `int` (optional) | The message this draft replies to or forwards. |
 | `kind` | `DraftKind` |  |
 | `updatedAt` | `time` |  |
-
-### Type `EditedDraft`
-
-A draft with changes its server copy does not hold (draft.edited).
-
-| Field | Type | Meaning |
-| --- | --- | --- |
-| `draftMessageId` | `string` | The Message-ID of its server copies: MessageSummary's draftMessageId, within the draft's account. |
-| `draft` | `Draft` |  |
 
 ### Enum `DraftKind`
 

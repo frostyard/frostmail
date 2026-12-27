@@ -4,11 +4,11 @@ import { useState } from "react";
 export function ConversationDraft({
   blockedReason,
   onResume,
-  newer,
+  older,
 }: {
   blockedReason: string;
-  /** This computer holds a newer version than the copy the reader shows. */
-  newer: boolean;
+  /** The reader shows an older copy of the draft: maild holds a newer version. */
+  older: boolean;
   onResume: (() => Promise<boolean>) | undefined;
 }) {
   const [opening, setOpening] = useState(false);
@@ -42,9 +42,9 @@ export function ConversationDraft({
           </button>
         )}
       </div>
-      {newer && (
+      {older && (
         <p role="status" className="mt-1 text-reader-meta text-secondary">
-          This is an older copy. A newer version of this draft is on this computer, not yet saved to the server.
+          This is an older copy. A newer version of this draft is on this computer.
         </p>
       )}
       {error && (

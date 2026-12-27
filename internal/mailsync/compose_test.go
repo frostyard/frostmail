@@ -11,6 +11,7 @@ import (
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
+	"github.com/frostyard/frostmail/internal/store"
 )
 
 const plansMessage = "From: Bob <bob@x.test>\r\n" +
@@ -346,6 +347,69 @@ func TestDraftRequestsAreChecked(t *testing.T) {
 	}
 	if n := len(h.smtp.Messages()); n != 0 {
 		t.Errorf("SMTP server got %d messages", n)
+	}
+}
+
+// TestOlderCopiesFromAnotherClient: a copy another client stored is marked
+// from the edit on. One without a Message-ID is found by the place it was
+// opened from, so only until the first save. One with it stays marked beside
+// the saved copy, which the date maild gave that copy tells apart.
+func TestOlderCopiesFromAnotherClient(t *testing.T) {
+	for _, tc := range []struct{ name, header string }{
+		{"with a Message-ID", "Message-ID: <elsewhere@x.test>\r\n"},
+		{"without a Message-ID", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newSendHarness(t, 0)
+			ctx := t.Context()
+			raw := func(subject, header string) string {
+				return "From: Ann <ann@x.test>\r\nTo: bob@x.test\r\nDate: Wed, 07 Oct 2026 09:30:00 +0000\r\n" +
+					"Subject: " + subject + "\r\n" + header + "Content-Type: text/plain\r\n\r\nHalf done\r\n"
+			}
+			id := h.deliver("Drafts", raw("Edited here", tc.header), "Edited here", imap.FlagDraft)
+			h.deliver("Drafts", raw("Left alone", ""), "Left alone", imap.FlagDraft)
+			older := func() []int64 {
+				t.Helper()
+				ids, err := h.c.Draft().OlderCopies(ctx, &api.DraftOlderCopiesParams{})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return ids
+			}
+			readOnly := func(on bool) {
+				t.Helper()
+				if _, err := h.c.Account().Update(ctx, &api.AccountUpdateParams{ID: h.acct, ReadOnly: ptr(on)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			d, err := h.c.Draft().Open(ctx, &api.DraftOpenParams{MessageID: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := older(); len(got) != 0 {
+				t.Fatalf("older copies of a draft only opened = %v", got)
+			}
+			readOnly(true) // the edit stays on this computer, as offline
+			d.Content.HTML = "<p>All done</p>"
+			if _, err := h.c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: d.Content}); err != nil {
+				t.Fatal(err)
+			}
+			if got := older(); !slices.Equal(got, []int64{id}) {
+				t.Fatalf("older copies after the edit = %v, want [%d]", got, id)
+			}
+			readOnly(false)
+			waitUntil(t, 10*time.Second, "the saved copy in the store", func() bool {
+				ids, err := h.srv.DB.ViewIDs(ctx, store.ViewFilter{Role: "drafts"})
+				return err == nil && len(ids) == 3
+			})
+			want := []int64{id}
+			if tc.header == "" {
+				want = []int64{} // the save replaced the place that found it
+			}
+			if got := older(); !slices.Equal(got, want) {
+				t.Fatalf("older copies beside the saved one = %v, want %v", got, want)
+			}
+		})
 	}
 }
 

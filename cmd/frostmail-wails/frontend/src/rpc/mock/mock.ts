@@ -143,7 +143,6 @@ export class MockTransport implements Transport {
           subject: s.subject,
           html: m.html,
           text: m.text,
-          draftMessageId: s.draftMessageId,
         };
       },
       () => [...this.messages.values()].flatMap((m) => [m.summary.from, ...m.to, ...m.cc]),

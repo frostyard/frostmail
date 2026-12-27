@@ -56,7 +56,6 @@ import { DRAFT_OUTBOX_HELP, openDraftMessage } from "./compose";
 import { messageTarget, runMailAction } from "./mailActions";
 import { saveMessage } from "./saveMessage";
 import { useCalendarFrame } from "./useCalendar";
-import { type EditedDrafts, editOf, useEditedDrafts } from "./useEditedDrafts";
 import { useTextScale } from "./useTextScale";
 
 /** MAX_CONVERSATION is how many messages the reader shows before "Show earlier". */
@@ -92,7 +91,6 @@ export function openLink(url: string): void {
 /** ReaderContainer shows the selection in the reader pane. */
 export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer(_props, ref) {
   const { selected, draftReader, setFocus } = useUI();
-  const edited = useEditedDrafts(useClient());
   const module = useUI((state) => state.module);
   const [contact, setContact] = useState<{ address: Address; at: { x: number; y: number } } | null>(null);
   const openContact = useCallback((address: Address, at: { x: number; y: number }) => setContact({ address, at }), []);
@@ -165,7 +163,6 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
             id={readerId}
             readerKey={readerKey}
             hidden={id === undefined}
-            edited={edited}
             onAddress={openContact}
             moreRequest={moreRequest}
           />
@@ -193,14 +190,12 @@ function Conversation({
   id,
   readerKey,
   hidden,
-  edited,
   onAddress,
   moreRequest,
 }: {
   id: number;
   readerKey: number;
   hidden: boolean;
-  edited: EditedDrafts;
   onAddress: MessageHeaderProps["onAddress"];
   moreRequest: MoreRequest | null;
 }) {
@@ -226,6 +221,7 @@ function Conversation({
       .map((mb) => mb.id)
       .join(","),
   );
+  const olderDrafts = useMail((s) => s.olderDrafts);
   const [items, setItems] = useState<{ selectedId: number; mail: MessageSummary[]; drafts: MessageSummary[] } | null>(
     null,
   );
@@ -393,7 +389,7 @@ function Conversation({
           <ConversationDraft
             onResume={s.editableDraft === true ? () => openDraftMessage(client, s.id) : undefined}
             blockedReason={DRAFT_OUTBOX_HELP}
-            newer={editOf(edited, s) !== undefined}
+            older={olderDrafts.has(s.id)}
           />
         )}
         {open ? (
