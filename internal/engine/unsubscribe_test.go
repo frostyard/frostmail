@@ -162,13 +162,31 @@ func TestUnsubscribe(t *testing.T) {
 	}
 }
 
-// TestRedirect: a redirect sends the message as it is, with Resent-*
-// fields above it, to the new recipients only.
+// TestRedirect: a redirect preserves the source except for Bcc, with
+// Resent-* fields above it and only the new recipients in the envelope.
 func TestRedirect(t *testing.T) {
+	for _, tc := range []struct {
+		name, eol, bcc string
+	}{
+		{"crlf", "\r\n", "bCc: hidden@x.test,\n\tother-hidden@x.test\nBcc: another-hidden@x.test\n"},
+		{"lf-folded-bcc", "\n", "BcC: hidden@x.test,\n other-hidden@x.test\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testRedirect(t, tc.eol, tc.bcc)
+		})
+	}
+}
+
+func testRedirect(t *testing.T, eol, bcc string) {
+	t.Helper()
 	e := newListEnv(t, &fakePoster{})
 	ctx := t.Context()
-	raw := "From: Ann <ann@x.test>\r\nTo: lists@mailtest.test\r\nSubject: Plans\r\nMessage-ID: <p@x.test>\r\n\r\nPlans.\r\n"
-	id := e.message(store.MessageHeader{Subject: "Plans", From: store.Address{Name: "Ann", Addr: "ann@x.test"}}, raw)
+	lines := func(s string) string { return strings.ReplaceAll(s, "\n", eol) }
+	original := lines("From: Ann <ann@x.test>\nTo: original@x.test\nCc: copy@x.test\n")
+	restOfMessage := lines("Subject: Plans\nMessage-ID: <p@x.test>\n\nPlans.\nBcc: this is body text\n")
+	raw := original + lines(bcc) + restOfMessage
+	id := e.message(store.MessageHeader{Subject: "Plans", From: store.Address{Name: "Ann", Addr: "ann@x.test"},
+		To: []store.Address{{Addr: "original@x.test"}}, Cc: []store.Address{{Addr: "copy@x.test"}}}, raw)
 	item, err := e.c.Message().Redirect(ctx, &api.MessageRedirectParams{ID: id, To: []api.Address{{Name: "Bob", Address: "bob@x.test"}}})
 	if err != nil || item.Subject != "Plans" || item.State != api.OutboxStateQueued || len(item.To) != 1 || item.To[0].Address != "bob@x.test" {
 		t.Fatalf("redirect = %+v, %v", item, err)
@@ -181,16 +199,19 @@ func TestRedirect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sent, _ := io.ReadAll(rc)
+	sent, err := io.ReadAll(rc)
 	rc.Close()
-	head, rest, _ := bytes.Cut(sent, []byte("From: Ann"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, rest, ok := bytes.Cut(sent, []byte("\r\n"+original))
+	if !ok || !bytes.Equal(rest, []byte(restOfMessage)) {
+		t.Errorf("redirect must preserve the original except for Bcc:\n%s", sent)
+	}
 	for _, want := range []string{"Resent-From: ", "<lists@mailtest.test>", "Resent-To: \"Bob\" <bob@x.test>", "Resent-Date: ", "Resent-Message-ID: <"} {
 		if !bytes.Contains(head, []byte(want)) {
 			t.Errorf("the Resent fields lack %q:\n%s", want, head)
 		}
-	}
-	if !bytes.HasSuffix(sent, []byte(raw)) || len(rest) == 0 {
-		t.Errorf("the original is not kept whole:\n%s", sent)
 	}
 	for name, to := range map[string][]api.Address{"none": {}, "bad": {{Address: "not an address"}}} {
 		if _, err := e.c.Message().Redirect(ctx, &api.MessageRedirectParams{ID: id, To: to}); code(err) != api.CodeInvalidParams {

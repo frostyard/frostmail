@@ -139,19 +139,28 @@ func newHarnessLogged(t *testing.T, opts imapx.DialOptions, password string, cfg
 	if _, err := c.Events().Subscribe(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
+	h := &harness{t: t, srv: srv, c: c}
+	h.addAccount(opts, password)
+	return h
+}
+
+// addAccount starts syncing immediately when given a password.
+func (h *harness) addAccount(opts imapx.DialOptions, password string) {
+	h.t.Helper()
+	ctx := h.t.Context()
 	server := api.ServerConfig{Host: opts.Host, Port: int64(opts.Port), TLS: opts.TLS, Username: opts.Username}
-	a, err := c.Account().Create(ctx, &api.AccountCreateParams{
+	a, err := h.c.Account().Create(ctx, &api.AccountCreateParams{
 		Kind: api.AccountKindIMAP, Email: "test@mailtest.test", Auth: api.AuthKindPassword, IMAP: &server, SMTP: &server,
 	})
 	if err != nil {
-		t.Fatal(err)
+		h.t.Fatal(err)
 	}
+	h.acct = a.ID
 	if password != "" {
-		if err := c.Account().SetPassword(ctx, &api.AccountSetPasswordParams{ID: a.ID, Password: password}); err != nil {
-			t.Fatal(err)
+		if err := h.c.Account().SetPassword(ctx, &api.AccountSetPasswordParams{ID: a.ID, Password: password}); err != nil {
+			h.t.Fatal(err)
 		}
 	}
-	return &harness{t: t, srv: srv, c: c, acct: a.ID}
 }
 
 // waitFor reads events until match returns true or the timeout passes.

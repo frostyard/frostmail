@@ -95,7 +95,7 @@ tasks are not Mail's and are not listed; their parity is
 | ID | Mail.app | Frostmail | Status | Test | Desktop test |
 | --- | --- | --- | --- | --- | --- |
 | P-401 | Reply, Reply All, Forward | Same | Have | `TestReplyRecipients`, `TestSubjects`, `ComposeWindow.test.tsx` | `TestRowMenuStartsAReply`, `TestReplyGoesToTheSenderWithItsQuote`, `TestForward` |
-| P-402 | Redirect | A resend with the original headers, as maild sends | Have | `TestRedirect`, `Redirect.test.tsx` | `TestRedirectSheet` |
+| P-402 | Redirect | A resend to new recipients with the original headers except `Bcc` | Have | `TestRedirect`, `Redirect.test.tsx` | `TestRedirectSheet` |
 | P-403 | Forward as Attachment | Same | Have | `TestForwardAsAttachment`, `Redirect.test.tsx` | `TestRowMenuStartsAReply` |
 | P-404 | Archive, Delete, Move, Copy | Same, as offline ops | Have | `TestDovecotMoveAndDelete`, `TestCopyBetweenFolders`, `TestGmailArchiveAndMoveBetweenLabels` | `TestDeleteAndUndo`, `TestDragToAMailboxMoves` |
 | P-405 | Move to Junk, Not Junk | Mark as Spam, Not Spam | Have | `TestGmailJunkAndBack`, `ListMenu.test.tsx` | `TestMarkAsSpam` |

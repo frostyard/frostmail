@@ -1726,7 +1726,7 @@ Errors: `notFound`, `invalidParams`, `conflict`, `unavailable`.
 
 ### `message.redirect`
 
-Redirect: send the message as it is to other people, with Resent-From, Resent-To, Resent-Date and Resent-Message-ID added, from the account's address, through the outbox (the undo delay applies). Conflict for a read-only account.
+Redirect: send the source without its Bcc header to the new recipients only, with Resent-From (the account's default identity), Resent-To, Resent-Date and Resent-Message-ID added. The outbox undo delay applies. Conflict for a read-only account.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

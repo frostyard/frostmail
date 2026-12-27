@@ -102,11 +102,11 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   body is only the signature and the source is attached whole, as
   `<subject>.eml` (`message/rfc822`, sent as `application/octet-stream`
   with the rest); the draft is stored as a forward.
-- **Redirect** (`message.redirect {id, to}`): the source as it is, with
-  `Resent-From` (the account's default identity), `Resent-To`,
-  `Resent-Date` and `Resent-Message-ID` above its header (RFC 5322
-  3.6.6), queued in the outbox to the new recipients only; the undo delay
-  applies and the Sent copy is filed as for any send.
+- **Redirect** (`message.redirect {id, to}`): the source without its
+  `Bcc` header, with `Resent-From` (the account's default identity),
+  `Resent-To`, `Resent-Date` and `Resent-Message-ID` above the original
+  headers (RFC 5322 3.6.6). The outbox queues it to the new recipients
+  only; the undo delay applies and the Sent copy is filed as for any send.
 - **Quoting:** replies quote the source's HTML (or its text, escaped and with
   line breaks) inside `<blockquote type="cite">` after an attribution line
   "On <date>, <name> wrote:". The quoted HTML is the sanitized rendering, so

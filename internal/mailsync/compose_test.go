@@ -141,6 +141,57 @@ func TestRepliesAndForwardsStartFromTheSource(t *testing.T) {
 	}
 }
 
+func TestRepliesUseReplyToAndExcludeOwnAddresses(t *testing.T) {
+	h := newSendHarness(t, 0)
+	ctx := t.Context()
+	if _, err := h.c.Identity().Create(ctx, &api.IdentityCreateParams{AccountID: h.acct, Email: "ann-work@x.test"}); err != nil {
+		t.Fatal(err)
+	}
+	raw := "From: Bob <bob@x.test>\r\nReply-To: Bob's inbox <replies@x.test>\r\n" +
+		"To: ann@x.test, Carol <carol@x.test>\r\nCc: ANN-WORK@x.test, Dan <dan@x.test>\r\n" +
+		"Subject: Plans\r\n\r\nLet's meet Friday.\r\n"
+	src := h.deliver("INBOX", raw, "Plans")
+	for _, tc := range []struct {
+		kind api.DraftKind
+		cc   []string
+	}{
+		{api.DraftKindReply, nil},
+		{api.DraftKindReplyall, []string{"Carol <carol@x.test>", "Dan <dan@x.test>"}},
+	} {
+		t.Run(string(tc.kind), func(t *testing.T) {
+			d, err := h.c.Draft().Create(t.Context(), &api.DraftCreateParams{Kind: tc.kind, SourceID: &src})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := addresses(d.Content.To), []string{"Bob's inbox <replies@x.test>"}; !slices.Equal(got, want) {
+				t.Errorf("To = %q, want %q", got, want)
+			}
+			if got := addresses(d.Content.Cc); !slices.Equal(got, tc.cc) {
+				t.Errorf("Cc = %q, want %q", got, tc.cc)
+			}
+		})
+	}
+}
+
+func TestForwardKeepsAttachmentsAfterRendering(t *testing.T) {
+	h := newSendHarness(t, 0)
+	ctx := t.Context()
+	id := h.deliver("INBOX", withPDF("Report"), "Report")
+	if r, err := h.c.Message().Render(ctx, &api.MessageRenderParams{ID: id}); err != nil || !strings.Contains(r.Text, "The report is attached.") {
+		t.Fatalf("render = %+v, %v", r, err)
+	}
+	if h.bodyFetched(id) {
+		t.Fatal("the reader fetched the whole message; expected only the display copy")
+	}
+	fwd, err := h.c.Draft().Create(ctx, &api.DraftCreateParams{Kind: api.DraftKindForward, SourceID: &id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(fwd.Attachments) != 1 || fwd.Attachments[0].Filename != "report.pdf" || fwd.Attachments[0].Size != 12000*25 {
+		t.Errorf("forward attachments = %+v, want report.pdf with 300000 bytes", fwd.Attachments)
+	}
+}
+
 func TestReplyQuotesTheSelectedText(t *testing.T) {
 	h := newSendHarness(t, 0)
 	ctx := t.Context()
