@@ -56,11 +56,7 @@ type tasksEnv struct {
 func newTasksEnv(t *testing.T, scopes string) *tasksEnv {
 	t.Helper()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "frostmail.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := newDB(t)
 	e := &tasksEnv{t: t, db: db, srv: gtaskstest.New(t, gtaskstest.Options{PageSize: 2}), tokens: &tokens{token: gtaskstest.Token}}
 	db.OnCommit = func(evs []api.EventEnvelope) {
 		for _, ev := range evs {
@@ -68,7 +64,7 @@ func newTasksEnv(t *testing.T, scopes string) *tasksEnv {
 		}
 	}
 	server := store.ServerConfig{Host: "imap.gmail.com", Port: 993, TLS: api.TLSModeTLS, Username: "ann@gmail.example"}
-	err = db.Tx(ctx, func(tx *store.Tx) error {
+	err := db.Tx(ctx, func(tx *store.Tx) error {
 		var err error
 		e.acct, err = tx.InsertAccount(ctx, store.Account{Kind: api.AccountKindGmail, Email: "ann@gmail.example",
 			Auth: api.AuthKindOAuth2, IMAP: server, SMTP: server})
