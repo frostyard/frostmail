@@ -14,6 +14,7 @@ import (
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 	"github.com/frostyard/frostmail/internal/mailsync"
 	"github.com/frostyard/frostmail/internal/notify"
+	"github.com/frostyard/frostmail/internal/rpctest"
 	"github.com/frostyard/frostmail/internal/store"
 )
 
@@ -210,6 +211,42 @@ func TestRulesActOnNewInboxMail(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Send Notification announced nothing")
+	}
+}
+
+// A delete-all rule must leave mail already in a newly added account alone.
+// For mail delivered after its first sync, delete wins even over a later move.
+func TestRulesSkipFirstSyncAndDeleteOverridesMove(t *testing.T) {
+	mem := imapxtest.StartMemFull(t)
+	appendRaw := func(raw []byte) error {
+		_, err := mem.User.Append("INBOX", bytes.NewReader(raw), &imap.AppendOptions{})
+		return err
+	}
+	if err := appendRaw([]byte(plain("bob@x.test", "Existing mail"))); err != nil {
+		t.Fatal(err)
+	}
+	cfg, announced := announcing()
+	srv := rpctest.StartWith(t, rpctest.Options{Sync: &cfg})
+	c := srv.Dial(t)
+	if _, err := c.Events().Subscribe(t.Context(), nil); err != nil {
+		t.Fatal(err)
+	}
+	r := &rulesHarness{harness: &harness{t: t, srv: srv, c: c}, mem: mem, announced: announced, appendRaw: appendRaw}
+	all := api.Conditions{Match: api.ConditionMatchAll, Conditions: []api.Condition{}}
+	r.rule("Delete everything", all, api.RuleAction{Kind: api.RuleActionKindDelete})
+	r.addAccount(mem.DialOptions(), imapxtest.Password)
+	r.waitPhase(api.SyncPhaseIdle) // the first pass has run any waiting rules
+	if got := r.subjects(r.inbox().ID); !slices.Equal(got, []string{"Existing mail"}) {
+		t.Errorf("Inbox after first sync = %q, want Existing mail", got)
+	}
+
+	archive, trash := r.mailboxByPath("Archive"), r.mailboxByPath("Trash")
+	r.rule("Move everything", all, api.RuleAction{Kind: api.RuleActionKindMove, MailboxID: &archive.ID},
+		api.RuleAction{Kind: api.RuleActionKindNotify})
+	r.deliver("Bob <bob@x.test>", "New mail")
+	r.settledWith("New mail") // Send Notification signals completion even outside Inbox.
+	if got := r.summary("New mail").MailboxIDs; !slices.Equal(got, []int64{trash.ID}) {
+		t.Errorf("new mail is in mailboxes %v, want only Trash (%d), not Archive (%d)", got, trash.ID, archive.ID)
 	}
 }
 

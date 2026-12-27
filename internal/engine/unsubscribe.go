@@ -200,7 +200,7 @@ func (m messages) outboxItem(ctx context.Context, accountID int64, raw *bytes.Bu
 		From: from, Recipients: recipients, Subject: subject, To: addrs}, nil
 }
 
-// Redirect implements message.redirect: the message as it is, with
+// Redirect implements message.redirect: the source without Bcc, with
 // Resent-* fields above its header, to other people.
 func (m messages) Redirect(ctx context.Context, p *api.MessageRedirectParams) (*api.OutboxItem, error) {
 	if len(p.To) == 0 {
@@ -236,7 +236,7 @@ func (m messages) Redirect(ctx context.Context, p *api.MessageRedirectParams) (*
 	fmt.Fprintf(&buf, "Resent-From: %s\r\nResent-To: %s\r\nResent-Date: %s\r\nResent-Message-ID: <%s>\r\n",
 		(&mail.Address{Name: ident.Name, Address: ident.Email}).String(), strings.Join(resentTo, ", "),
 		now.Format(time.RFC1123Z), resentID)
-	buf.Write(raw)
+	writeRedirectSource(&buf, raw)
 	item, err := m.outboxItem(ctx, acct.ID, &buf, resentID, ident.Email, rcpts, detail.Subject, to, now)
 	if err != nil {
 		return nil, err
@@ -256,4 +256,25 @@ func (m messages) Redirect(ctx context.Context, p *api.MessageRedirectParams) (*
 	}
 	r := toAPIOutbox(item)
 	return &r, nil
+}
+
+// writeRedirectSource drops Bcc and its continuation lines, without
+// re-encoding the other headers or changing any bytes in the body.
+func writeRedirectSource(dst *bytes.Buffer, raw []byte) {
+	skip := false
+	for line := range bytes.Lines(raw) {
+		raw = raw[len(line):]
+		if bytes.Equal(line, []byte("\r\n")) || bytes.Equal(line, []byte("\n")) {
+			dst.Write(line)
+			dst.Write(raw)
+			return
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			name, _, ok := bytes.Cut(line, []byte(":"))
+			skip = ok && bytes.EqualFold(bytes.TrimSpace(name), []byte("Bcc"))
+		}
+		if !skip {
+			dst.Write(line)
+		}
+	}
 }

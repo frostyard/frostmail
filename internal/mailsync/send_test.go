@@ -348,6 +348,41 @@ func TestSendDeliversAndFilesTheSentCopy(t *testing.T) {
 	}
 }
 
+func TestSendUsesChosenIdentity(t *testing.T) {
+	h := newSendHarness(t, 0)
+	ctx := t.Context()
+	const email = "ann-work@x.test"
+	alias, err := h.c.Identity().Create(ctx, &api.IdentityCreateParams{AccountID: h.acct, Email: email})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := h.draft("From work", []api.Address{bob}, nil, nil)
+	d.Content.IdentityID = alias.ID
+	if _, err := h.c.Draft().Update(ctx, &api.DraftUpdateParams{ID: d.ID, Content: d.Content}); err != nil {
+		t.Fatal(err)
+	}
+	item, err := h.c.Draft().Send(ctx, &api.DraftSendParams{ID: d.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.waitOutbox(item.ID, api.OutboxStateSent)
+	msgs := h.smtp.Messages()
+	if len(msgs) != 1 {
+		t.Fatalf("SMTP server got %d messages, want 1", len(msgs))
+	}
+	if got := msgs[0].From; got != email {
+		t.Errorf("MAIL FROM = %q, want %q", got, email)
+	}
+	m, err := mail.ReadMessage(bytes.NewReader(msgs[0].Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, err := mail.ParseAddress(m.Header.Get("From"))
+	if err != nil || from.Address != email {
+		t.Errorf("From = %q (%v), want address %q", m.Header.Get("From"), err, email)
+	}
+}
+
 func TestUndoCancelsASend(t *testing.T) {
 	h := newSendHarness(t, time.Hour)
 	ctx := t.Context()

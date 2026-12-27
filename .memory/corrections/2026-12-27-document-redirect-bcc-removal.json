@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail Redirect contract",
+  "correction": "The source of a redirect is sent without its Bcc header, including any continuations. State that exception in the design, RPC schema and parity spec rather than promising an unchanged source.",
+  "evidence": "Review found the documented contract still promised an unchanged source after Redirect began removing Bcc. TestRedirect/lf-folded-bcc failed with the removal reverted: the mixed-case header and its space-folded continuation went into the outbox blob.",
+  "promoted_to": "docs/design/send.md, schema/rpc/message.yaml, docs/specs/parity.md and internal/engine/unsubscribe_test.go"
+}
