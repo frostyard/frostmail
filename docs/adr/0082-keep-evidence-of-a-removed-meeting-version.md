@@ -13,11 +13,12 @@ its invitation again.
 
 ## Decision
 
-When calendar reconciliation removes a server copy, including when its whole
-calendar disappears, keep its `SEQUENCE` and times. Keep one version per
-account, UID, occurrence, and organizer, and retain the highest sequence.
-Do not record local deletion or write rollback as server evidence. An explicit
-local deletion clears any prior evidence for the copy's events.
+When calendar reconciliation removes a server copy with a known `SEQUENCE`
+and no queued or running edit, keep its `SEQUENCE` and times, even if the
+whole calendar disappears. Keep one version per account, UID, occurrence,
+and organizer, and retain the highest sequence. Do not record a waiting edit,
+local deletion, or write rollback as server evidence. An explicit local deletion
+clears any prior evidence for the copy's events.
 
 With no live copy, refuse an invitation only when this evidence gives both a
 higher sequence and a different scheduled time. An equal sequence or a

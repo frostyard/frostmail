@@ -393,15 +393,19 @@ query flagged messages alongside tasks, and completing one clears the flag.
     the reply for that answer.
   - **Only the message:** an accepted or tentative invitation goes into the
     account's default calendar (the invitation without `METHOD`, a `put`
-    that creates it); a declined one is not stored. When sync loses a server
-    copy or its calendar, it retains the highest removed `SEQUENCE` and
-    times per account, UID, occurrence and organizer
+    that creates it); a declined one is not stored. When calendar sync
+    records a server copy's removal, it retains the highest removed
+    `SEQUENCE` and times per account, UID, occurrence and organizer
     ([ADR-0082](../adr/0082-keep-evidence-of-a-removed-meeting-version.md)). With no
     live copy, a request with both a lower `SEQUENCE` and a different time
     is refused without creating a copy or mailing an answer. A `SEQUENCE`
     bump alone is insufficient; attendee edits and servers can raise it.
-    A local deletion clears this history for the deleted event. Past
-    removals cannot be recovered. A default the user did not choose
+    A removal found while a change to that meeting is still queued or
+    running is not remembered, even if the whole calendar disappears.
+    The stored copy may include the waiting edit, not the server's version.
+    Microsoft accounts carry no organizer `SEQUENCE` and are not covered by
+    this check. A local deletion clears this history for the deleted event.
+    Past removals cannot be recovered. A default the user did not choose
     (Calendar's "Use as Default Calendar", `default_chosen`)
     first follows the one the server names (RFC 6638's
     `schedule-default-calendar-URL` on the scheduling inbox), asked for
