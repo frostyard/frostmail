@@ -101,13 +101,17 @@ func (m *Manager) submit(ctx context.Context, run func(*store.Tx, func(int64)) (
 // messages belong to.
 func (m *Manager) SetFlags(ctx context.Context, ids []int64, c store.FlagChange) error {
 	return m.submit(ctx, func(tx *store.Tx, refuse func(int64)) ([]int64, error) {
-		return m.setFlagsTx(ctx, tx, ids, c, refuse)
+		accounts, err := m.setFlagsTx(ctx, tx, ids, c, refuse)
+		if err == nil && len(ids) > 0 && len(accounts) == 0 {
+			return nil, errMessagesUnavailable
+		}
+		return accounts, err
 	})
 }
 
-// setFlagsTx is SetFlags inside tx; it returns the accounts it queued ops
-// for. Messages that are gone, read-only or without a server copy to change
-// keep their flags and are refused; if none are left, the error says why.
+// setFlagsTx returns the accounts it queued ops for. A message with no
+// usable server copy is reported through refuse, not an error: mailbox
+// batches and rules can still commit changes to other messages.
 func (m *Manager) setFlagsTx(ctx context.Context, tx *store.Tx, ids []int64, c store.FlagChange, refuse func(int64)) ([]int64, error) {
 	add, remove := imapFlagChange(c)
 	mems, err := tx.Memberships(ctx, ids)

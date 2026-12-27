@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail flag actions",
+  "correction": "Return notFound for a nonempty SetFlags request with no usable targets at the request boundary. A transaction helper must report unidentifiable copies without aborting eligible work in earlier mailbox batches or other rules, and must leave the refusal notice intact.",
+  "evidence": "Review found that a later Mark All Messages as Read batch and an unidentifiable read or color group in a rule run rolled back unrelated writes and lost the refusal notice. The new tests reproduced both failures against the rejected implementation and passed on main and on the revised fix.",
+  "promoted_to": "internal/mailsync/ops_internal_test.go and internal/mailsync/rules_gmail_test.go"
+}
