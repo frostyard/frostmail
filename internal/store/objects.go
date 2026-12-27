@@ -96,6 +96,12 @@ func (d *DB) ObjectByHref(ctx context.Context, collectionID int64, href string) 
 	return readObject(d.db.QueryRowContext(ctx, "SELECT "+objectColumns+" FROM objects WHERE collection_id = ? AND href = ?", collectionID, href))
 }
 
+// ObjectByHref returns the object at the exact href as the transaction
+// sees it, or ErrNotFound.
+func (t *Tx) ObjectByHref(ctx context.Context, collectionID int64, href string) (Object, error) {
+	return readObject(t.QueryRowContext(ctx, "SELECT "+objectColumns+" FROM objects WHERE collection_id = ? AND href = ?", collectionID, href))
+}
+
 // ObjectRaws returns every object's source in the collection, by exact
 // href, in 1 query.
 func (d *DB) ObjectRaws(ctx context.Context, collectionID int64) (map[string][]byte, error) {

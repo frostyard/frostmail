@@ -221,6 +221,12 @@ func (p *pass) giveWay(ctx context.Context, col store.Collection, op store.PIMOp
 	}
 	name, id := named(ctx, op)
 	return p.m.db.Tx(ctx, func(tx *store.Tx) error {
+		if op.Kind == "put" && op.IfMatch == "" && r.server == nil {
+			// The object goes, at once or when the address book is listed.
+			if err := p.keepCopy(ctx, tx, op, r.err); err != nil {
+				return err
+			}
+		}
 		switch {
 		case r.server != nil:
 			if err := p.indexDAV(ctx, tx, col, *r.server); err != nil {
@@ -306,12 +312,15 @@ func (p *pass) failed(ctx context.Context, op store.PIMOp, err error) error {
 			return err
 		}
 		if next.IsZero() && strings.HasPrefix(op.Kind, "tasks.") {
-			return refusedTask(ctx, tx, op)
+			return p.refusedTask(ctx, tx, op, err)
 		}
 		if !next.IsZero() || op.Kind != "put" || op.IfMatch != "" {
 			return nil
 		}
-		// A creation that failed for good is removed here.
+		// A creation that failed for good is removed here, and a copy kept.
+		if err := p.keepCopy(ctx, tx, op, err); err != nil {
+			return err
+		}
 		if _, err := tx.DeleteObjects(ctx, op.CollectionID, []string{op.Href}); err != nil {
 			return err
 		}
@@ -320,10 +329,13 @@ func (p *pass) failed(ctx context.Context, op store.PIMOp, err error) error {
 }
 
 // refusedTask follows a Google task change that failed for good: a new
-// task is removed here; otherwise the list is listed in full at the next
-// pass.
-func refusedTask(ctx context.Context, tx *store.Tx, op store.PIMOp) error {
+// task is removed here, and a copy kept; otherwise the list is listed in
+// full at the next pass.
+func (p *pass) refusedTask(ctx context.Context, tx *store.Tx, op store.PIMOp, why error) error {
 	if op.Kind == "tasks.insert" {
+		if err := p.keepCopy(ctx, tx, op, why); err != nil {
+			return err
+		}
 		_, err := tx.DeleteObjects(ctx, op.CollectionID, []string{op.Href})
 		return err
 	}

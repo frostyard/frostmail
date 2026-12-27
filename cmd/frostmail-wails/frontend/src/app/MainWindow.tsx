@@ -29,6 +29,7 @@ import { useComposeOpening } from "./compose";
 import { watchBadge, watchShellCommands } from "./desktop";
 import { watchDraftSelection } from "./draftSelection";
 import { FirstRun, useOpenSettingsOnFirstRun } from "./FirstRun";
+import { KeptCopies } from "./KeptCopies";
 import { ListContainer, type ListHandle } from "./ListContainer";
 import { MailActionFeedback } from "./MailActionFeedback";
 import { listTargets, runMailAction, undoMailAction, useMailAction } from "./mailActions";
@@ -746,6 +747,7 @@ export function MainWindow() {
           )}
         </>
       )}
+      <KeptCopies />
       <ComposeOpeningFeedback />
       <UndoToasts />
       <MailActionFeedback />

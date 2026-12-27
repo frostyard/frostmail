@@ -882,6 +882,27 @@ segment fills the list's width and the right segment the pane's.
   that would hide it and keeps the selection on the message while the
   list has not loaded its row.
 
+## Items that may not be saved
+
+When maild gives up saving a new event, contact or task, it keeps a copy
+([pim.md](../design/pim.md#kept-copies)). The main window shows a notice
+for each copy (`KeptCopies`), in every module, until the user dismisses
+it; a restart brings back the ones not dismissed.
+
+- **Place:** rows at the window's foot, above a separator, oldest first.
+  They take their own room, since they stay and must cover nothing; more
+  than fit in 160 px scroll.
+- **Text:** `Frostmail couldn't confirm that “<title>” was saved. Check
+  your calendar before adding it again.` A contact's says `your contacts`,
+  a task's `your tasks`. Without a title, `an event with no title`, `a
+  contact with no name` or `a task with no title` takes its place.
+- **Save as File…** asks where with the desktop's file dialog, with the
+  title as the name, `.vcf` for a contact and `.ics` for the rest, and
+  maild writes the file (`kept.save`). The notice stays. An error shows
+  under the text.
+- **Dismiss** deletes that copy only (`kept.dismiss`).
+- There is no Try Again and no import: the server may have the item.
+
 ## To-Do bar
 
 Mail's optional right-hand pane (ADR-0020): the small month, what is

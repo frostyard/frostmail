@@ -98,6 +98,7 @@ spec sections describe the current app.
 - [0077 — Sync outbox handoffs to disk](adr/0077-sync-outbox-handoffs-to-disk.md) (Proposed)
 - [0078 — Follow the organizer's changes to a meeting](adr/0078-follow-the-organizers-changes-to-a-meeting.md) (Proposed)
 - [0079 — Scope mail actions to the conversation in its mailbox](adr/0079-scope-mail-actions-to-the-conversation-in-its-mailbox.md) (Proposed)
+- [0080 — Keep a copy of an item that was not saved](adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md) (Proposed)
 
 ### Design
 

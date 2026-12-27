@@ -2653,6 +2653,134 @@ func (x IdentityClient) Delete(ctx context.Context, p *IdentityDeleteParams) err
 	return x.c.Call(ctx, "identity.delete", p, nil)
 }
 
+// ---- kept ----
+
+// KeptKind: What a kept copy is of.
+type KeptKind string
+
+const (
+	KeptKindEvent   KeptKind = "event"
+	KeptKindContact KeptKind = "contact"
+	KeptKindTask    KeptKind = "task"
+)
+
+// Valid reports whether v is one of the declared values.
+func (v KeptKind) Valid() bool {
+	switch v {
+	case KeptKindEvent, KeptKindContact, KeptKindTask:
+		return true
+	}
+	return false
+}
+
+// KeptCopy: One kept copy, without its source.
+type KeptCopy struct {
+	// Never used again after a dismissal.
+	ID        int64 `json:"id"`
+	AccountID int64 `json:"accountId"`
+	// The name of the calendar, address book or task list it was made in.
+	Collection string   `json:"collection"`
+	Kind       KeptKind `json:"kind"`
+	// The event's or task's title or the contact's name; may be empty.
+	Title string `json:"title"`
+	// An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due
+	// date; else empty.
+	Date string `json:"date"`
+	// The error that ended the last try.
+	Reason string    `json:"reason"`
+	KeptAt time.Time `json:"keptAt"`
+}
+
+// KeptListParams holds the params of kept.list.
+type KeptListParams struct{}
+
+// KeptSaveParams holds the params of kept.save.
+type KeptSaveParams struct {
+	ID int64 `json:"id"`
+	// An absolute path the user chose.
+	Path string `json:"path"`
+}
+
+// KeptDismissParams holds the params of kept.dismiss.
+type KeptDismissParams struct {
+	ID int64 `json:"id"`
+}
+
+// KeptService: Copies of new events, contacts and tasks that maild could not
+// confirm were saved (docs/design/pim.md, Kept copies). maild never sends,
+// syncs or changes one; it stays until the user dismisses it.
+type KeptService interface {
+	// List implements kept.list. Every kept copy, oldest first.
+	List(ctx context.Context, p *KeptListParams) ([]KeptCopy, error)
+	// Save implements kept.save. Write a copy to path, replacing a file there: a
+	// contact as a vCard (.vcf), an event or a task as iCalendar (.ics). A Google
+	// task's file has its title, notes and due date. The copy stays.
+	// invalidParams for a relative path.
+	Save(ctx context.Context, p *KeptSaveParams) error
+	// Dismiss implements kept.dismiss. Delete one kept copy.
+	Dismiss(ctx context.Context, p *KeptDismissParams) error
+}
+
+func registerKept(r *Router, s KeptService) {
+	r.handle("kept.list", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p KeptListParams
+		if err := decodeParams(raw, &p, nil); err != nil {
+			return nil, err
+		}
+		return s.List(ctx, &p)
+	})
+	r.handle("kept.save", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p KeptSaveParams
+		if err := decodeParams(raw, &p, []string{"id", "path"}); err != nil {
+			return nil, err
+		}
+		return nil, s.Save(ctx, &p)
+	})
+	r.handle("kept.dismiss", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p KeptDismissParams
+		if err := decodeParams(raw, &p, []string{"id"}); err != nil {
+			return nil, err
+		}
+		return nil, s.Dismiss(ctx, &p)
+	})
+}
+
+// KeptClient calls the kept methods; it implements KeptService.
+type KeptClient struct{ c *Client }
+
+// Kept returns the kept methods.
+func (c *Client) Kept() KeptClient { return KeptClient{c} }
+
+var _ KeptService = KeptClient{}
+
+// List calls kept.list.
+func (x KeptClient) List(ctx context.Context, p *KeptListParams) ([]KeptCopy, error) {
+	var r []KeptCopy
+	err := x.c.Call(ctx, "kept.list", p, &r)
+	return r, err
+}
+
+// Save calls kept.save.
+func (x KeptClient) Save(ctx context.Context, p *KeptSaveParams) error {
+	return x.c.Call(ctx, "kept.save", p, nil)
+}
+
+// Dismiss calls kept.dismiss.
+func (x KeptClient) Dismiss(ctx context.Context, p *KeptDismissParams) error {
+	return x.c.Call(ctx, "kept.dismiss", p, nil)
+}
+
+// KeptChanged: A copy was kept or dismissed.
+type KeptChanged struct {
+	AccountID int64 `json:"accountId"`
+}
+
+// EventName is the wire name of KeptChanged.
+func (KeptChanged) EventName() string { return "kept.changed" }
+
+// Durable reports whether KeptChanged is kept in the changes log.
+func (KeptChanged) Durable() bool { return true }
+
 // ---- mailbox ----
 
 // MailboxRole: What a mailbox is for, from SPECIAL-USE attributes or name
@@ -6299,6 +6427,7 @@ type Services struct {
 	Draft    DraftService
 	Events   EventsService
 	Identity IdentityService
+	Kept     KeptService
 	Mailbox  MailboxService
 	Message  MessageService
 	Oauth    OauthService
@@ -6349,6 +6478,10 @@ func (s Services) register(r *Router) error {
 		return errors.New("api: Services.Identity is nil")
 	}
 	registerIdentity(r, s.Identity)
+	if s.Kept == nil {
+		return errors.New("api: Services.Kept is nil")
+	}
+	registerKept(r, s.Kept)
 	if s.Mailbox == nil {
 		return errors.New("api: Services.Mailbox is nil")
 	}
@@ -6465,6 +6598,9 @@ var methodCallers = map[string][]CallerKind{
 	"identity.update":              {CallerKindLocal, CallerKindSession},
 	"identity.create":              {CallerKindLocal, CallerKindSession},
 	"identity.delete":              {CallerKindLocal, CallerKindSession},
+	"kept.list":                    {CallerKindLocal, CallerKindSession},
+	"kept.save":                    {CallerKindLocal},
+	"kept.dismiss":                 {CallerKindLocal, CallerKindSession},
 	"mailbox.list":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"mailbox.create":               {CallerKindLocal, CallerKindSession},
 	"mailbox.rename":               {CallerKindLocal, CallerKindSession},
@@ -6619,6 +6755,9 @@ var Methods = []string{
 	"identity.update",
 	"identity.create",
 	"identity.delete",
+	"kept.list",
+	"kept.save",
+	"kept.dismiss",
 	"mailbox.list",
 	"mailbox.create",
 	"mailbox.rename",
@@ -6746,6 +6885,12 @@ func DecodeEvent(name string, data jsontext.Value) (Event, error) {
 		return e, nil
 	case "draft.changed":
 		var e DraftChanged
+		if err := json.Unmarshal(data, &e); err != nil {
+			return nil, fmt.Errorf("decode event %s: %w", name, err)
+		}
+		return e, nil
+	case "kept.changed":
+		var e KeptChanged
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, fmt.Errorf("decode event %s: %w", name, err)
 		}

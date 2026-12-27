@@ -1,0 +1,76 @@
+package pimsync
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"time"
+
+	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/calendar"
+	"github.com/frostyard/frostmail/internal/store"
+	"github.com/frostyard/frostmail/internal/vcardx"
+)
+
+// keepCopy stores a copy of the new object op could not create, for the
+// user, before the object is removed here (ADR-0080). An object that is
+// gone already, deleted by the user, has none.
+func (p *pass) keepCopy(ctx context.Context, tx *store.Tx, op store.PIMOp, why error) error {
+	obj, err := tx.ObjectByHref(ctx, op.CollectionID, op.Href)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	col, err := tx.GetCollection(ctx, op.CollectionID)
+	if err != nil {
+		return err
+	}
+	c := store.KeptCopy{AccountID: op.AccountID, Collection: col.Name, Source: obj.Raw}
+	if why != nil {
+		c.Reason = why.Error()
+	}
+	// A source that does not parse is kept without a title or a date.
+	opts := calendar.Options{Local: p.m.cfg.Local}
+	switch {
+	case col.Kind == api.CollectionKindAddressbook:
+		c.Kind = api.KeptKindContact
+		if card, err := vcardx.Parse(obj.Raw); err == nil {
+			c.Title = card.DisplayName()
+		}
+	case obj.Kind == store.ObjectGTask:
+		c.Kind = api.KeptKindTask
+		c.Source, c.Title, c.Date = googleTaskSource(obj, p.m.db.Now())
+	case col.Kind == api.CollectionKindTasklist:
+		c.Kind = api.KeptKindTask
+		if todo, err := calendar.ParseTodo(obj.Raw, opts); err == nil {
+			c.Title, c.Date = todo.Summary, todo.Due
+		}
+	default:
+		c.Kind = api.KeptKindEvent
+		if events, err := calendar.Parse(obj.Raw, opts); err == nil && len(events) > 0 {
+			c.Title, c.Date = events[0].Summary, store.FormatTime(events[0].Start)
+			if events[0].AllDay {
+				c.Date = events[0].Start.Format(time.DateOnly)
+			}
+		}
+	}
+	return tx.KeepCopy(ctx, c)
+}
+
+// googleTaskSource is a Google task stored here as a VTODO with its title,
+// notes and due date.
+func googleTaskSource(obj store.Object, now time.Time) (source []byte, title, due string) {
+	var task struct {
+		Title string `json:"title"`
+		Notes string `json:"notes"`
+		Due   string `json:"due"`
+	}
+	_ = json.Unmarshal(obj.Raw, &task) // maild's own JSON
+	due = task.Due
+	if len(due) > len(time.DateOnly) {
+		due = due[:len(time.DateOnly)]
+	}
+	return calendar.NewTodo(obj.UID, calendar.TodoChange{Summary: &task.Title, Description: &task.Notes, Due: &due}, "", now), task.Title, due
+}

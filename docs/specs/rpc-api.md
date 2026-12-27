@@ -1380,6 +1380,77 @@ One From address of an account.
 | `signatureHtml` | `string` |  |
 | `isDefault` | `bool` |  |
 
+## kept
+
+Copies of new events, contacts and tasks that maild could not confirm were saved (docs/design/pim.md, Kept copies). maild never sends, syncs or changes one; it stays until the user dismisses it.
+
+Callers: `local`, `session`.
+
+### `kept.list`
+
+Every kept copy, oldest first.
+
+No params.
+
+Result: `[]KeptCopy`.
+
+### `kept.save`
+
+Write a copy to path, replacing a file there: a contact as a vCard (.vcf), an event or a task as iCalendar (.ics). A Google task's file has its title, notes and due date. The copy stays. invalidParams for a relative path.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` |  |
+| `path` | `string` | An absolute path the user chose. |
+
+Result: none (`null`).
+Errors: `notFound`, `invalidParams`.
+Callers of this method: `local`.
+
+### `kept.dismiss`
+
+Delete one kept copy.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` |  |
+
+Result: none (`null`).
+Errors: `notFound`.
+
+### Event `kept.changed` (durable)
+
+A copy was kept or dismissed.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `accountId` | `int` |  |
+
+### Type `KeptCopy`
+
+One kept copy, without its source.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` | Never used again after a dismissal. |
+| `accountId` | `int` |  |
+| `collection` | `string` | The name of the calendar, address book or task list it was made in. |
+| `kind` | `KeptKind` |  |
+| `title` | `string` | The event's or task's title or the contact's name; may be empty. |
+| `date` | `string` | An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; else empty. |
+| `reason` | `string` | The error that ended the last try. |
+| `keptAt` | `time` |  |
+
+### Enum `KeptKind`
+
+What a kept copy is of.
+
+| Value | Meaning |
+| --- | --- |
+| `event` |  |
+| `contact` |  |
+| `task` |  |
+
 ## mailbox
 
 Mailboxes (IMAP folders, and Gmail labels shown as folders).
