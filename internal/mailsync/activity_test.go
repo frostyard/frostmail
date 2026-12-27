@@ -333,6 +333,59 @@ func TestActivityOfRulesAndAnnouncements(t *testing.T) {
 	}
 }
 
+func TestRulesActivityCountsNotificationOnly(t *testing.T) {
+	r := newRulesHarness(t)
+	// This sender is not a VIP, so only the rule can announce the mail.
+	if _, err := r.c.Settings().Set(t.Context(), &api.SettingsSetParams{NotifyScope: ptr(api.NotifyScopeVips)}); err != nil {
+		t.Fatal(err)
+	}
+	const subject = "Notify me"
+	r.rule("Notify", cond(api.ConditionFieldSubject, api.ConditionOpIs, subject), api.RuleAction{Kind: api.RuleActionKindNotify})
+
+	before := r.newestActivity()
+	r.deliver("Ann <ann@x.test>", subject)
+	r.settledWith(subject)
+	checkOneRulesActivity(r, before)
+}
+
+func TestRulesActivityCountsBlockedSenderMove(t *testing.T) {
+	r := newRulesHarness(t)
+	ctx := t.Context()
+	if _, err := r.c.Settings().Set(ctx, &api.SettingsSetParams{BlockAction: ptr(api.BlockActionTrash)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.c.Block().Add(ctx, &api.BlockAddParams{Addresses: []string{"spam@y.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	trash := r.mailboxByPath("Trash").ID
+
+	before := r.newestActivity()
+	r.deliver("Spammer <spam@y.test>", "Offer")
+	// The blocked mail does not announce. An unblocked message marks the
+	// end of this or a later rule run, and cannot count without any rules.
+	r.deliver("Bob <bob@x.test>", "Lunch")
+	r.settledWith("Lunch")
+	if got := r.summary("Offer").MailboxIDs; !slices.Equal(got, []int64{trash}) {
+		t.Errorf("Offer is in %v, want Trash (%d)", got, trash)
+	}
+	checkOneRulesActivity(r, before)
+}
+
+// checkOneRulesActivity checks the entries after the caller has observed
+// settlement: runRules records Activity before the announcement.
+func checkOneRulesActivity(r *rulesHarness, after int64) {
+	r.t.Helper()
+	entries := slices.DeleteFunc(r.srv.Activity.Recent(activity.MaxRecent), func(e api.ActivityEntry) bool {
+		return e.Seq <= after || e.Kind != api.ActivityKindRulesapplied
+	})
+	if len(entries) != 1 {
+		r.t.Fatalf("got %d rules-applied entries, want 1", len(entries))
+	}
+	if e := entries[0]; e.AccountID == nil || *e.AccountID != r.acct || e.N == nil || *e.N != 1 {
+		r.t.Errorf("rules-applied entry = %+v, want one message for account %d", e, r.acct)
+	}
+}
+
 // A rule match alone is not an action: a move to another account's
 // mailbox is skipped, as is a move to the message's current mailbox.
 func TestRulesActivityCountsActionsNotMatches(t *testing.T) {

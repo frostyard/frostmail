@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail rules Activity",
+  "correction": "Keep counting blocked-sender moves to Trash when the rule run queues them, and name them in the description of what Activity counts.",
+  "evidence": "Review found blocked mail was still moved but missing from Activity. TestRulesActivityCountsBlockedSenderMove finds the message in Trash but no Rules Applied entry with the blocked-sender filter in place.",
+  "promoted_to": "docs/design/organize.md and internal/mailsync/activity_test.go"
+}

@@ -202,8 +202,8 @@ color}`.
 - **Send Notification** puts the message in the run's announcement
   whatever the scope, and even when a move took it out of the inbox.
 - **Activity** counts each message once if the committed rule run queued
-  an action or requested a notification for it. A match alone and a move
-  to Trash by the blocked-sender setting do not count.
+  an operation for it (including a move to Trash by the blocked-sender
+  setting) or requested a notification. A match alone does not count.
 - **Replay first.** The actor replays queued ops before every pass, so a
   rule's move reaches the server before the inbox is reconciled again;
   otherwise the moved message's old UID would come back as new mail.

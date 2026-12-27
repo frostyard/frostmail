@@ -246,9 +246,7 @@ func (a *actor) runRules(ctx context.Context) {
 	err = a.m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
 		tx.ObserveQueuedMessages(func(ids []int64) {
 			for _, id := range ids {
-				if blocked[id] == nil {
-					acted[id] = true
-				}
+				acted[id] = true
 			}
 		})
 		var err error
