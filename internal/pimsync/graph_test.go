@@ -45,14 +45,10 @@ var graphNow = time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC)
 func newGraphEnv(t *testing.T, scopes string) *graphEnv {
 	t.Helper()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "frostmail.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := newDB(t)
 	e := &graphEnv{t: t, db: db, srv: graphtest.Start(t, "graph-token")}
 	server := store.ServerConfig{Host: "outlook.office365.com", Port: 993, TLS: api.TLSModeTLS, Username: "cy@hotmail.com"}
-	err = db.Tx(ctx, func(tx *store.Tx) error {
+	err := db.Tx(ctx, func(tx *store.Tx) error {
 		var err error
 		e.acct, err = tx.InsertAccount(ctx, store.Account{Kind: api.AccountKindMicrosoft, Email: "cy@hotmail.com",
 			Auth: api.AuthKindOAuth2, IMAP: server, SMTP: server})

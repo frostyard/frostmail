@@ -33,15 +33,11 @@ type env struct {
 func newEnv(t *testing.T, opts davtest.Options, services ...api.ServiceKind) *env {
 	t.Helper()
 	ctx := t.Context()
-	db, err := store.Open(ctx, filepath.Join(t.TempDir(), "frostmail.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := newDB(t)
 	e := &env{t: t, db: db, dav: davtest.New(t, opts)}
 	db.OnCommit = func(evs []api.EventEnvelope) { e.events = append(e.events, evs...) }
 	server := store.ServerConfig{Host: "mail.example", Port: 993, TLS: api.TLSModeTLS, Username: davtest.User}
-	err = db.Tx(ctx, func(tx *store.Tx) error {
+	err := db.Tx(ctx, func(tx *store.Tx) error {
 		var err error
 		e.acct, err = tx.InsertAccount(ctx, store.Account{
 			Kind: api.AccountKindIMAP, Email: "user@example.com", Auth: api.AuthKindPassword, IMAP: server, SMTP: server,
