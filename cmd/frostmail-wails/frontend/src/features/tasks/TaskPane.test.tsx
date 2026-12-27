@@ -1,10 +1,11 @@
 // CONTRACT TEST for task card T-0083 (docs/tasks). Do not edit.
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { formatHeaderDate } from "../../lib/format";
+import { TaskDrafts } from "../../lib/taskDrafts";
 import { message, NOW, norm, TASKS, task } from "./fixtures";
 import { TaskPane, type TaskPaneProps } from "./TaskPane";
 
@@ -12,6 +13,7 @@ const report = TASKS[0] ?? task({ id: 1, title: "Report" });
 const done = TASKS[3] ?? task({ id: 4, title: "Done" });
 
 function pane(over: Partial<TaskPaneProps> = {}) {
+  const onChange = vi.fn(async () => {});
   const props: TaskPaneProps = {
     task: report,
     message: null,
@@ -19,14 +21,14 @@ function pane(over: Partial<TaskPaneProps> = {}) {
     timeZone: "America/New_York",
     locale: "en-US",
     now: NOW,
-    onChange: vi.fn(),
+    drafts: new TaskDrafts(onChange),
     onDelete: vi.fn(),
     onOpenMessage: vi.fn(),
     onClearFlag: vi.fn(),
     ...over,
   };
   const view = render(<TaskPane {...props} />);
-  return { props, view };
+  return { props: { ...props, onChange }, view };
 }
 
 const title = () => screen.getByRole("textbox", { name: "Title" }) as HTMLInputElement;
@@ -53,16 +55,18 @@ describe("TaskPane", () => {
     expect(screen.queryByRole("button", { name: "Open Message" })).toBeNull();
   });
 
-  it("commits a changed title on Enter and on leaving, and nothing unchanged", () => {
+  it("commits a changed title on Enter and on leaving, and nothing unchanged", async () => {
     const { props } = pane();
     fireEvent.blur(title());
     expect(props.onChange).not.toHaveBeenCalled();
     fireEvent.change(title(), { target: { value: "Report v2" } });
     fireEvent.keyDown(title(), { key: "Enter" });
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { title: "Report v2" });
+    expect(props.onChange).toHaveBeenLastCalledWith(1, { title: "Report v2" }, { title: "Report" });
     fireEvent.change(title(), { target: { value: "Report v3 " } });
     fireEvent.blur(title());
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { title: "Report v3" });
+    await waitFor(() =>
+      expect(props.onChange).toHaveBeenLastCalledWith(1, { title: "Report v3" }, { title: "Report v2" }),
+    );
   });
 
   it("returns to the old title when emptied or on Escape", () => {
@@ -83,12 +87,12 @@ describe("TaskPane", () => {
     expect(title().value).toBe("Groceries");
   });
 
-  it("commits the due date at once, and clears it", () => {
+  it("commits the due date at once, and clears it", async () => {
     const { props } = pane();
     fireEvent.change(due(), { target: { value: "2026-10-12" } });
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { due: "2026-10-12" });
+    expect(props.onChange).toHaveBeenLastCalledWith(1, { due: "2026-10-12" }, { due: "2026-10-10" });
     fireEvent.click(screen.getByRole("button", { name: "Clear Due Date" }));
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { due: "" });
+    await waitFor(() => expect(props.onChange).toHaveBeenLastCalledWith(1, { due: "" }, { due: "2026-10-12" }));
   });
 
   it("has no Clear without a due date", () => {
@@ -103,7 +107,7 @@ describe("TaskPane", () => {
     expect(props.onChange).not.toHaveBeenCalled();
     fireEvent.change(notes(), { target: { value: "Q4 numbers" } });
     fireEvent.blur(notes());
-    expect(props.onChange).toHaveBeenLastCalledWith(1, { notes: "Q4 numbers" });
+    expect(props.onChange).toHaveBeenLastCalledWith(1, { notes: "Q4 numbers" }, { notes: "Q3 numbers\nand charts" });
   });
 
   it("shows when a task was completed, in the app's zone", () => {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail task pane drafts",
+  "correction": "Make a refused draft read-only until it is discarded, so leaving the field to reach the button cannot save it again.",
+  "evidence": "Review found that the click on Discard My Change first saved the focused title again, and its answer brought the warning back. The test \"is given up by Discard My Change, also from the field itself\" fails without the fix.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/frontend/src/app/TasksModule.stale.test.tsx"
+}

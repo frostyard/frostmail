@@ -163,6 +163,7 @@ describe("asking before invitees hear", () => {
     expect(told(mock, "calendar.update").at(-1)?.params).toEqual({
       id: 302,
       fields: { summary: "Calendar review" },
+      shown: { summary: "Design review" },
       notify: true,
     });
   });

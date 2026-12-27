@@ -13,9 +13,12 @@ Proposed, for the organizer's later changes), [ADR-0020](../adr/0020-one-window-
 and refusals), [ADR-0031](../adr/0031-edit-a-recurring-event-in-three-scopes.md)
 (recurring scopes), [ADR-0032](../adr/0032-undo-restores-what-a-change-replaced.md)
 (undo), [ADR-0033](../adr/0033-write-new-events-with-their-zones-vtimezone.md)
-(time zones) and
+(time zones),
 [ADR-0035](../adr/0035-invite-through-the-providers-scheduling.md)
-(invitations as organizer). Contracts: `schema/rpc/{people,calendar,tasks}.yaml` and
+(invitations as organizer) and
+[ADR-0081](../adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md)
+(stale saves). [calendar-write-states.md](calendar-write-states.md) is the
+design that the writes below are moving to. Contracts: `schema/rpc/{people,calendar,tasks}.yaml` and
 `specs/pim-ui.md`, written in Phase 1.
 
 ## Overview
@@ -480,6 +483,14 @@ contacts and events writable through `people.create`, `update`, `delete`,
   `calendar.changed`. Then it kicks the account's pass. An event's
   instances are expanded again in that transaction, so the views move at
   once.
+- **Stale saves** (ADR-0081). An update can carry `shown`, what the editor
+  showed for the fields it sets. The method compares it with the event,
+  contact or task here (`internal/engine/shown.go`), and refuses the save
+  with `conflict` when one of those fields differs: nothing is stored or
+  queued. Without `shown` nothing is compared. A photo is compared with the
+  contact's own, from `people.contactPhoto`; `people.photo` gives the
+  person's, which can be another contact's. `unshown` guards what a contact's
+  save replaces and its fields do not show, such as a second note.
 - **The op's payload.** An edit's `put` holds `{"changes": [fields…],
   "base": {"<component>/<PROPERTY>": [lines…]}}`. A component is `VCARD`,
   or `VEVENT` with the occurrence's `RECURRENCE-ID` (`VEVENT` alone for

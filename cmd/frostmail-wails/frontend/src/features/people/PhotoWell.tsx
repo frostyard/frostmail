@@ -6,22 +6,25 @@ export interface PhotoWellProps {
   name: string;
   email: string;
   photo?: string;
+  /** No photo can be picked, as while the current one loads. */
+  disabled?: boolean;
   onPick: (file: File) => void;
   onRemove?: () => void;
 }
 
 /** PhotoWell offers a file picker and removal of the current photo. */
-export function PhotoWell({ name, email, photo, onPick, onRemove }: PhotoWellProps) {
+export function PhotoWell({ name, email, photo, disabled, onPick, onRemove }: PhotoWellProps) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <div className="mb-4 flex flex-col items-start gap-1">
-      <button type="button" aria-label="Change Photo" onClick={() => input.current?.click()}>
+      <button type="button" aria-label="Change Photo" disabled={disabled} onClick={() => input.current?.click()}>
         <Avatar name={name} email={email} photo={photo} size={64} />
       </button>
       <input
         ref={input}
         type="file"
         hidden
+        disabled={disabled}
         aria-label="Photo file"
         accept="image/jpeg,image/png"
         onChange={(event) => {

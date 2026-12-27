@@ -985,6 +985,13 @@ export interface CalendarUpdateParams {
   scope?: EventScope;
   fields: EventFields;
   /**
+   * What the editor showed for the fields it sets, as calendar.event gave
+   * them for id and recurrenceId; for a change of the times, all of them.
+   * When one differs from the event here, nothing is saved (conflict;
+   * ADR-0081).
+   */
+  shown?: EventFields;
+  /**
    * true sends what the change tells invitees; required when it tells any
    * (notifyRequired). false is invalidParams where the server cannot be kept
    * quiet (ADR-0035).
@@ -2378,6 +2385,16 @@ export interface Contact {
   /** YYYY-MM-DD, or --MM-DD without a year; empty when unknown. */
   birthday: string;
   note: string;
+  /**
+   * true when this contact has a photo entry of its own
+   * (people.contactPhoto); absent otherwise.
+   */
+  hasPhoto?: boolean;
+  /**
+   * Opaque; for people.update. Names what the vCard says that these fields do
+   * not and that a change of them replaces, such as a second note.
+   */
+  unshown?: string;
   readOnly: boolean;
 }
 
@@ -2428,6 +2445,20 @@ export interface Photo {
   contentType: string;
   /** The image, base64-encoded. */
   data: string;
+}
+
+/** One contact's own photo; empty when it has none. */
+export interface ContactPhoto {
+  photo?: Photo;
+  /**
+   * The address of a photo the contact only links to, which is not fetched.
+   */
+  link?: string;
+  /**
+   * Opaque. Names the contact's photo entries when there are more than this
+   * one, or none that can be read: a new photo replaces them all.
+   */
+  unshown?: string;
 }
 
 /** An address whose person has a photo (people.photo). */
@@ -2484,6 +2515,12 @@ export interface PeoplePhotoParams {
   id: number;
 }
 
+/** Params of people.contactPhoto. */
+export interface PeopleContactPhotoParams {
+  /** The contact's ID. */
+  id: number;
+}
+
 /** Params of people.senders. */
 export interface PeopleSendersParams {
   /** At most 500. */
@@ -2516,6 +2553,13 @@ export interface PeopleUpdateParams {
   /** The contact's ID. */
   id: number;
   fields: ContactFields;
+  /**
+   * What the editor showed for the fields it sets, as Contact gave them. When
+   * one differs from the contact here, nothing is saved (conflict; ADR-0081).
+   */
+  shown?: ContactFields;
+  /** With shown: Contact's unshown, as the editor got it. */
+  unshown?: string;
 }
 
 /** Params of people.delete. */
@@ -2528,6 +2572,12 @@ export interface PeopleSetPhotoParams {
   id: number;
   /** JPEG or PNG, at most 256 KB; absent removes the photo. */
   photo?: Photo;
+  /**
+   * The contact's own photo as the editor showed it, from
+   * people.contactPhoto. When it is another now, nothing is saved (conflict;
+   * ADR-0081).
+   */
+  shown?: ContactPhoto;
 }
 
 /** Params of people.restore. */
@@ -2571,6 +2621,11 @@ export interface PeopleClient {
   /** A person's photo, from the first of their contacts that has one. */
   photo(params: PeoplePhotoParams): Promise<Photo>;
   /**
+   * One contact's own photo, which people.setPhoto replaces; the person's may
+   * be another contact's.
+   */
+  contactPhoto(params: PeopleContactPhotoParams): Promise<ContactPhoto>;
+  /**
    * Which of these addresses belong to a person with a photo, for contact
    * photos in the message list. Addresses without one are left out.
    */
@@ -2610,6 +2665,7 @@ function peopleClient(t: Transport): PeopleClient {
     get: (params) => t.call<Person>("people.get", params),
     card: (params) => t.call<ContactCard>("people.card", params),
     photo: (params) => t.call<Photo>("people.photo", params),
+    contactPhoto: (params) => t.call<ContactPhoto>("people.contactPhoto", params),
     senders: (params) => t.call<SenderPhoto[]>("people.senders", params),
     add: (params) => t.call<Person>("people.add", params),
     create: (params) => t.call<ContactWrite>("people.create", params),
@@ -3145,6 +3201,15 @@ export interface Task {
   readOnly: boolean;
 }
 
+/** What an editor showed for the fields a tasks.update sets. */
+export interface TaskShown {
+  title?: string;
+  notes?: string;
+  /** YYYY-MM-DD, or empty for none. */
+  due?: string;
+  completed?: boolean;
+}
+
 /** Params of tasks.list. */
 export interface TasksListParams {
   /** Only this list. */
@@ -3179,6 +3244,12 @@ export interface TasksUpdateParams {
   /** YYYY-MM-DD, or empty to clear. */
   due?: string;
   completed?: boolean;
+  /**
+   * What the editor showed for the fields it sets, as tasks.list gave them.
+   * When one differs from the task here, nothing is saved (conflict;
+   * ADR-0081).
+   */
+  shown?: TaskShown;
 }
 
 /** Params of tasks.delete. */
@@ -3696,6 +3767,7 @@ export const METHODS = [
   "people.get",
   "people.card",
   "people.photo",
+  "people.contactPhoto",
   "people.senders",
   "people.add",
   "people.create",

@@ -8,7 +8,9 @@ import { TaskPane } from "../features/tasks/TaskPane";
 import { TasksSidebar } from "../features/tasks/TasksSidebar";
 import type { Command } from "../lib/keymap";
 import { panePercent } from "../lib/panes";
+import { useTaskDrafts } from "../lib/taskDrafts";
 import { taskLines } from "../lib/taskText";
+import type { Task } from "../rpc/gen/api";
 import { Splitter } from "../ui/Splitter";
 import { tasksPane, useNarrow } from "./narrow";
 import type { TasksData } from "./useTasks";
@@ -132,6 +134,17 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       onCreate={data.create}
     />
   );
+  // A draft refused after the user went on to another task.
+  const drafts = useTaskDrafts(data.drafts);
+  const left = data.tasks.find((other) => other.id !== task?.id && drafts.refused(other.id));
+  const showLeft = (other: Task) => {
+    if (!data.shown.some((row) => row.id === other.id)) {
+      ui.setTasksSource(other.listId);
+      if (other.completed && !ui.tasksShowCompleted) ui.toggleShowCompleted();
+    }
+    ui.selectTask(other.id);
+    ui.openTaskLists(false);
+  };
   const taskPane = (
     <TaskPane
       task={task}
@@ -141,51 +154,63 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       locale={data.locale}
       now={data.now}
       titleRef={title}
-      onChange={data.edit}
+      drafts={drafts}
       onNewSubtask={data.createSubtask}
       onDelete={data.remove}
       onOpenMessage={data.openMessage}
       onClearFlag={data.clearFlag}
     />
   );
+  const leftNotice = left && (
+    <p role="alert" className="m-3 mb-0 text-[12px] leading-4 text-flag-1">
+      Your change to “{left.title}” was not saved.{" "}
+      <button type="button" className="underline" onClick={() => showLeft(left)}>
+        Show My Change
+      </button>
+    </p>
+  );
   if (narrow) {
     // One pane at a time (docs/specs/ui.md, Narrow windows): the lists or
     // the task over the tasks, which stay mounted, and inert, under them.
+    // The notice stands above whichever pane shows.
     const pane = tasksPane(ui.taskListsOpen, ui.tasksSelected);
     return (
-      <div className="relative flex min-h-0 flex-1 flex-col" data-narrow-pane={pane}>
-        <section
-          ref={list}
-          aria-label="Task list"
-          tabIndex={-1}
-          inert={pane !== "tasks"}
-          {...focus("list")}
-          className="min-h-0 flex-1 outline-none"
-        >
-          {taskList}
-        </section>
-        {pane === "taskLists" && (
-          <fieldset
-            ref={sidebar}
-            aria-label="Task Lists"
-            tabIndex={-1}
-            {...focus("sidebar")}
-            className="absolute inset-0 z-10 m-0 overflow-y-auto border-0 bg-sidebar p-0 outline-none"
-          >
-            {sidebarList}
-          </fieldset>
-        )}
-        {pane === "task" && (
+      <div className="flex min-h-0 flex-1 flex-col" data-narrow-pane={pane}>
+        {leftNotice}
+        <div className="relative flex min-h-0 flex-1 flex-col">
           <section
-            ref={reader}
-            aria-label="Task details"
+            ref={list}
+            aria-label="Task list"
             tabIndex={-1}
-            {...focus("reader")}
-            className="absolute inset-0 z-10 overflow-y-auto bg-window outline-none"
+            inert={pane !== "tasks"}
+            {...focus("list")}
+            className="min-h-0 flex-1 outline-none"
           >
-            {taskPane}
+            {taskList}
           </section>
-        )}
+          {pane === "taskLists" && (
+            <fieldset
+              ref={sidebar}
+              aria-label="Task Lists"
+              tabIndex={-1}
+              {...focus("sidebar")}
+              className="absolute inset-0 z-10 m-0 overflow-y-auto border-0 bg-sidebar p-0 outline-none"
+            >
+              {sidebarList}
+            </fieldset>
+          )}
+          {pane === "task" && (
+            <section
+              ref={reader}
+              aria-label="Task details"
+              tabIndex={-1}
+              {...focus("reader")}
+              className="absolute inset-0 z-10 overflow-y-auto bg-window outline-none"
+            >
+              {taskPane}
+            </section>
+          )}
+        </div>
       </div>
     );
   }
@@ -228,9 +253,10 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
         aria-label="Task details"
         tabIndex={-1}
         {...focus("reader")}
-        className="h-full w-[320px] shrink-0 border-l border-separator outline-none"
+        className="flex h-full w-[320px] shrink-0 flex-col border-l border-separator outline-none"
       >
-        {taskPane}
+        {leftNotice}
+        <div className="min-h-0 flex-1">{taskPane}</div>
       </section>
     </div>
   );

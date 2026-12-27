@@ -163,6 +163,11 @@ func contactFromCard(card *vcardx.Card) api.Contact {
 		Emails: uniqueEmails(card.Emails), Phones: labeledValues(card.Phones), URLs: labeledValues(card.URLs),
 		Addresses: make([]api.PostalAddress, 0, len(card.Addresses)), Birthday: card.Birthday, Note: card.Note,
 	}
+	if len(card.Photo.Data) > 0 || card.Photo.URI != "" || card.Unshown["PHOTO"] != "" {
+		has := true
+		c.HasPhoto = &has
+	}
+	c.Unshown = unshownFields(card)
 	for _, a := range card.Addresses {
 		c.Addresses = append(c.Addresses, api.PostalAddress{Label: a.Label, Street: a.Street,
 			Locality: a.Locality, Region: a.Region, Postcode: a.Postcode, Country: a.Country})
@@ -261,6 +266,19 @@ func (p people) Photo(ctx context.Context, params *api.PeoplePhotoParams) (*api.
 		return nil, apiError(err, fmt.Sprintf("person photo %d", params.ID))
 	}
 	return &api.Photo{ContentType: typ, Data: base64.StdEncoding.EncodeToString(data)}, nil
+}
+
+// ContactPhoto returns one contact's own photo.
+func (p people) ContactPhoto(ctx context.Context, params *api.PeopleContactPhotoParams) (*api.ContactPhoto, error) {
+	obj, err := p.DB.GetObject(ctx, params.ID)
+	if err == nil && obj.Kind != store.ObjectVCard {
+		err = store.ErrNotFound
+	}
+	if err != nil {
+		return nil, apiError(err, fmt.Sprintf("contact %d", params.ID))
+	}
+	photo, err := contactPhotoOf(obj.Raw)
+	return &photo, err
 }
 
 // maxSenders bounds one people.senders request.

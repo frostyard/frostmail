@@ -54,7 +54,11 @@ describe("EventWindow", () => {
     expect(document.title).toBe("Design review v2");
     click("Save");
     await waitFor(() => expect(close).toHaveBeenCalled());
-    expect(calls("calendar.update").at(-1)?.params).toEqual({ id: 302, fields: { summary: "Design review v2" } });
+    expect(calls("calendar.update").at(-1)?.params).toEqual({
+      id: 302,
+      fields: { summary: "Design review v2" },
+      shown: { summary: "Design review" },
+    });
   });
 
   it("creates a new event in the default calendar", async () => {
@@ -96,6 +100,7 @@ describe("EventWindow", () => {
       recurrenceId: rid,
       scope: "all",
       fields: { location: "Room 9" },
+      shown: { location: "" },
     });
   });
 
@@ -152,7 +157,11 @@ describe("EventWindow", () => {
     click("Add Alert");
     click("Save");
     await waitFor(() => expect(close).toHaveBeenCalled());
-    expect(calls("calendar.update").at(-1)?.params).toEqual({ id: 303, fields: { alarms: [0] } });
+    expect(calls("calendar.update").at(-1)?.params).toEqual({
+      id: 303,
+      fields: { alarms: [0] },
+      shown: { alarms: [] },
+    });
   });
 
   it("shows maild's refusal and stays open", async () => {

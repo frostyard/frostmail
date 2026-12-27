@@ -1705,6 +1705,10 @@ type CalendarUpdateParams struct {
 	// Required with recurrenceId.
 	Scope  *EventScope `json:"scope,omitzero"`
 	Fields EventFields `json:"fields"`
+	// What the editor showed for the fields it sets, as calendar.event gave them
+	// for id and recurrenceId; for a change of the times, all of them. When one
+	// differs from the event here, nothing is saved (conflict; ADR-0081).
+	Shown *EventFields `json:"shown,omitzero"`
 	// true sends what the change tells invitees; required when it tells any
 	// (notifyRequired). false is invalidParams where the server cannot be kept
 	// quiet (ADR-0035).
@@ -4101,7 +4105,13 @@ type Contact struct {
 	// YYYY-MM-DD, or --MM-DD without a year; empty when unknown.
 	Birthday string `json:"birthday"`
 	Note     string `json:"note"`
-	ReadOnly bool   `json:"readOnly"`
+	// true when this contact has a photo entry of its own (people.contactPhoto);
+	// absent otherwise.
+	HasPhoto *bool `json:"hasPhoto,omitzero"`
+	// Opaque; for people.update. Names what the vCard says that these fields do
+	// not and that a change of them replaces, such as a second note.
+	Unshown  *string `json:"unshown,omitzero"`
+	ReadOnly bool    `json:"readOnly"`
 }
 
 // ContactFields: What an edit sets; absent fields keep their values, and a
@@ -4146,6 +4156,16 @@ type Photo struct {
 	ContentType string `json:"contentType"`
 	// The image, base64-encoded.
 	Data string `json:"data"`
+}
+
+// ContactPhoto: One contact's own photo; empty when it has none.
+type ContactPhoto struct {
+	Photo *Photo `json:"photo,omitzero"`
+	// The address of a photo the contact only links to, which is not fetched.
+	Link *string `json:"link,omitzero"`
+	// Opaque. Names the contact's photo entries when there are more than this
+	// one, or none that can be read: a new photo replaces them all.
+	Unshown *string `json:"unshown,omitzero"`
 }
 
 // SenderPhoto: An address whose person has a photo (people.photo).
@@ -4196,6 +4216,12 @@ type PeoplePhotoParams struct {
 	ID int64 `json:"id"`
 }
 
+// PeopleContactPhotoParams holds the params of people.contactPhoto.
+type PeopleContactPhotoParams struct {
+	// The contact's ID.
+	ID int64 `json:"id"`
+}
+
 // PeopleSendersParams holds the params of people.senders.
 type PeopleSendersParams struct {
 	// At most 500.
@@ -4224,6 +4250,11 @@ type PeopleUpdateParams struct {
 	// The contact's ID.
 	ID     int64         `json:"id"`
 	Fields ContactFields `json:"fields"`
+	// What the editor showed for the fields it sets, as Contact gave them. When
+	// one differs from the contact here, nothing is saved (conflict; ADR-0081).
+	Shown *ContactFields `json:"shown,omitzero"`
+	// With shown: Contact's unshown, as the editor got it.
+	Unshown *string `json:"unshown,omitzero"`
 }
 
 // PeopleDeleteParams holds the params of people.delete.
@@ -4236,6 +4267,9 @@ type PeopleSetPhotoParams struct {
 	ID int64 `json:"id"`
 	// JPEG or PNG, at most 256 KB; absent removes the photo.
 	Photo *Photo `json:"photo,omitzero"`
+	// The contact's own photo as the editor showed it, from people.contactPhoto.
+	// When it is another now, nothing is saved (conflict; ADR-0081).
+	Shown *ContactPhoto `json:"shown,omitzero"`
 }
 
 // PeopleRestoreParams holds the params of people.restore.
@@ -4259,6 +4293,9 @@ type PeopleService interface {
 	// Photo implements people.photo. A person's photo, from the first of their
 	// contacts that has one.
 	Photo(ctx context.Context, p *PeoplePhotoParams) (*Photo, error)
+	// ContactPhoto implements people.contactPhoto. One contact's own photo, which
+	// people.setPhoto replaces; the person's may be another contact's.
+	ContactPhoto(ctx context.Context, p *PeopleContactPhotoParams) (*ContactPhoto, error)
 	// Senders implements people.senders. Which of these addresses belong to a
 	// person with a photo, for contact photos in the message list. Addresses
 	// without one are left out.
@@ -4311,6 +4348,13 @@ func registerPeople(r *Router, s PeopleService) {
 			return nil, err
 		}
 		return s.Photo(ctx, &p)
+	})
+	r.handle("people.contactPhoto", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p PeopleContactPhotoParams
+		if err := decodeParams(raw, &p, []string{"id"}); err != nil {
+			return nil, err
+		}
+		return s.ContactPhoto(ctx, &p)
 	})
 	r.handle("people.senders", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p PeopleSendersParams
@@ -4402,6 +4446,16 @@ func (x PeopleClient) Card(ctx context.Context, p *PeopleCardParams) (*ContactCa
 func (x PeopleClient) Photo(ctx context.Context, p *PeoplePhotoParams) (*Photo, error) {
 	var r Photo
 	err := x.c.Call(ctx, "people.photo", p, &r)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// ContactPhoto calls people.contactPhoto.
+func (x PeopleClient) ContactPhoto(ctx context.Context, p *PeopleContactPhotoParams) (*ContactPhoto, error) {
+	var r ContactPhoto
+	err := x.c.Call(ctx, "people.contactPhoto", p, &r)
 	if err != nil {
 		return nil, err
 	}
@@ -5511,6 +5565,15 @@ type Task struct {
 	ReadOnly  bool   `json:"readOnly"`
 }
 
+// TaskShown: What an editor showed for the fields a tasks.update sets.
+type TaskShown struct {
+	Title *string `json:"title,omitzero"`
+	Notes *string `json:"notes,omitzero"`
+	// YYYY-MM-DD, or empty for none.
+	Due       *string `json:"due,omitzero"`
+	Completed *bool   `json:"completed,omitzero"`
+}
+
 // TasksListParams holds the params of tasks.list.
 type TasksListParams struct {
 	// Only this list.
@@ -5545,6 +5608,9 @@ type TasksUpdateParams struct {
 	// YYYY-MM-DD, or empty to clear.
 	Due       *string `json:"due,omitzero"`
 	Completed *bool   `json:"completed,omitzero"`
+	// What the editor showed for the fields it sets, as tasks.list gave them.
+	// When one differs from the task here, nothing is saved (conflict; ADR-0081).
+	Shown *TaskShown `json:"shown,omitzero"`
 }
 
 // TasksDeleteParams holds the params of tasks.delete.
@@ -6503,6 +6569,7 @@ var methodCallers = map[string][]CallerKind{
 	"people.get":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"people.card":                  {CallerKindLocal, CallerKindSession},
 	"people.photo":                 {CallerKindLocal, CallerKindSession},
+	"people.contactPhoto":          {CallerKindLocal, CallerKindSession},
 	"people.senders":               {CallerKindLocal, CallerKindSession},
 	"people.add":                   {CallerKindLocal, CallerKindSession},
 	"people.create":                {CallerKindLocal, CallerKindSession},
@@ -6657,6 +6724,7 @@ var Methods = []string{
 	"people.get",
 	"people.card",
 	"people.photo",
+	"people.contactPhoto",
 	"people.senders",
 	"people.add",
 	"people.create",

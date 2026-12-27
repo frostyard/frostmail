@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail contact editor errors",
+  "correction": "Say that the contact was saved when only its photo was refused, and let a refusal speak only of its own save.",
+  "evidence": "Review found that the editor said nothing was saved after the new company name was stored. The test \"goes on from the fields it saved when the photo was refused\" fails with the old message.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/frontend/src/app/PeopleModule.stale.test.tsx"
+}

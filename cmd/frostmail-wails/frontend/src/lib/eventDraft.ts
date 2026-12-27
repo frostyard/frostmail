@@ -193,6 +193,35 @@ export function changedFields(original: EventDraft | null, d: EventDraft): Event
   return fields;
 }
 
+const TIME_FIELDS = ["allDay", "start", "end", "timeZone", "startDate", "endDate"] as const;
+
+/** shownFields is what the editor showed of event for the fields a save sets, which maild compares with the event it
+ *  has (ADR-0081); a change to any of the times takes all of them. */
+export function shownFields(event: CalendarEvent, fields: EventFields): EventFields {
+  const times = TIME_FIELDS.some((key) => fields[key] !== undefined);
+  return {
+    ...(fields.summary === undefined ? {} : { summary: event.summary }),
+    ...(fields.location === undefined ? {} : { location: event.location }),
+    ...(fields.description === undefined ? {} : { description: event.description }),
+    ...(fields.rrule === undefined ? {} : { rrule: ruleOf(event.recurrence) }),
+    ...(fields.transparent === undefined ? {} : { transparent: event.transparent }),
+    ...(fields.calendarId === undefined ? {} : { calendarId: event.calendarId }),
+    ...(fields.alarms === undefined ? {} : { alarms: event.alarms }),
+    ...(fields.attendees === undefined
+      ? {}
+      : {
+          attendees: event.attendees
+            .filter((attendee) => !attendee.isUser)
+            .map(({ email, name, role }) => ({ email, ...(name ? { name } : {}), role })),
+        }),
+    ...(!times
+      ? {}
+      : event.allDay
+        ? { allDay: true, startDate: event.startDate, endDate: event.endDate }
+        : { allDay: false, start: event.start, end: event.end, timeZone: event.timeZone }),
+  };
+}
+
 function inviteesChanged(original: EventDraft | null, draft: EventDraft): boolean {
   const keys = (invitees: DraftInvitee[]) => invitees.map((i) => `${i.email.toLowerCase()}:${i.role}`).sort();
   const before = keys(original?.invitees ?? []);

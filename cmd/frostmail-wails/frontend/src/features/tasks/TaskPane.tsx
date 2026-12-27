@@ -1,16 +1,9 @@
 // Editable task details and the flagged message's actions.
 import { Lock, X } from "lucide-react";
-import { type ReactNode, type Ref, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useState } from "react";
 import { displayName, formatHeaderDate } from "../../lib/format";
+import { type TaskDrafts, type TaskField, useTaskDrafts } from "../../lib/taskDrafts";
 import type { MessageSummary, Task } from "../../rpc/gen/api";
-
-/** TaskEdit is one change the pane commits. */
-export interface TaskEdit {
-  title?: string;
-  notes?: string;
-  /** YYYY-MM-DD, or "" to clear. */
-  due?: string;
-}
 
 /** TaskPaneProps are the task pane's inputs. */
 export interface TaskPaneProps {
@@ -25,7 +18,8 @@ export interface TaskPaneProps {
   now: Date;
   /** The Title field, which the container focuses for Enter. */
   titleRef?: Ref<HTMLInputElement>;
-  onChange: (id: number, edit: TaskEdit) => void;
+  /** What the user typed over the tasks' fields; it saves them. */
+  drafts: TaskDrafts;
   /** Adds a subtask of the task; offered for a task that can have one. */
   /** Its promise ends when the subtask is made, and rejects with why it was not. */
   onNewSubtask?: (parentId: number, title: string) => Promise<void> | void;
@@ -100,61 +94,119 @@ function NewSubtask({ onAdd }: { onAdd: (title: string) => Promise<void> | void 
   );
 }
 
-function DraftTitle({ task, titleRef, onChange }: Pick<TaskPaneProps, "titleRef" | "onChange"> & { task: Task }) {
-  const [draft, setDraft] = useState(task.title);
-  const commit = (input: HTMLInputElement) => {
-    if (task.readOnly) return;
-    const title = input.value.trim() || task.title;
-    input.value = title;
-    setDraft(title);
-    if (title !== task.title) onChange(task.id, { title });
-  };
+interface DraftProps {
+  task: Task;
+  drafts: TaskDrafts;
+}
+
+// Refused says why a field's draft was not saved. The field keeps the draft,
+// to read and to copy, until the user discards it.
+function Refused({ task, field, drafts }: DraftProps & { field: TaskField }) {
+  const error = drafts.get(task.id, field)?.error;
+  if (error === undefined) return null;
   return (
-    <input
-      ref={titleRef}
-      aria-label="Title"
-      readOnly={task.readOnly}
-      value={draft}
-      className="w-full rounded-md border border-transparent bg-transparent text-[17px] font-semibold leading-[22px] hover:border-separator focus:border-separator"
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onBlur={(event) => commit(event.currentTarget)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          commit(event.currentTarget);
-        } else if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          event.currentTarget.value = task.title;
-          setDraft(task.title);
-          event.currentTarget.blur();
-        }
-      }}
-    />
+    <p role="alert" className="mt-1 text-[12px] leading-4 text-flag-1">
+      Not saved: {error}.{" "}
+      <button type="button" className="underline" onClick={() => drafts.reset(task, field)}>
+        Discard My Change
+      </button>
+    </p>
   );
 }
 
-function DraftNotes({ task, onChange }: { task: Task; onChange: TaskPaneProps["onChange"] }) {
-  const [draft, setDraft] = useState(task.notes);
+// useLeave gives up a field's unsaved typing when the field closes.
+function useLeave(id: number, field: TaskField, drafts: TaskDrafts) {
+  useEffect(() => () => drafts.leave(id, field), [id, field, drafts]);
+}
+
+function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps, "titleRef">) {
+  const draft = drafts.get(task.id, "title");
+  useLeave(task.id, "title", drafts);
+  const commit = (input: HTMLInputElement) => {
+    if (input.readOnly) return;
+    const title = input.value.trim();
+    if (title === "") input.value = drafts.reset(task, "title");
+    else drafts.commit(task, "title", title);
+  };
   return (
-    <textarea
-      aria-label="Notes"
-      readOnly={task.readOnly}
-      value={draft}
-      className="min-h-[120px] w-full rounded-md border border-separator bg-transparent p-2 text-[13px] leading-[18px]"
-      onChange={(event) => setDraft(event.currentTarget.value)}
-      onBlur={(event) => {
-        if (!task.readOnly && event.currentTarget.value !== task.notes)
-          onChange(task.id, { notes: event.currentTarget.value });
-      }}
-    />
+    <>
+      <input
+        ref={titleRef}
+        aria-label="Title"
+        readOnly={task.readOnly || draft?.error !== undefined}
+        value={draft?.text ?? task.title}
+        className="w-full rounded-md border border-transparent bg-transparent text-[17px] font-semibold leading-[22px] hover:border-separator focus:border-separator"
+        onChange={(event) => drafts.type(task, "title", event.currentTarget.value)}
+        onBlur={(event) => commit(event.currentTarget)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit(event.currentTarget);
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.value = drafts.reset(task, "title");
+            event.currentTarget.blur();
+          }
+        }}
+      />
+      <Refused task={task} field="title" drafts={drafts} />
+    </>
+  );
+}
+
+function DraftNotes({ task, drafts }: DraftProps) {
+  const draft = drafts.get(task.id, "notes");
+  useLeave(task.id, "notes", drafts);
+  return (
+    <>
+      <textarea
+        aria-label="Notes"
+        readOnly={task.readOnly || draft?.error !== undefined}
+        value={draft?.text ?? task.notes}
+        className="min-h-[120px] w-full rounded-md border border-separator bg-transparent p-2 text-[13px] leading-[18px]"
+        onChange={(event) => drafts.type(task, "notes", event.currentTarget.value)}
+        onBlur={(event) => {
+          if (!event.currentTarget.readOnly) drafts.commit(task, "notes", event.currentTarget.value);
+        }}
+      />
+      <Refused task={task} field="notes" drafts={drafts} />
+    </>
+  );
+}
+
+function DraftDue({ task, drafts }: DraftProps) {
+  const draft = drafts.get(task.id, "due");
+  const due = draft?.text ?? task.due;
+  const fixed = task.readOnly || draft?.error !== undefined;
+  return (
+    <>
+      <input
+        type="date"
+        aria-label="Due"
+        disabled={fixed}
+        value={due}
+        className="min-w-0 bg-transparent"
+        onChange={(event) => drafts.commit(task, "due", event.currentTarget.value)}
+      />
+      {due && !fixed && (
+        <button
+          type="button"
+          aria-label="Clear Due Date"
+          className="ml-1 text-secondary"
+          onClick={() => drafts.commit(task, "due", "")}
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      )}
+    </>
   );
 }
 
 /** TaskPane shows and edits the selected task, or the flagged message. */
 export function TaskPane(props: TaskPaneProps) {
-  const { task, message, list, timeZone, locale, titleRef, onChange, onDelete, onOpenMessage, onClearFlag } = props;
-  const { onNewSubtask } = props;
+  const { task, message, list, timeZone, locale, titleRef, onNewSubtask, onDelete, onOpenMessage, onClearFlag } = props;
+  const drafts = useTaskDrafts(props.drafts);
   if (!task && !message)
     return (
       <div className="flex h-full items-center justify-center bg-window p-5 text-[13px] leading-4 text-tertiary">
@@ -181,7 +233,7 @@ export function TaskPane(props: TaskPaneProps) {
   if (!task) return null;
   return (
     <div className="h-full overflow-y-auto bg-window p-5">
-      <DraftTitle key={JSON.stringify([task.id, task.title])} task={task} titleRef={titleRef} onChange={onChange} />
+      <DraftTitle key={`title ${task.id}`} task={task} drafts={drafts} titleRef={titleRef} />
       {task.readOnly && (
         <div className="mt-1 flex items-center gap-1 text-[12px] leading-4 text-tertiary">
           <Lock size={12} aria-hidden="true" />
@@ -190,26 +242,7 @@ export function TaskPane(props: TaskPaneProps) {
       )}
       <dl className="my-5 grid grid-cols-[80px_minmax(0,1fr)] gap-x-3">
         <Field label="Due">
-          <input
-            type="date"
-            aria-label="Due"
-            disabled={task.readOnly}
-            value={task.due}
-            className="min-w-0 bg-transparent"
-            onChange={(event) => {
-              if (!task.readOnly) onChange(task.id, { due: event.currentTarget.value });
-            }}
-          />
-          {task.due && !task.readOnly && (
-            <button
-              type="button"
-              aria-label="Clear Due Date"
-              className="ml-1 text-secondary"
-              onClick={() => onChange(task.id, { due: "" })}
-            >
-              <X size={14} aria-hidden="true" />
-            </button>
-          )}
+          <DraftDue task={task} drafts={drafts} />
         </Field>
         {list && (
           <Field label="List">
@@ -242,11 +275,12 @@ export function TaskPane(props: TaskPaneProps) {
           </Field>
         )}
       </dl>
+      <Refused task={task} field="due" drafts={drafts} />
       {onNewSubtask && !task.readOnly && task.parentId === undefined && (
         <NewSubtask key={task.id} onAdd={(title) => onNewSubtask(task.id, title)} />
       )}
       <h3 className="mb-2 text-[12px] leading-4 text-secondary">Notes</h3>
-      <DraftNotes key={JSON.stringify([task.id, task.notes])} task={task} onChange={onChange} />
+      <DraftNotes key={`notes ${task.id}`} task={task} drafts={drafts} />
       {!task.readOnly && (
         <button type="button" className="mt-5 text-[13px] leading-4 text-flag-1" onClick={() => onDelete(task.id)}>
           Delete Task
