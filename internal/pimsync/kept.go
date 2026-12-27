@@ -55,11 +55,8 @@ func (p *pass) finishing(ctx context.Context, op store.PIMOp, fn func(*finishTx)
 	if err == nil || !copied {
 		return err
 	}
-	if again := run(true); again != nil {
-		return again
-	}
 	p.m.log.Warn("no copy kept of an item that was not saved", "account", p.acct.ID, "href", op.Href, "err", err)
-	return nil
+	return run(true)
 }
 
 // keepCopy stores a copy of the new object op could not create, for the

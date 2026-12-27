@@ -521,3 +521,18 @@ func TestAFailedCopyDoesNotStopTheFinish(t *testing.T) {
 		}
 	}
 }
+
+// TestAFailedCopyIsLoggedWhenTheFinishFailsToo: the replay returns the
+// finish's own failure, and the copy's is in the log.
+func TestAFailedCopyIsLoggedWhenTheFinishFailsToo(t *testing.T) {
+	b := graphWrite("", "", func(b *bench) { b.createEvent(api.EventFields{}) })(t)
+	b.wire.a = &answer{reads: true, reply: status(404)}
+	b.exec(`CREATE TRIGGER no_copy BEFORE INSERT ON kept_copies BEGIN SELECT RAISE(ABORT, 'no room'); END`)
+	b.exec(`CREATE TRIGGER stuck BEFORE DELETE ON objects BEGIN SELECT RAISE(ABORT, 'stuck'); END`)
+	if err := b.m.Replay(t.Context(), b.acct); err == nil || !strings.Contains(err.Error(), "stuck") {
+		t.Errorf("replay = %v, want the finish's failure", err)
+	}
+	if len(b.log.errs) != 1 || !strings.Contains(b.log.errs[0], "no room") {
+		t.Errorf("logged %q %q, want the copy's failure once", b.log.list, b.log.errs)
+	}
+}

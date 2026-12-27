@@ -259,13 +259,19 @@ type brokenBody struct{}
 func (brokenBody) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
 
 // messages is a log's warnings, without their attributes.
-type messages struct{ list []string }
+type messages struct{ list, errs []string }
 
 func (m *messages) Enabled(_ context.Context, l slog.Level) bool { return l >= slog.LevelWarn }
 func (m *messages) WithAttrs([]slog.Attr) slog.Handler           { return m }
 func (m *messages) WithGroup(string) slog.Handler                { return m }
 func (m *messages) Handle(_ context.Context, r slog.Record) error {
 	m.list = append(m.list, r.Message)
+	r.Attrs(func(a slog.Attr) bool {
+		if a.Key == "err" {
+			m.errs = append(m.errs, a.Value.String())
+		}
+		return true
+	})
 	return nil
 }
 
