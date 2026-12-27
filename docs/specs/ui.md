@@ -406,17 +406,13 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   account's arrive. When maild cannot list them, the heading stands over a
   line saying so (`role="alert"`) in place of an empty list. A Drafts list
   with no message but these shows no empty text.
-- **Older copies of a draft:** while maild holds a newer version of a draft
-  than a stored copy of it (`draft.olderCopies`: edited offline, with sync
-  off, or within the quiet period), the copy's row has the badge "Newer on
-  This Computer" on line 2, in the thread count's style, in every list. The
-  row keeps the copy's own subject, text and paperclip. The badge stays
-  after the server accepts the new version, until the old copy's row gives
-  way to the new one; only a copy without a Message-ID loses it at that
-  save. The app reads the copies as it connects, before it
-  shows a list, and again on `draft.changed`, `message.changed` and
-  `message.removed`; the reader's line (Reader, below) comes from the same
-  answer.
+- **Older copies of a draft:** while the server does not have a draft's
+  latest edit, the row of its stored copy (`draft.olderCopies`) has the
+  badge "Newer on This Computer" on line 2, in the thread count's style,
+  and keeps the copy's own text. [send.md](../design/send.md) has the
+  limits, and which copies keep the badge after the save. The app reads the
+  IDs before it shows the first list, and again on `draft.changed`,
+  `message.changed` and `message.removed`.
 - A selected saved draft follows its replacement in Drafts using the
   account and Message-ID, not the previous row's position. Double-click
   or Enter on a saved Drafts row opens its draft; if a send is queued,
@@ -498,9 +494,9 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     toward the delivered-message limit and aren't marked read. A saved or
     failed draft with `editableDraft` offers “Continue Writing” to open
     the same draft in Compose. A copy queued, sending, or lingering after
-    acceptance doesn't offer ordinary editing. Over an older copy (Message
-    list, Older copies of a draft) a line under “Draft” says “This is an
-    older copy. A newer version of this draft is on this computer.” The
+    acceptance doesn't offer ordinary editing. Over a copy whose row has
+    the badge “Newer on This Computer”, a line under “Draft” says “This is
+    an older copy. A newer version of this draft is on this computer.” The
     reader follows changes to the copy and its Outbox state without
     reselecting the conversation.
   - **Expanded and collapsed** (P-310, as Mail.app and Gmail show a

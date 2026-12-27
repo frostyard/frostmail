@@ -1138,7 +1138,7 @@ Result: `[]Draft`.
 
 ### `draft.olderCopies`
 
-The IDs of the stored draft copies that maild holds a newer version of (edited offline, with sync off, within the quiet period, or refused by the server), until the newer copy is stored in their place. A draft with no stored copy has none to list: draft.unsaved lists it. It only reads; docs/design/send.md, Drafts.
+The IDs of the stored copies of drafts whose latest edit the server does not have. After a save, an older copy can stay listed until it is removed. It only reads; docs/design/send.md, Drafts, has the limits.
 
 No params.
 

@@ -231,10 +231,9 @@ func (d *DB) DraftsToSave(ctx context.Context, accountID int64, quietBefore time
 // than the draft itself, in every account. It reads no draft's content.
 //
 // A copy has its draft's Message-ID. It is older while the draft has edits
-// to save, and after a save until sync stores the new copy in its place: a
-// save dates its copy with saved_at (to the second, as mail dates are), so
-// one dated before that is not it. A draft never saved from here has
-// saved_at = created_at, which dates no copy.
+// to save. After a save, one dated in an earlier second than saved_at still
+// is: the save dates its own copy with saved_at, to the second. A draft never
+// saved from here has saved_at = created_at, which dates no copy.
 //
 // A message without a Message-ID is known only by the path and UID its draft
 // was opened from, which the first save replaces.

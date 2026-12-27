@@ -19,17 +19,14 @@ export function watchOlderDrafts(client: Client): OlderDrafts {
   let loading: Promise<void> | undefined;
   let again = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // A removed copy keeps its mark: the reader shows it until its replacement
-  // arrives. maild never uses an ID again.
-  const marked = new Set<number>();
-  const removed = new Set<number>();
 
   const read = async () => {
     try {
       const ids = await client.draft.olderCopies();
       if (stopped) return;
-      for (const id of ids) marked.add(id);
-      useMail.setState({ olderDrafts: new Set([...ids, ...removed]) });
+      // Only what maild lists: a mark kept for a removed copy would outlive
+      // the draft's discard.
+      useMail.setState({ olderDrafts: new Set(ids) });
     } catch (err) {
       // The marks there are stay: a failed call makes no copy current.
       console.warn("older draft copies", err);
@@ -44,7 +41,6 @@ export function watchOlderDrafts(client: Client): OlderDrafts {
     return loading;
   };
   const off = client.transport.onEvent((event) => {
-    if (event.event === "message.removed") for (const id of event.data.ids) if (marked.has(id)) removed.add(id);
     if (event.event !== "draft.changed" && event.event !== "message.changed" && event.event !== "message.removed")
       return;
     // Not put off by further events, which a long sync or steady typing sends.

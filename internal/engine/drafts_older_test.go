@@ -112,8 +112,8 @@ func (h *olderDrafts) want(what string, ids ...int64) {
 }
 
 // TestOlderDraftCopies follows a draft's copies: one is older from the first
-// edit after its save until sync stores the next one in its place, and a
-// draft with no copy lists nothing, edited or not.
+// edit after its save until it is removed, and a draft with no copy lists
+// nothing, edited or not.
 func TestOlderDraftCopies(t *testing.T) {
 	h := newOlderDrafts(t)
 	now := time.Now().Truncate(time.Second)
@@ -156,6 +156,37 @@ func TestOlderDraftCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.want("a discarded draft, whose copy still lingers")
+}
+
+// TestOlderDraftCopiesLimits shows what docs/design/send.md says is not
+// listed; before the save, each copy is.
+func TestOlderDraftCopiesLimits(t *testing.T) {
+	t.Run("a copy saved in the same second", func(t *testing.T) {
+		h := newOlderDrafts(t)
+		now := time.Now().Truncate(time.Second)
+		h.srv.DB.Now = func() time.Time { return now }
+		id, msgid := h.draft()
+		first := h.edit(id, "<p>first</p>")
+		h.accept(id, 1, first)
+		old := h.store(1, msgid, first)
+		second := h.edit(id, "<p>second</p>")
+		h.want("edited", old)
+		h.accept(id, 2, second)
+		h.want("saved")
+	})
+	t.Run("a copy without a Message-ID whose UID changed", func(t *testing.T) {
+		h := newOlderDrafts(t)
+		id, _ := h.draft()
+		h.accept(id, 1, time.Now().Add(-time.Hour))
+		old := h.store(1, "", time.Now().Add(-time.Hour))
+		h.edit(id, "<p>edited</p>")
+		h.want("edited", old)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ExecContext(ctx, `UPDATE message_mailbox SET uid = 9 WHERE message_id = ?`, old)
+			return err
+		})
+		h.want("its UID changed")
+	})
 }
 
 // TestOlderDraftCopiesMatchesOnlyItsDraft: a Message-ID is an account's own,
