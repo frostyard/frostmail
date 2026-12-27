@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "A write that succeeds can also end in a removal: a server that sends no ETag is read afterwards and can answer 404. Look for every place that deletes the object, not only for the failures.",
+  "evidence": "Review found that keep in internal/pimsync/finish.go removed a new item without a copy. TestKeptCopyOfAnItemNotThereAfterwards fails without it.",
+  "promoted_to": "internal/pimsync/kept_test.go"
+}

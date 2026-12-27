@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "A question that names what will be deleted is read again after the answer. If there is more by then, ask again before deleting.",
+  "evidence": "Review found that a copy kept while the account removal question was open was deleted without a warning. The test in SettingsWindow.test.tsx fails without the second reading.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/SettingsWindow.test.tsx"
+}

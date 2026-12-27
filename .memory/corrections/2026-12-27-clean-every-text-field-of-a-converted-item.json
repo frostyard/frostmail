@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "A cleaning that one text field of a converted item needs applies to its other text fields too.",
+  "evidence": "Review found that a bare carriage return in a Google task's title was lost, after the notes were fixed. TestKeptCopyKeepsLineBreaks covers both.",
+  "promoted_to": "internal/pimsync/kept_test.go"
+}

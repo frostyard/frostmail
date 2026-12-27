@@ -1,6 +1,7 @@
 -- Copies of new events, contacts and tasks whose creation failed for good
--- (ADR-0080), kept until the user dismisses each. They stand apart from
--- collections, objects and pim_ops: nothing sends, syncs or edits them.
+-- (ADR-0080), kept until the user dismisses each or removes the account.
+-- They stand apart from collections, objects and pim_ops: nothing sends,
+-- syncs or edits them.
 CREATE TABLE kept_copies (
   id         INTEGER PRIMARY KEY AUTOINCREMENT, -- never reused: a dismissal names one copy
   account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,

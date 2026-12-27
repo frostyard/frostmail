@@ -19,6 +19,9 @@ again on its own could make the item twice.
   the kind, title, date, the last error and the source as it is here at
   that moment. The source is the iCalendar or vCard text; a Google task,
   which has neither, becomes a VTODO with its title, notes and due date.
+- **An item the server took and does not have when it is read back** is
+  kept the same way. An invitation the user declined in Outlook is not:
+  Outlook takes it off the calendar itself.
 - **The copy is outside sync.** It is not in `objects` or `pim_ops`.
   Nothing sends, syncs, lists or edits it, and the queue, its tries and
   its requests stay as they were.

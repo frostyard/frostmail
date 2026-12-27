@@ -38,6 +38,17 @@ async function addAccount(user: ReturnType<typeof userEvent.setup>, address: str
   await user.click(submit);
 }
 
+const copy: KeptCopy = {
+  id: 1,
+  accountId: 1,
+  collection: "Home",
+  kind: "event",
+  title: "Lunch",
+  date: "",
+  reason: "HTTP 503",
+  keptAt: "2026-10-07T12:00:00Z",
+};
+
 describe("SettingsWindow", () => {
   // account.create returns before the account list reloads on maild's
   // account.changed; the new account must stay selected, not give its
@@ -77,16 +88,6 @@ describe("SettingsWindow", () => {
   // Removing an account deletes its kept copies, the only ones there are.
   it("warns of the account's kept copies before it is removed, and of no other's", async () => {
     const user = userEvent.setup();
-    const copy: KeptCopy = {
-      id: 1,
-      accountId: 1,
-      collection: "Home",
-      kind: "event",
-      title: "Lunch",
-      date: "",
-      reason: "HTTP 503",
-      keptAt: "2026-10-07T12:00:00Z",
-    };
     const { mock, calls } = await setup([copy, { ...copy, id: 2 }]);
     const confirm = vi.fn((_text?: string) => false);
     vi.stubGlobal("confirm", confirm);
@@ -104,5 +105,29 @@ describe("SettingsWindow", () => {
     expect(confirm.mock.calls[1]?.[0]).toMatch(
       /^Remove \S+\? Its mail is deleted from this computer, not from the server\.$/,
     );
+  });
+
+  it("asks again when a copy is kept while the question is open", async () => {
+    const user = userEvent.setup();
+    const { mock, calls } = await setup();
+    // maild keeps a copy before the first question is answered with Remove.
+    const confirm = vi.fn((_text?: string) => {
+      mock.kept = [copy];
+      return confirm.mock.calls.length === 1;
+    });
+    vi.stubGlobal("confirm", confirm);
+    await waitFor(() => expect(email().value).not.toBe(""));
+    await user.click(screen.getByRole("button", { name: "Remove Account" }));
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+    expect(confirm.mock.calls[0]?.[0]).not.toContain("kept copies");
+    expect(confirm.mock.calls[1]?.[0]).toContain("Its kept copies of items that may not be saved (1) are deleted too.");
+    expect(calls("account.delete")).toHaveLength(0);
+
+    // With no new copy since the question, one Remove is enough.
+    const sure = vi.fn(() => true);
+    vi.stubGlobal("confirm", sure);
+    await user.click(screen.getByRole("button", { name: "Remove Account" }));
+    await waitFor(() => expect(calls("account.delete")).toHaveLength(1));
+    expect(sure).toHaveBeenCalledTimes(1);
   });
 });

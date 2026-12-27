@@ -1535,7 +1535,8 @@ export interface KeptChanged {
 /**
  * Copies of new events, contacts and tasks that maild could not confirm were
  * saved (docs/design/pim.md, Kept copies). maild never sends, syncs or
- * changes one; it stays until the user dismisses it.
+ * changes one; it stays until the user dismisses it or its account is
+ * removed.
  */
 export interface KeptClient {
   /** Every kept copy, oldest first. */

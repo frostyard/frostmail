@@ -2708,7 +2708,8 @@ type KeptDismissParams struct {
 
 // KeptService: Copies of new events, contacts and tasks that maild could not
 // confirm were saved (docs/design/pim.md, Kept copies). maild never sends,
-// syncs or changes one; it stays until the user dismisses it.
+// syncs or changes one; it stays until the user dismisses it or its account
+// is removed.
 type KeptService interface {
 	// List implements kept.list. Every kept copy, oldest first.
 	List(ctx context.Context, p *KeptListParams) ([]KeptCopy, error)

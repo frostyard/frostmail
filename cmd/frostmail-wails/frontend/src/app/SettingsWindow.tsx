@@ -472,15 +472,24 @@ async function enableServices(client: Client, id: number, services: ServiceKind[
 }
 
 async function confirmRemove(client: Client, { id, email }: Account): Promise<boolean> {
-  let text = `Remove ${email}? Its mail is deleted from this computer, not from the server.`;
-  // The account takes its kept copies with it (app/KeptCopies.tsx).
-  const kept = (await client.kept.list()).filter((copy) => copy.accountId === id).length;
-  if (kept > 0) {
-    text += ` Its kept copies of items that may not be saved (${kept}) are deleted too. To keep them, choose Save as File in the main window first.`;
+  // The account takes its kept copies with it (app/KeptCopies.tsx). maild can
+  // keep one while the question is open: then the answer was not about it,
+  // and the question comes again.
+  const copies = async () => (await client.kept.list()).filter((copy) => copy.accountId === id).map((copy) => copy.id);
+  let kept = await copies();
+  for (;;) {
+    let text = `Remove ${email}? Its mail is deleted from this computer, not from the server.`;
+    if (kept.length > 0) {
+      text += ` Its kept copies of items that may not be saved (${kept.length}) are deleted too. To keep them, choose Save as File in the main window first.`;
+    }
+    const yes = isDesktop()
+      ? await ask(text, { title: "Remove Account?", kind: "warning", okLabel: "Remove" })
+      : window.confirm(text);
+    if (!yes) return false;
+    const named = kept;
+    kept = await copies();
+    if (kept.every((copy) => named.includes(copy))) return true;
   }
-  return isDesktop()
-    ? ask(text, { title: "Remove Account?", kind: "warning", okLabel: "Remove" })
-    : window.confirm(text);
 }
 
 // Keyed by the selected ID so requests and field state cannot follow the

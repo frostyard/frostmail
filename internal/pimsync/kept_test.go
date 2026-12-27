@@ -10,6 +10,7 @@ import (
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/calendar"
 	"github.com/frostyard/frostmail/internal/davtest"
+	"github.com/frostyard/frostmail/internal/pimsync"
 	"github.com/frostyard/frostmail/internal/store"
 )
 
@@ -256,10 +257,10 @@ func TestKeptCopyOfASeries(t *testing.T) {
 }
 
 // TestKeptCopyKeepsLineBreaks: each kind of line break in a Google task's
-// notes stays one in its file.
+// title and notes stays one in its file.
 func TestKeptCopyKeepsLineBreaks(t *testing.T) {
 	b := googleWrite(false, func(b *bench) {
-		must[*api.Task](b.t)(b.engine().Tasks().Create(b.t.Context(), &api.TasksCreateParams{Title: "Mine",
+		must[*api.Task](b.t)(b.engine().Tasks().Create(b.t.Context(), &api.TasksCreateParams{Title: "Mine\rtoo\r\nand\nmore",
 			Notes: ptr("one\rtwo\r\nthree\nfour\r\rfive")}))
 	})(t)
 	outcome(b, answer{reply: status(403)})
@@ -271,25 +272,32 @@ func TestKeptCopyKeepsLineBreaks(t *testing.T) {
 	if want := "one\ntwo\nthree\nfour\n\nfive"; todo.Description != want {
 		t.Errorf("notes = %q, want %q", todo.Description, want)
 	}
+	if want := "Mine\ntoo\nand\nmore"; todo.Summary != want || list[0].Title != want {
+		t.Errorf("title = %q in the file, %q in the list; want %q", todo.Summary, list[0].Title, want)
+	}
 }
 
 // TestKeptCopyGoesWithTheRemoval: the copy and the removal are one
 // transaction, so a removal that fails leaves no copy, and the try that
 // succeeds leaves one.
 func TestKeptCopyGoesWithTheRemoval(t *testing.T) {
+	refused := answer{reply: status(403)}
 	for _, tt := range []struct {
 		name string // the function that removes the item
 		open func(*testing.T) *bench
+		a    answer
 	}{
-		{"giveWay", davWrite(api.ServiceKindCalendar, davtest.Options{}, nil, func(b *davBench) { b.createEvent(api.EventFields{}) })},
-		{"failed", davWrite(api.ServiceKindContacts, davtest.Options{}, nil, func(b *davBench) { b.createContact() })},
+		{"giveWay", davWrite(api.ServiceKindCalendar, davtest.Options{}, nil, func(b *davBench) { b.createEvent(api.EventFields{}) }), refused},
+		{"failed", davWrite(api.ServiceKindContacts, davtest.Options{}, nil, func(b *davBench) { b.createContact() }), refused},
+		{"keep", davWrite(api.ServiceKindCalendar, davtest.Options{NoETagOnPut: true}, nil, func(b *davBench) { b.createEvent(api.EventFields{}) }),
+			answer{reads: true, reply: status(404)}},
 		{"refusedTask", googleWrite(false, func(b *bench) {
 			must[*api.Task](b.t)(b.engine().Tasks().Create(b.t.Context(), &api.TasksCreateParams{Title: "Mine"}))
-		})},
+		}), refused},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			b := tt.open(t)
-			b.wire.a = &answer{reply: status(403)}
+			b.wire.a = &tt.a
 			b.exec(`CREATE TRIGGER stuck BEFORE DELETE ON objects BEGIN SELECT RAISE(ABORT, 'stuck'); END`)
 			if err := b.m.Replay(t.Context(), b.acct); err == nil || !strings.Contains(err.Error(), "stuck") {
 				t.Fatalf("replay = %v, want the removal's failure", err)
@@ -302,6 +310,113 @@ func TestKeptCopyGoesWithTheRemoval(t *testing.T) {
 			_ = b.m.Replay(t.Context(), b.acct)
 			if list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context())); len(list) != 1 {
 				t.Errorf("%d copies after the removal, want 1", len(list))
+			}
+		})
+	}
+}
+
+// TestKeptCopyOfAnItemNotThereAfterwards: the server takes a new item
+// without an ETag and answers 404 to the read after it. The item goes here,
+// and a copy of it as it was here is kept; an edit's item leaves none.
+func TestKeptCopyOfAnItemNotThereAfterwards(t *testing.T) {
+	noETag := davtest.Options{NoETagOnPut: true}
+	create := func(b *bench) { b.createEvent(api.EventFields{}) }
+	dav := func(f func(*bench)) func(*davBench) { return func(b *davBench) { f(b.bench) } }
+	for _, tt := range []struct {
+		name   string
+		open   func(*testing.T) *bench
+		during func(*bench)
+		kind   api.KeptKind // "" keeps none
+		has    string
+	}{
+		{"CalDAV event", davWrite(api.ServiceKindCalendar, noETag, nil, dav(create)), nil, api.KeptKindEvent, "SUMMARY:Mine"},
+		{"CalDAV event the server names", davWrite(api.ServiceKindCalendar, davtest.Options{RelocateCreates: true, NoETagOnPut: true}, nil, dav(create)),
+			nil, api.KeptKindEvent, "SUMMARY:Mine"},
+		{"CalDAV event, edited here meanwhile", davWrite(api.ServiceKindCalendar, noETag, nil, dav(create)), func(b *bench) { b.later() },
+			api.KeptKindEvent, "LOCATION:Later"},
+		{"CardDAV contact", davWrite(api.ServiceKindContacts, noETag, nil, dav((*bench).createContact)), nil, api.KeptKindContact, "FN:Mine"},
+		{"Outlook event", graphWrite("", "", create), nil, api.KeptKindEvent, "SUMMARY:Mine"},
+		{"edit of an event", davWrite(api.ServiceKindCalendar, noETag, eventSource, func(b *davBench) {
+			b.updateEvent(api.EventFields{Summary: ptr("Mine")})
+		}), nil, "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := tt.open(t)
+			b.wire.a = &answer{reads: true, reply: status(404), during: tt.during}
+			if err := b.m.Replay(t.Context(), b.acct); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range b.collections() {
+				if raws := must[map[string][]byte](t)(b.db.ObjectRaws(t.Context(), c.ID)); len(raws) != 0 {
+					t.Fatalf("%d objects are still here", len(raws))
+				}
+			}
+			list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context()))
+			if tt.kind == "" {
+				if len(list) != 0 {
+					t.Errorf("copies = %+v", list)
+				}
+				return
+			}
+			if len(list) != 1 || list[0].Kind != tt.kind || list[0].Title != "Mine" || list[0].Reason == "" ||
+				!strings.Contains(string(list[0].Source), tt.has) {
+				t.Errorf("copies = %+v", list)
+			}
+		})
+	}
+}
+
+// TestNoKeptCopyOfADeclinedInvitation: an invitation accepted from its mail
+// and then declined before Outlook was reached is still a creation. Outlook
+// takes the declined one off the calendar itself, so nothing is lost; an
+// accepted one that is not there afterwards is.
+func TestNoKeptCopyOfADeclinedInvitation(t *testing.T) {
+	for _, tt := range []struct {
+		name, partstat string
+		more           []string
+		want           int
+	}{
+		{"declined", "DECLINED", nil, 0},
+		{"accepted", "ACCEPTED", nil, 1},
+		{"one time of an accepted series declined", "ACCEPTED", []string{"BEGIN:VEVENT", "UID:inv-uid", "DTSTAMP:20261001T000000Z",
+			"RECURRENCE-ID:20261104T150000Z", "DTSTART:20261104T150000Z", "DTEND:20261104T160000Z", "SUMMARY:FM planning",
+			"ORGANIZER:mailto:bee@example.com", "ATTENDEE;PARTSTAT=DECLINED:mailto:cy@hotmail.com", "END:VEVENT"}, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := graphWrite(graphInvitation, "", func(b *bench) {
+				ctx := b.t.Context()
+				b.exec(`DELETE FROM objects`) // the invitation has not been listed here yet
+				rule := "TRANSP:OPAQUE"
+				if tt.more != nil {
+					rule = "RRULE:FREQ=DAILY;COUNT=3"
+				}
+				cols := b.collections()
+				col := cols[slices.IndexFunc(cols, func(c store.Collection) bool { return c.Name == "Calendar" })]
+				obj := store.Object{CollectionID: col.ID, Href: "new.ics", Kind: store.ObjectVEvent, UID: "inv-uid",
+					Raw: ics(slices.Concat([]string{"BEGIN:VEVENT", "UID:inv-uid", "DTSTAMP:20261001T000000Z", "DTSTART:20261103T150000Z",
+						"DTEND:20261103T160000Z", rule, "SUMMARY:FM planning", "ORGANIZER:mailto:bee@example.com",
+						"ATTENDEE;PARTSTAT=" + tt.partstat + ":mailto:cy@hotmail.com", "END:VEVENT"}, tt.more)...)}
+				if err := b.db.Tx(ctx, func(tx *store.Tx) error {
+					from, to := pimsync.Window(tx.Now())
+					id, err := pimsync.StoreCalendarObject(ctx, tx, obj, calendar.Options{Local: time.UTC}, from, to)
+					if err != nil {
+						return err
+					}
+					_, err = tx.QueuePIMOp(ctx, store.PIMOp{AccountID: b.acct, CollectionID: col.ID, ObjectID: &id, Kind: "put", Href: obj.Href})
+					return err
+				}); err != nil {
+					b.t.Fatal(err)
+				}
+			})(t)
+			b.wire.a = &answer{reads: true, reply: status(404)}
+			if err := b.m.Replay(t.Context(), b.acct); err != nil {
+				t.Fatal(err)
+			}
+			if got := b.queue(); got != "–" {
+				t.Fatalf("queue = %s; sent %v", got, b.wire.sent)
+			}
+			if list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context())); len(list) != tt.want {
+				t.Errorf("%d copies, want %d: %+v", len(list), tt.want, list)
 			}
 		})
 	}

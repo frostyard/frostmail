@@ -1382,7 +1382,7 @@ One From address of an account.
 
 ## kept
 
-Copies of new events, contacts and tasks that maild could not confirm were saved (docs/design/pim.md, Kept copies). maild never sends, syncs or changes one; it stays until the user dismisses it.
+Copies of new events, contacts and tasks that maild could not confirm were saved (docs/design/pim.md, Kept copies). maild never sends, syncs or changes one; it stays until the user dismisses it or its account is removed.
 
 Callers: `local`, `session`.
 

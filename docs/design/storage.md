@@ -59,7 +59,7 @@ lexically. Highlights:
   sets the row's position. Each matching draft (by flag or Drafts mailbox)
   and unthreaded message keeps its own row.
 - `kept_copies`: new events, contacts and tasks that were not saved, until
-  the user dismisses them ([pim.md](pim.md#kept-copies)); its IDs are
+  the user dismisses them or removes the account ([pim.md](pim.md#kept-copies)); its IDs are
   AUTOINCREMENT too.
 - `changes`: the durable event log; `seq` is AUTOINCREMENT, so it is never
   reused after `PruneChanges`.

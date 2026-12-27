@@ -10,9 +10,24 @@ import (
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/calendar"
+	"github.com/frostyard/frostmail/internal/providers"
 	"github.com/frostyard/frostmail/internal/store"
 	"github.com/frostyard/frostmail/internal/vcardx"
 )
+
+// errNotThere is why a copy is kept of an item whose creation the server
+// answered without an error.
+var errNotThere = errors.New("the server took the item, but did not have it afterwards")
+
+// declined reports whether obj is an invitation the user declined, whole,
+// in Outlook, which takes it off the calendar itself: nothing is lost.
+func (p *pass) declined(obj store.Object) bool {
+	if obj.Kind != store.ObjectVEvent || !providers.ForKind(p.acct.Kind).DAV.Graph {
+		return false
+	}
+	events, err := calendar.Parse(obj.Raw, calendar.Options{Local: p.m.cfg.Local, UserEmails: p.userEmails})
+	return err == nil && slices.ContainsFunc(events, func(e calendar.Event) bool { return e.RecurrenceID == "" && e.PartStat == "declined" })
+}
 
 // keepCopy stores a copy of the new object op could not create, for the
 // user, before the object is removed here (ADR-0080). An object that is
@@ -77,6 +92,7 @@ func googleTaskSource(obj store.Object, now time.Time) (source []byte, title, du
 		due = due[:len(time.DateOnly)]
 	}
 	// iCalendar text has one line break; a bare carriage return would go.
-	task.Notes = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(task.Notes)
+	breaks := strings.NewReplacer("\r\n", "\n", "\r", "\n")
+	task.Title, task.Notes = breaks.Replace(task.Title), breaks.Replace(task.Notes)
 	return calendar.NewTodo(obj.UID, calendar.TodoChange{Summary: &task.Title, Description: &task.Notes, Due: &due}, "", now), task.Title, due
 }

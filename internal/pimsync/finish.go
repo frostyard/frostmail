@@ -135,6 +135,11 @@ func (p *pass) keep(ctx context.Context, tx *store.Tx, col store.Collection, op 
 		return true, p.keepServer(ctx, tx, col, *r.server)
 	}
 	if r.gone {
+		if op.Kind == "put" && op.IfMatch == "" && !p.declined(*r.sent) {
+			if err := p.keepCopy(ctx, tx, op, errNotThere); err != nil {
+				return false, err
+			}
+		}
 		if _, err := tx.DeleteObjects(ctx, col.ID, []string{r.sent.Href}); err != nil {
 			return false, err
 		}

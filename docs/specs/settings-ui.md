@@ -242,7 +242,8 @@ interface AccountListProps {
     for an account with kept copies
     ([pim-ui.md](pim-ui.md#items-that-may-not-be-saved)) the question adds
     `Its kept copies of items that may not be saved (<n>) are deleted too.
-    To keep them, choose Save as File in the main window first.`
+    To keep them, choose Save as File in the main window first.` When maild
+    kept another copy while the question was open, it comes again.
 
 ### `ServerFields`
 

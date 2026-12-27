@@ -50,7 +50,7 @@ It records what happens today, faults included, not what should happen.
 | taken, then the read: 500 | PUT, GET | put queued after 1, again in 1m0s, no version (davx: GET URL: STATUS) | First: mine, no version | log: pim change not written | here First: mine, server's version; server mine |
 | taken, then the read: unreachable | PUT, GET | put queued after 1, again in 1m0s, no version (davx: GET URL: Get "URL": no route to host) | First: mine, no version | log: pim change not written | here First: mine, server's version; server mine |
 | taken, then the read: unreadable | PUT, GET | – | First: as before, server's version | – | here First: as before, server's version; server mine |
-| taken, then the read: 404 | PUT, GET | – | gone | calendar.changed | here First: mine, server's version; server mine |
+| taken, then the read: 404 | PUT, GET | – | gone | kept.changed; calendar.changed | here First: mine, server's version; server mine |
 
 ## CalDAV event: edit
 
@@ -455,7 +455,7 @@ It records what happens today, faults included, not what should happen.
 | taken, then the read: 500 | POST, GET | put queued after 1, again in 1m0s, no version (graph: STATUS  :) | Calendar: mine, no version | log: pim change not written | here Calendar: mine, server's version; server mine |
 | taken, then the read: unreachable | POST, GET | put queued after 1, again in 1m0s, no version (graph: GET URL: Get "URL": no route to host) | Calendar: mine, no version | log: pim change not written | here Calendar: mine, server's version; server mine |
 | taken, then the read: unreadable | POST, GET | put queued after 1, again in 1m0s, no version (graph: GET URL: jsontext: invalid character '<' at start of value) | Calendar: mine, no version | log: pim change not written | here Calendar: mine, server's version; server mine |
-| taken, then the read: 404 | POST, GET | – | gone | calendar.changed | here Calendar: mine, server's version; server mine |
+| taken, then the read: 404 | POST, GET | – | gone | kept.changed; calendar.changed | here Calendar: mine, server's version; server mine |
 
 ## Outlook event: create a series with a changed occurrence
 
@@ -647,7 +647,7 @@ It records what happens today, faults included, not what should happen.
 | taken, then the read: 500 | POST, GET | put queued after 1, again in 1m0s, no version (graph: STATUS  :) | Contacts: mine, no version | log: pim change not written | here Contacts: mine, server's version & Contacts: mine, server's version; server mine & mine |
 | taken, then the read: unreachable | POST, GET | put queued after 1, again in 1m0s, no version (graph: GET URL: Get "URL": no route to host) | Contacts: mine, no version | log: pim change not written | here Contacts: mine, server's version & Contacts: mine, server's version; server mine & mine |
 | taken, then the read: unreadable | POST, GET | put queued after 1, again in 1m0s, no version (graph: GET URL: jsontext: invalid character '<' at start of value) | Contacts: mine, no version | log: pim change not written | here Contacts: mine, server's version & Contacts: mine, server's version; server mine & mine |
-| taken, then the read: 404 | POST, GET | – | gone | people linked | here Contacts: mine, server's version; server mine |
+| taken, then the read: 404 | POST, GET | – | gone | kept.changed; people linked | here Contacts: mine, server's version; server mine |
 | lost, listed here, sent again | POST, GET, GET photo | – | Contacts: mine, server's version & Contacts: mine, server's version | people linked | here Contacts: mine, server's version & Contacts: mine, server's version; server mine & mine |
 
 ## Outlook contact: create with a photo
