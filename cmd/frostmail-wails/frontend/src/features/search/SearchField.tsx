@@ -46,6 +46,8 @@ function useSearchHandlers(props: SearchFieldProps) {
       cancel();
       props.onSearch(props.value.trim());
     } else if (event.key === "Escape") {
+      // The window must not handle the same Escape after the search closes.
+      event.stopPropagation();
       cancel();
       props.onClear();
     }

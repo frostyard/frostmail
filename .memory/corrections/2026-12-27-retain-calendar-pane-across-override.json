@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Calendar detail selection after This Event edits",
+  "correction": "Do not treat a changed row ID as proof that a selected recurring occurrence is absent. Keep the detail pane if the new results could contain an override at the original recurrence slot.",
+  "evidence": "Review of 6032821e found that maild returned the occurrence override under a new row ID, and Calendar dismissed the pane on the next search change or Escape even when the override was shown.",
+  "promoted_to": "docs/specs/pim-ui.md"
+}

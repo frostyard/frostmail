@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Calendar detail selection",
+  "correction": "Use result membership to clear the pane only in response to the user's week navigation or search change, never on an explicit open or a background refresh.",
+  "evidence": "Review of f1fee564 found that a recurring or declined invitation could open an empty pane, an explicit open could be lost behind a retained search, and editing This Event could change the occurrence's row ID without moving it out of the week.",
+  "promoted_to": "docs/specs/pim-ui.md"
+}

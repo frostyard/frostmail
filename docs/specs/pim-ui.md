@@ -525,8 +525,8 @@ its toolbar has no room for one.
   Enter or a double click opens the event editor, as in the views; Delete
   deletes as the pane's Delete does.
 - **Escape** empties and closes the field and shows the view again, on
-  the selected date, with the occurrence still selected; a second Escape
-  clears the selection.
+  the selected date. If the occurrence is still selected, a second Escape
+  clears it.
 - **Data:** a `calendar.changed` event asks the search again, as it does
   the ranges.
 
@@ -552,10 +552,17 @@ its toolbar has no room for one.
   names their sections. A `calendar.changed` event refetches the ranges and
   the selected event within 100 ms; `account.changed` refetches the
   calendars. The pane shows `calendar.event` for the selection.
-- **Selection** follows the occurrence's `eventId` and `recurrenceId`
-  across refetches; when it is gone the pane is empty. Clicking an
-  occurrence selects it and its date; paging keeps the selection when it
-  is still shown.
+- **Selection:** clicking an occurrence selects it and its date. The
+  browsing check uses only Week view and search results. Wait for the new
+  rows when the user browses to another week in Week view, changes the
+  search, or clears a search and returns to Week view. If the rows omit
+  the selection, clear it and show "No Event Selected". A result at the
+  selected occurrence's original recurrence slot, in the same calendar
+  if known, could be an override with a new row ID; keep the pane in that
+  case. Paging Day or Month view does not trigger this check.
+  Opening an event explicitly, including a whole series, shows its details
+  even outside the results or week. A refresh after an edit does not
+  dismiss the pane based on list membership.
 - **From elsewhere:** an Upcoming row on a contact card or the person
   pane switches to Calendar, selects the occurrence's date and the
   occurrence, and keeps the current view.

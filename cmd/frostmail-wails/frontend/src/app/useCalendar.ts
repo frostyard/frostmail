@@ -110,22 +110,47 @@ export function useCalendarRange(
   timeZone: string,
   refreshAt = 0,
 ) {
-  const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
-  const request = useMemo(() => ({ from, to, timeZone, refreshAt }), [from, to, timeZone, refreshAt]);
+  return useCalendarRangeAnswer(client, active, from, to, timeZone, refreshAt).occurrences;
+}
+
+function useCalendarRangeAnswer(
+  client: Client,
+  active: boolean,
+  from: string,
+  to: string,
+  timeZone: string,
+  refreshAt = 0,
+) {
+  const request = useMemo(
+    () => ({ active, client, from, to, timeZone, refreshAt }),
+    [active, client, from, to, timeZone, refreshAt],
+  );
+  const [answer, setAnswer] = useState<{ request: typeof request | null; occurrences: Occurrence[] }>({
+    request: null,
+    occurrences: [],
+  });
+  const [failed, setFailed] = useState<typeof request | null>(null);
   const load = useCallback(() => {
     let stopped = false;
     void client.calendar
       .range({ from: request.from, to: request.to, timeZone: request.timeZone })
-      .then((result) => {
-        if (!stopped) setOccurrences(result);
+      .then((occurrences) => {
+        if (!stopped) {
+          setFailed(null);
+          setAnswer({ request, occurrences });
+        }
       })
-      .catch((err: unknown) => console.warn("calendar range", err));
+      .catch((err: unknown) => {
+        console.warn("calendar range", err);
+        if (!stopped) setFailed(request);
+      });
     return () => {
       stopped = true;
     };
   }, [client, request]);
   useRefresh(client, active, "calendar.changed", load);
-  return occurrences;
+  // Keep rendering the previous answer while loading, but don't use it to clear a selection.
+  return { occurrences: answer.occurrences, rangeReady: answer.request === request, rangeFailed: failed === request };
 }
 
 function useEvent(client: Client, active: boolean) {
@@ -164,29 +189,31 @@ export interface CalendarSearchData {
 /** useCalendarSearch asks calendar.search for the query, and again on changes. */
 function useCalendarSearch(client: Client, active: boolean, timeZone: string): CalendarSearchData {
   const query = useUI((state) => state.calendarSearch);
-  const [answer, setAnswer] = useState<{ query: string; occurrences: Occurrence[] | null }>({
-    query: "",
-    occurrences: [],
-  });
+  const request = useMemo(() => ({ query, timeZone, client }), [query, timeZone, client]);
+  const [answer, setAnswer] = useState<{ request: typeof request; occurrences: Occurrence[] | null }>();
   const load = useCallback(() => {
     let stopped = false;
-    if (query !== "")
-      void client.calendar
-        .search({ query, timeZone })
+    if (request.query !== "")
+      void request.client.calendar
+        .search({ query: request.query, timeZone: request.timeZone })
         .then((occurrences) => {
-          if (!stopped) setAnswer({ query, occurrences });
+          if (!stopped) setAnswer({ request, occurrences });
         })
         .catch((err: unknown) => {
           console.warn("calendar search", err);
-          if (!stopped) setAnswer({ query, occurrences: null });
+          if (!stopped) setAnswer({ request, occurrences: null });
         });
     return () => {
       stopped = true;
     };
-  }, [client, query, timeZone]);
+  }, [request]);
   useRefresh(client, active, "calendar.changed", load);
-  const current = answer.query === query;
-  return { query, occurrences: current ? answer.occurrences : null, failed: current && answer.occurrences === null };
+  const current = answer?.request === request ? answer : undefined;
+  return {
+    query,
+    occurrences: query === "" ? [] : (current?.occurrences ?? null),
+    failed: current?.occurrences === null,
+  };
 }
 
 /** useCalendar loads the active view, small month's busy days and event details. */
@@ -197,7 +224,13 @@ export function useCalendar() {
   const frame = useCalendarFrame();
   const range = viewRange(view, frame.date, frame.weekStart);
   const days = useMemo(() => monthGrid(frame.date, frame.weekStart), [frame.date, frame.weekStart]);
-  const occurrences = useCalendarRange(client, active, range.from, range.to, frame.timeZone);
+  const { occurrences, rangeReady, rangeFailed } = useCalendarRangeAnswer(
+    client,
+    active,
+    range.from,
+    range.to,
+    frame.timeZone,
+  );
   const smallMonth = useCalendarRange(
     client,
     active,
@@ -209,7 +242,7 @@ export function useCalendar() {
   const event = useEvent(client, active);
   const calendars = useCalendars(client, active);
   const search = useCalendarSearch(client, active, frame.timeZone);
-  return { ...frame, ...calendars, occurrences, busy, event, search };
+  return { ...frame, ...calendars, occurrences, rangeReady, rangeFailed, busy, event, search };
 }
 
 /** CalendarData is the connected Calendar module's data. */

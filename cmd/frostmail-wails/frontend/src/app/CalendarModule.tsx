@@ -5,6 +5,7 @@ import { useClient } from "../data/session";
 import { type Pane, useUI } from "../data/stores";
 import { CalendarSidebar } from "../features/calendar/CalendarSidebar";
 import { EventPane } from "../features/calendar/EventPane";
+import { eventSelected } from "../features/calendar/eventStyle";
 import { MonthGrid } from "../features/calendar/MonthGrid";
 import { useNotify } from "../features/calendar/NotifySheet";
 import { ScopeSheet } from "../features/calendar/ScopeSheet";
@@ -214,11 +215,56 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
   const [card, setCard] = useState<Omit<ContactCardContainerProps, "onClose"> | null>(null);
   const [deleting, setDeleting] = useState<CalendarEvent | null>(null);
   const data = props.data;
-  const section = data.sections.find((section) =>
-    section.calendars.some((calendar) => calendar.id === data.event?.calendarId),
-  );
-  const calendar = section?.calendars.find((calendar) => calendar.id === data.event?.calendarId);
+  const { calendarSelected, calendarSelectionCheck, calendarSearch, calendarView, finishCalendarSelectionCheck } = ui;
+  useEffect(() => {
+    const check = calendarSelectionCheck;
+    if (!check || !calendarSelected) return;
+    const searching = calendarSearch !== "";
+    const changedWeek =
+      calendarView === "week" &&
+      (check.query !== "" ||
+        (check.view === "week" &&
+          viewRange("week", check.date || data.today, data.weekStart).from !==
+            viewRange("week", data.date, data.weekStart).from));
+    if (narrow || !(searching ? calendarSearch !== check.query : changedWeek)) {
+      finishCalendarSelectionCheck(check, false);
+      return;
+    }
+    // Only consume this navigation with its own answer, not stale rows or a
+    // later calendar.changed refresh. A failed request is not an empty result.
+    const answer = searching ? data.search.occurrences : data.rangeReady ? data.occurrences : null;
+    if (searching ? data.search.failed : data.rangeFailed) finishCalendarSelectionCheck(check, false);
+    else if (answer !== null) {
+      finishCalendarSelectionCheck(
+        check,
+        !answer.some(
+          (o) =>
+            (searching || o.answer !== "declined") &&
+            (eventSelected(o, calendarSelected) ||
+              (calendarSelected.recurrenceId === "" && o.eventId === calendarSelected.eventId) ||
+              // This Event can give the occurrence a new row ID. A result at
+              // the original recurrence slot could be that override, so
+              // keep the pane without changing which event it loads.
+              (calendarSelected.recurrenceId !== "" &&
+                o.recurrenceId === calendarSelected.recurrenceId &&
+                (!data.event || o.calendarId === data.event.calendarId))),
+        ),
+      );
+    }
+  }, [
+    calendarSelected,
+    calendarSelectionCheck,
+    calendarSearch,
+    calendarView,
+    data,
+    finishCalendarSelectionCheck,
+    narrow,
+  ]);
   const event = data.event;
+  const section = data.sections.find((section) =>
+    section.calendars.some((calendar) => calendar.id === event?.calendarId),
+  );
+  const calendar = section?.calendars.find((calendar) => calendar.id === event?.calendarId);
   const writable = !!event && !!calendar && !calendar.readOnly && !event.readOnly;
   const invitation = !!event?.organizer && !event.organizer.isUser;
   const edit = () => {
@@ -283,7 +329,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
   );
   const eventPane = (
     <EventPane
-      event={data.event}
+      event={event}
       calendar={calendar && section ? { ...calendar, account: section.title } : null}
       timeZone={data.timeZone}
       locale={data.locale}
