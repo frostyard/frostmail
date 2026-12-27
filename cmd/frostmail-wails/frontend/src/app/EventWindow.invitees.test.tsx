@@ -69,6 +69,12 @@ describe("the event editor's invitees", () => {
           { email: "erin@acme.test", role: "required" },
         ],
       },
+      shown: {
+        attendees: [
+          { email: "carmen@vertex.test", name: "Carmen Lindqvist", role: "required" },
+          { email: "ines.kim@vertex.test", name: "Ines Kim", role: "optional" },
+        ],
+      },
       notify: true,
     });
   });

@@ -6,7 +6,15 @@ import { type CalendarChoice, EventEditor } from "../features/calendar/EventEdit
 import { useNotify } from "../features/calendar/NotifySheet";
 import { ScopeSheet } from "../features/calendar/ScopeSheet";
 import { ALERT, BUTTON, PRIMARY_BUTTON } from "../features/settings/labels";
-import { changedFields, draftOf, type EventDraft, newDraft, sendsInvitees, validate } from "../lib/eventDraft";
+import {
+  changedFields,
+  draftOf,
+  type EventDraft,
+  newDraft,
+  sendsInvitees,
+  shownFields,
+  validate,
+} from "../lib/eventDraft";
 import { withNotify } from "../lib/notify";
 import type { CalendarEvent, Client, EventScope } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
@@ -177,7 +185,13 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
         if (action === "delete" && event)
           return client.calendar.delete({ id: event.id, ...occurrence, ...notification });
         return event
-          ? client.calendar.update({ id: event.id, ...occurrence, fields, ...notification })
+          ? client.calendar.update({
+              id: event.id,
+              ...occurrence,
+              fields,
+              shown: shownFields(event, fields),
+              ...notification,
+            })
           : client.calendar.create({ calendarId: draft.calendarId, fields, ...notification });
       }, ask);
       if (result === null) return;

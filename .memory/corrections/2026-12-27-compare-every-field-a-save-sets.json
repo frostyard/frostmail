@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail stale save guard",
+  "correction": "Compare every field an update can set, and refuse one that is set and not shown. A test walks the API types, so a new field cannot be left out.",
+  "evidence": "Review found that a task save that showed only its title undid another device's completion. TestStaleTaskSaveIsRefused/completion and TestEveryFieldOfAnUpdateIsCompared fail with that comparison removed.",
+  "promoted_to": "schema/rpc/tasks.yaml and internal/engine/stale_editor_test.go"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail stale save guard",
+  "correction": "Guard all that a save replaces, also what no editor shows: every photo entry of a contact, a second note, a birthday that is no date.",
+  "evidence": "Review found that a save over an unchanged first photo erased a newer second one on the server. TestStaleSaveOverWhatTheEditorCannotShowIsRefused fails for all its cases with the comparison of unshown removed.",
+  "promoted_to": "docs/adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md, schema/rpc/people.yaml, internal/vcardx/unshown_test.go and internal/engine/stale_editor_test.go"
+}

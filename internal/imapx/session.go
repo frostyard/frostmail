@@ -369,15 +369,28 @@ func (s *Session) SearchMessageID(ctx context.Context, msgid string) ([]uint32, 
 // SearchHeader returns the UIDs in the selected mailbox whose header field
 // contains value, ascending.
 func (s *Session) SearchHeader(ctx context.Context, field, value string) ([]uint32, error) {
+	criteria := &imap.SearchCriteria{Header: []imap.SearchCriteriaHeaderField{{Key: field, Value: value}}}
+	return s.searchUIDs(ctx, criteria, strings.ToLower(field))
+}
+
+// SearchGmailMessageID returns the UIDs with the given X-GM-MSGID in the
+// selected mailbox. The RFC 5322 Message-ID header is not used.
+func (s *Session) SearchGmailMessageID(ctx context.Context, id uint64) ([]uint32, error) {
+	if !s.Caps.Gmail {
+		return nil, ErrNotGmail
+	}
+	return s.searchUIDs(ctx, &imap.SearchCriteria{GmailMsgIDs: []uint64{id}}, "x-gm-msgid")
+}
+
+func (s *Session) searchUIDs(ctx context.Context, criteria *imap.SearchCriteria, what string) ([]uint32, error) {
 	var d *imap.SearchData
 	err := s.run(ctx, func() error {
-		criteria := &imap.SearchCriteria{Header: []imap.SearchCriteriaHeaderField{{Key: field, Value: value}}}
 		var err error
 		d, err = s.c.UIDSearch(criteria, nil).Wait()
 		return err
 	})
 	if err != nil {
-		return nil, fmt.Errorf("uid search %s: %w", strings.ToLower(field), err)
+		return nil, fmt.Errorf("uid search %s: %w", what, err)
 	}
 	all := d.AllUIDs()
 	out := make([]uint32, len(all))

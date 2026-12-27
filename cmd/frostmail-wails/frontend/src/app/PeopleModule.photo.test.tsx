@@ -63,6 +63,7 @@ describe("contact photos, deletes and refusals", () => {
     expect(calls("people.setPhoto")[0]?.params).toEqual({
       id: 201,
       photo: { contentType: "image/jpeg", data: "c2NhbGVk" },
+      shown: {},
     });
     expect(calls("people.update")).toHaveLength(0);
     await waitFor(() => expect(within(pane()).queryByRole("button", { name: "Done" })).toBeNull());
@@ -91,7 +92,10 @@ describe("contact photos, deletes and refusals", () => {
     fireEvent.click(await within(pane()).findByRole("button", { name: "Remove Photo" }));
     fireEvent.click(within(pane()).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(calls("people.setPhoto")).toHaveLength(2));
-    expect(calls("people.setPhoto")[1]?.params).toEqual({ id: 203 });
+    expect(calls("people.setPhoto")[1]?.params).toEqual({
+      id: 203,
+      shown: { photo: { contentType: "image/png", data: "cG5n" } },
+    });
   });
 
   it("deletes a contact after asking", async () => {

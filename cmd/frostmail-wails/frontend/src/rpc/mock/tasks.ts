@@ -3,6 +3,7 @@
 import { type Collection, ErrorCode, type Event, type Task } from "../gen/api";
 import { RPCError } from "../transport";
 import { NOT_HANDLED } from "./compose";
+import { checkShown } from "./shown";
 
 /** MockTasksData is the tasks the mock serves, each list's in its order
  *  (a parent before its subtasks); their lists are `tasklist` collections
@@ -123,6 +124,7 @@ export class MockTasks {
     if (p.due !== undefined && p.due !== "" && !validDate(p.due)) {
       throw new RPCError(ErrorCode.invalidParams, "due is YYYY-MM-DD, or empty to clear it");
     }
+    checkShown("task", { title: p.title, notes: p.notes, due: p.due, completed: p.completed }, p.shown, task);
     if (name !== undefined) task.title = name;
     if (typeof p.notes === "string") task.notes = p.notes;
     if (typeof p.due === "string") task.due = p.due;

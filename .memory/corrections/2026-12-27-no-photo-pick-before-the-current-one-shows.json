@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail contact editor photos",
+  "correction": "Take no new photo until the editor shows the one there is, and keep that one as the value shown for every later pick.",
+  "evidence": "Review found that a pick while the photo loaded skipped the guard, and that a second pick took an unseen refresh as shown. The tests \"takes no photo before it shows the one there is\" and \"is refused for a second pick after a photo that came unseen\" fail without the fix.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/frontend/src/app/PeopleModule.stale.test.tsx"
+}

@@ -99,6 +99,7 @@ spec sections describe the current app.
 - [0078 — Follow the organizer's changes to a meeting](adr/0078-follow-the-organizers-changes-to-a-meeting.md) (Proposed)
 - [0079 — Scope mail actions to the conversation in its mailbox](adr/0079-scope-mail-actions-to-the-conversation-in-its-mailbox.md) (Proposed)
 - [0080 — Keep a copy of an item that was not saved](adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md) (Proposed)
+- [0081 — Refuse a save over a value the editor did not show](adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md) (Proposed)
 
 ### Design
 
@@ -111,6 +112,7 @@ spec sections describe the current app.
 - [Accounts, sign-in and providers](design/accounts.md)
 - [Running on the desktop](design/desktop.md)
 - [Contacts, calendars and tasks](design/pim.md)
+- [Write states for contacts, events and tasks](design/calendar-write-states.md): what a lost answer or another device's change does to a write; being built
 - [Organizing mail](design/organize.md): conditions, smart mailboxes, rules, VIPs, flags, Remind Me (M5)
 - [Testing](design/testing.md)
 - [Agent workflow](design/agent-workflow.md)

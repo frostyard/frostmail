@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import { TaskDrafts } from "../../lib/taskDrafts";
 import { NOW, task } from "./fixtures";
 import { TaskPane, type TaskPaneProps } from "./TaskPane";
 
@@ -14,7 +15,7 @@ function pane(over: Partial<TaskPaneProps> = {}) {
     timeZone: "UTC",
     locale: "en-US",
     now: NOW,
-    onChange: vi.fn(),
+    drafts: new TaskDrafts(vi.fn()),
     onNewSubtask: vi.fn(),
     onDelete: vi.fn(),
     onOpenMessage: vi.fn(),

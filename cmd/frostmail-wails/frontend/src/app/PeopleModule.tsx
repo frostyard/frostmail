@@ -11,11 +11,12 @@ import { PersonPane } from "../features/people/PersonPane";
 import { IndexHeader, PersonRow } from "../features/people/PersonRow";
 import { PhotoWell } from "../features/people/PhotoWell";
 import { ModuleBar } from "../features/sidebar/ModuleBar";
+import { shownFields } from "../lib/contactDraft";
 import type { Command } from "../lib/keymap";
 import { panePercent } from "../lib/panes";
 import { type PeopleRow, peopleRows } from "../lib/peopleRows";
 import { type PhotoChange, photoURL, scalePhoto } from "../lib/photo";
-import type { PersonSummary } from "../rpc/gen/api";
+import type { Client, Contact, ContactPhoto, PersonSummary } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
 import { ask } from "../shell/dialog";
 import { Splitter } from "../ui/Splitter";
@@ -174,14 +175,35 @@ function PeopleList({ people }: { people: PersonSummary[] }) {
   );
 }
 
-function PeopleEditor({
-  contact,
-  books,
-  currentPhoto,
-}: Pick<ContactEditorProps, "contact" | "books"> & { currentPhoto?: string }) {
+// useOwnPhoto reads the contact's own photo once, as the editor opens: the
+// one the editor shows until it closes, and the one a save replaces. It is
+// undefined until it is there, and no other can be picked before.
+function useOwnPhoto(client: Client, contact: Contact | null, onError: (error: string) => void) {
+  const [photo, setPhoto] = useState<ContactPhoto | undefined>(contact?.hasPhoto ? undefined : {});
+  const id = contact?.hasPhoto ? contact.id : undefined;
+  const failed = useRef(onError);
+  useEffect(() => {
+    if (id === undefined) return;
+    let live = true;
+    void client.people
+      .contactPhoto({ id })
+      .then((own) => live && setPhoto((shown) => shown ?? own))
+      .catch((err: unknown) => live && failed.current(err instanceof Error ? err.message : String(err)));
+    return () => {
+      live = false;
+    };
+  }, [client, id]);
+  return photo;
+}
+
+function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "contact" | "books">) {
   const client = useClient();
+  // The contact as the editor showed it when it opened, not as it is now: a
+  // save compares and sends only what the user changed (ADR-0081).
+  const [contact, setContact] = useState(current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const ownPhoto = useOwnPhoto(client, contact, setError);
   const [photo, setPhoto] = useState<PhotoChange>();
   const [scaling, setScaling] = useState(false);
   const photoRequest = useRef(0);
@@ -192,7 +214,7 @@ function PeopleEditor({
     [],
   );
   const pick = async (file: File) => {
-    if (busy) return;
+    if (busy || !ownPhoto) return;
     const request = ++photoRequest.current;
     setScaling(true);
     setError(undefined);
@@ -214,12 +236,23 @@ function PeopleEditor({
     }
     setBusy(true);
     setError(undefined);
+    let saved = false;
     try {
       let id = contact?.id;
       if (contact) {
         if (Object.keys(fields).length > 0) {
-          const { restoreId } = await client.people.update({ id: contact.id, fields });
-          rememberRestore({ module: "people", restoreId });
+          const result = await client.people.update({
+            id: contact.id,
+            fields,
+            shown: shownFields(contact, fields),
+            ...(contact.unshown === undefined ? {} : { unshown: contact.unshown }),
+          });
+          saved = true;
+          rememberRestore({ module: "people", restoreId: result.restoreId });
+          // The photo may still be refused. Another Done goes on from what
+          // was sent: the contact in the answer is not shown, and may hold
+          // another device's change.
+          setContact({ ...contact, ...fields });
         }
       } else {
         const result = await client.people.create({
@@ -228,15 +261,21 @@ function PeopleEditor({
         });
         rememberRestore({ module: "people", restoreId: result.restoreId });
         id = result.contactId;
+        saved = true;
         if (result.person) useUI.getState().selectPerson(result.person.id);
       }
       if (photo !== undefined && id !== undefined) {
-        const { restoreId } = await client.people.setPhoto({ id, ...(photo === null ? {} : { photo }) });
+        const { restoreId } = await client.people.setPhoto({
+          id,
+          ...(photo === null ? {} : { photo }),
+          shown: ownPhoto ?? {},
+        });
         rememberRestore({ module: "people", restoreId });
       }
       cancel();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+      const why = err instanceof Error ? err.message : String(err);
+      setError(saved ? `The contact was saved, but not its photo: ${why}` : why);
     } finally {
       setBusy(false);
     }
@@ -262,6 +301,7 @@ function PeopleEditor({
       setBusy(false);
     }
   };
+  const shownPhoto = photo === undefined ? ownPhoto?.photo : photo;
   return (
     <ContactEditor
       contact={contact}
@@ -275,7 +315,8 @@ function PeopleEditor({
         <PhotoWell
           name={contact?.displayName ?? ""}
           email={contact?.emails[0]?.value ?? ""}
-          photo={photo === undefined ? currentPhoto : photo === null ? undefined : photoURL(photo)}
+          photo={shownPhoto ? photoURL(shownPhoto) : undefined}
+          disabled={!ownPhoto}
           onPick={pick}
           onRemove={() => {
             if (busy) return;
@@ -308,12 +349,7 @@ function PeopleDetail({ data }: { data: PeopleData }) {
       onEdit={editContact}
       editor={
         editing !== null && (editing === "new" || contact) ? (
-          <PeopleEditor
-            key={editing}
-            contact={contact ?? null}
-            books={data.writableBooks}
-            currentPhoto={contact ? data.photo : undefined}
-          />
+          <PeopleEditor key={editing} contact={contact ?? null} books={data.writableBooks} />
         ) : undefined
       }
       person={data.person}

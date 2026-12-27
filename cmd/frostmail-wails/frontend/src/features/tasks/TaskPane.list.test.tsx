@@ -2,6 +2,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import { TaskDrafts } from "../../lib/taskDrafts";
 import { NOW, TASKS, task } from "./fixtures";
 import { TaskPane } from "./TaskPane";
 
@@ -15,7 +16,7 @@ describe("TaskPane's List row", () => {
         timeZone="UTC"
         locale="en-US"
         now={NOW}
-        onChange={vi.fn()}
+        drafts={new TaskDrafts(vi.fn())}
         onDelete={vi.fn()}
         onOpenMessage={vi.fn()}
         onClearFlag={vi.fn()}

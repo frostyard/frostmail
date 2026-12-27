@@ -327,6 +327,9 @@ func (t tasksService) prepareUpdate(ctx context.Context, p *api.TasksUpdateParam
 	if err != nil {
 		return nil, err
 	}
+	if err := t.checkTaskShown(ctx, p); err != nil {
+		return nil, err
+	}
 	obj := read
 	now := t.DB.Now()
 	var op store.PIMOp

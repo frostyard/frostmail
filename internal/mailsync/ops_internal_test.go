@@ -156,3 +156,69 @@ func TestDeleteAcrossTwoAccounts(t *testing.T) {
 		}
 	}
 }
+
+// restoreWithoutGmailID leaves a message with a local Inbox label but no
+// identifiable server copy: the All Mail UID has not synced yet.
+func restoreWithoutGmailID(e *gmailEnv) int64 {
+	e.t.Helper()
+	e.g.add(gTrash, "Receipt", 0).id = 0 // no X-GM-MSGID in the fetched header
+	e.pass()
+	id := e.id("Receipt")
+	e.move([]int64{id}, gTrash, "INBOX")
+	e.replay()
+	return id
+}
+
+// An explicit flag change must not report success when it could not name
+// any copy to change.
+func TestSetFlagsRefusesWhenNoServerCopyCanBeNamed(t *testing.T) {
+	e := newGmailEnv(t)
+	id := restoreWithoutGmailID(e)
+	eq(t, "Inbox", e.subjects("INBOX"), []string{"Receipt"})
+
+	err := e.a.m.SetFlags(t.Context(), []int64{id}, store.FlagChange{Seen: new(true)})
+	if !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("SetFlags = %v, want not found", err)
+	}
+	if got := local(t, e.db, "Receipt"); got != "INBOX" {
+		t.Errorf("local placement and flags = %q, want unread in INBOX", got)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM pending_ops WHERE kind = ?`, opFlags); n != 0 {
+		t.Errorf("queued flag operations = %d, want none", n)
+	}
+	e.expectRefusal()
+}
+
+// An unidentifiable message in a later batch must not roll back the reads
+// already queued by Mark All Messages as Read.
+func TestMarkMailboxReadKeepsEarlierBatchWhenNoCopyCanBeNamed(t *testing.T) {
+	e := newGmailEnv(t)
+	for i := range markReadBatch {
+		e.g.add(gAll, fmt.Sprintf("Mail %d", i), 0, `\Inbox`)
+	}
+	receipt := restoreWithoutGmailID(e) // stored after the whole first batch
+	ctx := t.Context()
+	inbox := e.mbs["INBOX"]
+	e.query(func(tx *store.Tx) error {
+		ids, err := tx.UnseenInMailbox(ctx, inbox)
+		if err == nil && (len(ids) != markReadBatch+1 || ids[markReadBatch] != receipt) {
+			t.Fatalf("want a full unread batch followed by Receipt, got %d unread", len(ids))
+		}
+		return err
+	})
+
+	if n, err := e.a.m.MarkMailboxRead(ctx, inbox); err != nil || n != markReadBatch {
+		t.Errorf("MarkMailboxRead = %d, %v; want %d, nil", n, err, markReadBatch)
+	}
+	e.query(func(tx *store.Tx) error {
+		ids, err := tx.UnseenInMailbox(ctx, inbox)
+		if err == nil && !slices.Equal(ids, []int64{receipt}) {
+			t.Errorf("want only Receipt left unread, got %d unread", len(ids))
+		}
+		return err
+	})
+	if n := e.count(`SELECT COUNT(*) FROM pending_ops WHERE kind = ?`, opFlags); n != 1 {
+		t.Errorf("queued flag operations = %d, want one", n)
+	}
+	e.expectRefusal()
+}

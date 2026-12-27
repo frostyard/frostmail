@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail narrow Tasks layout",
+  "correction": "Put the notice of a refused draft above whichever pane a narrow window shows, not inside the list, which is inert under a task.",
+  "evidence": "Review found that Show My Change could not be used while another task was open. The test \"can be shown in a narrow window over its pane\" fails without the fix for the task and the lists.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/frontend/src/app/TasksModule.stale.test.tsx"
+}

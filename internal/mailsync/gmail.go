@@ -25,6 +25,7 @@ type conn interface {
 	Status(ctx context.Context, path string) (imapx.Selected, error)
 	UIDsSince(ctx context.Context, since time.Time) ([]uint32, error)
 	SearchMessageID(ctx context.Context, msgid string) ([]uint32, error)
+	SearchGmailMessageID(ctx context.Context, id uint64) ([]uint32, error)
 	SearchHeader(ctx context.Context, field, value string) ([]uint32, error)
 	FetchIdentity(ctx context.Context, uids []uint32) ([]store.MessageHeader, error)
 	FetchFlags(ctx context.Context, uids []uint32, changedSince uint64) ([]store.FlagUpdate, error)

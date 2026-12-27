@@ -1,10 +1,10 @@
 // Shared Tasks and To-Do bar data, with event refreshes and optimistic writes.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useClient } from "../data/session";
 import { useMail, useUI } from "../data/stores";
 import { ViewModel } from "../data/view";
-import type { TaskEdit } from "../features/tasks/TaskPane";
 import type { TaskListSection } from "../features/tasks/TasksSidebar";
+import { TaskDrafts } from "../lib/taskDrafts";
 import { openCount, sourceTasks } from "../lib/taskText";
 import type { Client, Collection, Event, MessageSummary, Task } from "../rpc/gen/api";
 import { revealMessage } from "./openMessage";
@@ -80,6 +80,24 @@ function useTaskRecords(client: Client, active: boolean) {
   return { tasks, collections, setTasks, refresh, generation };
 }
 
+// useDrafts keeps the task pane's drafts, also after the user went to
+// another task. A saved value shows at once, and the tasks are read again.
+function useDrafts(client: Client, { tasks, setTasks, refresh }: ReturnType<typeof useTaskRecords>) {
+  const drafts = useMemo(
+    () =>
+      new TaskDrafts(
+        (id, change, shown) => client.tasks.update({ id, ...change, shown }),
+        (id, change) => {
+          setTasks((previous) => previous.map((task) => (task.id === id ? { ...task, ...change } : task)));
+          refresh();
+        },
+      ),
+    [client, setTasks, refresh],
+  );
+  useEffect(() => drafts.loaded(tasks), [drafts, tasks]);
+  return drafts;
+}
+
 /** useTasks supplies the Tasks module and Mail's optional To-Do bar. */
 export function useTasks() {
   const client = useClient();
@@ -90,6 +108,7 @@ export function useTasks() {
   const { tasks, collections, setTasks, refresh, generation } = records;
   const accounts = useMail((state) => state.accounts);
   const flagged = useFlagged(client, active);
+  const drafts = useDrafts(client, records);
   const [ticks, setTicks] = useState({ source: ui.tasksSource, ids: new Set<number>() });
   const ticked = ticks.source === ui.tasksSource ? ticks.ids : new Set<number>();
   useEffect(() => setTicks({ source: ui.tasksSource, ids: new Set() }), [ui.tasksSource]);
@@ -154,10 +173,6 @@ export function useTasks() {
   const createDefault = (title: string) => {
     void client.tasks.create({ title }).catch((err: unknown) => console.warn("create task", err));
   };
-  const edit = (id: number, change: TaskEdit) => {
-    if (!writable(id)) return;
-    void client.tasks.update({ id, ...change }).catch((err: unknown) => console.warn("edit task", err));
-  };
   const remove = (id: number) => {
     if (!writable(id)) return;
     const removed = new Set([id, ...tasks.filter((task) => task.parentId === id).map((task) => task.id)]);
@@ -204,7 +219,7 @@ export function useTasks() {
     create,
     createSubtask,
     createDefault,
-    edit,
+    drafts,
     remove,
     clearFlag,
     openMessage,

@@ -783,6 +783,7 @@ Change an event, an occurrence, or a series from an occurrence on (ADR-0031). An
 | `recurrenceId` | `string` (optional) | The occurrence, for an event that repeats. |
 | `scope` | `EventScope` (optional) | Required with recurrenceId. |
 | `fields` | `EventFields` |  |
+| `shown` | `EventFields` (optional) | What the editor showed for the fields it sets, as calendar.event gave them for id and recurrenceId; for a change of the times, all of them. When one differs from the event here, nothing is saved (conflict; ADR-0081). |
 | `notify` | `bool` (optional) | true sends what the change tells invitees; required when it tells any (notifyRequired). false is invalidParams where the server cannot be kept quiet (ADR-0035). |
 
 Result: `EventWrite`.
@@ -2269,6 +2270,17 @@ A person's photo, from the first of their contacts that has one.
 Result: `Photo`.
 Errors: `notFound`.
 
+### `people.contactPhoto`
+
+One contact's own photo, which people.setPhoto replaces; the person's may be another contact's.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` | The contact's ID. |
+
+Result: `ContactPhoto`.
+Errors: `notFound`.
+
 ### `people.senders`
 
 Which of these addresses belong to a person with a photo, for contact photos in the message list. Addresses without one are left out.
@@ -2313,6 +2325,8 @@ Change a contact; the vCard keeps everything the fields do not touch (ADR-0030).
 | --- | --- | --- |
 | `id` | `int` | The contact's ID. |
 | `fields` | `ContactFields` |  |
+| `shown` | `ContactFields` (optional) | What the editor showed for the fields it sets, as Contact gave them. When one differs from the contact here, nothing is saved (conflict; ADR-0081). |
+| `unshown` | `string` (optional) | With shown: Contact's unshown, as the editor got it. |
 
 Result: `ContactWrite`.
 Errors: `invalidParams`, `notFound`, `conflict`.
@@ -2336,6 +2350,7 @@ Set or remove a contact's photo; the app scales it to at most 512 by 512 first.
 | --- | --- | --- |
 | `id` | `int` |  |
 | `photo` | `Photo` (optional) | JPEG or PNG, at most 256 KB; absent removes the photo. |
+| `shown` | `ContactPhoto` (optional) | The contact's own photo as the editor showed it, from people.contactPhoto. When it is another now, nothing is saved (conflict; ADR-0081). |
 
 Result: `ContactWrite`.
 Errors: `invalidParams`, `notFound`, `conflict`.
@@ -2426,6 +2441,8 @@ One vCard of a person, from one address book, read from its source.
 | `urls` | `[]LabeledValue` |  |
 | `birthday` | `string` | YYYY-MM-DD, or --MM-DD without a year; empty when unknown. |
 | `note` | `string` |  |
+| `hasPhoto` | `bool` (optional) | true when this contact has a photo entry of its own (people.contactPhoto); absent otherwise. |
+| `unshown` | `string` (optional) | Opaque; for people.update. Names what the vCard says that these fields do not and that a change of them replaces, such as a second note. |
 | `readOnly` | `bool` |  |
 
 ### Type `ContactFields`
@@ -2476,6 +2493,16 @@ A person's photo.
 | --- | --- | --- |
 | `contentType` | `string` | Such as image/jpeg. |
 | `data` | `string` | The image, base64-encoded. |
+
+### Type `ContactPhoto`
+
+One contact's own photo; empty when it has none.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `photo` | `Photo` (optional) |  |
+| `link` | `string` (optional) | The address of a photo the contact only links to, which is not fetched. |
+| `unshown` | `string` (optional) | Opaque. Names the contact's photo entries when there are more than this one, or none that can be read: a new photo replaces them all. |
 
 ### Type `SenderPhoto`
 
@@ -3081,6 +3108,7 @@ Change a task; omitted fields keep their values.
 | `notes` | `string` (optional) |  |
 | `due` | `string` (optional) | YYYY-MM-DD, or empty to clear. |
 | `completed` | `bool` (optional) |  |
+| `shown` | `TaskShown` (optional) | What the editor showed for the fields it sets, as tasks.list gave them. When one differs from the task here, nothing is saved (conflict; ADR-0081). |
 
 Result: `Task`.
 Errors: `invalidParams`, `notFound`, `conflict`.
@@ -3123,6 +3151,17 @@ A task.
 | `completedAt` | `time` (optional) |  |
 | `messageId` | `int` (optional) | The stored message a task made from mail in Gmail links to. |
 | `readOnly` | `bool` |  |
+
+### Type `TaskShown`
+
+What an editor showed for the fields a tasks.update sets.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `title` | `string` (optional) |  |
+| `notes` | `string` (optional) |  |
+| `due` | `string` (optional) | YYYY-MM-DD, or empty for none. |
+| `completed` | `bool` (optional) |  |
 
 ## thread
 

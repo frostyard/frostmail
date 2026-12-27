@@ -1,5 +1,6 @@
 // Event patches, recurrence scopes and single-use restores (ADR-0030 to ADR-0032).
 import { addDays } from "../../lib/calendarDates";
+import { shownFields } from "../../lib/eventDraft";
 import {
   type Account,
   type Attendee,
@@ -15,6 +16,7 @@ import {
 } from "../gen/api";
 import { RPCError } from "../transport";
 import type { MockCalendarData, MockEvent, MockOverride } from "./calendar";
+import { checkShown } from "./shown";
 
 type Params = Record<string, unknown>;
 type Changes = Omit<EventFields, "attendees"> & Partial<Pick<CalendarEvent, "attendees" | "organizer">>;
@@ -360,6 +362,11 @@ export class MockEventEdits {
       invalid("invitations take only alarms and cannot split");
     }
     const { index, scope } = this.scope(original, p);
+    if (p.shown !== undefined) {
+      const here = this.read(original.event.id, original.every ? occurrenceKey(original, index) : "");
+      // Every field that is set, and the times as one.
+      checkShown("event", { ...given, ...(p.shown as EventFields) }, p.shown, shownFields(here, given));
+    }
     const calendar = this.calendar(original.event.calendarId);
     const source = scope === "all" ? original.event : this.read(original.event.id, occurrenceKey(original, index));
     const change = this.changes(source, given, calendar);

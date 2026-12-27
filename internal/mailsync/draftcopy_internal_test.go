@@ -62,6 +62,9 @@ func (c *copyConn) UIDsSince(context.Context, time.Time) ([]uint32, error) { ret
 func (c *copyConn) SearchMessageID(ctx context.Context, msgid string) ([]uint32, error) {
 	return c.search("Message-ID", msgid)
 }
+func (c *copyConn) SearchGmailMessageID(context.Context, uint64) ([]uint32, error) {
+	return nil, imapx.ErrNotGmail // this stub only models searching headers
+}
 func (c *copyConn) SearchHeader(ctx context.Context, field, value string) ([]uint32, error) {
 	return c.search(field, value)
 }
