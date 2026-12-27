@@ -23,6 +23,11 @@ type Op struct {
 	CreatedAt time.Time
 }
 
+// ObserveQueuedMessages calls observe for each successful QueueOp in this
+// transaction, with the message IDs it covers. The caller must not report
+// these ops as committed unless the transaction succeeds.
+func (t *Tx) ObserveQueuedMessages(observe func([]int64)) { t.queuedMessages = observe }
+
 // QueueOp records an action to replay against the server. messages are the
 // messages it covers: until the action is deleted or fails, UpdateFlags
 // leaves their flags alone.
@@ -45,6 +50,9 @@ func (t *Tx) QueueOp(ctx context.Context, accountID int64, kind string, payload 
 		if _, err := t.ExecContext(ctx, `INSERT OR IGNORE INTO pending_op_messages (op_id, message_id) VALUES (?, ?)`, id, m); err != nil {
 			return 0, fmt.Errorf("queue %s op: %w", kind, err)
 		}
+	}
+	if t.queuedMessages != nil {
+		t.queuedMessages(messages)
 	}
 	return id, nil
 }

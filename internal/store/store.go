@@ -202,8 +202,9 @@ func (d *DB) migrate(ctx context.Context) error {
 // Tx is a write transaction. Emit records events delivered after commit.
 type Tx struct {
 	*sql.Tx
-	d      *DB
-	events []api.EventEnvelope
+	d              *DB
+	events         []api.EventEnvelope
+	queuedMessages func([]int64)
 }
 
 // Tx runs fn in a write transaction: committed if fn returns nil, rolled
