@@ -274,6 +274,11 @@ func (p people) writeDelete(ctx context.Context, w *contactWrite) (*api.ContactW
 // server never had is only dropped, with its waiting changes.
 func deleteContact(ctx context.Context, tx *store.Tx, obj store.Object, col store.Collection) error {
 	if obj.ETag == "" {
+		if accepted, err := tx.HasAcceptedCreateID(ctx, obj.ID); err != nil {
+			return err
+		} else if accepted {
+			return api.Conflict("the contact was saved but has not been read from Outlook yet")
+		}
 		if _, err := tx.DropPIMOps(ctx, obj.ID); err != nil {
 			return err
 		}

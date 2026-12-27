@@ -84,6 +84,15 @@ func (c *Client) url(path string) string {
 // and failing requests after Graph's Retry-After. headers may carry
 // If-Match and Content-Type (JSON's when body is set).
 func (c *Client) Do(ctx context.Context, method, path string, body []byte, headers map[string]string) ([]byte, http.Header, error) {
+	data, resp, err := c.do(ctx, method, path, body, headers)
+	if resp == nil || data == nil && err != nil && resp.StatusCode < 300 {
+		return data, nil, err
+	}
+	return data, resp.Header, err
+}
+
+// do also returns the response metadata if reading its body fails.
+func (c *Client) do(ctx context.Context, method, path string, body []byte, headers map[string]string) ([]byte, *http.Response, error) {
 	for attempt := 0; ; attempt++ {
 		tok, err := c.Token(ctx)
 		if err != nil {
@@ -116,10 +125,13 @@ func (c *Client) Do(ctx context.Context, method, path string, body []byte, heade
 		data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 		_ = resp.Body.Close()
 		if err != nil {
-			return nil, nil, fmt.Errorf("graph: %s %s: %w", method, path, err)
+			if resp.StatusCode >= 300 {
+				resp = nil // this is a body read error, not a parsed Graph refusal
+			}
+			return nil, resp, fmt.Errorf("graph: %s %s: %w", method, path, err)
 		}
 		if resp.StatusCode < 300 {
-			return data, resp.Header, nil
+			return data, resp, nil
 		}
 		// A POST that failed may have been done: only a throttled one,
 		// which Graph did not start, is sent again.
@@ -131,7 +143,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body []byte, heade
 			}
 			continue
 		}
-		return nil, resp.Header, statusError(resp.StatusCode, data)
+		return nil, resp, statusError(resp.StatusCode, data)
 	}
 }
 

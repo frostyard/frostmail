@@ -106,11 +106,7 @@ func (c *Client) EventsByUID(ctx context.Context, calendarID, uid string) ([]Eve
 // CreateContact creates a contact in a folder (DefaultFolder for the
 // default) and returns it.
 func (c *Client) CreateContact(ctx context.Context, folder string, fields map[string]any) (Contact, error) {
-	path := "me/contacts"
-	if folder != DefaultFolder {
-		path = "me/contactFolders/" + url.PathEscape(folder) + "/contacts"
-	}
-	raw, err := c.send(ctx, http.MethodPost, path, fields, "")
+	raw, err := c.send(ctx, http.MethodPost, contactFolderPath(folder), fields, "")
 	if err != nil {
 		return Contact{}, err
 	}
@@ -119,6 +115,81 @@ func (c *Client) CreateContact(ctx context.Context, folder string, fields map[st
 		return Contact{}, fmt.Errorf("graph: created contact: %w", err)
 	}
 	return gc, nil
+}
+
+func contactFolderPath(folder string) string {
+	if folder == DefaultFolder {
+		return "me/contacts"
+	}
+	return "me/contactFolders/" + url.PathEscape(folder) + "/contacts"
+}
+
+// ContactCreated is the evidence returned by a successful contact POST.
+// An empty ID does not make the POST a failure.
+type ContactCreated struct {
+	Status   int    `json:"status"`
+	ID       string `json:"id"`
+	Location string `json:"location"`
+	ETag     string `json:"etag"`
+}
+
+// CreateContactAnswer keeps the status and headers even if the reply has
+// no readable contact. It is for a creation that does not also write a photo.
+func (c *Client) CreateContactAnswer(ctx context.Context, folder string, fields map[string]any) (ContactCreated, error) {
+	body, err := json.Marshal(fields)
+	if err != nil {
+		return ContactCreated{}, fmt.Errorf("graph: create contact: %w", err)
+	}
+	raw, resp, err := c.do(ctx, http.MethodPost, contactFolderPath(folder), body, nil)
+	if resp == nil || resp.StatusCode >= 300 {
+		return ContactCreated{}, err
+	}
+	if resp.StatusCode < 200 {
+		return ContactCreated{}, fmt.Errorf("graph: unexpected status for contact creation: %d", resp.StatusCode)
+	}
+	if resp.StatusCode == http.StatusAccepted {
+		return ContactCreated{}, fmt.Errorf("graph: contact creation accepted but not confirmed (HTTP 202)")
+	}
+	a := ContactCreated{Status: resp.StatusCode, Location: resp.Header.Get("Location"), ETag: resp.Header.Get("ETag")}
+	var doc struct {
+		ID   string `json:"id"`
+		ETag string `json:"@odata.etag"`
+	}
+	if json.Unmarshal(raw, &doc) == nil {
+		a.ID = doc.ID
+		if a.ETag == "" {
+			a.ETag = doc.ETag
+		}
+	}
+	if !usableContactID(a.ID) {
+		a.ID = contactLocationID(a.Location)
+	}
+	if !usableContactID(a.ID) {
+		a.ID = ""
+	}
+	return a, nil
+}
+
+func usableContactID(id string) bool {
+	return id != "" && id != "." && id != ".." && !strings.ContainsAny(id, " \r\n\t")
+}
+
+// contactLocationID extracts the ID, never the URL to read. Graph's
+// Location can name an entity with an OData key or a path segment.
+func contactLocationID(location string) string {
+	u, err := url.Parse(location)
+	if err != nil || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	parts := strings.Split(u.EscapedPath(), "/")
+	last := parts[len(parts)-1]
+	if key, ok := strings.CutPrefix(last, "contacts('"); ok && strings.HasSuffix(key, "')") {
+		last = strings.ReplaceAll(strings.TrimSuffix(key, "')"), "''", "'")
+	} else if len(parts) < 2 || parts[len(parts)-2] != "contacts" {
+		return ""
+	}
+	id, _ := url.PathUnescape(last)
+	return id
 }
 
 // UpdateContact changes a contact's fields, on its change key when

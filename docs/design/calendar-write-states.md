@@ -1,9 +1,9 @@
 # Design: write states for contacts, events and tasks
 
 Status: being built, in the order of the [pull requests](#pull-requests)
-below. Of these, only PR 3 (an editor's stale save is refused) is described
-here as the app is now. The rest is the approved target; what the
-app does until then is in [pim.md](pim.md#editing). Rationale:
+below. The parts that are built are called out below. The rest is the
+approved target; what the app does until then is in [pim.md](pim.md#editing).
+Rationale:
 [ADR-0030](../adr/0030-edit-contacts-and-events-as-patches.md) (patches and
 refusals), [ADR-0032](../adr/0032-undo-restores-what-a-change-replaced.md)
 (undo), [ADR-0078](../adr/0078-follow-the-organizers-changes-to-a-meeting.md)
@@ -215,6 +215,14 @@ evidence.
 | 7 Tasks (planned) | sections 1 to 5, 7 | contacts, events | lost create; subtask added during a 401 |
 | 8 Contacts (planned) | the same | events | old row, newer server field; photo gets a 503 |
 | 9 Events (planned) | all, with moves | nothing | A→B→A→C; old move without its create; new or unplaceable exception |
+
+**Answer kept, in part:** For an Outlook contact created without a photo,
+maild commits the successful POST's status, ID, Location and ETag to the
+existing row before reading the contact back. Once that answer is kept, a
+failed read leaves the local contact in place and replay only reads. If the
+answer names no usable ID, maild keeps the local copy and does not match it
+by likeness. An absent response is not a kept answer. Other write paths
+still use their existing reply handling.
 
 ## Operational notes
 

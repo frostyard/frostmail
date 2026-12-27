@@ -132,7 +132,18 @@ func (p *pass) put(ctx context.Context, c objectServer, kind davx.Kind, col stor
 	if err != nil {
 		return result{}, err
 	}
-	w, err := c.Put(ctx, op.Href, obj.Raw, kind, op.IfMatch)
+	var w davx.Written
+	var handled bool
+	if g, ok := c.(graphObjects); ok && g.contacts() && op.IfMatch == "" {
+		var passErr error
+		handled, err, passErr = g.plainContactCreate(ctx, obj)
+		if handled && err == nil {
+			return result{}, passErr
+		}
+	}
+	if !handled {
+		w, err = c.Put(ctx, op.Href, obj.Raw, kind, op.IfMatch)
+	}
 	if err != nil && col.Kind == api.CollectionKindCalendar && refusal(err) {
 		p.refusal(col.Kind, err)
 		return p.refusedPut(ctx, c, op, err), nil
