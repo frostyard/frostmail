@@ -355,6 +355,9 @@ func (w *eventWrite) run(ctx context.Context, tx *store.Tx) error {
 			return err
 		}
 	case w.raw == nil:
+		if err := tx.ForgetRemovedEventVersions(ctx, t.col.AccountID, t.obj.ID); err != nil {
+			return err
+		}
 		if err := deleteEventObject(ctx, tx, t.obj, t.col, t.row.Summary, 0); err != nil {
 			return err
 		}

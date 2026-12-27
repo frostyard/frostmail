@@ -920,7 +920,7 @@ An iTIP message in mail, matched against the stored events (ADR-0019).
 | `answer` | `PartStat` (optional) | The user's current answer to the stored event or, before it is stored, to the message. |
 | `canRespond` | `bool` | A request the user is invited to, not outdated, in an account that can write. |
 | `canAdd` | `bool` | A published event that no calendar of any account holds, in an account with a calendar that can be written: calendar.addFromMessage can add it. |
-| `outdated` | `bool` | The stored event has a later SEQUENCE than the message. |
+| `outdated` | `bool` | The stored copy has a later SEQUENCE than the message, or sync removed a later version at a different time. |
 | `conflicts` | `[]Occurrence` | Busy occurrences overlapping the event's first occurrence. |
 | `adjacent` | `[]Occurrence` | The occurrences just before and after it on the same day. |
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "frostmail",
+  "correction": "Remember versions when sync removes a server copy or its collection, not when the user deletes a copy. Do not mistake an equal sequence or a sequence bump alone for a newer invitation.",
+  "evidence": "Invitation RPC tests cover calendar collection loss, an alert edit and Undo before local deletion, acceptance after a sequence-only server bump, and acceptance at the same sequence.",
+  "promoted_to": "docs/design/pim.md"
+}

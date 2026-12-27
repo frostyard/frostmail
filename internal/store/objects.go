@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/frostyard/frostmail/api"
 )
 
 // ObjectKind is what an object's source holds.
@@ -178,6 +180,20 @@ func (t *Tx) PutObject(ctx context.Context, o Object) (int64, error) {
 		return 0, fmt.Errorf("put object: %w", err)
 	}
 	return id, nil
+}
+
+// DeleteMissingObjects reconciles objects missing from the server. Unlike
+// a local deletion or a write rollback, this can leave a calendar version
+// to compare to an old invitation.
+func (t *Tx) DeleteMissingObjects(ctx context.Context, col Collection, hrefs []string) (int, error) {
+	if col.Kind == api.CollectionKindCalendar {
+		for _, href := range hrefs {
+			if err := t.rememberRemovedEvents(ctx, col, &href); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return t.DeleteObjects(ctx, col.ID, hrefs)
 }
 
 // DeleteObjects removes the named objects and returns how many existed.

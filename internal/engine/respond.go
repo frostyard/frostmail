@@ -249,6 +249,13 @@ func (c calendarService) byMessage(ctx context.Context, r *response, id int64) e
 		r.request = msg
 		return c.useStored(ctx, r, full)
 	}
+	newer, err := c.DB.HasNewerRemovedEvent(ctx, r.acct.ID, pimsync.EventRow(main))
+	if err != nil {
+		return err
+	}
+	if newer {
+		return api.Conflict("the calendar had a later version of this invitation")
+	}
 	r.main, r.src = main, msg.Source
 	return nil
 }
@@ -407,6 +414,14 @@ func (c calendarService) answerMessage(ctx context.Context, r *response, mail *b
 		write = c.DB.TxDurable
 	}
 	err = write(ctx, func(tx *store.Tx) error {
+		// A sync pass may have removed a newer copy since the first check.
+		newer, err := tx.HasNewerRemovedEvent(ctx, r.acct.ID, pimsync.EventRow(r.main))
+		if err != nil {
+			return err
+		}
+		if newer {
+			return errStale
+		}
 		if keep {
 			if err := c.storeAnswer(ctx, tx, r, obj); err != nil {
 				return err
@@ -414,6 +429,9 @@ func (c calendarService) answerMessage(ctx context.Context, r *response, mail *b
 		}
 		return queueReply(ctx, tx, r, reply)
 	})
+	if errors.Is(err, errStale) {
+		c.dropReply(reply)
+	}
 	if err != nil || !keep {
 		return 0, err
 	}
