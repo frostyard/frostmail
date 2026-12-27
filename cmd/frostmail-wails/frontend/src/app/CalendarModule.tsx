@@ -241,7 +241,13 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
           (o) =>
             (searching || o.answer !== "declined") &&
             (eventSelected(o, calendarSelected) ||
-              (calendarSelected.recurrenceId === "" && o.eventId === calendarSelected.eventId)),
+              (calendarSelected.recurrenceId === "" && o.eventId === calendarSelected.eventId) ||
+              // This Event can give the occurrence a new row ID. A result at
+              // the original recurrence slot could be that override, so
+              // keep the pane without changing which event it loads.
+              (calendarSelected.recurrenceId !== "" &&
+                o.recurrenceId === calendarSelected.recurrenceId &&
+                (!data.event || o.calendarId === data.event.calendarId))),
         ),
       );
     }

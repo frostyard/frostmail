@@ -555,10 +555,12 @@ its toolbar has no room for one.
 - **Selection:** clicking an occurrence selects it and its date. When the
   user browses to a different week or changes the search, wait for the
   new results. If they omit the selection, clear it and show "No Event
-  Selected". Opening an event explicitly, including a whole series,
-  shows its details even outside the results or week. A refresh after an
-  edit (including an occurrence override with a new row ID) does not
-  dismiss the pane based on list membership.
+  Selected". A result at the selected occurrence's original recurrence
+  slot, in the same calendar if known, could be an override with a new
+  row ID; keep the pane in that case. Opening an event explicitly,
+  including a whole series, shows its details even outside the results
+  or week. A refresh after an edit does not dismiss the pane based on
+  list membership.
 - **From elsewhere:** an Upcoming row on a contact card or the person
   pane switches to Calendar, selects the occurrence's date and the
   occurrence, and keeps the current view.

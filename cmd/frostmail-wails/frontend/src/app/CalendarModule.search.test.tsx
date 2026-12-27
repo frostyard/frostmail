@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
-import { Client, type Occurrence } from "../rpc/gen/api";
+import { type CalendarEventParams, Client, type Occurrence } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { senderName } from "../testing/names";
@@ -317,21 +317,29 @@ describe("explicit openings and edits", () => {
     expect(await pane().findByRole("heading", { name: "Lunch with Ann" })).toBeTruthy();
   });
 
-  it("keeps the selected occurrence after This Event creates an override with a new ID", async () => {
+  it("keeps the details while browsing after a This Event edit gives the occurrence a new ID", async () => {
     const { client, mock } = await setup();
     const thursday = within(screen.getByRole("group", { name: "Thursday, October 8, 2026" }));
     fireEvent.click(await thursday.findByRole("button", { name: /^Team sync/ }));
     await pane().findByRole("heading", { name: "Team sync" });
     const key = useUI.getState().calendarSelected;
     if (!key?.recurrenceId) throw new Error("expected a selected occurrence");
+    const original = await client.calendar.event({ id: key.eventId, recurrenceId: key.recurrenceId });
     const call = mock.call.bind(mock);
-    // Unlike the mock, maild gives the newly stored override a distinct row ID.
+    // maild lists the override under its own row ID but still returns the
+    // master occurrence when calendar.event is asked for the old ID.
     const overrideId = 999;
     vi.spyOn(mock, "call").mockImplementation(async <T,>(method: string, params: unknown): Promise<T> => {
       const result = await call<T>(method, params);
-      if (method !== "calendar.range") return result;
+      if (method === "calendar.event") {
+        const event = params as CalendarEventParams;
+        if (event.id === key.eventId && event.recurrenceId === key.recurrenceId) return original as T;
+      }
+      if (method !== "calendar.range" && method !== "calendar.search") return result;
       return (result as Occurrence[]).map((o) =>
-        o.eventId === key.eventId && o.recurrenceId === key.recurrenceId ? { ...o, eventId: overrideId } : o,
+        o.eventId === key.eventId && o.recurrenceId === key.recurrenceId && o.summary === "Edited Team sync"
+          ? { ...o, eventId: overrideId }
+          : o,
       ) as T;
     });
     await act(async () => {
@@ -343,7 +351,20 @@ describe("explicit openings and edits", () => {
       });
     });
     await thursday.findByRole("button", { name: /^Edited Team sync/ });
-    expect(await pane().findByRole("heading", { name: "Edited Team sync" })).toBeTruthy();
+    expect(pane().getByRole("heading", { name: "Team sync" })).toBeTruthy();
+
+    await search("team sync");
+    await screen.findByRole("option", { name: /^Edited Team sync/ });
+    expect(pane().getByRole("heading", { name: "Team sync" })).toBeTruthy();
+
+    fireEvent.change(field(), { target: { value: "team sync room 9" } });
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await screen.findByRole("option", { name: /^Edited Team sync/ });
+    expect(pane().getByRole("heading", { name: "Team sync" })).toBeTruthy();
+
+    fireEvent.keyDown(field(), { key: "Escape" });
+    await screen.findByRole("button", { name: /^Edited Team sync/ });
+    expect(pane().getByRole("heading", { name: "Team sync" })).toBeTruthy();
     expect(useUI.getState().calendarSelected).toEqual(key);
   });
 });
