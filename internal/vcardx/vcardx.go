@@ -35,6 +35,10 @@ type Card struct {
 	Birthday      string // YYYY-MM-DD, --MM-DD, or ""
 	Note          string
 	Photo         Photo
+	// Unshown has, by property, a digest of what the card says that the
+	// fields above do not, and that a Patch of the property replaces: a
+	// second note or photo, a birthday that is no date.
+	Unshown map[string]string
 }
 
 // Labeled is an email address, phone number or URL with its label.
@@ -74,6 +78,7 @@ func Parse(raw []byte) (*Card, error) {
 			for _, p := range component.Props {
 				c.readProperty(p, labels)
 			}
+			c.readUnshown(component)
 			return c, nil
 		}
 	}

@@ -85,7 +85,7 @@ func (p people) Update(ctx context.Context, params *api.PeopleUpdateParams) (*ap
 		return nil, err
 	}
 	return p.edit(ctx, params.ID, f, func(obj store.Object) error {
-		return checkContactShown(obj, params.Fields, params.Shown, p.DB.Now())
+		return checkContactShown(obj, params, p.DB.Now())
 	})
 }
 

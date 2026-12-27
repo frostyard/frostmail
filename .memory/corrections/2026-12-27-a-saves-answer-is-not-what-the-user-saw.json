@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail task pane saves",
+  "correction": "Make a queued edit over the text the save before it sent, not over what is read after that save: it can hold another device's change.",
+  "evidence": "Review found that the next queued edit wrote over a title from another device that came with the answer to the first. The test \"is refused for a change that came with the answer to the user's save before\" fails without the fix.",
+  "promoted_to": "docs/adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md, docs/specs/pim-ui.md and cmd/frostmail-wails/frontend/src/app/TasksModule.stale.test.tsx"
+}

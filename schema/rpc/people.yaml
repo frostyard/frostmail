@@ -45,7 +45,8 @@ types:
       - {name: urls, type: "[]LabeledValue"}
       - {name: birthday, type: string, doc: "YYYY-MM-DD, or --MM-DD without a year; empty when unknown."}
       - {name: note, type: string}
-      - {name: hasPhoto, type: bool, optional: true, doc: "true when this contact has a photo of its own (people.contactPhoto); absent otherwise."}
+      - {name: hasPhoto, type: bool, optional: true, doc: "true when this contact has a photo entry of its own (people.contactPhoto); absent otherwise."}
+      - {name: unshown, type: string, optional: true, doc: "Opaque; for people.update. Names what the vCard says that these fields do not and that a change of them replaces, such as a second note."}
       - {name: readOnly, type: bool}
   - name: ContactFields
     doc: What an edit sets; absent fields keep their values, and a list replaces the whole list.
@@ -85,6 +86,7 @@ types:
     fields:
       - {name: photo, type: Photo, optional: true}
       - {name: link, type: string, optional: true, doc: "The address of a photo the contact only links to, which is not fetched."}
+      - {name: unshown, type: string, optional: true, doc: "Opaque. Names the contact's photo entries when there are more than this one, or none that can be read: a new photo replaces them all."}
   - name: SenderPhoto
     doc: An address whose person has a photo (people.photo).
     fields:
@@ -166,6 +168,7 @@ methods:
       - {name: id, type: int, doc: "The contact's ID."}
       - {name: fields, type: ContactFields}
       - {name: shown, type: ContactFields, optional: true, doc: "What the editor showed for the fields it sets, as Contact gave them. When one differs from the contact here, nothing is saved (conflict; ADR-0081)."}
+      - {name: unshown, type: string, optional: true, doc: "With shown: Contact's unshown, as the editor got it."}
     result: ContactWrite
     errors: [invalidParams, notFound, conflict]
   - name: delete

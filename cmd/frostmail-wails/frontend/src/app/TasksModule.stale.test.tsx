@@ -76,7 +76,7 @@ const narrow = () =>
     removeEventListener: () => {},
   }));
 
-const refused = async () => expect((await screen.findByRole("alert")).textContent).toContain("nothing was saved");
+const refused = async () => expect((await screen.findByRole("alert")).textContent).toContain("changed nothing");
 
 beforeEach(() => {
   localStorage.clear();
@@ -202,13 +202,33 @@ describe("a stale task edit", () => {
     await waitFor(() => expect(notes().value).toBe("My notes"));
   });
 
-  it("stops warning once the task has the draft's value", async () => {
+  it("keeps the draft and its warning through any refresh, until the user discards it", async () => {
+    const { other, elsewhere, holdNext } = await open();
+    void other.tasks.update({ id: 407, title: "Elsewhere" });
+    const reply = holdNext();
+    type(title(), "One");
+    fireEvent.keyDown(title(), { key: "Enter" });
+    type(title(), "Buy oat milk"); // back to the task's first title
+    fireEvent.keyDown(title(), { key: "Enter" });
+    await reply();
+    await refused();
+    await elsewhere({ notes: "Unrelated" });
+    await refused();
+    expect(title().value).toBe("Buy oat milk");
+    fireEvent.click(screen.getByRole("button", { name: "Discard My Change" }));
+    await waitFor(() => expect(title().value).toBe("Elsewhere"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("warns until it is discarded, also when the task has the draft's value by then", async () => {
     const { other, elsewhere } = await open();
     void other.tasks.update({ id: 407, title: "Elsewhere" });
     type(title(), "Agreed");
     fireEvent.keyDown(title(), { key: "Enter" });
     await refused();
     await elsewhere({ title: "Agreed" });
+    await refused();
+    fireEvent.click(screen.getByRole("button", { name: "Discard My Change" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(title().value).toBe("Agreed");
   });

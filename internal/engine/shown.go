@@ -47,7 +47,7 @@ func (s *shownCheck) err() error {
 	if len(s.changed) == 0 {
 		return nil
 	}
-	return api.Conflict("the %s of this %s changed after you opened it, so nothing was saved; look at the new value before you save again",
+	return api.Conflict("the %s of this %s changed after you opened it, so this save was refused and changed nothing; look at the new value before you save again",
 		strings.Join(s.changed, " and the "), s.what)
 }
 
@@ -176,8 +176,8 @@ func attendeeKeys(attendees []api.Attendee) []string {
 }
 
 // checkContactShown compares a contact's save with the object it patches.
-func checkContactShown(obj store.Object, f api.ContactFields, shown *api.ContactFields, now time.Time) error {
-	if shown == nil {
+func checkContactShown(obj store.Object, p *api.PeopleUpdateParams, now time.Time) error {
+	if p.Shown == nil {
 		return nil
 	}
 	card, err := vcardx.Parse(obj.Raw)
@@ -185,27 +185,30 @@ func checkContactShown(obj store.Object, f api.ContactFields, shown *api.Contact
 		return err
 	}
 	here := contactFromCard(card)
-	if compareContact(f, *shown, here) == nil {
+	if compareContact(p.Fields, *p.Shown, p.Unshown, here) == nil {
 		return nil
 	}
-	return compareContact(f, asWritten(obj.Raw, *shown, now), here)
+	shown, unshown := asWritten(obj.Raw, *p.Shown, now)
+	unshown = valueOf(p.Unshown) + " " + unshown
+	return compareContact(p.Fields, shown, &unshown, here)
 }
 
 // asWritten is shown as it reads once it is in the card. An editor that
 // goes on after a save shows what it sent, and a card can give that back
-// another way: a trimmed label, an address given twice only once.
-func asWritten(raw []byte, shown api.ContactFields, now time.Time) api.ContactFields {
+// another way: a trimmed label, an address given twice only once. The second
+// line of such an address is what the card then has unshown.
+func asWritten(raw []byte, shown api.ContactFields, now time.Time) (api.ContactFields, string) {
 	f, err := fieldsOf(shown)
 	if err != nil {
-		return shown
+		return shown, ""
 	}
 	written, err := vcardx.Patch(raw, f, now)
 	if err != nil {
-		return shown
+		return shown, ""
 	}
 	card, err := vcardx.Parse(written)
 	if err != nil {
-		return shown
+		return shown, ""
 	}
 	c := contactFromCard(card)
 	set(&shown.GivenName, c.GivenName)
@@ -219,7 +222,10 @@ func asWritten(raw []byte, shown api.ContactFields, now time.Time) api.ContactFi
 	setList(&shown.Phones, c.Phones)
 	setList(&shown.URLs, c.URLs)
 	setList(&shown.Addresses, c.Addresses)
-	return shown
+	if len(shown.Emails) > 0 {
+		return shown, "EMAIL:" + card.Unshown["EMAIL"]
+	}
+	return shown, ""
 }
 
 // set and setList replace a field that is there.
@@ -235,8 +241,40 @@ func setList[T any](field *[]T, value []T) {
 	}
 }
 
+// unshownFields is a contact's Unshown: the properties of its fields that
+// say more than the fields do, as "NOTE:digest", or nil. Its photo has its
+// own, in ContactPhoto.
+func unshownFields(card *vcardx.Card) *string {
+	var out []string
+	for name, digest := range card.Unshown {
+		if name != "PHOTO" {
+			out = append(out, name+":"+digest)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	slices.Sort(out)
+	joined := strings.Join(out, " ")
+	return &joined
+}
+
+// unshown compares what a save of a field replaces and no editor can show:
+// it must be as it was when the editor got the contact. Where there is none
+// now there is nothing to lose.
+func (s *shownCheck) unshown(name string, set bool, property string, was, here *string) {
+	if !set || slices.Contains(s.changed, name) {
+		return
+	}
+	for _, entry := range strings.Fields(valueOf(here)) {
+		if strings.HasPrefix(entry, property+":") && !slices.Contains(strings.Fields(valueOf(was)), entry) {
+			s.changed = append(s.changed, name)
+		}
+	}
+}
+
 // compareContact compares every field of f that is set.
-func compareContact(f, shown api.ContactFields, here api.Contact) error {
+func compareContact(f, shown api.ContactFields, unshown *string, here api.Contact) error {
 	s := &shownCheck{what: "contact"}
 	shownValue(s, "first name", f.GivenName, shown.GivenName, here.GivenName)
 	shownValue(s, "last name", f.FamilyName, shown.FamilyName, here.FamilyName)
@@ -249,12 +287,25 @@ func compareContact(f, shown api.ContactFields, here api.Contact) error {
 	shownList(s, "URLs", f.URLs, shown.URLs, here.URLs)
 	shownValue(s, "birthday", f.Birthday, shown.Birthday, here.Birthday)
 	shownValue(s, "note", f.Note, shown.Note, here.Note)
+	for _, field := range []struct {
+		name     string
+		set      bool
+		property string
+	}{
+		{"first name", f.GivenName != nil, "N"}, {"last name", f.FamilyName != nil, "N"},
+		{"nickname", f.Nickname != nil, "NICKNAME"}, {"company", f.Organization != nil, "ORG"},
+		{"job title", f.Title != nil, "TITLE"}, {"email addresses", f.Emails != nil, "EMAIL"},
+		{"birthday", f.Birthday != nil, "BDAY"},
+		{"note", f.Note != nil, "NOTE"},
+	} {
+		s.unshown(field.name, field.set, field.property, unshown, here.Unshown)
+	}
 	return s.err()
 }
 
 // checkPhotoShown compares the photo an editor showed with the one the
-// contact has: its own, which the save replaces. The person's can be that of
-// another of their contacts.
+// contact has: its own, which the save replaces with every other entry the
+// contact has. The person's can be that of another of their contacts.
 func checkPhotoShown(obj store.Object, shown *api.ContactPhoto) error {
 	if shown == nil {
 		return nil
@@ -267,6 +318,7 @@ func checkPhotoShown(obj store.Object, shown *api.ContactPhoto) error {
 	s.field("photo", true, true, func() bool {
 		return valueOf(shown.Photo) == valueOf(here.Photo) && valueOf(shown.Link) == valueOf(here.Link)
 	})
+	s.unshown("photo", true, "PHOTO", shown.Unshown, here.Unshown)
 	return s.err()
 }
 
@@ -289,6 +341,10 @@ func contactPhotoOf(raw []byte) (api.ContactPhoto, error) {
 	}
 	if card.Photo.URI != "" {
 		out.Link = &card.Photo.URI
+	}
+	if digest := card.Unshown["PHOTO"]; digest != "" {
+		unshown := "PHOTO:" + digest
+		out.Unshown = &unshown
 	}
 	return out, nil
 }

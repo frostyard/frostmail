@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail corrections inbox",
+  "correction": "Add 1 correction record with each fix of a blocking review point, in the same change as the fix and its guard.",
+  "evidence": "Review found 8 such fixes without a record. No test finds a missing one, as only the review knows which points blocked.",
+  "promoted_to": "AGENTS.md"
+}

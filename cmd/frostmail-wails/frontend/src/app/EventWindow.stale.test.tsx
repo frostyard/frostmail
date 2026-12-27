@@ -51,7 +51,7 @@ describe("a stale event save", () => {
     fireEvent.change(field(name), { target: { value: mine } });
     const before = await other.calendar.event({ id: 302 });
     save();
-    expect((await screen.findByRole("alert")).textContent).toContain("nothing was saved");
+    expect((await screen.findByRole("alert")).textContent).toContain("changed nothing");
     expect(field(name).value).toBe(mine);
     expect(close).not.toHaveBeenCalled();
     expect(await other.calendar.event({ id: 302 })).toEqual(before);
@@ -78,7 +78,7 @@ describe("a stale event save", () => {
     save();
     const sheet = within(await screen.findByRole("dialog", { name: "Change Repeating Event" }));
     fireEvent.click(sheet.getByRole("button", { name: scope }));
-    expect((await screen.findByRole("alert")).textContent).toContain("nothing was saved");
+    expect((await screen.findByRole("alert")).textContent).toContain("changed nothing");
     expect(field("Title").value).toBe("Mine");
     expect(close).not.toHaveBeenCalled();
     expect((await other.calendar.event({ id: 308, recurrenceId })).summary).toBe("Renamed elsewhere");

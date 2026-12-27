@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail task pane drafts",
+  "correction": "Keep the drafts outside the pane and render the fields from them, so a refusal shows its draft whenever it comes.",
+  "evidence": "Review found that the pane read a refused text only on mount: a late refusal showed the warning without the draft. The test \"shows the draft when the refusal comes after the user left and returned\" fails without the fix.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/frontend/src/app/TasksModule.stale.test.tsx"
+}

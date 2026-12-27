@@ -215,9 +215,11 @@ pane, since a person's contacts live in different address books.
   After a save whose photo was refused, it is from what that save sent. The
   photo is the contact's own (`people.contactPhoto`), read once as the
   editor opens; **Change Photo** is disabled until it is there.
-  Both calls say what the editor showed (`shown`, ADR-0081). When one of the
+  Both calls say what the editor showed (`shown`, ADR-0081), and
+  `people.update` sends back the contact's `unshown`. When one of the
   fields being saved, or the photo, changed since, maild refuses it and the
-  editor stays open with the draft. **Cancel** and Escape discard the editor.
+  editor stays open with the draft. When the contact was saved and the photo
+  was not, the error starts `The contact was saved, but not its photo: `. **Cancel** and Escape discard the editor.
 - **While editing,** the People list, sidebar, search field and module
   bar are inert (the `inert` attribute), and Ctrl+1 to Ctrl+4 do
   nothing: Done or Cancel ends the edit. Nothing is lost by a stray
@@ -844,8 +846,8 @@ in Mail.app's panes, with Outlook's keys.
   `--flag-1`, `role="alert"`), which shows the task's value to edit again.
   After the user went to another task, `Your change to “<title>” was not
   saved.` and **Show My Change** stand above the pane (in a narrow window,
-  above whichever pane shows) until the draft is discarded or the task has
-  its value. Refused drafts are kept until the app closes.
+  above whichever pane shows) until the draft is discarded, whatever the
+  task's value is by then. Refused drafts are kept until the app closes.
 - Switching to another module commits the task's edited title and notes
   after the fields take their last input. Returning keeps the selection.
 - **Delete Task:** a text button 13/16 `--flag-1` at the bottom; it

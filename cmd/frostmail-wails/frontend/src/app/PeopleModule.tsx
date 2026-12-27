@@ -236,11 +236,18 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "con
     }
     setBusy(true);
     setError(undefined);
+    let saved = false;
     try {
       let id = contact?.id;
       if (contact) {
         if (Object.keys(fields).length > 0) {
-          const result = await client.people.update({ id: contact.id, fields, shown: shownFields(contact, fields) });
+          const result = await client.people.update({
+            id: contact.id,
+            fields,
+            shown: shownFields(contact, fields),
+            ...(contact.unshown === undefined ? {} : { unshown: contact.unshown }),
+          });
+          saved = true;
           rememberRestore({ module: "people", restoreId: result.restoreId });
           // The photo may still be refused. Another Done goes on from what
           // was sent: the contact in the answer is not shown, and may hold
@@ -254,6 +261,7 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "con
         });
         rememberRestore({ module: "people", restoreId: result.restoreId });
         id = result.contactId;
+        saved = true;
         if (result.person) useUI.getState().selectPerson(result.person.id);
       }
       if (photo !== undefined && id !== undefined) {
@@ -266,7 +274,8 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "con
       }
       cancel();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err));
+      const why = err instanceof Error ? err.message : String(err);
+      setError(saved ? `The contact was saved, but not its photo: ${why}` : why);
     } finally {
       setBusy(false);
     }

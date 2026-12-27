@@ -364,7 +364,8 @@ export class MockEventEdits {
     const { index, scope } = this.scope(original, p);
     if (p.shown !== undefined) {
       const here = this.read(original.event.id, original.every ? occurrenceKey(original, index) : "");
-      checkShown("event", p.shown as object, p.shown, shownFields(here, given));
+      // Every field that is set, and the times as one.
+      checkShown("event", { ...given, ...(p.shown as EventFields) }, p.shown, shownFields(here, given));
     }
     const calendar = this.calendar(original.event.calendarId);
     const source = scope === "all" ? original.event : this.read(original.event.id, occurrenceKey(original, index));

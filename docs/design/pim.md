@@ -489,7 +489,8 @@ contacts and events writable through `people.create`, `update`, `delete`,
   with `conflict` when one of those fields differs: nothing is stored or
   queued. Without `shown` nothing is compared. A photo is compared with the
   contact's own, from `people.contactPhoto`; `people.photo` gives the
-  person's, which can be another contact's.
+  person's, which can be another contact's. `unshown` guards what a contact's
+  save replaces and its fields do not show, such as a second note.
 - **The op's payload.** An edit's `put` holds `{"changes": [fields…],
   "base": {"<component>/<PROPERTY>": [lines…]}}`. A component is `VCARD`,
   or `VEVENT` with the occurrence's `RECURRENCE-ID` (`VEVENT` alone for

@@ -2386,10 +2386,15 @@ export interface Contact {
   birthday: string;
   note: string;
   /**
-   * true when this contact has a photo of its own (people.contactPhoto);
-   * absent otherwise.
+   * true when this contact has a photo entry of its own
+   * (people.contactPhoto); absent otherwise.
    */
   hasPhoto?: boolean;
+  /**
+   * Opaque; for people.update. Names what the vCard says that these fields do
+   * not and that a change of them replaces, such as a second note.
+   */
+  unshown?: string;
   readOnly: boolean;
 }
 
@@ -2449,6 +2454,11 @@ export interface ContactPhoto {
    * The address of a photo the contact only links to, which is not fetched.
    */
   link?: string;
+  /**
+   * Opaque. Names the contact's photo entries when there are more than this
+   * one, or none that can be read: a new photo replaces them all.
+   */
+  unshown?: string;
 }
 
 /** An address whose person has a photo (people.photo). */
@@ -2548,6 +2558,8 @@ export interface PeopleUpdateParams {
    * one differs from the contact here, nothing is saved (conflict; ADR-0081).
    */
   shown?: ContactFields;
+  /** With shown: Contact's unshown, as the editor got it. */
+  unshown?: string;
 }
 
 /** Params of people.delete. */

@@ -95,14 +95,15 @@ export class TaskDrafts {
     this.put(id, field, text === undefined ? undefined : { ...draft, text, left: true });
   }
 
-  /** loaded drops the drafts of tasks that are gone, those the task has the text of by now, and those that are saved. */
+  /** loaded drops the drafts that are saved or that the task has the text of by now, and unsaved ones of tasks that
+   *  are gone. A refused draft stays until the user discards it, and one being saved until its answer. */
   loaded(tasks: readonly Task[]): void {
     const byId = new Map(tasks.map((task) => [String(task.id), task]));
     for (const [key, draft] of this.drafts) {
+      if (draft.error !== undefined || draft.sent !== undefined) continue;
       const [id = "", field] = key.split(":") as [string, TaskField];
       const task = byId.get(id);
-      const settled = draft.sent === undefined && (draft.text === task?.[field] || draft.text === draft.shown);
-      if (!task || settled) this.put(Number(id), field, undefined);
+      if (!task || draft.text === task[field] || draft.text === draft.shown) this.put(Number(id), field, undefined);
     }
   }
 

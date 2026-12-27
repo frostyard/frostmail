@@ -146,6 +146,10 @@ The last rule is built (PR 3):
   `invalidParams`, a task's completion too; an event's times count as one
   field. A photo is compared with the contact's own (`people.contactPhoto`),
   which the save replaces, not with the one its person shows.
+  A save of a contact's field replaces every entry the vCard has of it, also
+  a second note or an unreadable birthday, which no editor shows.
+  `Contact.unshown` and `ContactPhoto.unshown` name those with a digest
+  (`internal/vcardx/unshown.go`), and the save is refused when they changed.
 - The comparison is with what was read no earlier than the object the write
   patches. A sync pass that replaces the object before the write commits
   makes both start again (`retryWrite`), so no change falls between them.

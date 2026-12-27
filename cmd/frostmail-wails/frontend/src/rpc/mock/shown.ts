@@ -13,7 +13,7 @@ export function checkShown(what: string, set: object, shown: unknown, here: obje
     if (JSON.stringify(values.get(key)) !== JSON.stringify(now.get(key))) {
       throw new RPCError(
         ErrorCode.conflict,
-        `the ${key} of this ${what} changed after you opened it, so nothing was saved; look at the new value before you save again`,
+        `the ${key} of this ${what} changed after you opened it, so this save was refused and changed nothing; look at the new value before you save again`,
       );
     }
   }

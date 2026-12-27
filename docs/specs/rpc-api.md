@@ -2255,6 +2255,7 @@ Change a contact; the vCard keeps everything the fields do not touch (ADR-0030).
 | `id` | `int` | The contact's ID. |
 | `fields` | `ContactFields` |  |
 | `shown` | `ContactFields` (optional) | What the editor showed for the fields it sets, as Contact gave them. When one differs from the contact here, nothing is saved (conflict; ADR-0081). |
+| `unshown` | `string` (optional) | With shown: Contact's unshown, as the editor got it. |
 
 Result: `ContactWrite`.
 Errors: `invalidParams`, `notFound`, `conflict`.
@@ -2369,7 +2370,8 @@ One vCard of a person, from one address book, read from its source.
 | `urls` | `[]LabeledValue` |  |
 | `birthday` | `string` | YYYY-MM-DD, or --MM-DD without a year; empty when unknown. |
 | `note` | `string` |  |
-| `hasPhoto` | `bool` (optional) | true when this contact has a photo of its own (people.contactPhoto); absent otherwise. |
+| `hasPhoto` | `bool` (optional) | true when this contact has a photo entry of its own (people.contactPhoto); absent otherwise. |
+| `unshown` | `string` (optional) | Opaque; for people.update. Names what the vCard says that these fields do not and that a change of them replaces, such as a second note. |
 | `readOnly` | `bool` |  |
 
 ### Type `ContactFields`
@@ -2429,6 +2431,7 @@ One contact's own photo; empty when it has none.
 | --- | --- | --- |
 | `photo` | `Photo` (optional) |  |
 | `link` | `string` (optional) | The address of a photo the contact only links to, which is not fetched. |
+| `unshown` | `string` (optional) | Opaque. Names the contact's photo entries when there are more than this one, or none that can be read: a new photo replaces them all. |
 
 ### Type `SenderPhoto`
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail task pane drafts",
+  "correction": "Let no refresh drop a refused draft, whatever the task's value is by then. Only the user discards it.",
+  "evidence": "Review found that a refused return to the original title lost its draft and its warning at the next unrelated refresh. The test \"keeps the draft and its warning through any refresh, until the user discards it\" fails without the fix.",
+  "promoted_to": "docs/adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md, docs/specs/pim-ui.md, cmd/frostmail-wails/frontend/src/lib/taskDrafts.test.ts and cmd/frostmail-wails/frontend/src/app/TasksModule.stale.test.tsx"
+}

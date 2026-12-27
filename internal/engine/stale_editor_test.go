@@ -294,6 +294,71 @@ func TestStalePhotoSaveIsRefused(t *testing.T) {
 	})
 }
 
+// A save of a field replaces all that the card says of it, also what no
+// editor shows: a second note, a second photo, a birthday that is no date. A
+// change there refuses the save too, and one that was there all along does not.
+func TestStaleSaveOverWhatTheEditorCannotShowIsRefused(t *testing.T) {
+	const photo = "PHOTO;ENCODING=b;TYPE=JPEG:"
+	ctx := t.Context()
+	mine := &api.Photo{ContentType: "image/jpeg", Data: "bWluZQ=="}
+	for _, tt := range []struct{ name, extra, from, to, field string }{
+		{"second photo changed", photo + "dHdv\r\n", "dHdv", "bmV3ZXI=", "photo"},
+		{"second photo added", "", "END:VCARD", photo + "bmV3ZXI=\r\nEND:VCARD", "photo"},
+		{"first of two notes changed", "NOTE:Shown\r\n", "Met in May", "Met in June", "note"},
+		{"first note added", "", "NOTE:Met in May", "NOTE:Newer\r\nNOTE:Met in May", "note"},
+		{"birthday in words", "BDAY;VALUE=text:circa 1800\r\n", "circa 1800", "circa 1900", "birthday"},
+		{"an address's second line", "EMAIL;TYPE=HOME:Ann@example.com\r\n", "TYPE=HOME:Ann@", "TYPE=CELL:Ann@", "email addresses"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := openedEditor(t, davtest.ContactsHome+"default/", "ann.vcf", strings.Replace(shownCard, "END:VCARD", tt.extra+"END:VCARD", 1))
+			// save is an editor's save over what it opened.
+			save := func(c api.Contact, p *api.ContactPhoto) error {
+				if tt.field == "photo" {
+					_, err := e.people.SetPhoto(ctx, &api.PeopleSetPhotoParams{ID: e.id, Photo: mine, Shown: p})
+					return err
+				}
+				all := api.ContactFields{Note: &c.Note, Birthday: &c.Birthday, Emails: c.Emails}
+				var f, shown api.ContactFields
+				switch tt.field {
+				case "note":
+					f.Note, shown.Note = pointerTo("Mine"), all.Note
+				case "birthday":
+					f.Birthday, shown.Birthday = pointerTo("1970-01-02"), all.Birthday
+				default:
+					f.Emails, shown.Emails = []api.LabeledValue{}, all.Emails
+				}
+				_, err := e.people.Update(ctx, &api.PeopleUpdateParams{ID: e.id, Fields: f, Shown: &shown, Unshown: c.Unshown})
+				return err
+			}
+			open := func() (api.Contact, *api.ContactPhoto) {
+				t.Helper()
+				person, err := e.db.PersonOfContact(ctx, e.id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := e.people.Get(ctx, &api.PeopleGetParams{ID: person.ID})
+				if err != nil {
+					t.Fatal(err)
+				}
+				own, err := e.people.ContactPhoto(ctx, &api.PeopleContactPhotoParams{ID: e.id})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return got.Contacts[0], own
+			}
+			c, p := open()
+			e.elsewhere(tt.from, tt.to)
+			before := e.raw()
+			e.wantRefused(before, save(c, p), tt.field)
+			e.passAfterWrite()
+			e.wantServer(e.href, tt.to)
+			if err := save(open()); err != nil {
+				t.Errorf("a save over what the contact has now = %v", err)
+			}
+		})
+	}
+}
+
 // A person's cards each have a photo, and the person's is that of the first.
 // A save replaces the photo of the card that is edited, so that is the one
 // an editor shows and the one compared.
@@ -450,7 +515,7 @@ func TestEveryFieldOfAnUpdateIsCompared(t *testing.T) {
 		return compareEvent(f.(api.EventFields), api.EventFields{}, api.CalendarEvent{})
 	})
 	check("contact", api.ContactFields{}, func(f any) error {
-		return compareContact(f.(api.ContactFields), api.ContactFields{}, api.Contact{})
+		return compareContact(f.(api.ContactFields), api.ContactFields{}, nil, api.Contact{})
 	})
 	check("task", api.TasksUpdateParams{}, func(p any) error {
 		params := p.(api.TasksUpdateParams)

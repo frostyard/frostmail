@@ -113,6 +113,19 @@ describe("TaskDrafts", () => {
     expect(saves).toHaveLength(2);
   });
 
+  it("keeps a refused draft whatever the tasks are by then", async () => {
+    const { drafts, reply } = setup();
+    drafts.commit(task(), "title", "One");
+    drafts.commit(task(), "title", "Old");
+    drafts.loaded([]); // gone from the list while the save is under way
+    await reply();
+    await reply(conflict);
+    for (const tasks of [[task()], [task({ title: "Elsewhere" })], []]) {
+      drafts.loaded(tasks);
+      expect(drafts.get(1, "title")).toMatchObject({ text: "Old", error: "the title changed" });
+    }
+  });
+
   it("follows the task again once it is saved, reverted or gone", async () => {
     const { drafts, saved, reply } = setup();
     drafts.type(task(), "notes", "a");

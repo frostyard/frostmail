@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail contact photo saves",
+  "correction": "Compare and show the photo of the contact being saved, not the one its person shows, which can be that of another linked contact.",
+  "evidence": "Review found that a save compared the first linked contact's photo, so it wrote over a newer photo on the second. TestStalePhotoOfALinkedCardIsRefused fails with that comparison restored.",
+  "promoted_to": "docs/adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md, schema/rpc/people.yaml and internal/engine/stale_editor_test.go"
+}

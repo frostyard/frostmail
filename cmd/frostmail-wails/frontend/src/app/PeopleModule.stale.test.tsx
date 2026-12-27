@@ -22,9 +22,10 @@ const field = (name: string) => within(pane()).getByRole("textbox", { name }) as
 const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
 const done = () => fireEvent.click(within(pane()).getByRole("button", { name: "Done" }));
 
-async function edit(photo?: ReturnType<typeof png>, card = 201, holdPhoto = false) {
+async function edit(photo?: ReturnType<typeof png>, card = 201, holdPhoto = false, unshown?: string) {
   const data = mockData({ inbox: 5, now: new Date("2026-10-08T12:00:00Z") });
   const ann = data.pim?.people.find((p) => p.id === 201);
+  if (unshown && ann?.contacts[0]) ann.contacts[0].unshown = unshown;
   // Ann has a second card, whose photo is not the one shown for her.
   if (card !== 201) ann?.contacts.push({ ...(ann.contacts[0] as Contact), id: card });
   const mock = new MockTransport(data);
@@ -91,8 +92,7 @@ const pick = () => {
   const file = new File(["x"], "photo.jpg", { type: "image/jpeg" });
   fireEvent.change(within(pane()).getByLabelText("Photo file"), { target: { files: [file] } });
 };
-const refused = async () =>
-  expect((await within(pane()).findByRole("alert")).textContent).toContain("nothing was saved");
+const refused = async () => expect((await within(pane()).findByRole("alert")).textContent).toContain("changed nothing");
 
 const shows = (photo: { contentType: string; data: string }) =>
   waitFor(() => expect(pane().querySelector(`img[src="data:${photo.contentType};base64,${photo.data}"]`)).toBeTruthy());
@@ -150,11 +150,24 @@ describe("a stale contact save", () => {
     await elsewhere(() => other.people.setPhoto({ id: 201, photo: png("two") }));
     done();
     await refused();
+    // The message must not deny what was saved.
+    const alert = () => within(pane()).getByRole("alert").textContent;
+    expect(alert()).toMatch(/^The contact was saved, but not its photo: the photo of this contact changed/);
     expect((await contact())?.organization).toBe("Mine");
+    done(); // the photo alone
+    await waitFor(() => expect(alert()).toMatch(/^the photo of this contact changed/));
     type("Company", "Mine again");
     done();
     await waitFor(async () => expect((await contact())?.organization).toBe("Mine again"));
     expect(calls("people.update")).toHaveLength(2);
+  });
+
+  it("sends back what the contact has that it cannot show", async () => {
+    const { calls } = await edit(undefined, 201, false, "NOTE:12ab");
+    type("Company", "Mine");
+    done();
+    await waitFor(() => expect(useUI.getState().peopleEditing).toBeNull());
+    expect(calls("people.update").at(-1)?.params).toMatchObject({ shown: {}, unshown: "NOTE:12ab" });
   });
 
   it("does not write over a change that came with the answer to its own save", async () => {

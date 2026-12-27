@@ -4105,10 +4105,13 @@ type Contact struct {
 	// YYYY-MM-DD, or --MM-DD without a year; empty when unknown.
 	Birthday string `json:"birthday"`
 	Note     string `json:"note"`
-	// true when this contact has a photo of its own (people.contactPhoto); absent
-	// otherwise.
+	// true when this contact has a photo entry of its own (people.contactPhoto);
+	// absent otherwise.
 	HasPhoto *bool `json:"hasPhoto,omitzero"`
-	ReadOnly bool  `json:"readOnly"`
+	// Opaque; for people.update. Names what the vCard says that these fields do
+	// not and that a change of them replaces, such as a second note.
+	Unshown  *string `json:"unshown,omitzero"`
+	ReadOnly bool    `json:"readOnly"`
 }
 
 // ContactFields: What an edit sets; absent fields keep their values, and a
@@ -4160,6 +4163,9 @@ type ContactPhoto struct {
 	Photo *Photo `json:"photo,omitzero"`
 	// The address of a photo the contact only links to, which is not fetched.
 	Link *string `json:"link,omitzero"`
+	// Opaque. Names the contact's photo entries when there are more than this
+	// one, or none that can be read: a new photo replaces them all.
+	Unshown *string `json:"unshown,omitzero"`
 }
 
 // SenderPhoto: An address whose person has a photo (people.photo).
@@ -4247,6 +4253,8 @@ type PeopleUpdateParams struct {
 	// What the editor showed for the fields it sets, as Contact gave them. When
 	// one differs from the contact here, nothing is saved (conflict; ADR-0081).
 	Shown *ContactFields `json:"shown,omitzero"`
+	// With shown: Contact's unshown, as the editor got it.
+	Unshown *string `json:"unshown,omitzero"`
 }
 
 // PeopleDeleteParams holds the params of people.delete.

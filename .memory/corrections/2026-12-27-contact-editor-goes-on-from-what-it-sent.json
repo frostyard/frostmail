@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail contact editor saves",
+  "correction": "After a save whose photo was refused, go on from the fields that save sent, not from the contact in its answer.",
+  "evidence": "Review found that Done again wrote over a newer company name the editor never displayed. The test \"does not write over a change that came with the answer to its own save\" fails with the answer taken as the baseline.",
+  "promoted_to": "docs/adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md, docs/specs/pim-ui.md and cmd/frostmail-wails/frontend/src/app/PeopleModule.stale.test.tsx"
+}

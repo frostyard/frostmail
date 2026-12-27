@@ -34,6 +34,11 @@ task pane replaced what the user was typing when the task changed.
   showed, until the user can see it.
 - A photo is compared with that of the contact being saved. A person's photo
   can be another contact's, so `people.contactPhoto` gives the contact's own.
+- What a contact's save replaces is more than an editor can show: a second
+  note or photo, a birthday that is no date. The API names it in `unshown`,
+  an opaque value that the editor sends back, and a change there refuses the
+  save too.
+- A refused draft stays until the user discards it.
 
 ## Consequences
 
@@ -49,6 +54,9 @@ task pane replaced what the user was typing when the task changed.
   value, which the editor did not show, is not found.
 - The task pane saves field by field, so it sends one save of a field at a
   time, each made over the one before.
+- For an event or a task only the values the API gives are compared. The time
+  of day of a CalDAV task's due date, and an alert's sound or text, are not
+  shown, and a save of the due date or the alerts still replaces them unseen.
 - No photo can be picked until the contact editor shows the one there is.
 
 ## Alternatives considered
