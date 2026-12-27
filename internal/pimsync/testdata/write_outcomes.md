@@ -313,10 +313,10 @@ It records what happens today, faults included, not what should happen.
 | Answer | Sent | Queue | Copy here | Told | In the end |
 |---|---|---|---|---|---|
 | taken; unreadable | PUT | – | as before, server's version | – | here as before, server's version; server as before |
-| 400; 403; 409; 413; 429 | PUT | – | as before, no version; will list again | kept.changed; people.refused refused “Ann Smith”; activity: refused ×1; people linked | here gone; server gone |
+| 400; 403; 409; 413; 429 | PUT | – | as before, no version; will list again | people.refused refused “Ann Smith”; activity: refused ×1; people linked | here gone; server gone |
 | 401; the sign-in is to be done again; a Google Tasks 403 and a sign-in to do again from the transport | PUT | put queued, no version | as before, no version | replay ended | here as before, server's version; server as before |
 | 404; 410 | PUT | put queued after 1, again in 1m0s, no version (davx: not found: URL) | as before, no version | log: pim change not written | here as before, server's version; server as before |
-| 412 | PUT | – | as before, no version; will list again | kept.changed; people.refused changed “Ann Smith”; activity: refused ×1; people linked | here gone; server gone |
+| 412 | PUT | – | as before, no version; will list again | people.refused changed “Ann Smith”; activity: refused ×1; people linked | here gone; server gone |
 | 500; 503; 507 | PUT | put queued after 1, again in 1m0s, no version (davx: PUT URL: STATUS) | as before, no version | log: pim change not written | here as before, server's version; server as before |
 | a Google Tasks 403 from the transport | PUT | put failed after 1, no version (davx: PUT URL: Put "URL": transport: gtasks: STATUS) | gone | kept.changed; activity: refused ×1; log: pim change not written; people linked | here gone; server gone; queue put failed after 1, no version (davx: PUT URL: Put "URL": transport: gtasks: STATUS) |
 | 503 five times | PUT ×5 | put failed after 5, no version (davx: PUT URL: STATUS) | gone | kept.changed; log: pim change not written ×5; people linked | here gone; server gone; queue put failed after 5, no version (davx: PUT URL: STATUS) |
@@ -324,7 +324,7 @@ It records what happens today, faults included, not what should happen.
 | timeout | PUT | put queued after 1, again in 1m0s, no version (davx: PUT URL: Put "URL": context deadline exceeded) | as before, no version | log: pim change not written | here as before, server's version; server as before |
 | lost | PUT | put queued after 1, again in 1m0s, no version (davx: PUT URL: Put "URL": unexpected EOF) | as before, no version | log: pim change not written | here as before, server's version; server as before |
 | cut | PUT | put queued after 1, again in 1m0s, no version (davx: PUT URL: unexpected EOF) | as before, no version | log: pim change not written | here as before, server's version; server as before |
-| the server has one there | PUT | – | as before, no version; will list again | kept.changed; people.refused changed “Ann Smith”; activity: refused ×1; people linked | here theirs, server's version; server theirs |
+| the server has one there | PUT | – | as before, no version; will list again | people.refused changed “Ann Smith”; activity: refused ×1; people linked | here theirs, server's version; server theirs |
 
 ## CardDAV contact: delete
 
@@ -754,12 +754,12 @@ It records what happens today, faults included, not what should happen.
 | Answer | Sent | Queue | Copy here | Told | In the end |
 |---|---|---|---|---|---|
 | taken | POST, GET, GET photo | – | Contacts: as before, server's version | people linked | here Contacts: as before, server's version; server as before |
-| 400; 403; 409; 413 | POST | – | Contacts: as before, no version; will list again | kept.changed; people.refused refused “Dee Example”; activity: refused ×1; people linked | here gone; server gone |
+| 400; 403; 409; 413 | POST | – | Contacts: as before, no version; will list again | people.refused refused “Dee Example”; activity: refused ×1; people linked | here gone; server gone |
 | 401; the sign-in is to be done again; a Google Tasks 403 and a sign-in to do again from the transport | POST | put queued, no version | Contacts: as before, no version | replay ended | here Contacts: as before, server's version; server as before |
 | 404 | POST | put queued after 1, again in 1m0s, no version (davx: not found: graph: not found:) | Contacts: as before, no version | log: pim change not written | here Contacts: as before, server's version; server as before |
 | 410 | POST | put queued after 1, again in 1m0s, no version (graph: the delta link expired:) | Contacts: as before, no version | log: pim change not written | here Contacts: as before, server's version; server as before |
-| 412 | POST | – | Contacts: as before, no version; will list again | kept.changed; people.refused changed “Dee Example”; activity: refused ×1; people linked | here gone; server gone |
-| 429 | POST ×4 | – | Contacts: as before, no version; will list again | kept.changed; people.refused refused “Dee Example”; activity: refused ×1; people linked | here gone; server gone |
+| 412 | POST | – | Contacts: as before, no version; will list again | people.refused changed “Dee Example”; activity: refused ×1; people linked | here gone; server gone |
+| 429 | POST ×4 | – | Contacts: as before, no version; will list again | people.refused refused “Dee Example”; activity: refused ×1; people linked | here gone; server gone |
 | 500; 503; 507 | POST | put queued after 1, again in 1m0s, no version (graph: STATUS  :) | Contacts: as before, no version | log: pim change not written | here Contacts: as before, server's version; server as before |
 | a Google Tasks 403 from the transport | POST | put failed after 1, no version (graph: POST URL: Post "URL": transport: gtasks: STATUS) | gone | kept.changed; activity: refused ×1; log: pim change not written; people linked | here gone; server gone; queue put failed after 1, no version (graph: POST URL: Post "URL": transport: gtasks: STATUS) |
 | 503 five times | POST ×5 | put failed after 5, no version (graph: STATUS  :) | gone | kept.changed; log: pim change not written ×5; people linked | here gone; server gone; queue put failed after 5, no version (graph: STATUS  :) |

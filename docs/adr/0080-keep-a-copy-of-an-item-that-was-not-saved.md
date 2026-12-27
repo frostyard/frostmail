@@ -37,7 +37,10 @@ again on its own could make the item twice.
 - An event whose move to another calendar was refused returns to its old
   calendar and also leaves a copy, as the move creates it there.
 - A copy stays in the store until it is dismissed or its account is
-  removed.
+  removed. The question before an account is removed says so when it has
+  copies.
+- A contact whose undone delete is refused leaves no copy. The refusal
+  does not remove it; the next listing of its address book does.
 - Changes to and deletes of items the server has are not covered.
 
 ## Alternatives considered

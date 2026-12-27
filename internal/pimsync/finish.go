@@ -221,18 +221,17 @@ func (p *pass) giveWay(ctx context.Context, col store.Collection, op store.PIMOp
 	}
 	name, id := named(ctx, op)
 	return p.m.db.Tx(ctx, func(tx *store.Tx) error {
-		if op.Kind == "put" && op.IfMatch == "" && r.server == nil {
-			// The object goes, at once or when the address book is listed.
-			if err := p.keepCopy(ctx, tx, op, r.err); err != nil {
-				return err
-			}
-		}
 		switch {
 		case r.server != nil:
 			if err := p.indexDAV(ctx, tx, col, *r.server); err != nil {
 				return err
 			}
 		case r.reason == "deleted" || event && op.IfMatch == "":
+			if op.Kind == "put" && op.IfMatch == "" {
+				if err := p.keepCopy(ctx, tx, op, r.err); err != nil {
+					return err
+				}
+			}
 			if _, err := tx.DeleteObjects(ctx, col.ID, []string{op.Href}); err != nil {
 				return err
 			}

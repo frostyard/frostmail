@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail kept copies",
+  "correction": "Keep a safety copy only in the branch that removes the item. A refused restore of a CardDAV contact leaves the contact here and only lists its address book again.",
+  "evidence": "Review found a copy and a notice after a 403 on a restored contact that was still in People. TestNoKeptCopyOfAContactThatStays fails when that branch keeps a copy.",
+  "promoted_to": "internal/pimsync/kept_test.go"
+}

@@ -616,16 +616,23 @@ failed) is removed here. The same transaction first stores a copy in
 in `failed`, `refusedTask` and `giveWay` (`internal/pimsync`): the
 account, the collection's name, the kind, title, date, last error and the
 item's source as it is here then, with the edits made while it waited. A
-Google task's source is a VTODO of its title, notes and due date. An item
-the user deleted meanwhile has no copy.
+Google task's source is a VTODO of its title, notes and due date. A
+series has the title and date of the series, not of a changed occurrence.
+An item the user deleted meanwhile has no copy.
 
 - The copy is apart from `objects` and `pim_ops`: nothing sends, syncs or
   edits it, and the queue and its requests are the same with it.
 - `kept.list` returns the copies without their sources, `kept.save` writes
   one's source to a file, and `kept.dismiss` deletes one. An ID is never
   used again. `kept.changed` (durable) follows a new copy and a dismissal.
+  The title, collection's name and error are stored as valid UTF-8 of
+  about 500 bytes at most, so that `kept.list` can always send them; the
+  source is stored whole.
 - A creation is also how an undone delete, a split series' second part and
   a move to another calendar reach the server, so those leave copies too.
+- A contact whose undone delete is refused has no copy: that call leaves
+  the contact here and lists the address book again. The listing then
+  removes the contact when the server does not have it.
 
 ### Tasks
 

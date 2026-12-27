@@ -900,7 +900,9 @@ it; a restart brings back the ones not dismissed.
   title as the name, `.vcf` for a contact and `.ics` for the rest, and
   maild writes the file (`kept.save`). The notice stays. An error shows
   under the text.
-- **Dismiss** deletes that copy only (`kept.dismiss`).
+- **Dismiss** deletes that copy only (`kept.dismiss`). Removing the
+  account deletes its copies; the question before it says so
+  ([settings-ui.md](settings-ui.md)).
 - There is no Try Again and no import: the server may have the item.
 
 ## To-Do bar

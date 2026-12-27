@@ -95,7 +95,7 @@ func TestKeptCopies(t *testing.T) {
 			[]answer{five, refused, thenRefused()}},
 		{"CardDAV contact, the undo of a delete", davWrite(api.ServiceKindContacts, davtest.Options{}, contactSource, undoDelete),
 			store.KeptCopy{Kind: api.KeptKindContact, Collection: "First", Title: "Ann Smith"}, false,
-			[]answer{five, refused}},
+			[]answer{five}},
 		{"CalDAV task", davWrite(api.ServiceKindTasks, davtest.Options{}, nil, dav(task)),
 			store.KeptCopy{Kind: api.KeptKindTask, Collection: "First", Title: "Mine, too", Date: "2026-10-30"}, false,
 			[]answer{five, refused, thenRefused()}},
@@ -198,6 +198,110 @@ func TestNoKeptCopy(t *testing.T) {
 			outcome(b, tt.a)
 			if list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context())); len(list) != 0 {
 				t.Errorf("copies = %+v", list)
+			}
+		})
+	}
+}
+
+// TestNoKeptCopyOfAContactThatStays: a refused restore of a deleted contact
+// leaves the contact here and lists its address book again, so there is
+// nothing to keep a copy of.
+func TestNoKeptCopyOfAContactThatStays(t *testing.T) {
+	b := davWrite(api.ServiceKindContacts, davtest.Options{}, contactSource, func(b *davBench) {
+		id := b.deleteContact().RestoreID
+		b.sync()
+		if err := b.engine().People().Restore(b.t.Context(), &api.PeopleRestoreParams{RestoreID: id}); err != nil {
+			b.t.Fatal(err)
+		}
+	})(t)
+	source := b.only()
+	b.wire.a = &answer{reply: status(403)}
+	if err := b.m.Replay(t.Context(), b.acct); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.only(); string(got) != string(source) {
+		t.Errorf("the contact is now\n%s", got)
+	}
+	if list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context())); len(list) != 0 {
+		t.Errorf("copies = %+v", list)
+	}
+}
+
+// TestKeptCopyOfASeries: a series whose changed occurrence is written first
+// is kept under its own title and date.
+func TestKeptCopyOfASeries(t *testing.T) {
+	series := func(string, string) []byte {
+		return ics("BEGIN:VEVENT", "UID:one", "DTSTAMP:20261001T000000Z", "RECURRENCE-ID:20261028T140000Z",
+			"DTSTART:20261028T160000Z", "DTEND:20261028T170000Z", "SUMMARY:Changed once", "END:VEVENT",
+			"BEGIN:VEVENT", "UID:one", "DTSTAMP:20261001T000000Z", "DTSTART:20261027T140000Z",
+			"DTEND:20261027T150000Z", "RRULE:FREQ=DAILY;COUNT=5", "SUMMARY:Standup", "END:VEVENT")
+	}
+	b := davWrite(api.ServiceKindCalendar, davtest.Options{}, series, func(b *davBench) {
+		for _, c := range b.collections() {
+			if c.Name == "Second" {
+				scope := api.EventScopeAll
+				must[*api.EventWrite](b.t)(b.engine().Calendar().Update(b.t.Context(), &api.CalendarUpdateParams{ID: b.eventID(),
+					RecurrenceID: ptr("2026-10-29T14:00:00.000Z"), Scope: &scope, Fields: api.EventFields{CalendarID: &c.ID}}))
+			}
+		}
+	})(t)
+	outcome(b, answer{reply: status(403)})
+	list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context()))
+	if len(list) != 1 || list[0].Title != "Standup" || list[0].Date != "2026-10-27T14:00:00.000Z" || list[0].Collection != "Second" {
+		t.Fatalf("copies = %+v", list)
+	}
+	if src := string(list[0].Source); strings.Index(src, "Changed once") > strings.Index(src, "Standup") {
+		t.Errorf("the changed occurrence is not first, so this tests nothing:\n%s", src)
+	}
+}
+
+// TestKeptCopyKeepsLineBreaks: each kind of line break in a Google task's
+// notes stays one in its file.
+func TestKeptCopyKeepsLineBreaks(t *testing.T) {
+	b := googleWrite(false, func(b *bench) {
+		must[*api.Task](b.t)(b.engine().Tasks().Create(b.t.Context(), &api.TasksCreateParams{Title: "Mine",
+			Notes: ptr("one\rtwo\r\nthree\nfour\r\rfive")}))
+	})(t)
+	outcome(b, answer{reply: status(403)})
+	list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context()))
+	if len(list) != 1 {
+		t.Fatalf("%d copies, want 1", len(list))
+	}
+	todo := must[calendar.Todo](t)(calendar.ParseTodo(list[0].Source, calendar.Options{Local: time.UTC}))
+	if want := "one\ntwo\nthree\nfour\n\nfive"; todo.Description != want {
+		t.Errorf("notes = %q, want %q", todo.Description, want)
+	}
+}
+
+// TestKeptCopyGoesWithTheRemoval: the copy and the removal are one
+// transaction, so a removal that fails leaves no copy, and the try that
+// succeeds leaves one.
+func TestKeptCopyGoesWithTheRemoval(t *testing.T) {
+	for _, tt := range []struct {
+		name string // the function that removes the item
+		open func(*testing.T) *bench
+	}{
+		{"giveWay", davWrite(api.ServiceKindCalendar, davtest.Options{}, nil, func(b *davBench) { b.createEvent(api.EventFields{}) })},
+		{"failed", davWrite(api.ServiceKindContacts, davtest.Options{}, nil, func(b *davBench) { b.createContact() })},
+		{"refusedTask", googleWrite(false, func(b *bench) {
+			must[*api.Task](b.t)(b.engine().Tasks().Create(b.t.Context(), &api.TasksCreateParams{Title: "Mine"}))
+		})},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			b := tt.open(t)
+			b.wire.a = &answer{reply: status(403)}
+			b.exec(`CREATE TRIGGER stuck BEFORE DELETE ON objects BEGIN SELECT RAISE(ABORT, 'stuck'); END`)
+			if err := b.m.Replay(t.Context(), b.acct); err == nil || !strings.Contains(err.Error(), "stuck") {
+				t.Fatalf("replay = %v, want the removal's failure", err)
+			}
+			b.only() // the item is still here
+			if list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context())); len(list) != 0 {
+				t.Errorf("copies after a removal that failed = %+v", list)
+			}
+			b.exec(`DROP TRIGGER stuck`)
+			_ = b.m.Replay(t.Context(), b.acct)
+			if list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context())); len(list) != 1 {
+				t.Errorf("%d copies after the removal, want 1", len(list))
 			}
 		})
 	}

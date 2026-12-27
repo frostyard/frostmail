@@ -471,8 +471,13 @@ async function enableServices(client: Client, id: number, services: ServiceKind[
   return error;
 }
 
-async function confirmRemove(email: string): Promise<boolean> {
-  const text = `Remove ${email}? Its mail is deleted from this computer, not from the server.`;
+async function confirmRemove(client: Client, { id, email }: Account): Promise<boolean> {
+  let text = `Remove ${email}? Its mail is deleted from this computer, not from the server.`;
+  // The account takes its kept copies with it (app/KeptCopies.tsx).
+  const kept = (await client.kept.list()).filter((copy) => copy.accountId === id).length;
+  if (kept > 0) {
+    text += ` Its kept copies of items that may not be saved (${kept}) are deleted too. To keep them, choose Save as File in the main window first.`;
+  }
   return isDesktop()
     ? ask(text, { title: "Remove Account?", kind: "warning", okLabel: "Remove" })
     : window.confirm(text);
@@ -738,7 +743,7 @@ function AccountsPane() {
     const a = accounts.find((x) => x.id === id);
     if (!a) return;
     void run(async () => {
-      if (await confirmRemove(a.email)) await client.account.delete({ id });
+      if (await confirmRemove(client, a)) await client.account.delete({ id });
     });
   };
 

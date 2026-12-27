@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/frostyard/frostmail/api"
@@ -50,9 +52,11 @@ func (p *pass) keepCopy(ctx context.Context, tx *store.Tx, op store.PIMOp, why e
 	default:
 		c.Kind = api.KeptKindEvent
 		if events, err := calendar.Parse(obj.Raw, opts); err == nil && len(events) > 0 {
-			c.Title, c.Date = events[0].Summary, store.FormatTime(events[0].Start)
-			if events[0].AllDay {
-				c.Date = events[0].Start.Format(time.DateOnly)
+			// The series, not a changed occurrence written before it.
+			event := events[max(0, slices.IndexFunc(events, func(e calendar.Event) bool { return e.RecurrenceID == "" }))]
+			c.Title, c.Date = event.Summary, store.FormatTime(event.Start)
+			if event.AllDay {
+				c.Date = event.Start.Format(time.DateOnly)
 			}
 		}
 	}
@@ -72,5 +76,7 @@ func googleTaskSource(obj store.Object, now time.Time) (source []byte, title, du
 	if len(due) > len(time.DateOnly) {
 		due = due[:len(time.DateOnly)]
 	}
+	// iCalendar text has one line break; a bare carriage return would go.
+	task.Notes = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(task.Notes)
 	return calendar.NewTodo(obj.UID, calendar.TodoChange{Summary: &task.Title, Description: &task.Notes, Due: &due}, "", now), task.Title, due
 }

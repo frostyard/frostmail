@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/frostyard/frostmail/api"
 )
@@ -37,12 +39,27 @@ func scanKept(row rowScanner) (KeptCopy, error) {
 	return c, err
 }
 
+// keptText is s as kept.list can always send it: valid UTF-8 and at most
+// 500 bytes, as one text it cannot send would hide every notice. The
+// source keeps the whole of a title.
+func keptText(s string) string {
+	const limit = 500
+	short := s[:min(len(s), limit)]
+	for i := 0; len(short) < len(s) && i < utf8.UTFMax-1 && !utf8.RuneStart(s[len(short)]); i++ {
+		short = short[:len(short)-1]
+	}
+	if len(short) < len(s) {
+		short += "…"
+	}
+	return strings.ToValidUTF8(short, "\uFFFD")
+}
+
 // KeepCopy stores a copy, under an ID never used before, and emits
 // api.KeptChanged.
 func (t *Tx) KeepCopy(ctx context.Context, c KeptCopy) error {
 	if _, err := t.ExecContext(ctx, `INSERT INTO kept_copies
 		(account_id, collection, kind, title, date, reason, source, kept_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.AccountID, c.Collection, c.Kind, c.Title, c.Date, c.Reason, c.Source, FormatTime(t.Now())); err != nil {
+		c.AccountID, keptText(c.Collection), c.Kind, keptText(c.Title), c.Date, keptText(c.Reason), c.Source, FormatTime(t.Now())); err != nil {
 		return fmt.Errorf("keep copy: %w", err)
 	}
 	return t.Emit(ctx, api.KeptChanged{AccountID: c.AccountID})
