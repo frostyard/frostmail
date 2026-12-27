@@ -318,7 +318,8 @@ func TestActivityOfSendLater(t *testing.T) {
 
 func TestActivityOfRulesAndAnnouncements(t *testing.T) {
 	r := newRulesHarness(t)
-	r.rule("Read", cond(api.ConditionFieldSubject, api.ConditionOpContains, "receipt"), api.RuleAction{Kind: api.RuleActionKindRead})
+	r.rule("Read and flag", cond(api.ConditionFieldSubject, api.ConditionOpContains, "receipt"),
+		api.RuleAction{Kind: api.RuleActionKindRead}, api.RuleAction{Kind: api.RuleActionKindFlag, Color: color(1)})
 
 	r.deliver("Ann <ann@x.test>", "Lunch")
 	r.settledWith("Lunch")
@@ -329,6 +330,129 @@ func TestActivityOfRulesAndAnnouncements(t *testing.T) {
 	r.deliver("Ann <ann@x.test>", "Your receipt")
 	if e := r.waitActivity(api.ActivityKindRulesapplied, nil); *e.N != 1 || e.Level != api.ActivityLevelInfo {
 		t.Errorf("rules entry = %+v, want 1 message, info", e)
+	}
+}
+
+func TestRulesActivityCountsNotificationOnly(t *testing.T) {
+	r := newRulesHarness(t)
+	// This sender is not a VIP, so only the rule can announce the mail.
+	if _, err := r.c.Settings().Set(t.Context(), &api.SettingsSetParams{NotifyScope: ptr(api.NotifyScopeVips)}); err != nil {
+		t.Fatal(err)
+	}
+	const subject = "Notify me"
+	r.rule("Notify", cond(api.ConditionFieldSubject, api.ConditionOpIs, subject), api.RuleAction{Kind: api.RuleActionKindNotify})
+
+	before := r.newestActivity()
+	r.deliver("Ann <ann@x.test>", subject)
+	r.settledWith(subject)
+	checkOneRulesActivity(r, before)
+}
+
+func TestRulesActivityCountsBlockedSenderMove(t *testing.T) {
+	r := newRulesHarness(t)
+	ctx := t.Context()
+	if _, err := r.c.Settings().Set(ctx, &api.SettingsSetParams{BlockAction: ptr(api.BlockActionTrash)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.c.Block().Add(ctx, &api.BlockAddParams{Addresses: []string{"spam@y.test"}}); err != nil {
+		t.Fatal(err)
+	}
+	trash := r.mailboxByPath("Trash").ID
+
+	before := r.newestActivity()
+	r.deliver("Spammer <spam@y.test>", "Offer")
+	// The blocked mail does not announce. An unblocked message marks the
+	// end of this or a later rule run, and cannot count without any rules.
+	r.deliver("Bob <bob@x.test>", "Lunch")
+	r.settledWith("Lunch")
+	if got := r.summary("Offer").MailboxIDs; !slices.Equal(got, []int64{trash}) {
+		t.Errorf("Offer is in %v, want Trash (%d)", got, trash)
+	}
+	checkOneRulesActivity(r, before)
+}
+
+// checkOneRulesActivity checks the entries after the caller has observed
+// settlement: runRules records Activity before the announcement.
+func checkOneRulesActivity(r *rulesHarness, after int64) {
+	r.t.Helper()
+	entries := slices.DeleteFunc(r.srv.Activity.Recent(activity.MaxRecent), func(e api.ActivityEntry) bool {
+		return e.Seq <= after || e.Kind != api.ActivityKindRulesapplied
+	})
+	if len(entries) != 1 {
+		r.t.Fatalf("got %d rules-applied entries, want 1", len(entries))
+	}
+	if e := entries[0]; e.AccountID == nil || *e.AccountID != r.acct || e.N == nil || *e.N != 1 {
+		r.t.Errorf("rules-applied entry = %+v, want one message for account %d", e, r.acct)
+	}
+}
+
+// A rule match alone is not an action: a move to another account's
+// mailbox is skipped, as is a move to the message's current mailbox.
+func TestRulesActivityCountsActionsNotMatches(t *testing.T) {
+	primary := newRulesHarness(t)
+	archive := primary.mailboxByPath("Archive").ID
+	inbox := primary.inbox().ID
+	mem := imapxtest.StartMemFull(t)
+	opts := mem.DialOptions()
+	server := api.ServerConfig{Host: opts.Host, Port: int64(opts.Port), TLS: opts.TLS, Username: opts.Username}
+	acct, err := primary.c.Account().Create(t.Context(), &api.AccountCreateParams{
+		Kind: api.AccountKindIMAP, Email: "secondary@mailtest.test", Auth: api.AuthKindPassword, IMAP: &server, SMTP: &server,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondary := &rulesHarness{harness: &harness{t: t, srv: primary.srv, c: primary.c, acct: acct.ID}, announced: primary.announced,
+		appendRaw: func(raw []byte) error {
+			_, err := mem.User.Append("INBOX", strings.NewReader(string(raw)), &imap.AppendOptions{})
+			return err
+		}}
+	if err := secondary.c.Account().SetPassword(t.Context(), &api.AccountSetPasswordParams{ID: acct.ID, Password: imapxtest.Password}); err != nil {
+		t.Fatal(err)
+	}
+	secondary.waitPhase(api.SyncPhaseIdle)
+
+	primary.rule("Archive receipts", cond(api.ConditionFieldSubject, api.ConditionOpContains, "receipt"),
+		api.RuleAction{Kind: api.RuleActionKindMove, MailboxID: &archive})
+	primary.rule("Leave in Inbox", cond(api.ConditionFieldSubject, api.ConditionOpIs, "Leave here"),
+		api.RuleAction{Kind: api.RuleActionKindMove, MailboxID: &inbox})
+	primary.rule("Flag special receipts", cond(api.ConditionFieldSubject, api.ConditionOpContains, "special"),
+		api.RuleAction{Kind: api.RuleActionKindFlag, Color: color(1)})
+
+	const from = "Ann <ann@x.test>"
+	primary.deliver(from, "Primary receipt")
+	applied := primary.waitActivity(api.ActivityKindRulesapplied, nil)
+	if applied.AccountID == nil || *applied.AccountID != primary.acct || applied.N == nil || *applied.N != 1 {
+		t.Errorf("same-account move recorded %+v; want one message for Primary", applied)
+	}
+	if got := primary.summary("Primary receipt").MailboxIDs; !slices.Equal(got, []int64{archive}) {
+		t.Errorf("Primary receipt is in %v; want Archive (%d)", got, archive)
+	}
+
+	assertNoAction := func(r *rulesHarness, subject string) {
+		t.Helper()
+		before := r.newestActivity()
+		r.deliver(from, subject)
+		r.settledWith(subject) // the announcement comes after rule Activity
+		if got, want := r.summary(subject).MailboxIDs, []int64{r.inbox().ID}; !slices.Equal(got, want) {
+			t.Errorf("%q is in %v; want %v", subject, got, want)
+		}
+		for _, e := range r.srv.Activity.Recent(activity.MaxRecent) {
+			if e.Seq > before && e.Kind == api.ActivityKindRulesapplied {
+				t.Errorf("%q recorded rules-applied Activity for a skipped move", subject)
+			}
+		}
+	}
+	assertNoAction(secondary, "Secondary receipt")
+	assertNoAction(primary, "Leave here")
+
+	before := secondary.newestActivity()
+	secondary.deliver(from, "Secondary special receipt")
+	secondary.settledWith("Secondary special receipt")
+	mixed := secondary.waitActivity(api.ActivityKindRulesapplied, func(e api.ActivityEntry) bool {
+		return e.Seq > before && e.AccountID != nil && *e.AccountID == secondary.acct
+	})
+	if mixed.N == nil || *mixed.N != 1 || !secondary.flagged("Secondary special receipt") {
+		t.Errorf("skipped move with an applied flag recorded %+v; want one acted-on, flagged message", mixed)
 	}
 }
 

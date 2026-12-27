@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail rules Activity",
+  "correction": "Count a message when a committed rule run requests a notification for it, even if the rule queues no operation.",
+  "evidence": "Review found that removing the notification count passed the mailsync tests. TestRulesActivityCountsNotificationOnly observes the announcement but finds no Rules Applied entry with the count removed.",
+  "promoted_to": "docs/design/organize.md and internal/mailsync/activity_test.go"
+}

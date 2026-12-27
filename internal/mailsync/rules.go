@@ -241,8 +241,14 @@ func (a *actor) runRules(ctx context.Context) {
 		plans = map[int64]*rulePlan{}
 	}
 	maps.Copy(plans, blocked)
+	acted := map[int64]bool{}
 	var accounts []int64
 	err = a.m.actionTx(ctx, func(tx *store.Tx, refuse func(int64)) error {
+		tx.ObserveQueuedMessages(func(ids []int64) {
+			for _, id := range ids {
+				acted[id] = true
+			}
+		})
 		var err error
 		if accounts, err = a.m.applyPlans(ctx, tx, plans, refuse); err != nil {
 			return err
@@ -259,14 +265,15 @@ func (a *actor) runRules(ctx context.Context) {
 	for _, id := range slices.Sorted(maps.Keys(plans)) {
 		if plans[id].notify {
 			a.ruleNotify = append(a.ruleNotify, id)
+			acted[id] = true
 		}
 	}
 	for _, acct := range accounts {
 		a.m.kick(acct)
 	}
-	if len(plans) > 0 {
-		a.m.log.Info("rules applied", "account", a.acct.ID, "messages", len(plans))
-		a.record(activity.RulesApplied(a.acct.ID, len(plans)))
+	if n := len(acted); n > 0 {
+		a.m.log.Info("rules applied", "account", a.acct.ID, "messages", n)
+		a.record(activity.RulesApplied(a.acct.ID, n))
 	}
 }
 
