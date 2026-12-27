@@ -207,7 +207,7 @@ evidence.
 | PR | Turns on | Still held back | Test |
 | --- | --- | --- | --- |
 | 1 Old invitations | section 8 | Outlook | a removed copy; an Undo-raised copy |
-| 2 Answer kept | 2xx and failed-read rules, for one-request rows | photo, occurrence, answer and move rows: as today until 8, 9 | 403 after a create: one contact; held rows unchanged |
+| 2 Answer kept | Photo-free Outlook contact creates only | All other write rows | 403 after a create: one contact; held rows unchanged |
 | 3 Editor's values | stale save refused | check when sending | same field changed elsewhere |
 | 4 Notice, no buttons | late, failed changes | wake-ups send nothing | maild: deadline to notice, no account event |
 | 5 Server's copy | section 5's one function | rows already queued | edit during a listing; old cursor |
@@ -218,11 +218,12 @@ evidence.
 
 **Answer kept, in part:** For an Outlook contact created without a photo,
 maild commits the successful POST's status, ID, Location and ETag to the
-existing row before reading the contact back. Once that answer is kept, a
-failed read leaves the local contact in place and replay only reads. If the
-answer names no usable ID, maild keeps the local copy and does not match it
-by likeness. An absent response is not a kept answer. Other write paths
-still use their existing reply handling.
+existing row before reading the contact back. Replay does not send a POST
+again once its answer is kept. A 404 uses the existing safety-copy path.
+If the answer names no usable ID, maild keeps the local copy and does not
+match it by likeness. An absent response is not a kept answer. A 202 uses
+the existing create and read-back handling. The remaining write rows are
+left for later.
 
 ## Operational notes
 

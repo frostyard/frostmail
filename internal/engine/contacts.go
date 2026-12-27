@@ -270,14 +270,18 @@ func (p people) writeDelete(ctx context.Context, w *contactWrite) (*api.ContactW
 	return p.written(ctx, w.col.AccountID, w.obj.ID, w.stay, w.restoreID)
 }
 
-// deleteContact removes a contact here and queues its delete; one the
-// server never had is only dropped, with its waiting changes.
+// deleteContact removes a contact here and queues its delete. Without a
+// version to delete, it only drops the local copy and its waiting changes.
 func deleteContact(ctx context.Context, tx *store.Tx, obj store.Object, col store.Collection) error {
 	if obj.ETag == "" {
 		if accepted, err := tx.HasAcceptedCreateID(ctx, obj.ID); err != nil {
 			return err
 		} else if accepted {
-			return api.Conflict("the contact was saved but has not been read from Outlook yet")
+			// The listing may already have skipped the accepted ID. List from
+			// scratch so Outlook's copy is no longer hidden after a local drop.
+			if err := tx.SetCollectionSync(ctx, col.ID, "", ""); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.DropPIMOps(ctx, obj.ID); err != nil {
 			return err

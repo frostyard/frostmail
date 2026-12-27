@@ -5,10 +5,12 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/store"
 )
 
 func TestOutlookCreateKeepsAnswer(t *testing.T) {
@@ -17,15 +19,18 @@ func TestOutlookCreateKeepsAnswer(t *testing.T) {
 			b := graphWrite("", "", (*bench).createContact)(t)
 			ctx := t.Context()
 			id := b.contactID()
-			b.wire.a = &answer{reads: true, reply: status(code)}
-			if err := b.m.Replay(ctx, b.acct); err != nil {
-				t.Fatal(err)
+			b.wire.a = failContactRead(code)
+			for range 3 {
+				b.sync()
+				if got := b.here(); got != "Contacts: mine, no version" || b.contactID() != id {
+					t.Fatalf("while the read fails: local %s, want one contact with ID %d", got, id)
+				}
+				b.now = b.now.Add(2 * time.Hour)
 			}
-			if got := b.here(); got != "Contacts: mine, no version" {
-				t.Errorf("after the refused read: %s", got)
+			if len(b.server()) != 1 || posts(b) != 1 {
+				t.Fatalf("while the read fails: server %s, requests %v", b.there(), b.wire.sent)
 			}
 			b.wire.a = &answer{}
-			b.now = b.now.Add(2 * time.Hour)
 			b.wire.sent = nil
 			if err := b.m.Pass(ctx, b.acct); err != nil {
 				t.Fatal(err)
@@ -95,5 +100,101 @@ func TestOutlookCreateKeepsHeadersBeforeRead(t *testing.T) {
 	}
 	if got := b.there(); got != "mine+later" || slices.Contains(b.wire.sent, "POST") || b.contactID() != id {
 		t.Fatalf("after read and edit: server %s, requests %v", got, b.wire.sent)
+	}
+}
+
+// failContactRead leaves the folder listing and photo requests working.
+func failContactRead(code int) *answer {
+	return &answer{reads: true, allReads: true, reply: func(w *wire, r *http.Request) (*http.Response, error) {
+		if _, id, ok := strings.Cut(r.URL.Path, "/me/contacts/"); ok && id != "delta" && !strings.Contains(id, "/") {
+			return status(code)(w, r)
+		}
+		return w.base.RoundTrip(r)
+	}}
+}
+
+func posts(b *bench) int {
+	var n int
+	for _, method := range b.wire.sent {
+		if method == http.MethodPost {
+			n++
+		}
+	}
+	return n
+}
+
+func TestOutlookCreateDeletedElsewhere(t *testing.T) {
+	for _, code := range []int{http.StatusNotFound, http.StatusForbidden, http.StatusInternalServerError} {
+		t.Run(http.StatusText(code), func(t *testing.T) {
+			b := graphWrite("", "", (*bench).createContact)(t)
+			if code == http.StatusNotFound {
+				b.wire.a = &answer{reply: func(w *wire, r *http.Request) (*http.Response, error) {
+					resp, err := w.base.RoundTrip(r)
+					b.theirs("gone") // deleted between the POST and the first read
+					return resp, err
+				}}
+			} else {
+				b.wire.a = failContactRead(code)
+				b.sync()
+				b.theirs("gone")
+				b.wire.a = &answer{}
+			}
+			b.sync()
+			b.now = b.now.Add(2 * time.Hour)
+			b.sync()
+			if got := b.here(); got != "gone" || b.there() != "gone" || len(b.rows()) != 0 || posts(b) != 1 {
+				t.Fatalf("after remote deletion: local %s, server %s, queue %s, requests %v", got, b.there(), b.queue(), b.wire.sent)
+			}
+			copies := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context()))
+			if len(copies) != 1 || copies[0].Kind != api.KeptKindContact || copies[0].Title != "Mine" ||
+				!strings.Contains(string(copies[0].Source), "FN:Mine") {
+				t.Fatalf("safety copies: %+v", copies)
+			}
+		})
+	}
+}
+
+func TestOutlookCreateCanBeDroppedWhileReadFails(t *testing.T) {
+	b := graphWrite("", "", (*bench).createContact)(t)
+	id := b.contactID()
+	b.wire.a = failContactRead(http.StatusInternalServerError)
+	b.sync()
+	b.deleteContact()
+	if got := b.here(); got != "gone" || len(b.rows()) != 0 {
+		t.Fatalf("after local delete: local %s, queue %s", got, b.queue())
+	}
+	b.now = b.now.Add(2 * time.Hour)
+	b.sync()
+	if got := b.here(); got != "Contacts: mine, server's version" || b.contactID() == id ||
+		b.there() != "mine" || posts(b) != 1 || slices.Contains(b.wire.sent, "DELETE") {
+		t.Fatalf("after listing: local %s, server %s, requests %v", got, b.there(), b.wire.sent)
+	}
+}
+
+func TestOutlookCreate202UsesOrdinaryReadBack(t *testing.T) {
+	b := graphWrite("", "", (*bench).createContact)(t)
+	id := b.contactID()
+	b.wire.a = &answer{reply: func(w *wire, r *http.Request) (*http.Response, error) {
+		resp, err := w.base.RoundTrip(r)
+		if err != nil {
+			return nil, err
+		}
+		resp.StatusCode = http.StatusAccepted // with the created contact in the body
+		w.a = &answer{reads: true, reply: func(w *wire, r *http.Request) (*http.Response, error) {
+			if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/me/contacts/") && !strings.HasSuffix(r.URL.Path, "/delta") {
+				if rows := b.rows(); len(rows) == 1 && rows[0].answer != "" {
+					t.Fatalf("202 recorded as a confirmed create: %s", rows[0].answer)
+				}
+			}
+			return w.base.RoundTrip(r)
+		}}
+		return resp, nil
+	}}
+	b.sync()
+	b.now = b.now.Add(2 * time.Hour)
+	b.sync()
+	if got := b.here(); got != "Contacts: mine, server's version" || b.contactID() != id ||
+		b.there() != "mine" || posts(b) != 1 || len(b.rows()) != 0 {
+		t.Fatalf("after 202: local %s, server %s, queue %s, requests %v", got, b.there(), b.queue(), b.wire.sent)
 	}
 }

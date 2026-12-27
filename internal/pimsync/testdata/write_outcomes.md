@@ -642,7 +642,8 @@ It records what happens today, faults included, not what should happen.
 | lost | POST | put queued after 1, again in 1m0s, no version (graph: POST URL: Post "URL": unexpected EOF) | Contacts: mine, no version | log: pim change not written | here Contacts: mine, server's version & Contacts: mine, server's version; server mine & mine |
 | unreadable; cut | POST | put accepted, not linked | Contacts: mine, no version | log: created graph contact not linked | here Contacts: mine, no version & Contacts: mine, server's version; server mine; queue put accepted, not linked |
 | taken, then the read: 401 | POST, GET | put accepted, awaiting read | Contacts: mine, no version | replay ended | here Contacts: mine, server's version; server mine |
-| taken, then the read: 403; taken, then the read: 500; taken, then the read: unreachable; taken, then the read: unreadable; taken, then the read: 404 | POST, GET | put accepted, awaiting read | Contacts: mine, no version | log: created graph contact not read | here Contacts: mine, server's version; server mine |
+| taken, then the read: 403; taken, then the read: 500; taken, then the read: unreachable; taken, then the read: unreadable | POST, GET | put accepted, awaiting read | Contacts: mine, no version | log: created graph contact not read | here Contacts: mine, server's version; server mine |
+| taken, then the read: 404 | POST, GET | – | gone | kept.changed; people linked | here Contacts: mine, server's version; server mine |
 | lost, listed here, sent again | POST, GET, GET photo | – | Contacts: mine, server's version & Contacts: mine, server's version | people linked | here Contacts: mine, server's version & Contacts: mine, server's version; server mine & mine |
 
 ## Outlook contact: create with a photo

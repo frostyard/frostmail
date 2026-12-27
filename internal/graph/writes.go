@@ -110,6 +110,10 @@ func (c *Client) CreateContact(ctx context.Context, folder string, fields map[st
 	if err != nil {
 		return Contact{}, err
 	}
+	return decodeCreatedContact(raw)
+}
+
+func decodeCreatedContact(raw []byte) (Contact, error) {
 	var gc Contact
 	if err := json.Unmarshal(raw, &gc); err != nil {
 		return Contact{}, fmt.Errorf("graph: created contact: %w", err)
@@ -125,7 +129,8 @@ func contactFolderPath(folder string) string {
 }
 
 // ContactCreated is the evidence returned by a successful contact POST.
-// An empty ID does not make the POST a failure.
+// An empty ID does not make a confirmed POST a failure. Status 202 instead
+// carries the ID decoded by the ordinary CreateContact path.
 type ContactCreated struct {
 	Status   int    `json:"status"`
 	ID       string `json:"id"`
@@ -148,7 +153,13 @@ func (c *Client) CreateContactAnswer(ctx context.Context, folder string, fields 
 		return ContactCreated{}, fmt.Errorf("graph: unexpected status for contact creation: %d", resp.StatusCode)
 	}
 	if resp.StatusCode == http.StatusAccepted {
-		return ContactCreated{}, fmt.Errorf("graph: contact creation accepted but not confirmed (HTTP 202)")
+		// This is not a confirmed write. Preserve CreateContact's handling
+		// of the response, including a readable contact returned with 202.
+		if err != nil {
+			return ContactCreated{}, err
+		}
+		gc, err := decodeCreatedContact(raw)
+		return ContactCreated{Status: resp.StatusCode, ID: gc.ID}, err
 	}
 	a := ContactCreated{Status: resp.StatusCode, Location: resp.Header.Get("Location"), ETag: resp.Header.Get("ETag")}
 	var doc struct {

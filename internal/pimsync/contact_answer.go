@@ -18,28 +18,20 @@ type contactCreateAnswer struct {
 	Source []byte `json:"source"`
 }
 
-// plainContactCreate handles a photo-free Outlook contact create. Once
-// accepted, this path can only read, even after the daemon restarts.
-func (g graphObjects) plainContactCreate(ctx context.Context, obj store.Object) (handled bool, writeErr, passErr error) {
+func (g graphObjects) resumeContactCreate(ctx context.Context, obj store.Object) error {
 	var a contactCreateAnswer
-	if g.op.Answer != "" {
-		if err := json.Unmarshal([]byte(g.op.Answer), &a); err != nil {
-			return true, nil, fmt.Errorf("read contact create answer: %w", err)
-		}
-		return true, nil, g.readCreatedContact(ctx, obj, a)
+	if err := json.Unmarshal([]byte(g.op.Answer), &a); err != nil {
+		return fmt.Errorf("read contact create answer: %w", err)
 	}
-	next, err := graph.ProjectContact(obj.Raw)
-	if err != nil || len(next.Photo) > 0 {
-		return false, nil, nil // use the existing path, including photo writes
-	}
-	created, err := g.c.CreateContactAnswer(ctx, g.col.Href, next.Fields)
-	if err != nil {
-		return true, davError(err), nil
-	}
-	a = contactCreateAnswer{ContactCreated: created, Source: obj.Raw}
+	return g.readCreatedContact(ctx, obj, a)
+}
+
+// keepContactAnswer records a confirmed photo-free create before reading it.
+func (g graphObjects) keepContactAnswer(ctx context.Context, obj store.Object, created graph.ContactCreated) error {
+	a := contactCreateAnswer{ContactCreated: created, Source: obj.Raw}
 	encoded, err := json.Marshal(a)
 	if err != nil {
-		return true, nil, fmt.Errorf("encode contact create answer: %w", err)
+		return fmt.Errorf("encode contact create answer: %w", err)
 	}
 	// A canceled pass still has an answer. Keep it before any follow-up
 	// request, without using the canceled request's context for the commit.
@@ -50,12 +42,12 @@ func (g graphObjects) plainContactCreate(ctx context.Context, obj store.Object) 
 		kept, err = tx.SavePIMOpAnswer(save, g.op, string(encoded))
 		return err
 	}); err != nil || !kept {
-		return true, nil, err
+		return err
 	}
 	if a.ID == "" {
 		g.p.m.log.Warn("created graph contact not linked", "account", g.p.acct.ID, "status", a.Status)
 	}
-	return true, nil, g.readCreatedContact(ctx, obj, a)
+	return g.readCreatedContact(ctx, obj, a)
 }
 
 func (g graphObjects) readCreatedContact(ctx context.Context, obj store.Object, a contactCreateAnswer) error {
@@ -63,6 +55,9 @@ func (g graphObjects) readCreatedContact(ctx context.Context, obj store.Object, 
 		return nil // saved but not linked; a listing by content proves nothing
 	}
 	got, err := g.Get(ctx, a.ID)
+	if errors.Is(err, davx.ErrNotFound) {
+		return g.p.finish(ctx, g.col, g.op, result{verdict: confirmed, sent: &obj, gone: true})
+	}
 	if err != nil {
 		if endsPass(err) || ctx.Err() != nil {
 			return err

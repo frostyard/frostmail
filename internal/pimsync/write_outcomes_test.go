@@ -821,7 +821,9 @@ func graphWrite(event, contact string, queue func(*bench)) func(*testing.T) *ben
 			case what == "gone" && event != "":
 				e.srv.DeleteEvent("cal-1", "AAMk-single")
 			case what == "gone":
-				e.srv.DeleteContact("contacts", "AAMk-contact")
+				for _, id := range graphContacts(t, e.srv.URL) {
+					e.srv.DeleteContact("contacts", id)
+				}
 			case event != "":
 				old := map[string]string{"other": "Office", "same": "Review"}[what]
 				e.srv.PutEvent("cal-1", strings.ReplaceAll(event, old, "Theirs"))

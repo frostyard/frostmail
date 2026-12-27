@@ -88,9 +88,8 @@ IMAP    ──► imapx ───► actor ─┘   │          ├─ People �
   `tasks.insert`, `tasks.patch`, `tasks.delete`) naming the object, whose
   source is already patched locally, and the ETag the change was made on
   (`If-None-Match: *` for a creation). Each pass replays the due changes
-  before it reads, and leaves objects with waiting changes alone. A
-  network failure retries after 1, 5, 15 and 60 minutes. A server that
-  refuses a task change or an answer (412, or another 4xx) fails it, and
+  before it reads, and leaves objects with waiting changes alone. A server
+  that refuses a task change or an answer (412, or another 4xx) fails it, and
   the server's version stands (a refused creation is removed locally).
   An edit of a contact or event is re-applied after a 412 when it still
   fits (Editing, below). A server may store a new object under a name of its
@@ -98,9 +97,6 @@ IMAP    ──► imapx ───► actor ─┘   │          ├─ People �
   UID, which for an accepted invitation is the organizer's): the local
   object moves there, or gives way to the copy a pass already brought,
   and without an ETag in the answer it is read back from there.
-  Every provider reports a write in one shape: confirmed, refused, trouble
-  or unclear. `finish` (`internal/pimsync/finish.go`) decides from it what
-  happens to the row and the copy here.
   A write reads its object again in its transaction, and keeps the ETag
   and href a pass wrote since it was first read. A source a pass changed
   makes the write start again, up to 3 times; then it fails with `conflict`.
@@ -497,11 +493,9 @@ contacts and events writable through `people.create`, `update`, `delete`,
   the master). The base holds each touched property's unfolded lines as
   the source had them before the first change; a list change also counts
   the card's `X-ABLabel` lines. A second edit while the op waits appends
-  its fields, and its base for properties not yet in it; an edit to a
-  contact whose creation waits adds nothing, since the creation writes
-  the source as it is then. A restore's put is `{"whole": true}`, which
-  is never applied again, and a contact's delete carries `{"name": …}`
-  for the app should the server refuse it.
+  its fields, and its base for properties not yet in it. A restore's put
+  is `{"whole": true}`, which is never applied again. A contact's delete
+  carries `{"name": …}` for the app should the server refuse it.
 - **During a write.** An edit made while its object's put is in flight
   is not added to that put, which sends the source as it was when it
   began. When the put is answered and the local source has changed since,
