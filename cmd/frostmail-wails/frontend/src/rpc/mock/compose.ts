@@ -7,6 +7,7 @@ import {
   type Draft,
   type DraftContent,
   type DraftKind,
+  type EditedDraft,
   ErrorCode,
   type Event,
   type Identity,
@@ -26,6 +27,7 @@ export interface MockSource {
   subject: string;
   html: string;
   text: string;
+  draftMessageId?: string | undefined;
 }
 
 type Params = Record<string, unknown>;
@@ -45,7 +47,9 @@ const VALID = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 export class MockCompose {
   private readonly drafts = new Map<number, Draft>();
   /** Drafts opened from a stored message, which holds them: never unsaved. */
-  private readonly opened = new Set<number>();
+  private readonly opened = new Map<number, number>();
+  /** Drafts changed since they were made or opened. */
+  private readonly edited = new Set<number>();
   private readonly outbox = new Map<number, OutboxItem>();
   private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
   private readonly identityList: Identity[];
@@ -99,7 +103,7 @@ export class MockCompose {
         const src = this.source(num(p.messageId));
         if (!src) throw notFound(`message ${num(p.messageId)}`);
         const d = this.draft(this.create("new", src.accountId, undefined).id);
-        this.opened.add(d.id);
+        this.opened.set(d.id, num(p.messageId));
         d.content.subject = src.subject;
         d.content.to = src.to;
         d.content.html = src.html !== "" ? src.html : `<p>${src.text}</p>`;
@@ -118,6 +122,14 @@ export class MockCompose {
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id - a.id)
           .map((d) => structuredClone(d));
       }
+      case "draft.edited":
+        // As maild: the copy lacks the edits until another one replaces it.
+        return [...this.edited].flatMap((id): EditedDraft[] => {
+          const draft = this.drafts.get(id);
+          const copy = this.source(this.opened.get(id) ?? -1);
+          if (!draft || (this.opened.has(id) && !copy)) return [];
+          return [{ draftMessageId: copy?.draftMessageId ?? `draft-${id}@mock.test`, draft: structuredClone(draft) }];
+        });
       case "draft.update": {
         const d = this.draft(num(p.id));
         d.content = structuredClone(p.content as DraftContent);
@@ -266,6 +278,7 @@ export class MockCompose {
 
   private touch(d: Draft): void {
     d.updatedAt = new Date().toISOString();
+    this.edited.add(d.id);
     this.emit({ event: "draft.changed", data: { id: d.id, accountId: d.accountId, deleted: false } });
   }
 

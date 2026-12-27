@@ -1194,6 +1194,16 @@ export interface Draft {
   updatedAt: string /* RFC 3339 */;
 }
 
+/** A draft with changes its server copy does not hold (draft.edited). */
+export interface EditedDraft {
+  /**
+   * The Message-ID of its server copies: MessageSummary's draftMessageId,
+   * within the draft's account.
+   */
+  draftMessageId: string;
+  draft: Draft;
+}
+
 /** Params of draft.create. */
 export interface DraftCreateParams {
   kind: DraftKind;
@@ -1237,6 +1247,9 @@ export interface DraftListParams {
 export interface DraftUnsavedParams {
   accountId?: number;
 }
+
+/** Params of draft.edited. */
+export type DraftEditedParams = Record<string, never>;
 
 /** Params of draft.update. */
 export interface DraftUpdateParams {
@@ -1333,6 +1346,13 @@ export interface DraftClient {
    */
   unsaved(params?: DraftUnsavedParams): Promise<Draft[]>;
   /**
+   * The drafts whose server copy is missing or older than their content
+   * (offline, with sync off, within the quiet period, or refused by the
+   * server), so a client can tell that a stored copy is not the newest
+   * version. It only reads; docs/design/send.md, Drafts.
+   */
+  edited(params?: DraftEditedParams): Promise<EditedDraft[]>;
+  /**
    * Replace a draft's content; maild stores it at once and updates the server
    * copy later.
    */
@@ -1375,6 +1395,7 @@ function draftClient(t: Transport): DraftClient {
     image: (params) => t.call<PartFile>("draft.image", params),
     list: (params = {}) => t.call<Draft[]>("draft.list", params),
     unsaved: (params = {}) => t.call<Draft[]>("draft.unsaved", params),
+    edited: (params = {}) => t.call<EditedDraft[]>("draft.edited", params),
     update: (params) => t.call<Draft>("draft.update", params),
     attach: (params) => t.call<DraftAttachment>("draft.attach", params),
     attachData: (params) => t.call<DraftUpload>("draft.attachData", params),
@@ -3718,6 +3739,7 @@ export const METHODS = [
   "draft.image",
   "draft.list",
   "draft.unsaved",
+  "draft.edited",
   "draft.update",
   "draft.attach",
   "draft.attachData",

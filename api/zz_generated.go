@@ -2120,6 +2120,15 @@ type Draft struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+// EditedDraft: A draft with changes its server copy does not hold
+// (draft.edited).
+type EditedDraft struct {
+	// The Message-ID of its server copies: MessageSummary's draftMessageId,
+	// within the draft's account.
+	DraftMessageID string `json:"draftMessageId"`
+	Draft          Draft  `json:"draft"`
+}
+
 // DraftCreateParams holds the params of draft.create.
 type DraftCreateParams struct {
 	Kind      DraftKind `json:"kind"`
@@ -2159,6 +2168,9 @@ type DraftListParams struct {
 type DraftUnsavedParams struct {
 	AccountID *int64 `json:"accountId,omitzero"`
 }
+
+// DraftEditedParams holds the params of draft.edited.
+type DraftEditedParams struct{}
 
 // DraftUpdateParams holds the params of draft.update.
 type DraftUpdateParams struct {
@@ -2233,6 +2245,11 @@ type DraftService interface {
 	// not yet saved, so no draft is out of sight before its server copy arrives
 	// (with sync off, offline, or within the quiet period; docs/design/send.md).
 	Unsaved(ctx context.Context, p *DraftUnsavedParams) ([]Draft, error)
+	// Edited implements draft.edited. The drafts whose server copy is missing or
+	// older than their content (offline, with sync off, within the quiet period,
+	// or refused by the server), so a client can tell that a stored copy is not
+	// the newest version. It only reads; docs/design/send.md, Drafts.
+	Edited(ctx context.Context, p *DraftEditedParams) ([]EditedDraft, error)
 	// Update implements draft.update. Replace a draft's content; maild stores it
 	// at once and updates the server copy later.
 	Update(ctx context.Context, p *DraftUpdateParams) (*Draft, error)
@@ -2303,6 +2320,13 @@ func registerDraft(r *Router, s DraftService) {
 			return nil, err
 		}
 		return s.Unsaved(ctx, &p)
+	})
+	r.handle("draft.edited", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p DraftEditedParams
+		if err := decodeParams(raw, &p, nil); err != nil {
+			return nil, err
+		}
+		return s.Edited(ctx, &p)
 	})
 	r.handle("draft.update", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p DraftUpdateParams
@@ -2407,6 +2431,13 @@ func (x DraftClient) List(ctx context.Context, p *DraftListParams) ([]Draft, err
 func (x DraftClient) Unsaved(ctx context.Context, p *DraftUnsavedParams) ([]Draft, error) {
 	var r []Draft
 	err := x.c.Call(ctx, "draft.unsaved", p, &r)
+	return r, err
+}
+
+// Edited calls draft.edited.
+func (x DraftClient) Edited(ctx context.Context, p *DraftEditedParams) ([]EditedDraft, error) {
+	var r []EditedDraft
+	err := x.c.Call(ctx, "draft.edited", p, &r)
 	return r, err
 }
 
@@ -6520,6 +6551,7 @@ var methodCallers = map[string][]CallerKind{
 	"draft.image":                  {CallerKindLocal, CallerKindSession},
 	"draft.list":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"draft.unsaved":                {CallerKindLocal, CallerKindSession},
+	"draft.edited":                 {CallerKindLocal, CallerKindSession},
 	"draft.update":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"draft.attach":                 {CallerKindLocal},
 	"draft.attachData":             {CallerKindLocal, CallerKindSession},
@@ -6675,6 +6707,7 @@ var Methods = []string{
 	"draft.image",
 	"draft.list",
 	"draft.unsaved",
+	"draft.edited",
 	"draft.update",
 	"draft.attach",
 	"draft.attachData",

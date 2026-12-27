@@ -76,6 +76,12 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   The Drafts list shows them, marked Not Saved, until their copy arrives
   ([ui.md](../specs/ui.md#message-list)), so a draft made offline or
   with sync off stays visible.
+- **After an edit:** `draft.edited` lists the drafts whose copy is missing
+  or older than their content, what the saver has still to write, each with
+  the Message-ID its copies carry. The app shows the newest version on the
+  old copy's row, marked Not Saved, and the reader says that the copy it
+  shows is older ([ui.md](../specs/ui.md#message-list)). It only reads: it
+  changes nothing about when or how a copy is saved.
 - `draft.open` on a message (normally in Drafts) returns the draft with the
   same Message-ID if there is one; otherwise it parses the message into a
   new draft (recipients including Bcc, subject, HTML or text body,

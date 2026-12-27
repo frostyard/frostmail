@@ -516,6 +516,21 @@ func (d drafts) Unsaved(ctx context.Context, p *api.DraftUnsavedParams) ([]api.D
 	return out, nil
 }
 
+// Edited implements draft.edited: what the draft saver has still to write,
+// drafts within their quiet period included.
+func (d drafts) Edited(ctx context.Context, _ *api.DraftEditedParams) ([]api.EditedDraft, error) {
+	anyQuiet := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
+	list, err := d.DB.DraftsToSave(ctx, 0, anyQuiet)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.EditedDraft, 0, len(list))
+	for _, dr := range list {
+		out = append(out, api.EditedDraft{DraftMessageID: dr.MessageID, Draft: toAPIDraft(dr)})
+	}
+	return out, nil
+}
+
 func (d drafts) Update(ctx context.Context, p *api.DraftUpdateParams) (*api.Draft, error) {
 	cur, err := d.DB.GetDraft(ctx, p.ID)
 	if err != nil {

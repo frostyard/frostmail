@@ -52,6 +52,7 @@ import {
 import { DRAFT_OUTBOX_HELP, openCompose, openDraftMessage } from "./compose";
 import { MailFetchFailure, mailFetchFailures } from "./MailFetchFailure";
 import { endMailDrag, listTargets, runMailAction, startMailDrag } from "./mailActions";
+import { editOf, useEditedDrafts } from "./useEditedDrafts";
 import { useTextScale } from "./useTextScale";
 import { draftsScope, useUnsavedDrafts } from "./useUnsavedDrafts";
 
@@ -203,6 +204,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       [search, listFilter, source, mailboxes],
     );
     const unsaved = useUnsavedDrafts(client, unsavedScope, count);
+    // A stored copy's row shows the draft's newest version.
+    const edited = useEditedDrafts(client);
     const openUnsaved = useCallback((id: number) => {
       void openCompose(id).catch((err: unknown) => console.warn("open draft", err));
     }, []);
@@ -726,6 +729,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
           <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
             {items.map((v) => {
               const row = model?.row(v.index);
+              const edit = row && editOf(edited, row);
               return (
                 // biome-ignore lint/a11y/noStaticElementInteractions: double-click opens a draft; Enter does the same from the keyboard (keymap "open").
                 <div
@@ -742,7 +746,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
                   <div className="text-scale">
                     {row ? (
                       <MessageRow
-                        message={row}
+                        message={edit ? { ...row, ...edit } : row}
+                        notSaved={edit !== undefined}
                         photo={contactPhotos ? (photos.get(row.from.address.toLowerCase()) ?? null) : undefined}
                         vip={isVip(row.from.address, vipAddresses)}
                         selected={selected.includes(row.id)}

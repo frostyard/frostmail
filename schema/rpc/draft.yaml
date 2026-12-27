@@ -45,6 +45,11 @@ types:
       - {name: sourceId, type: int, optional: true, doc: "The message this draft replies to or forwards."}
       - {name: kind, type: DraftKind}
       - {name: updatedAt, type: time}
+  - name: EditedDraft
+    doc: A draft with changes its server copy does not hold (draft.edited).
+    fields:
+      - {name: draftMessageId, type: string, doc: "The Message-ID of its server copies: MessageSummary's draftMessageId, within the draft's account."}
+      - {name: draft, type: Draft}
 methods:
   - name: create
     doc: >-
@@ -103,6 +108,13 @@ methods:
     params:
       - {name: accountId, type: int, optional: true}
     result: "[]Draft"
+  - name: edited
+    doc: >-
+      The drafts whose server copy is missing or older than their content
+      (offline, with sync off, within the quiet period, or refused by the
+      server), so a client can tell that a stored copy is not the newest
+      version. It only reads; docs/design/send.md, Drafts.
+    result: "[]EditedDraft"
   - name: update
     doc: Replace a draft's content; maild stores it at once and updates the server copy later.
     params:
