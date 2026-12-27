@@ -1238,6 +1238,9 @@ export interface DraftUnsavedParams {
   accountId?: number;
 }
 
+/** Params of draft.olderCopies. */
+export type DraftOlderCopiesParams = Record<string, never>;
+
 /** Params of draft.update. */
 export interface DraftUpdateParams {
   id: number;
@@ -1333,6 +1336,12 @@ export interface DraftClient {
    */
   unsaved(params?: DraftUnsavedParams): Promise<Draft[]>;
   /**
+   * The IDs of the stored copies of drafts whose latest edit the server does
+   * not have. After a save, an older copy can stay listed until it is
+   * removed. It only reads; docs/design/send.md, Drafts, has the limits.
+   */
+  olderCopies(params?: DraftOlderCopiesParams): Promise<number[]>;
+  /**
    * Replace a draft's content; maild stores it at once and updates the server
    * copy later.
    */
@@ -1375,6 +1384,7 @@ function draftClient(t: Transport): DraftClient {
     image: (params) => t.call<PartFile>("draft.image", params),
     list: (params = {}) => t.call<Draft[]>("draft.list", params),
     unsaved: (params = {}) => t.call<Draft[]>("draft.unsaved", params),
+    olderCopies: (params = {}) => t.call<number[]>("draft.olderCopies", params),
     update: (params) => t.call<Draft>("draft.update", params),
     attach: (params) => t.call<DraftAttachment>("draft.attach", params),
     attachData: (params) => t.call<DraftUpload>("draft.attachData", params),
@@ -3793,6 +3803,7 @@ export const METHODS = [
   "draft.image",
   "draft.list",
   "draft.unsaved",
+  "draft.olderCopies",
   "draft.update",
   "draft.attach",
   "draft.attachData",

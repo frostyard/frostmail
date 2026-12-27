@@ -1136,6 +1136,14 @@ The drafts no stored message holds yet (none of the account's has their Message-
 
 Result: `[]Draft`.
 
+### `draft.olderCopies`
+
+The IDs of the stored copies of drafts whose latest edit the server does not have. After a save, an older copy can stay listed until it is removed. It only reads; docs/design/send.md, Drafts, has the limits.
+
+No params.
+
+Result: `[]int`.
+
 ### `draft.update`
 
 Replace a draft's content; maild stores it at once and updates the server copy later.

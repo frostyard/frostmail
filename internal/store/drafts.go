@@ -227,6 +227,43 @@ func (d *DB) DraftsToSave(ctx context.Context, accountID int64, quietBefore time
 	return drafts, nil
 }
 
+// OlderDraftCopies lists, by ID, the stored copies of drafts that are older
+// than the draft itself, in every account. It reads no draft's content.
+//
+// A copy has its draft's Message-ID. It is older while the draft has edits
+// to save. After a save, one dated in an earlier second than saved_at still
+// is: the save dates its own copy with saved_at, to the second. A draft never
+// saved from here has saved_at = created_at, which dates no copy.
+//
+// A message without a Message-ID is known only by the path and UID its draft
+// was opened from, which the first save replaces.
+func (d *DB) OlderDraftCopies(ctx context.Context) ([]int64, error) {
+	const toSave = `(d.saved_at IS NULL OR d.saved_at < d.updated_at)`
+	rows, err := d.db.QueryContext(ctx, `SELECT messages.id FROM drafts d
+		JOIN messages ON messages.account_id = d.account_id AND messages.msgid_hdr = d.msgid_hdr
+		WHERE `+summaryDraft+` AND (`+toSave+` OR (d.saved_at > d.created_at
+			AND COALESCE(messages.date_hdr, messages.internal_date) < substr(d.saved_at, 1, 19)))
+	UNION SELECT messages.id FROM drafts d
+		JOIN mailboxes b ON b.account_id = d.account_id AND b.path = d.server_path
+		JOIN message_mailbox mm ON mm.mailbox_id = b.id AND mm.uid = d.server_uid
+		JOIN messages ON messages.id = mm.message_id
+		WHERE messages.msgid_hdr = '' AND `+summaryDraft+` AND `+toSave+`
+	ORDER BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("older draft copies: %w", err)
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("older draft copies: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // SetDraftServerCopy records a draft's server copy UID and the time it was
 // written, with no path or tag. A missing draft is an error wrapping
 // ErrNotFound.

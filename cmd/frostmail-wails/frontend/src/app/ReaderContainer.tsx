@@ -221,6 +221,7 @@ function Conversation({
       .map((mb) => mb.id)
       .join(","),
   );
+  const olderDrafts = useMail((s) => s.olderDrafts);
   const [items, setItems] = useState<{ selectedId: number; mail: MessageSummary[]; drafts: MessageSummary[] } | null>(
     null,
   );
@@ -388,6 +389,7 @@ function Conversation({
           <ConversationDraft
             onResume={s.editableDraft === true ? () => openDraftMessage(client, s.id) : undefined}
             blockedReason={DRAFT_OUTBOX_HELP}
+            older={olderDrafts.has(s.id)}
           />
         )}
         {open ? (

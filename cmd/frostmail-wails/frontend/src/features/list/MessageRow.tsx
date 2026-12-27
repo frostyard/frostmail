@@ -41,6 +41,8 @@ export interface MessageRowProps {
   onAction?: (id: number, action: RowAction) => void;
   onDragStart?: (id: number, event: DragEvent<HTMLDivElement>) => void;
   canArchive?: boolean;
+  /** The message is an older copy of a draft: the row says a newer version is on this computer. */
+  older?: boolean;
   /** Lines of preview, 0 to 5; 2 when absent. The row's height follows (rowHeight). */
   previewLines?: number;
 }
@@ -209,6 +211,14 @@ export function MessageRow(props: MessageRowProps) {
             className="h-4 px-[5px] rounded-lg bg-badge text-badge-text text-[10px] font-semibold leading-4 shrink-0"
           >
             {message.threadCount}
+          </span>
+        )}
+        {props.older && (
+          <span
+            title="This is an older copy. A newer version of this draft is on this computer."
+            className="h-4 shrink-0 rounded-lg bg-badge px-[5px] text-[10px] font-semibold leading-4 text-badge-text"
+          >
+            Newer on This Computer
           </span>
         )}
       </div>

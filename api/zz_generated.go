@@ -2160,6 +2160,9 @@ type DraftUnsavedParams struct {
 	AccountID *int64 `json:"accountId,omitzero"`
 }
 
+// DraftOlderCopiesParams holds the params of draft.olderCopies.
+type DraftOlderCopiesParams struct{}
+
 // DraftUpdateParams holds the params of draft.update.
 type DraftUpdateParams struct {
 	ID      int64        `json:"id"`
@@ -2233,6 +2236,11 @@ type DraftService interface {
 	// not yet saved, so no draft is out of sight before its server copy arrives
 	// (with sync off, offline, or within the quiet period; docs/design/send.md).
 	Unsaved(ctx context.Context, p *DraftUnsavedParams) ([]Draft, error)
+	// OlderCopies implements draft.olderCopies. The IDs of the stored copies of
+	// drafts whose latest edit the server does not have. After a save, an older
+	// copy can stay listed until it is removed. It only reads;
+	// docs/design/send.md, Drafts, has the limits.
+	OlderCopies(ctx context.Context, p *DraftOlderCopiesParams) ([]int64, error)
 	// Update implements draft.update. Replace a draft's content; maild stores it
 	// at once and updates the server copy later.
 	Update(ctx context.Context, p *DraftUpdateParams) (*Draft, error)
@@ -2303,6 +2311,13 @@ func registerDraft(r *Router, s DraftService) {
 			return nil, err
 		}
 		return s.Unsaved(ctx, &p)
+	})
+	r.handle("draft.olderCopies", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p DraftOlderCopiesParams
+		if err := decodeParams(raw, &p, nil); err != nil {
+			return nil, err
+		}
+		return s.OlderCopies(ctx, &p)
 	})
 	r.handle("draft.update", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p DraftUpdateParams
@@ -2407,6 +2422,13 @@ func (x DraftClient) List(ctx context.Context, p *DraftListParams) ([]Draft, err
 func (x DraftClient) Unsaved(ctx context.Context, p *DraftUnsavedParams) ([]Draft, error) {
 	var r []Draft
 	err := x.c.Call(ctx, "draft.unsaved", p, &r)
+	return r, err
+}
+
+// OlderCopies calls draft.olderCopies.
+func (x DraftClient) OlderCopies(ctx context.Context, p *DraftOlderCopiesParams) ([]int64, error) {
+	var r []int64
+	err := x.c.Call(ctx, "draft.olderCopies", p, &r)
 	return r, err
 }
 
@@ -6654,6 +6676,7 @@ var methodCallers = map[string][]CallerKind{
 	"draft.image":                  {CallerKindLocal, CallerKindSession},
 	"draft.list":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"draft.unsaved":                {CallerKindLocal, CallerKindSession},
+	"draft.olderCopies":            {CallerKindLocal, CallerKindSession},
 	"draft.update":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
 	"draft.attach":                 {CallerKindLocal},
 	"draft.attachData":             {CallerKindLocal, CallerKindSession},
@@ -6812,6 +6835,7 @@ var Methods = []string{
 	"draft.image",
 	"draft.list",
 	"draft.unsaved",
+	"draft.olderCopies",
 	"draft.update",
 	"draft.attach",
 	"draft.attachData",

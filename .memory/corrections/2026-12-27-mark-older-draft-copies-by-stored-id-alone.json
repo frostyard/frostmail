@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "older draft copies in Drafts",
+  "correction": "A notice about many drafts carries the IDs of stored messages, never the drafts: their inline images can pass the RPC message limit, and then no draft is marked. The app shows exactly the IDs maild lists and keeps no mark of its own: one kept for a removed copy came back after the draft's discard. A test that the app waits for an answer holds that answer back; a fast mock passes without the wait.",
+  "evidence": "TestOlderDraftCopiesOfLargeDrafts in Go; in OlderDraftCopies.test.tsx, the discard test and the test that holds the first answer.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/data/olderDrafts.ts"
+}

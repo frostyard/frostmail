@@ -203,6 +203,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       [search, listFilter, source, mailboxes],
     );
     const unsaved = useUnsavedDrafts(client, unsavedScope, count);
+    const olderDrafts = useMail((s) => s.olderDrafts);
     const openUnsaved = useCallback((id: number) => {
       void openCompose(id).catch((err: unknown) => console.warn("open draft", err));
     }, []);
@@ -743,6 +744,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
                     {row ? (
                       <MessageRow
                         message={row}
+                        older={olderDrafts.has(row.id)}
                         photo={contactPhotos ? (photos.get(row.from.address.toLowerCase()) ?? null) : undefined}
                         vip={isVip(row.from.address, vipAddresses)}
                         selected={selected.includes(row.id)}

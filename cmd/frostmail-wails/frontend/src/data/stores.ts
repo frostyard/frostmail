@@ -43,6 +43,8 @@ export interface MailState {
   sync: Record<number, SyncStatus>;
   /** Messages not yet sent (outbox.list). */
   outbox: OutboxItem[];
+  /** Messages that are an older copy of a draft: maild holds a newer version (draft.olderCopies). */
+  olderDrafts: ReadonlySet<number>;
   /** VIP addresses (vip.list), in its order. */
   vips: Vip[];
   /** Blocked addresses (block.list). */
@@ -62,6 +64,7 @@ export const useMail = create<MailState>(() => ({
   mailboxes: [],
   sync: {},
   outbox: [],
+  olderDrafts: new Set(),
   vips: [],
   blocked: [],
   settings: null,

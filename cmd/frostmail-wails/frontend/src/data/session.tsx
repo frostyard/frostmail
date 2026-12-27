@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from "
 
 import { Client, type Event, PROTOCOL } from "../rpc/gen/api";
 import { StoreTooNewError, type Transport } from "../rpc/transport";
+import { type OlderDrafts, watchOlderDrafts } from "./olderDrafts";
 import { useMail, useUI } from "./stores";
 
 const ClientContext = createContext<Client | null>(null);
@@ -99,9 +100,14 @@ export function Session(props: SessionProps) {
         lastMaild = maild;
         const c = new Client(transport);
         await c.rpc.hello({ protocol: PROTOCOL, client: "frostmail-app" });
-        cleanup = wire(c);
+        const older = watchOlderDrafts(c);
+        const unwire = wire(c);
+        cleanup = () => {
+          older.stop();
+          unwire();
+        };
         await c.events.subscribe({});
-        await reload(c);
+        await reload(c, older);
         if (stopped) return;
         useMail.setState({ connection: { state: "ready" } });
         setClient(c);
@@ -136,12 +142,16 @@ export function Session(props: SessionProps) {
   return <ClientContext.Provider value={client}>{props.children}</ClientContext.Provider>;
 }
 
-async function reload(c: Client): Promise<void> {
+async function reload(c: Client, older: OlderDrafts): Promise<void> {
+  // The last connection's may be another maild's messages.
+  useMail.setState({ olderDrafts: new Set() });
   const [accounts, mailboxes, sync, outbox] = await Promise.all([
     c.account.list(),
     c.mailbox.list(),
     c.sync.status(),
     c.outbox.list({}),
+    // Awaited, so no list or reader shows an older copy without its mark.
+    older.load(),
   ]);
   useMail.setState({ accounts, mailboxes, sync: Object.fromEntries(sync.map((s) => [s.accountId, s])), outbox });
   // M5's preferences load on their own, so a maild without them still

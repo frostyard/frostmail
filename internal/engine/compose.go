@@ -516,6 +516,11 @@ func (d drafts) Unsaved(ctx context.Context, p *api.DraftUnsavedParams) ([]api.D
 	return out, nil
 }
 
+// OlderCopies implements draft.olderCopies.
+func (d drafts) OlderCopies(ctx context.Context, _ *api.DraftOlderCopiesParams) ([]int64, error) {
+	return d.DB.OlderDraftCopies(ctx)
+}
+
 func (d drafts) Update(ctx context.Context, p *api.DraftUpdateParams) (*api.Draft, error) {
 	cur, err := d.DB.GetDraft(ctx, p.ID)
 	if err != nil {
