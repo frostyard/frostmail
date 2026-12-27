@@ -2,6 +2,7 @@
 // points). The Wails window labeled compose-<id> learns its draft from
 // an initialization script.
 
+import { create } from "zustand";
 import { type Client, type DraftCreateParams, type DraftKind, ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 import { maildKey } from "../rpc/transport/wails";
@@ -56,6 +57,26 @@ export async function startDraft(client: Client, kind: DraftKind, sourceId?: num
     return client.draft.create({ kind, sourceId });
   });
   await openCompose(d.id, true);
+}
+
+export const useComposeOpening = create(() => ({ pending: 0, failed: false }));
+
+/** Open a reply or forward and report progress in the originating window. */
+export async function openResponse(
+  client: Client,
+  kind: Exclude<DraftKind, "new">,
+  sourceId: number,
+  quote?: string,
+): Promise<void> {
+  useComposeOpening.setState(({ pending }) => ({ pending: pending + 1, failed: false }));
+  try {
+    await startDraft(client, kind, sourceId, quote);
+  } catch (err) {
+    console.warn("open compose window", err);
+    useComposeOpening.setState({ failed: true });
+  } finally {
+    useComposeOpening.setState(({ pending }) => ({ pending: pending - 1 }));
+  }
 }
 
 /**
