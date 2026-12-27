@@ -330,6 +330,10 @@ Named pieces of text kept by maild
   conversation). With text selected in a message body of the reader,
   Reply and Reply All answer that message and quote only that text, in
   the desktop app (ui.md, Reply with the selected text).
+- Replies and forwards immediately show “Opening compose window…” in an
+  overlay in the main window. It clears when the compose window is created;
+  if draft creation or window creation fails, it shows a dismissible error.
+  Neither notice moves the window's content.
 - **A new message's account** is the selected mailbox's (`app/commands.ts`,
   `newMessageAccount`): Compose with a mailbox of an account selected
   asks `draft.create` for that account, when the account can send. From

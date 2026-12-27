@@ -50,7 +50,9 @@ it.each([
   const sourceId = await setup(mock);
   try {
     fireEvent.click(screen.getByRole("button", { name: label }));
-    expect(screen.getAllByRole("status")).toContain(screen.getByText("Opening compose window…"));
+    const status = screen.getByText("Opening compose window…");
+    expect(screen.getAllByRole("status")).toContain(status);
+    expect(status.closest(".fixed")).not.toBeNull();
     expect(open).not.toHaveBeenCalled();
   } finally {
     release();
@@ -74,7 +76,9 @@ it.each(["draft creation", "window opening"])("reports a failure during %s from 
   }
   await setup(mock);
   fireEvent.keyDown(window, { key: "r", ctrlKey: true });
-  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Could not open the compose window.");
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe("Could not open the compose window.");
+  expect(alert.closest(".fixed")).not.toBeNull();
   expect(screen.queryByText("Opening compose window…")).toBeNull();
   expect(open).toHaveBeenCalledTimes(step === "draft creation" ? 0 : 1);
   fireEvent.click(screen.getByRole("button", { name: "Dismiss compose error" }));

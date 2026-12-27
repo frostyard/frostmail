@@ -655,12 +655,13 @@ function useMailModel(client: Client) {
 
 function ComposeOpeningFeedback() {
   const { pending, failed } = useComposeOpening();
-  const banner = "shrink-0 border-b border-separator bg-toolbar px-3 py-1 text-sm";
+  if (pending === 0 && !failed) return null;
+  const notice = "rounded-lg border border-separator bg-toolbar px-3 py-2 text-sm shadow-popover";
   return (
-    <>
-      {pending > 0 && <output className={`${banner} text-secondary`}>Opening compose window…</output>}
+    <div className="pointer-events-none fixed top-16 left-1/2 z-20 flex w-max max-w-[90vw] -translate-x-1/2 flex-col items-center gap-2">
+      {pending > 0 && <output className={`${notice} text-secondary`}>Opening compose window…</output>}
       {failed && (
-        <div className={`${banner} flex items-center justify-between gap-3`}>
+        <div className={`${notice} pointer-events-auto flex items-center gap-3`}>
           <p role="alert">Could not open the compose window.</p>
           <button
             type="button"
@@ -672,7 +673,7 @@ function ComposeOpeningFeedback() {
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -722,7 +723,6 @@ export function MainWindow() {
         searchRef={handles.search}
         narrow={narrowToolbar}
       />
-      <ComposeOpeningFeedback />
       {firstRun ? (
         <FirstRun />
       ) : (
@@ -746,6 +746,7 @@ export function MainWindow() {
           )}
         </>
       )}
+      <ComposeOpeningFeedback />
       <UndoToasts />
       <MailActionFeedback />
       <RefusedNotices />

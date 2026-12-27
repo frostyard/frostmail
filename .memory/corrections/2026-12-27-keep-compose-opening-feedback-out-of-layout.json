@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail compose opening feedback",
+  "correction": "Keep reply and forward progress and errors in a fixed overlay so creating a compose window does not move the main window's content.",
+  "evidence": "Review found that the in-flow opening banner moved the message content down and back during a quick reply. The regression tests found neither the opening status nor the error in a fixed overlay before the fix.",
+  "promoted_to": "docs/specs/compose-ui.md and cmd/frostmail-wails/frontend/src/app/ComposeOpening.test.tsx"
+}
