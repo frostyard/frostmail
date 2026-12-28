@@ -23,6 +23,7 @@ var (
 	inlinePDF   = part("application/pdf", "base64", pdfData, `Content-Disposition: inline; filename="plan.pdf"`)
 	inlinePhoto = part("image/jpeg", "base64", pngData, "Content-Disposition: inline")
 	inlineNotes = plainPart("Notes.", `Content-Disposition: inline; filename="notes.txt"`)
+	inlinePage  = htmlPart("<p>Before!</p>", `Content-Disposition: inline; filename="page.html"`)
 	attachedPDF = part("application/pdf", "base64", pdfData, `Content-Disposition: attachment; filename="plan.pdf"`)
 )
 
@@ -45,6 +46,11 @@ func TestJoinedBody(t *testing.T) {
 			"Before.\n\nAfter.", []string{"<p>Before.</p>", "<p>After.</p>"}},
 		{"a text file marked inline, first", mixed(inlineNotes, plainPart("After.")), "Notes.\n\nAfter.", nil},
 		{"a text file marked inline, later", mixed(plainPart("Before."), inlineNotes, plainPart("After.")), "Before.\n\nAfter.", nil},
+		{"plain around an HTML file marked inline", mixed(plainPart("Before."), inlinePage, plainPart("After.")), "Before.\n\nAfter.", nil},
+		{"plain around a PDF, then an HTML file marked inline", mixed(plainPart("Before."), inlinePDF, plainPart("After."), inlinePage),
+			"Before.\n\nAfter.", nil},
+		{"HTML around a text file marked inline", mixed(htmlPart("<p>Before.</p>"), inlineNotes, htmlPart("<p>After.</p>")),
+			"Before.\n\nAfter.", []string{"<p>Before.</p>", "<p>After.</p>"}},
 		{"attached text", mixed(plainPart("Before."), inlinePDF,
 			plainPart("Attached.", `Content-Disposition: attachment; filename="a.txt"`), plainPart("After.")), "Before.\n\nAfter.", nil},
 		{"a damaged part", mixed(plainPart("Before."), inlinePDF, damaged, plainPart("After.")), "Before.\n\nABC\n\nAfter.", nil},
@@ -76,8 +82,14 @@ func TestJoinedBodyGivesTheFirstText(t *testing.T) {
 		{"calendar", mixed(plainPart("Before."), part("text/calendar", "", noteData, "Content-Disposition: inline"), plainPart("After.")), "Before.", nil},
 		{"plain, then HTML", mixed(plainPart("Before."), inlinePDF, htmlPart("<p>Before!</p>")), "Before.", page},
 		{"HTML, then plain", mixed(htmlPart("<p>Before!</p>"), inlinePDF, plainPart("After.")), "After.", page},
-		{"plain, and an HTML file marked inline", mixed(plainPart("Before."), inlinePDF, plainPart("After."),
-			htmlPart("<p>Before!</p>", `Content-Disposition: inline; filename="page.html"`)), "Before.", page},
+		{"plain, then an HTML file marked inline", mixed(plainPart("Before."), inlinePage), "Before.", page},
+		{"an HTML file marked inline, then plain", mixed(inlinePage, plainPart("After.")), "After.", page},
+		{"blank text, an HTML file marked inline, then plain", mixed(plainPart("\r\n"), inlinePage, plainPart("After.")), "Before!", page},
+		{"plain, an HTML file marked inline, then HTML", mixed(plainPart("Before."), inlinePage, htmlPart("<p>After!</p>")), "Before.", page},
+		{"HTML, a text file marked inline, then plain", mixed(htmlPart("<p>Before!</p>"), inlineNotes, plainPart("After.")), "Notes.", page},
+		{"no file in a multipart marked inline", []byte("Content-Disposition: inline\r\n" + string(mixed(plainPart("Before."), plainPart("After.")))), "Before.", nil},
+		{"no file in a named multipart marked inline", []byte("Content-Disposition: inline; filename=mail\r\n" +
+			string(mixed(htmlPart("<p>Before!</p>"), htmlPart("<p>After!</p>")))), "Before!", page},
 		{"alternative, then plain", mixed(alternative, inlinePDF, plainPart("After.")), "Before.", page},
 		{"alternative with a mixed in it", []byte(multipart("alternative", "a", plainPart("Before."),
 			multipart("mixed", "m", htmlPart("<p>Before!</p>"), inlinePDF, htmlPart("<p>After!</p>")))), "Before.", page},

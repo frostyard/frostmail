@@ -3336,8 +3336,8 @@ type Message struct {
 
 // Body: A message's readable text.
 type Body struct {
-	// The text/plain part, or text derived from the HTML part, and the text after
-	// an inline file.
+	// The text/plain part, or text derived from the HTML part. In some messages
+	// the text after an inline file follows (docs/design/rendering.md).
 	Text string `json:"text"`
 	// Whether an HTML part exists (rendered from M2 on).
 	HasHTML bool `json:"hasHtml"`
@@ -3348,7 +3348,8 @@ type Rendering struct {
 	// Sanitized HTML for the sandboxed reader frame, or empty for a text-only
 	// message. Parts and loaded remote images are mailpart://localhost/ URLs.
 	HTML string `json:"html"`
-	// The readable text, as message.body returns it.
+	// The readable text. It can differ from message.body's when html leaves out
+	// the text after an inline file.
 	Text string `json:"text"`
 	// Remote resources left out: not requested, or requested and failed.
 	Remote int64 `json:"remote"`

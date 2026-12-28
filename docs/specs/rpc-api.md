@@ -2019,7 +2019,7 @@ A message's readable text.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `text` | `string` | The text/plain part, or text derived from the HTML part, and the text after an inline file. |
+| `text` | `string` | The text/plain part, or text derived from the HTML part. In some messages the text after an inline file follows (docs/design/rendering.md). |
 | `hasHtml` | `bool` | Whether an HTML part exists (rendered from M2 on). |
 
 ### Type `Rendering`
@@ -2029,7 +2029,7 @@ A message prepared for the reader.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `html` | `string` | Sanitized HTML for the sandboxed reader frame, or empty for a text-only message. Parts and loaded remote images are mailpart://localhost/ URLs. |
-| `text` | `string` | The readable text, as message.body returns it. |
+| `text` | `string` | The readable text. It can differ from message.body's when html leaves out the text after an inline file. |
 | `remote` | `int` | Remote resources left out: not requested, or requested and failed. |
 | `trackers` | `int` | Tracking images removed; they are never loaded. |
 | `attachmentSizes` | `map[string]int` (optional) | Decoded attachment sizes in bytes by part path. A part left out of the display copy or not readable has no entry. |

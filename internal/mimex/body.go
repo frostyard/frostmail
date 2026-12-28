@@ -102,6 +102,7 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 	case "text/plain":
 		if b.hasPlain {
 			if !inlineFile { // a named one is in the file list
+				b.later.plain = true
 				b.later.add(part, false)
 			}
 			return nil
@@ -111,9 +112,11 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 			return err
 		}
 		b.plain, b.hasPlain = text, true
+		b.later.plain = !inlineFile || readable(b.html, true) == ""
 	case "text/html":
 		if b.hasHTML {
 			if !inlineFile { // a named one is in the file list
+				b.later.html = true
 				b.later.add(part, true)
 			}
 			return nil
@@ -123,6 +126,7 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 			return err
 		}
 		b.html, b.hasHTML = text, true
+		b.later.html = !inlineFile || readable(b.plain, false) == ""
 	}
 	return nil
 }

@@ -14,8 +14,10 @@ const maxJoined = 1 << 20
 // file, such as a PDF or a photo in the middle of a letter. When a
 // multipart/mixed message has such text, no multipart in it, and body text of
 // one kind (all plain or all HTML) of at most maxJoined bytes, text is that
-// of every body part in order, with a blank line between 2, and docs holds
-// every HTML part. Any other message gives what Body gives.
+// of every body part in order, with a blank line between 2, docs holds every
+// HTML part, and hasHTML says which kind it is. A text or HTML file marked
+// inline is not body text when some text comes before it. Any other message
+// gives what Body gives.
 //
 // Each of docs is a document of its own: sanitize them one by one, so that
 // what one leaves open cannot swallow the next.
@@ -31,16 +33,17 @@ func JoinedBody(raw []byte) (text string, docs []string, hasHTML bool, err error
 		}
 		return b.text(), docs, b.hasHTML, nil
 	}
-	if b.hasHTML {
+	isHTML := b.later.html
+	if isHTML {
 		docs = joined
 	}
 	var texts []string
 	for _, s := range joined {
-		if s = readable(s, b.hasHTML); s != "" {
+		if s = readable(s, isHTML); s != "" {
 			texts = append(texts, s)
 		}
 	}
-	return strings.Join(texts, "\n\n"), docs, b.hasHTML, nil
+	return strings.Join(texts, "\n\n"), docs, isHTML, nil
 }
 
 // laterParts collects the body text Body leaves out: the text parts after the
@@ -48,6 +51,8 @@ func JoinedBody(raw []byte) (text string, docs []string, hasHTML bool, err error
 type laterParts struct {
 	mixed     bool     // the message is a multipart/mixed
 	nested    bool     // a multipart is in it
+	plain     bool     // a plain part is body text, not a file after some text
+	html      bool     // an HTML part is body text, not a file after some text
 	file      bool     // an inline file was seen
 	afterFile bool     // one of texts comes after an inline file
 	texts     []string // the parts that have text, as valid UTF-8
@@ -83,10 +88,10 @@ func (l *laterParts) add(part *message.Entity, isHTML bool) {
 // not one JoinedBody joins.
 func (b *bodyParts) joined() []string {
 	first, l := b.plain, b.later
-	if b.hasHTML {
+	if l.html {
 		first = b.html
 	}
-	if !l.mixed || l.nested || !l.afterFile || b.hasPlain && b.hasHTML || len(first)+l.size > maxJoined {
+	if !l.mixed || l.nested || !l.afterFile || l.plain && l.html || len(first)+l.size > maxJoined {
 		return nil
 	}
 	if strings.TrimSpace(first) == "" {
@@ -103,11 +108,11 @@ func readable(content string, isHTML bool) string {
 	return tidyLines(content)
 }
 
-// isInlineFile reports whether a leaf part is a file marked inline: it has a
-// name, or is neither text nor a message.
+// isInlineFile reports whether a part is a file marked inline: it has a name,
+// or is neither text nor a message. A multipart is a container, not a file.
 func isInlineFile(mediaType string, params map[string]string, header *message.Header) bool {
 	disp, dispParams, _ := header.ContentDisposition()
-	if disp != "inline" {
+	if disp != "inline" || strings.HasPrefix(mediaType, "multipart/") {
 		return false
 	}
 	return dispParams["filename"] != "" || params["name"] != "" ||

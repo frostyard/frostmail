@@ -103,6 +103,7 @@ func TestTextAfterAnInlineFile(t *testing.T) {
 	const (
 		htmlBefore = "Content-Type: text/html\r\n\r\n<p>Before.</p>"
 		htmlAfter  = "Content-Type: text/html\r\n\r\n<p>After.</p>"
+		inlinePage = "Content-Type: text/html\r\nContent-Disposition: inline; filename=page.html\r\n\r\n<p>Page.</p>"
 		open       = `<div style="display:flow-root;clip-path:inset(0 -9999px -9999px)">`
 		page       = open + "<p>Before.</p></div>" + open + "<p>After.</p></div>"
 	)
@@ -115,6 +116,8 @@ func TestTextAfterAnInlineFile(t *testing.T) {
 	}{
 		{"Plain", []string{textBefore, inlinePDF, textAfter}, "Before.\n\nAfter.", "", "<p>Before.<br><br>After.</p>"},
 		{"HTML", []string{htmlBefore, inlinePhoto, htmlAfter}, "Before.\n\nAfter.", page, page},
+		{"Page", []string{textBefore, inlinePage, textAfter}, "Before.\n\nAfter.", "", "<p>Before.<br><br>After.</p>"},
+		{"Notes", []string{htmlBefore, inlineNotes, htmlAfter}, "Before.\n\nAfter.", page, page},
 		{"Invalid", []string{textBefore, inlinePDF, textAfter + "\xff"}, "Before.\n\nAfter.\uFFFD", "", "<p>Before.<br><br>After.\uFFFD</p>"},
 	} {
 		raw := inlineMessage(tc.subject, tc.parts...)

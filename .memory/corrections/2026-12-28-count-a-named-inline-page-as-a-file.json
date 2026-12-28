@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail message bodies",
+  "correction": "When a change joins the text around an inline file, test a file that is itself text or HTML, a container marked inline, and the number of remote requests when the reader falls back to the first part.",
+  "evidence": "The second review of the text after an inline file found a named HTML file shown in place of the postscript, 2 texts joined with no file between them, and 64 image requests for one message where 32 are allowed.",
+  "promoted_to": "internal/render/joined_test.go"
+}

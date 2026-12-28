@@ -37,16 +37,21 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   `multipart/mixed` message with no other multipart in it, whose body text is
   all plain or all HTML and at most 1 MiB. An inline file is a part marked
   `inline` that has a file name, or is neither text nor a message. The text
-  parts are then shown in order, except a named one after the first, which
-  is only in the file list. Any other message shows its first text, as above.
+  parts are then shown in order. A plain-text or HTML file marked `inline`
+  that comes after some text is not body text here: it is only in the file
+  list. One before all text is body text, so an HTML file followed by plain
+  text is 2 kinds. Any other message shows its first text, as above.
   - Each HTML part is sanitized on its own and put in a `<div>` that keeps
     its floats and margins inside and paints nothing above its top. `<style>`
     elements are left out of all of them, the first too, because their rules
     would apply to every part.
-  - An image in a later part is embedded only while the page has at most 6 MiB
-    of image data. When the page and its text are over 14 MiB as JSON, or no
-    later part has text left after the sanitizer, the first part is shown
-    alone, with its `<style>` elements.
+  - The later parts have a smaller budget for embedded images
+    (`maxLaterImages` in `internal/render/joined.go`).
+  - When the sanitizer leaves nothing of the first part, the reader shows the
+    text of all the parts. Otherwise, when no later part has text left after
+    the sanitizer, or the page and its text are over 14 MiB as JSON, the first
+    part is shown alone, with its `<style>` elements. Both tries together ask
+    for each remote image at most once, and for at most 32 images.
 - **Attachments** (`mimex.IsAttachment`, and the same rule in the reader's
   `AttachmentStrip`): a part marked `attachment`, or a part with a file name
   that is not an image marked `inline`. This decides the reader's list (where an

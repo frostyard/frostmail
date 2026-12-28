@@ -15,6 +15,7 @@ import (
 const (
 	// maxLaterImages bounds the image bytes embedded in a page when an HTML
 	// part after the first adds one: an image past it keeps its mailpart URL.
+	// A remote image that the first part shows too is not added by a later one.
 	maxLaterImages = 6 << 20
 	// maxJoinedReply bounds a page of several HTML parts and its text, as
 	// JSON. The rest of a message to the app holds what surrounds them,

@@ -3,8 +3,12 @@ package render
 import (
 	"encoding/base64"
 	"encoding/json/v2"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/frostyard/frostmail/api"
@@ -103,6 +107,75 @@ func TestRenderPartsFitAReply(t *testing.T) {
 		embedded, linked := strings.Count(got.HTML, `src="data:`), strings.Count(got.HTML, `src="`+PartURL)
 		if embedded != tc.embedded || linked != tc.linked || strings.Count(got.HTML, "<p>Text ") != tc.texts || strings.Count(got.Text, "Text ") != tc.texts {
 			t.Errorf("%s: %d images embedded, %d linked, text %q", tc.name, embedded, linked, got.Text)
+		}
+	}
+}
+
+// Showing the first part alone after all asks for no remote image twice, and
+// the 2 tries together for no more than one message may.
+func TestRenderPartsFetchImagesOnce(t *testing.T) {
+	big := append(pngBytes(t), make([]byte, 4<<20)...)
+	for _, tc := range []struct {
+		name          string
+		cid           int // the bytes of the first part's own photo
+		sheet         int // the images only its style sheet names
+		requests, big int
+	}{
+		{"too big before the fetch", 11 << 20, 0, MaxImagesPerMail, 0},
+		{"too big after the fetch", 0, 0, MaxImagesPerMail, 3},
+		{"too big after the fetch, with a style sheet", 0, 5, MaxImagesPerMail, 3},
+	} {
+		var mu sync.Mutex
+		asked := map[string]int{}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			mu.Lock()
+			asked[req.URL.Path]++
+			mu.Unlock()
+			if !strings.HasPrefix(req.URL.Path, "/big") {
+				http.NotFound(w, req)
+				return
+			}
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(big)
+		}))
+		defer srv.Close()
+		var first, later strings.Builder
+		for i := range tc.sheet {
+			fmt.Fprintf(&first, "<style>p{background:url(%s/sheet%d)}</style>", srv.URL, i)
+		}
+		first.WriteString(`<p>Before</p><img src="cid:photo">`)
+		for i := range tc.big {
+			fmt.Fprintf(&first, `<img src="%s/big%d">`, srv.URL, i)
+		}
+		later.WriteString("<p>After</p>")
+		for i := range MaxImagesPerMail {
+			fmt.Fprintf(&first, `<img src="%s/first%d">`, srv.URL, i)
+			fmt.Fprintf(&later, `<img src="%s/later%d">`, srv.URL, i)
+		}
+		raw := "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n" + strings.Join([]string{
+			htmlPart(first.String()),
+			"Content-Type: image/jpeg\r\nContent-ID: <photo>\r\nContent-Disposition: inline; filename=photo.jpg\r\n" +
+				"Content-Transfer-Encoding: base64\r\n\r\n" + base64.StdEncoding.EncodeToString(make([]byte, tc.cid)),
+			htmlPart(later.String()),
+		}, "\r\n--b\r\n") + "\r\n--b--\r\n"
+		cache := &PartsCache{Root: t.TempDir()}
+		r := &Renderer{Parts: cache, Fetcher: NewFetcher(cache, loopback)}
+		got, err := r.Render(t.Context(), 1, []byte(raw), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Text != "Before" || strings.Count(got.HTML, "data:image/png") != tc.big {
+			t.Errorf("%s: text %q, %d remote images embedded", tc.name, got.Text, strings.Count(got.HTML, "data:image/png"))
+		}
+		requests := 0
+		for path, n := range asked {
+			requests += n
+			if n > 1 || strings.HasPrefix(path, "/later") {
+				t.Errorf("%s: %d requests for %s", tc.name, n, path)
+			}
+		}
+		if requests != tc.requests {
+			t.Errorf("%s: %d requests, want %d", tc.name, requests, tc.requests)
 		}
 	}
 }
