@@ -13,7 +13,8 @@ import { RPCError } from "../rpc/transport";
 import { SettingsWindow } from "./SettingsWindow";
 
 const NO_CLIENT = "Set up your Google client under Sign-In first.";
-const KEYRING = "no account was added: the secret store cannot keep a secret: the prompt was dismissed";
+const KEYRING =
+  "no account was added. The desktop keyring prompt was dismissed. Unlock or set up your keyring. Try adding the account again.";
 
 async function setup() {
   const mock = new MockTransport(mockData({ inbox: 1, now: new Date("2026-10-07T12:00:00Z") }));

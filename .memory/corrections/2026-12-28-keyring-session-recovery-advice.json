@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail recovery advice for an unavailable desktop keyring",
+  "correction": "Since maild reopens its session after the keyring restarts, advise unlocking or setting up the keyring and trying again, also for NoSession; do not tell users to log out and back in for that.",
+  "evidence": "Review restarted the fake Secret Service and the then maild reused the old session; frostyard/frostmail#610 later made maild open a new one, checked live with GNOME Keyring.",
+  "promoted_to": "internal/engine/signin_keyring_test.go"
+}

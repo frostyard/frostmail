@@ -44,17 +44,6 @@ var ErrDismissed = errors.New("secrets: the Secret Service's prompt was dismisse
 // cause and ends with the hint of the store's Options.
 var ErrNoKeyring = errors.New("secrets: no keyring can keep the secret")
 
-// errNoKeyring wraps ErrNoKeyring with its cause and the hint.
-func errNoKeyring(cause, hint string) error {
-	if cause != "" {
-		cause += ": "
-	}
-	if hint == "" {
-		return fmt.Errorf("%s%w", cause, ErrNoKeyring)
-	}
-	return fmt.Errorf("%s%w: %s", cause, ErrNoKeyring, hint)
-}
-
 // staleObjects are the D-Bus errors that say an object path is not there,
 // which a session with no login keyring gives for the collection its
 // default alias names.

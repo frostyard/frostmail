@@ -205,6 +205,9 @@ func (a accounts) Create(ctx context.Context, p *api.AccountCreateParams) (*api.
 	if a.Secrets != nil {
 		if err := secrets.Probe(ctx, a.Secrets); err != nil {
 			a.Log.Warn("account.create: the secret store cannot keep a secret", "err", err)
+			if advice := secrets.KeyringAdvice(err); advice != "" {
+				return nil, api.Unavailable("no account was added. %s Try adding the account again.", advice)
+			}
 			return nil, api.Unavailable("no account was added: the secret store cannot keep a secret: %v", err)
 		}
 	}
@@ -303,7 +306,7 @@ func (a accounts) SetPassword(ctx context.Context, p *api.AccountSetPasswordPara
 		password = strings.ReplaceAll(password, " ", "")
 	}
 	if err := a.Secrets.Set(ctx, secrets.AccountPassword(p.ID), password); err != nil {
-		return err
+		return a.signInSaveError(err, "Could not save your password.", "Try again.")
 	}
 	if err := a.DB.Tx(ctx, func(tx *store.Tx) error { return tx.SetNeedsReauth(ctx, p.ID, false) }); err != nil {
 		return err

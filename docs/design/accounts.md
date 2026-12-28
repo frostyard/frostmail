@@ -113,6 +113,10 @@ caps responses at 64 KB, and never sends the password anywhere.
     file. Startup store selection is unchanged.
   - A prompt wait ends with `ErrUnavailable` when its owner loses the
     service name (`NameOwnerChanged`) or the bus connection closes.
+    For an unavailable service or a rejected session (`NoSession`),
+    Settings says to make sure the keyring is running and unlocked
+    before retrying. It does not require logging out for a keyring
+    restart.
 - **The namespace** is the `application` attribute, and a `store` attribute
   when there is one. Every search, write and delete uses all of them, so
   that two namespaces never see each other's items
@@ -161,15 +165,21 @@ caps responses at 64 KB, and never sends the password anywhere.
   `secrets.json` that is there stays as it is (a Warn line says so) until a
   Secret Service answers on a later start, and then it moves in. `mailctl
   export` reads that file, and only for that: `OpenReader` with no Secret
-  Service reads it read-only.
+  Service reads it read-only. If maild started without a keyring, setting
+  one up does not change the chosen store. For `ErrNoKeyring`, Settings
+  advises setting up the keyring and logging out and back in so maild can
+  select a store at startup. It retains the explicit plain-file option
+  when the store supplies it.
 - **The probe.** `account.create` first calls `secrets.Probe`: it writes a
   random value that is not a secret under a key of its own (`probe/` and
   16 random bytes in hex, so that probes that run at once never meet),
   reads it back, compares it and deletes it, before it inserts the account. A store that
-  cannot keep it (no keyring, a dismissed prompt, a service that left) fails
-  `account.create` with `unavailable`, names the cause and the hint, and adds
-  no account. The probe may show the service's prompt (to unlock, or to make
-  the default keyring). It runs in every maild, not only in the Flatpak.
+  cannot keep it fails `account.create` with `unavailable` and adds no
+  account. For known keyring failures, the RPC message gives recovery
+  steps instead of the probe's details. A missing keyring still includes
+  the plain-file option when the store supplies one. The probe may show
+  the service's prompt (to unlock, or to make the default keyring). It
+  runs in every maild, not only in the Flatpak.
 - Keys: `account/<id>/password`, `account/<id>/refresh-token`,
   `oauth/<provider>/client-secret`. Deleting an account deletes its keys.
 - **The sealed store** remains available when `FROSTMAIL_SECRETS=sealed`

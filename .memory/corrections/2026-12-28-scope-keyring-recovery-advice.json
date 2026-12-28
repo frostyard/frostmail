@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail keyring error messages in Settings",
+  "correction": "For a missing desktop keyring, advise logging out and back in rather than restarting the app. Name the specific RPCs that offer keyring recovery advice; the normal OAuth browser callback does not report its save error in Settings.",
+  "evidence": "The Flatpak launcher reuses a live maild of the same build, and the no-keyring store is selected once at startup. Review also found that the browser callback reports a failed token write on the browser page and account.authorize can return a raw keyring error.",
+  "promoted_to": "internal/engine/accounts_probe_test.go"
+}

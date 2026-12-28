@@ -183,7 +183,7 @@ methods:
     params:
       - {name: id, type: int}
       - {name: password, type: string}
-    errors: [notFound, invalidParams]
+    errors: [notFound, invalidParams, unavailable]
   - name: discover
     doc: Find server settings for an address (provider profiles, autoconfig, the ISPDB, SRV records).
     params:
