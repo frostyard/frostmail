@@ -186,6 +186,28 @@ describe("dismissing a Follow Up row", () => {
     expect(document.activeElement).toBe(tree);
   });
 
+  it("is walked by the arrow keys when it was collapsed: to the heading, open, down and back", async () => {
+    setup([sent(9001, 9001, "Thanks", ANN, 4), sent(9002, 9002, "Signed contract", BOB, 5)]);
+    await screen.findByRole("button", { name: "Dismiss “Thanks”" });
+    const user = userEvent.setup();
+    const tree = screen.getByRole("tree", { name: "Mailboxes" });
+    const heading = within(region() as HTMLElement).getByRole("button", { name: "Follow Up" });
+    fireEvent.click(heading);
+    act(() => tree.focus());
+    await user.keyboard("{End}{ArrowDown}");
+    expect(document.activeElement).toBe(heading);
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(heading);
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(tree);
+    await user.keyboard("{ArrowDown}{Enter}{ArrowDown}");
+    expect(document.activeElement?.textContent).toContain("Thanks");
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement?.textContent).toContain("Signed contract");
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(document.activeElement).toBe(tree);
+  });
+
   it("keeps a row away while its dismissal is pending, so that two Ctrl+Z restore two rows", async () => {
     const { mock, calls } = setup([
       sent(9001, 9001, "Thanks", ANN, 4),

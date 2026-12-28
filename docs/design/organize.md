@@ -350,7 +350,9 @@ both stay on this computer.
 `thread.awaitingOthers` picks the conversations whose newest message is the
 user's and has no answer. The user can dismiss one: `message.dismissFollowUp
 {ids, dismissed}` stores the message in `dismissed_follow_ups` (migration
-0032) or takes it out again, and emits `message.followUpChanged`.
+0032) or takes it out again, and emits `message.followUpChanged`. A
+message that is already as asked is left alone: a call that changes nothing
+stores nothing and emits nothing.
 
 - The dismissal is of the message, not of its conversation: the
   conversation stays out while that message is its newest. When the user
@@ -358,7 +360,8 @@ user's and has no answer. The user can dismiss one: `message.dismissFollowUp
 - It is kept by account and Message-ID, so it holds when the message gets a
   new row, for example after another client moved it. A message without a
   Message-ID is kept by its row ID.
-- The row ID that was dismissed is kept with it. The app's Undo names the
+- The row ID that was dismissed is kept with it, and dismissing the message
+  again by its new row ID adds none. The app's Undo names the
   message by that ID, so it works after the message got a new row too.
 - `thread.awaitingOthers` gives the newest message's Message-ID, so that the
   app knows the message in a new row while its dismissal is pending. A

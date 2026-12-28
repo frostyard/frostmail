@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Follow Up dismissals",
+  "correction": "message.dismissFollowUp answered [] when nothing changed, but maild still stored a second record for a new row ID and logged message.followUpChanged. It now stores, deletes and emits only for the messages it changes.",
+  "evidence": "Review of 635631fc (internal/store/followup.go:51 and :59, docs/specs/rpc-api.md:1872); TestDismissedFollowUps fails without the fix",
+  "promoted_to": "internal/store/followup_test.go"
+}

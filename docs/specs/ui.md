@@ -255,19 +255,15 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   dismissed already, by another client while this list still had it, the
   notice says "Already dismissed from Follow Up.", without Undo, and
   nothing is remembered for Ctrl+Z. A focused row that goes
-  gives the focus to the next row, or to the one before it. The keyboard
-  comes in by the Down key on the last mailbox: Up and Down go from row to row, Right to
-  a row's Dismiss button and Left back, Enter and Space press the button,
-  and Up on the first row goes back to the mailboxes. This is a
-  section of the sidebar's source list, after the accounts, with the
-  mailboxes' rows, hover, selection, keys and collapse
-  (frostyard/frostmail#271): a row is the subject after an `alarm` icon
-  (the `star` for a VIP recipient) with its wait as a tag ("4 days"), and
-  its spoken name adds "VIP", the recipients and "waiting 4 days"; "Showing
-  N of TOTAL" is a dim row. A click, or Enter, opens the message; the
-  sidebar's choice stays on the row until the source shown changes. The
-  source list's header has no tooltip, so the desktop app's lacks the
-  rule's.
+  gives the focus to the next row, or to the one before it. When it was the
+  only row, the section goes too and the focus with it: the arrow keys do
+  nothing until Tab goes to the next pane. The Down key
+  on the last mailbox goes to the first row, or to the header when the
+  section is collapsed. Enter on the header opens it, and Down then goes to
+  the first row. Up and Down go from row to row, Right to a row's Dismiss
+  button and Left back, and Enter and Space press the button. Up on the
+  header or the first row goes back to the mailboxes: the arrow keys do not
+  go from the rows to the header.
 - **Mailboxes** (M5, [organize.md](../design/organize.md#mailboxes)): an
   account's section header shows, on hover and while focused, a 14px `plus`
   named "New Mailbox" (not on a read-only account), which opens the

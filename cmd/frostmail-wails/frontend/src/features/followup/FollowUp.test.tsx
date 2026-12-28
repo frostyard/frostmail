@@ -179,6 +179,24 @@ describe("FollowUpSection", () => {
     expect(onLeave).toHaveBeenCalledTimes(1);
   });
 
+  it("goes from the heading to the first row, once the section is open", () => {
+    const { onLeave } = show(
+      [1, 2].map((id) => awaitingThread({ threadId: id, message: summary(id, `Thread ${id}`) })),
+    );
+    const press = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
+    const header = screen.getByRole("button", { name: "Follow Up" });
+    header.focus();
+    fireEvent.click(header);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(header);
+    press("ArrowUp");
+    expect(onLeave).toHaveBeenCalledTimes(1);
+    header.focus();
+    fireEvent.click(header);
+    press("ArrowDown");
+    expect(document.activeElement).toBe(row("Thread 1"));
+  });
+
   it("hands the focus to a neighbor when the focused row goes, and only then", () => {
     const [a, b, c] = [1, 2, 3].map((id) => awaitingThread({ threadId: id, message: summary(id, `Thread ${id}`) }));
     if (!a || !b || !c) throw new Error("no threads");

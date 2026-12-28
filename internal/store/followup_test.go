@@ -64,6 +64,17 @@ func TestDismissedFollowUps(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
+	// stored is the row IDs the stored dismissals were made with.
+	stored := func(d *DB) (ids []int64) {
+		t.Helper()
+		if err := d.Tx(ctx, func(tx *Tx) (err error) {
+			ids, err = queryIDs(ctx, tx, "stored", `SELECT message_id FROM dismissed_follow_ups ORDER BY message_id`)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return ids
+	}
 	want := func(d *DB, when string, ids ...int64) {
 		t.Helper()
 		if got := dismissed(d); !slices.Equal(got, ids) {
@@ -112,8 +123,8 @@ func TestDismissedFollowUps(t *testing.T) {
 		wantChanged("a dismissal", ids...)
 	}
 	want(d, "after a dismissal", first, bare)
-	if len(events) != 2 || slices.ContainsFunc(events, func(e api.EventEnvelope) bool { return e.Event != "message.followUpChanged" }) {
-		t.Errorf("events = %+v, want message.followUpChanged alone for each call", events)
+	if len(events) != 1 || slices.ContainsFunc(events, func(e api.EventEnvelope) bool { return e.Event != "message.followUpChanged" }) {
+		t.Errorf("events = %+v, want one message.followUpChanged, of the call that changed something", events)
 	}
 	if err := set(d, true, second, 999); !errors.Is(err, ErrNotFound) {
 		t.Errorf("dismissing a message that does not exist = %v, want ErrNotFound", err)
@@ -138,10 +149,34 @@ func TestDismissedFollowUps(t *testing.T) {
 		t.Fatal("the moved message kept its row; the test shows nothing")
 	}
 	want(d, "after a move by another client", bare, moved)
+	events = nil
+	d.OnCommit = func(evs []api.EventEnvelope) { events = append(events, evs...) }
+	kept := stored(d)
 	if err := set(d, true, moved, bare); err != nil {
 		t.Fatal(err)
 	}
 	wantChanged("dismissing it again by its new row")
+	if got := stored(d); !slices.Equal(got, kept) || !slices.Equal(got, []int64{first, bare}) {
+		t.Errorf("the rows stored = %v, want %v as before", got, kept)
+	}
+	if err := set(d, false, second, bare2); err != nil {
+		t.Fatal(err)
+	}
+	wantChanged("taking back what is not dismissed")
+	if len(events) != 0 {
+		t.Errorf("events = %+v, want none: nothing changed", events)
+	}
+	// One that is dismissed and one that is not: only the second is stored.
+	if err := set(d, true, moved, second); err != nil {
+		t.Fatal(err)
+	}
+	wantChanged("dismissing one more", second)
+	if got := stored(d); !slices.Equal(got, []int64{first, second, bare}) {
+		t.Errorf("the rows stored = %v, want %v", got, []int64{first, second, bare})
+	}
+	if err := set(d, false, second); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := set(d, false, moved, bare, bare2); err != nil {
 		t.Fatal(err)

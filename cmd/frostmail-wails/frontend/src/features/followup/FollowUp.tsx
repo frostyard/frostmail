@@ -37,20 +37,23 @@ export interface FollowUpSectionProps {
   onOpen: (thread: AwaitingThread) => void;
   onDismiss: (thread: AwaitingThread) => void;
   onContextMenu: (thread: AwaitingThread, x: number, y: number) => void;
-  /** ArrowUp was pressed at the top of the section. */
+  /** ArrowUp was pressed on the heading or the first row. */
   onLeave: () => void;
 }
 
-/** moveFocus is the section's keyboard: Up and Down go from row to row,
- *  Right to a row's Dismiss and Left back. Tab goes to the next pane, as
+/** moveFocus is the section's keyboard: Down on the heading goes to the first
+ *  row, Up and Down go from row to row, Up on the heading or the first row
+ *  leaves, Right to a row's Dismiss and Left back. Tab goes to the next pane, as
  *  everywhere in the window. */
 function moveFocus(event: KeyboardEvent<HTMLElement>, onLeave: () => void) {
   if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
   const row = (event.target as Element).closest("li");
   const [open, dismiss] = row?.querySelectorAll("button") ?? [];
   let to: Element | null | undefined;
-  if (event.key === "ArrowDown") to = row?.nextElementSibling?.querySelector("button");
-  else if (event.key === "ArrowUp") to = row?.previousElementSibling?.querySelector("button");
+  if (event.key === "ArrowDown") {
+    const next = row ? row.nextElementSibling : event.currentTarget.querySelector("li");
+    to = next?.querySelector("button");
+  } else if (event.key === "ArrowUp") to = row?.previousElementSibling?.querySelector("button");
   else if (event.key === "ArrowRight") to = dismiss;
   else if (event.key === "ArrowLeft") to = open;
   else return;
