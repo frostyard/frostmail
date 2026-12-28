@@ -13,7 +13,7 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
  Client (api)                     Client (api)
      │                                 │
  internal/desktop/conn ────────┐       │
- reader pages (desktop/mail)   │       │
+ reader frame (MessageFrame)   │       │
      ▲ files                   ▼       ▼
      │               $XDG_RUNTIME_DIR/frostmail/maild.sock
      │                 JSON-RPC 2.0, one message per line
@@ -60,8 +60,9 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
   `api.Client` carry the calls, and the reader shows decoded parts from
   maild's cache, so large data never travels as JSON
   ([ADR-0005](../adr/0005-html-mail-rendering.md)). The UI lists messages
-  only through views and renders mail that maild has sanitized
-  ([desktop design](desktop.md#live-mail-views), [design/rendering.md](rendering.md)).
+  only through views and shows sanitized mail in a frame sandboxed without
+  scripts (`MessageFrame.tsx`) under the app's CSP (`assets.go`)
+  ([desktop design](desktop.md#the-wails-client), [design/rendering.md](rendering.md)).
 
 ## Key patterns
 

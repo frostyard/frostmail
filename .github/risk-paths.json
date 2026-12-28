@@ -53,9 +53,9 @@
       "why": "publication: the user unit that make install puts in place"
     },
     {
-      "glob": "internal/desktop/{mail/page.go,mail/reader.go,opener/**}",
+      "glob": "internal/desktop/{mail/reader.go,opener/**}",
       "level": "L1",
-      "why": "secrets and credentials: the boundary between untrusted mail and the user's data: the page that shows mail and its CSP, and what a link or an attachment may open"
+      "why": "secrets and credentials: what a link or an attachment from untrusted mail may open"
     },
     {
       "glob": "internal/{config/appconfig.go,desktop/conn/socket.go}",

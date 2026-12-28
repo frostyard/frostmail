@@ -68,10 +68,9 @@ the desktop platform.
   `internal/smtpx`: the only package that imports go-smtp.
 - `internal/desktop/`: the desktop app's logic with no UI, which the Wails
   client uses: `conn` (local socket resolution and file saves),
-  `mail` (the models, the reader's page and its CSP, thumbnails),
+  `mail` (attachment opening and thumbnails),
   `settings` (local installation facts and the close-to-tray choice),
-  `announce` (the notifications' IDs, what a
-  click opens, and which due reminders a hidden page announces),
+  `announce` (notification IDs and reminder filtering),
   `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
   icon) and `launcher`, which shows the All Inboxes count on the launcher
   icon on Linux (Unity's LauncherEntry signal; no Flatpak permission).
@@ -230,10 +229,10 @@ the desktop platform.
   within protocol 1 are additive only. Quote doc strings inside inline YAML
   `{...}` mappings.
 - The app never fetches remote content. In the desktop app, message HTML is
-  shown only in a web view with JavaScript off, in a page under a CSP that
-  allows no script and no fetch (`internal/desktop/mail`, `page.go`;
-  [ADR-0005](docs/adr/0005-html-mail-rendering.md),
-  [ADR-0063](docs/adr/0063-make-the-nsgo-client-the-only-client.md)).
+  shown only in a frame sandboxed without scripts
+  (`cmd/frostmail-wails/frontend/src/features/reader/MessageFrame.tsx`).
+  It inherits the app's CSP, which blocks network loads
+  (`cmd/frostmail-wails/assets.go`; [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)).
   Its links open in the system browser, after `internal/desktop/opener`'s
   check, and never make a window. A web view of the Wails client has no
   route to the network: its proxy for every address is the shell's sink,

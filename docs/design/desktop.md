@@ -341,7 +341,7 @@ API: KDE Plasma's task manager, Ubuntu's dock, Dash to Dock and Plank.
 GNOME's own dash shows no count.
 
 - The count is the sidebar's All Inboxes count: the unread messages of
-  every inbox (`mail.InboxesUnread`).
+  every inbox.
 - `internal/desktop/launcher` sends it as the signal
   `com.canonical.Unity.LauncherEntry.Update` on the session bus (godbus):
   the app URI `application://org.frostyard.Frostmail.desktop` and the
@@ -383,9 +383,7 @@ While the app runs, it shows an icon in the panel's tray, on Wails' tray (`start
 
 - **The menu:** Open Frostmail, New Message, Get Mail and Quit Frostmail;
   a press of the icon opens the window. The tooltip is
-  "Frostmail · N unread", the All Inboxes count, the same
-  `mail.InboxesUnread` as the launcher count, and it follows the count as
-  the launcher count does.
+  "Frostmail · N unread", the same All Inboxes count as the launcher.
 - **The icon** is `packaging/icons/128x128.png` in color
   (`internal/desktop/icons/tray.png`, a copy that a test keeps equal).
   GNOME's top bar is dark in both modes, so it is never a template icon.
@@ -410,12 +408,12 @@ While the app runs, it shows an icon in the panel's tray, on Wails' tray (`start
 
 P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
 `settings.textSize` (`smaller`, `default`, `larger`, `largest`), and
-`mail.TextScale` turns it into 0.9, 1, 1.15 or 1.3.
+`textScale` in `frontend/src/lib/textSize.ts` turns it into 0.9, 1, 1.15 or 1.3.
 
 - **Where it applies:** the page reads maild's settings into its text
   scale (`useTextScale`, `lib/textSize.ts`), and the list's summary rows
   take it.
-- **The reader:** the page's style carries `mail.ZoomStyle(scale)`:
+- **The reader:** the frame's style carries `zoomStyle(scale)`:
   `@layer text-size{@media screen{:root{zoom:X!important}}}`, and nothing at
   Default, so the Default document is as it always was. The rule is
   `!important` in a layer of its own, which comes before any layer the
@@ -423,13 +421,8 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   declaration beats an unlayered one, so a message's own
   `:root{zoom:1 !important}` cannot undo it. Print keeps its size (the rule
   is for the screen). The page is built again when the scale changes.
-- **The reader's page height:** `mail.ScrollingDocument` puts
-  `@layer page-height{html,body{height:auto!important}}` in the page's
-  style, after the text size and before any layer of the message's, so no
-  important rule of the message undoes it: a message that sizes its root
-  to the viewport (`html,body{height:100%}`) shows all of its content. A box
-  below the root sized in `vh`, or positioned against the viewport, still
-  takes the viewport's height.
+- **The reader's page height:** `MessageFrame` measures the document's
+  scroll height after load and updates the frame when the root or body resizes.
 
 <a id="windows"></a>
 
@@ -594,8 +587,8 @@ The text size (the section above) is the page's here. `useTextScale`
 reads maild's `textSize` and sets `--text-scale` on the window's root;
 the list's rows and a plain-text message take it as a CSS zoom (the class
 `text-scale`), the list's virtual rows are measured at the same scale,
-and an HTML message's frame carries the rule `mail.ZoomStyle` writes
-(`frontend/src/lib/textSize.ts`, `zoomStyle`), in a layer of its own
+and an HTML message's frame carries the rule `zoomStyle` writes
+(`frontend/src/lib/textSize.ts`), in a layer of its own
 before the message's. Settings, General shows the Text size row in the
 desktop app only.
 

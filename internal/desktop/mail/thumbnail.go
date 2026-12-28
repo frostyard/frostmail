@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	// The formats of previewTypes: Thumbnail decodes each of them.
+	// Formats the reader asks Thumbnail to decode.
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
