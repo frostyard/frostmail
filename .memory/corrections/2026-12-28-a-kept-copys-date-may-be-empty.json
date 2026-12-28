@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Do not write that a kept copy of an event or a task always has a date: a delete's has none.",
+  "evidence": "Review read an empty date from kept.list for a refused CalDAV event delete. The field's description now says it may be empty.",
+  "promoted_to": "schema/rpc/kept.yaml"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Test a migration that adds a column with a default on a row from the schema before it, and compare what the store reads.",
+  "evidence": "Review changed the default of kept_copies.change to edit and every test passed. TestMigration31KeepsCopies now fails then.",
+  "promoted_to": "internal/store/migrate_ops_test.go"
+}

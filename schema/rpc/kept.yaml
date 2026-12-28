@@ -30,7 +30,7 @@ types:
       - {name: waiting, type: bool, doc: "The change still waits to be written; false once it failed."}
       - {name: hasFile, type: bool, doc: "Whether save can write the item to a file: not for a delete or a waiting change."}
       - {name: title, type: string, doc: "The event's or task's title or the contact's name; may be empty."}
-      - {name: date, type: string, doc: "An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; else empty."}
+      - {name: date, type: string, doc: "An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; may be empty."}
       - {name: reason, type: string}
       - {name: keptAt, type: time}
 methods:

@@ -2736,7 +2736,7 @@ type KeptCopy struct {
 	// The event's or task's title or the contact's name; may be empty.
 	Title string `json:"title"`
 	// An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due
-	// date; else empty.
+	// date; may be empty.
 	Date   string    `json:"date"`
 	Reason string    `json:"reason"`
 	KeptAt time.Time `json:"keptAt"`

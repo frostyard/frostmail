@@ -1536,7 +1536,7 @@ export interface KeptCopy {
   title: string;
   /**
    * An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due
-   * date; else empty.
+   * date; may be empty.
    */
   date: string;
   reason: string;

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Do not write that every failed event or contact change also shows the short refusal message: a failure can leave its notice without a calendar.refused event.",
+  "evidence": "Review got a 403 from CalDAV discovery during a move: two notices and no calendar.refused. The sentence in the PR body is deleted.",
+  "promoted_to": ""
+}

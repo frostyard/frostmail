@@ -1449,7 +1449,7 @@ One kept copy, without its source.
 | `waiting` | `bool` | The change still waits to be written; false once it failed. |
 | `hasFile` | `bool` | Whether save can write the item to a file: not for a delete or a waiting change. |
 | `title` | `string` | The event's or task's title or the contact's name; may be empty. |
-| `date` | `string` | An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; else empty. |
+| `date` | `string` | An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; may be empty. |
 | `reason` | `string` |  |
 | `keptAt` | `time` |  |
 

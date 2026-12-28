@@ -3,7 +3,11 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"reflect"
 	"testing"
+	"time"
+
+	"github.com/frostyard/frostmail/api"
 )
 
 // schemaAt returns a new database at schema version n, opened without
@@ -127,5 +131,39 @@ func TestMigration16ListsGmailCalendarsAgain(t *testing.T) {
 	var objects int
 	if err := d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM objects`).Scan(&objects); err != nil || objects != 1 {
 		t.Errorf("objects after the migration = %d, %v", objects, err)
+	}
+}
+
+// TestMigration31KeepsCopies: a copy from before is a shown notice of a new
+// item that failed, with its contents.
+func TestMigration31KeepsCopies(t *testing.T) {
+	ctx := t.Context()
+	path, raw := schemaAt(t, 30)
+	for _, q := range []string{
+		`INSERT INTO accounts (id, kind, email, display_name, auth, imap_host, imap_port, imap_tls, imap_username,
+			smtp_host, smtp_port, smtp_tls, smtp_username, created_at)
+			VALUES (1, 'imap', 'a@x.test', '', 'password', 'h', 993, 'tls', 'u', 'h', 465, 'tls', 'u', 'x')`,
+		`INSERT INTO kept_copies (id, account_id, collection, kind, title, date, reason, source, kept_at)
+			VALUES (4, 1, 'Home', 'event', 'Lunch', '2026-10-30', 'refused', x'4142', '2026-10-01T00:00:00.000Z')`,
+	} {
+		if _, err := raw.ExecContext(ctx, q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	_ = raw.Close()
+
+	d, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	list, err := d.KeptCopies(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("copies after the migration = %+v, %v", list, err)
+	}
+	want := KeptCopy{ID: 4, AccountID: 1, Collection: "Home", Kind: api.KeptKindEvent, Change: api.KeptChangeCreate,
+		Title: "Lunch", Date: "2026-10-30", Reason: "refused", Source: []byte("AB"), KeptAt: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)}
+	if !reflect.DeepEqual(list[0], want) {
+		t.Errorf("copy after the migration = %+v, want %+v", list[0], want)
 	}
 }
