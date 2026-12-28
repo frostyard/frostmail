@@ -1,7 +1,7 @@
 // Adding an account shows maild's own words for the failure. Only the
 // sign-in step means a missing OAuth client: it returns unavailable when no
 // Google client is set up (docs/specs/settings-ui.md, Accounts pane).
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -57,7 +57,35 @@ async function submit(user: ReturnType<typeof userEvent.setup>) {
   await user.click(button);
 }
 
-describe("adding an account maild refuses", () => {
+describe("adding an account that may need a keyring", () => {
+  it("shows what to do while create waits without treating the wait as a failure", async () => {
+    const user = userEvent.setup();
+    const { mock } = await setup();
+    let finish = () => {};
+    const wait = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const call = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation(async (asked: string, params: unknown) => {
+      if (asked === "account.create") await wait;
+      return call(asked, params);
+    });
+
+    try {
+      await startAdding(user, "new@x.test");
+      await submit(user);
+      const status = screen.getByRole("status").textContent;
+      expect(status).toContain("If no prompt appears, log out, log in again, and add the account again.");
+      expect(status).toContain("If a keyring prompt appears, follow it.");
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByRole("button", { name: /new@x\.test/ })).toBeNull();
+    } finally {
+      await act(async () => finish());
+    }
+    expect(await screen.findByRole("button", { name: /new@x\.test/ })).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
   it("shows the secret store's message when no account can be added", async () => {
     const user = userEvent.setup();
     const { mock } = await setup();

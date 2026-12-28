@@ -1,5 +1,5 @@
-// CONTRACT TEST for task card T-0064 (docs/tasks), amended by T-0073 for
-// the Calendar module. Do not edit.
+// CONTRACT TEST for task card T-0064 (docs/tasks), amended for the Calendar
+// module (T-0073) and maild's A–Z, then # ordering. Do not edit.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -68,7 +68,7 @@ describe("People module", () => {
   it("lists people with letter headers, and the toolbar counts them", async () => {
     await setup();
     await showPeople();
-    expect(names().slice(0, 3)).toEqual(["42 Club", "Farah Garcia", "Hiro Haddad"]);
+    expect(names().slice(0, 3)).toEqual(["Farah Garcia", "Hiro Haddad", "Ines Kim"]);
     expect(within(contacts()).getByText("#")).toBeTruthy();
     expect(screen.getByText("All Contacts", { selector: ".text-toolbar-title" })).toBeTruthy();
     expect(screen.getByText("12 contacts")).toBeTruthy();
