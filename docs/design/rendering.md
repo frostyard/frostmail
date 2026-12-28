@@ -21,32 +21,38 @@ display copy, which leaves attachments out
 omitted part (`render.ErrOmitted`) fetches the whole message first.
 
 ```
-blob (raw .eml) ─► mimex: pick the body parts ─► sanitize ─► rewrite URLs ─► Rendering
-                                                    │            │
-                                     inline parts ──┘            └── remote images: blocked,
-                                     into parts/m/<id>/              or fetched into parts/r/
+blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite URLs ─► Rendering
+                                                   │            │
+                                    inline parts ──┘            └── remote images: blocked,
+                                    into parts/m/<id>/              or fetched into parts/r/
 ```
 
 ## Design
 
-- **Choosing the body** (`mimex.Body`). Every text part of a
-  `multipart/mixed` is body text, in order, so text after a file is shown.
-  Other multiparts follow the same rule, except that a
-  `multipart/alternative` or `multipart/related` gives one form: the first
-  with HTML for `html`, the first in plain text for `text`. With 2 or more
-  parts in the HTML, each is sanitized on its own and put in a `<div>`, so
-  what one leaves open cannot swallow the next; a plain part among them is
-  escaped and keeps its lines and spaces, but its web addresses are not
-  links. A message without HTML returns `html: ""` and the app shows `text`
-  itself. A mixed message that holds the same text as plain and as HTML
-  shows both. The body is worked out from the stored message at each
-  opening, so a change of this rule applies to stored messages too.
+- **Choosing the body.** The HTML part `mimex.BodyText` would derive text
+  from is rendered. A message
+  without one returns `html: ""` and the app shows `text` itself.
+- **Text after an inline file** (`mimex.JoinedBody`), such as a PDF or a
+  photo in the middle of a letter, is shown and quoted too. This holds for a
+  `multipart/mixed` message with no other multipart in it, whose body text is
+  all plain or all HTML and at most 1 MiB. An inline file is a part marked
+  `inline` that has a file name, or is neither text nor a message. The text
+  parts are then shown in order, except a named one after the first, which
+  is only in the file list. Any other message shows its first text, as above.
+  - Each HTML part is sanitized on its own and put in a `<div>` that keeps
+    its floats and margins inside and paints nothing above its top. `<style>`
+    elements are left out of all of them, the first too, because their rules
+    would apply to every part.
+  - An image in a later part is embedded only while the page has at most 6 MiB
+    of image data. When the page and its text are over 14 MiB as JSON, or no
+    later part has text left after the sanitizer, the first part is shown
+    alone, with its `<style>` elements.
 - **Attachments** (`mimex.IsAttachment`, and the same rule in the reader's
   `AttachmentStrip`): a part marked `attachment`, or a part with a file name
   that is not an image marked `inline`. This decides the reader's list (where an
   invitation shown as a card is left out), the paperclip (`has_attachments`, which sync sets when it
   stores a message) and what a forward or a reopened draft takes along. It
-  does not decide the body: a text file marked `inline` is both.
+  does not decide the body: a text file marked `inline` can be both.
 - **Sanitizer** (`internal/render/sanitize.go`): parses with
   `golang.org/x/net/html` and rebuilds the tree from an allowlist.
   - Kept elements: structure and text (`div span p br hr h1–h6 blockquote

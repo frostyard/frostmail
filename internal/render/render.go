@@ -36,9 +36,10 @@ const MaxEmbeddedBytes = 16 << 20
 // sanitizer admits in data: URLs.
 var embeddable = map[string]string{"png": "image/png", "gif": "image/gif", "jpg": "image/jpeg", "webp": "image/webp"}
 
-// embedder turns cached images into data: URLs within MaxEmbeddedBytes.
+// embedder turns cached images into data: URLs within limit bytes of images.
 type embedder struct {
 	parts *PartsCache
+	limit int
 	used  int
 }
 
@@ -55,8 +56,8 @@ func (e *embedder) url(rel string) string {
 		return PartURL + rel
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, int64(MaxEmbeddedBytes-e.used)+1))
-	if err != nil || e.used+len(data) > MaxEmbeddedBytes {
+	data, err := io.ReadAll(io.LimitReader(f, int64(e.limit-e.used)+1))
+	if err != nil || e.used+len(data) > e.limit {
 		return PartURL + rel
 	}
 	e.used += len(data)
@@ -117,11 +118,30 @@ var dataImage = regexp.MustCompile(`^data:image/(png|gif|jpeg|webp);base64,[A-Za
 
 // Render prepares a raw message. With remote, remote images (not trackers)
 // are fetched into the cache; otherwise they are left out and counted.
+//
+// HTML parts to show together (mimex.JoinedBody) are only shown so when a
+// later one has text left and the result fits in a reply. Else the first is
+// shown alone (mimex.Body).
 func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remote bool) (Rendering, error) {
-	text, docs, _, err := mimex.Body(raw)
+	text, docs, _, err := mimex.JoinedBody(raw)
 	if err != nil {
 		return Rendering{}, r.parseFailed(err)
 	}
+	if len(docs) > 1 {
+		if out, err := r.render(ctx, messageID, raw, text, docs, remote); err == nil && fitsReply(out) {
+			return out, nil
+		}
+		var first string
+		if text, first, _, err = mimex.Body(raw); err != nil {
+			return Rendering{}, r.parseFailed(err)
+		}
+		docs = []string{first}
+	}
+	return r.render(ctx, messageID, raw, text, docs, remote)
+}
+
+// render prepares the body text and the HTML documents docs of a message.
+func (r *Renderer) render(ctx context.Context, messageID int64, raw []byte, text string, docs []string, remote bool) (Rendering, error) {
 	out := Rendering{Text: text, AttachmentSizes: attachmentSizes(raw)}
 	if len(docs) == 0 {
 		return out, nil
@@ -138,7 +158,7 @@ func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remo
 	}
 	var pending []string
 	index := map[string]int{}
-	embed := &embedder{parts: r.Parts}
+	embed := &embedder{parts: r.Parts, limit: MaxEmbeddedBytes}
 	resolve := func(ref string, tracker bool) string {
 		ref = strings.TrimSpace(ref)
 		lower := strings.ToLower(ref)
@@ -182,26 +202,36 @@ func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remo
 		}
 		return ""
 	}
-	// Each document is sanitized on its own, which closes what it leaves
-	// open, and then 2 or more are stacked.
-	var page strings.Builder
-	for _, doc := range docs {
-		clean, err := sanitizeHTML(doc, resolve)
+	sanitize := sanitizeHTML
+	if len(docs) > 1 {
+		sanitize = sanitizePart
+	}
+	html, err := sanitize(docs[0], resolve)
+	if err != nil {
+		return Rendering{}, err
+	}
+	firstPending := len(pending) // the remote images of docs[0]
+	if len(docs) > 1 {
+		if html == "" {
+			return out, nil // the app shows the text, which has every part's
+		}
+		embed.limit = maxLaterImages
+		later, err := sanitizeLater(docs[1:], resolve)
 		if err != nil {
 			return Rendering{}, err
 		}
-		if len(docs) > 1 {
-			clean = "<div>" + clean + "</div>"
-		}
-		page.WriteString(clean)
+		html += later
 	}
-	html := page.String()
 	if inlineErr != nil {
 		return Rendering{}, r.parseFailed(inlineErr)
 	}
 	if len(pending) > 0 {
 		paths := r.fetchAll(ctx, pending)
+		embed.limit = MaxEmbeddedBytes
 		for i, p := range paths {
+			if i >= firstPending {
+				embed.limit = maxLaterImages
+			}
 			target := ""
 			if p != "" {
 				target = embed.url(p)

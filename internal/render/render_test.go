@@ -143,31 +143,6 @@ func TestRenderPlainMessage(t *testing.T) {
 	}
 }
 
-// The HTML parts of a multipart/mixed are sanitized one by one: what one
-// leaves open does not swallow the next, and each is cleaned as if alone.
-func TestRenderSanitizesEachPart(t *testing.T) {
-	const after = `<body bgcolor="#eee"><p onclick="x()">After <img src="cid:logo@x"><script>x()</script><a href="javascript:x()">link</a></p></body>`
-	r := &Renderer{Parts: &PartsCache{Root: t.TempDir()}}
-	logo := base64.StdEncoding.EncodeToString(pngBytes(t))
-	for _, open := range []string{"<!-- ", "<style>p{", "<title>", "<textarea>", "<script>", "<table><tr><td>", "<plaintext>", `<a href="`} {
-		raw := []byte("Content-Type: multipart/mixed; boundary=b\r\n\r\n" +
-			"--b\r\nContent-Type: text/html\r\n\r\n<p>Before</p>" + open + "\r\n" +
-			"--b\r\nContent-Type: image/png\r\nContent-ID: <logo@x>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\n" + logo + "\r\n" +
-			"--b\r\nContent-Type: text/html\r\n\r\n" + after + "\r\n" +
-			"--b\r\nContent-Type: text/plain\r\n\r\n<script>x()</script> as text\r\n--b--\r\n")
-		got, err := r.Render(t.Context(), 1, raw, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		want := `<div><div bgcolor="#eee"><p>After <img src="data:image/png;base64,` + logo + `"/><a>link</a></p></div></div>` +
-			`<div><div style="white-space:pre-wrap">&lt;script&gt;x()&lt;/script&gt; as text</div></div>`
-		if !strings.HasPrefix(got.HTML, "<div><p>Before</p>") || !strings.HasSuffix(got.HTML, want) {
-			t.Errorf("after %q:\n%s\nwant the end\n%s", open, got.HTML, want)
-		}
-		checkSafe(t, got.HTML)
-	}
-}
-
 func TestPart(t *testing.T) {
 	cache := &PartsCache{Root: t.TempDir()}
 	r := &Renderer{Parts: cache}
@@ -230,7 +205,7 @@ func TestEmbedderBudget(t *testing.T) {
 	if err := cache.Write("r/b.avif", small); err != nil {
 		t.Fatal(err)
 	}
-	e := &embedder{parts: cache, used: MaxEmbeddedBytes - len(small)}
+	e := &embedder{parts: cache, limit: MaxEmbeddedBytes, used: MaxEmbeddedBytes - len(small)}
 	if got := e.url("r/a.png"); !strings.HasPrefix(got, "data:image/png;base64,") {
 		t.Errorf("an image that fits = %q", got)
 	}

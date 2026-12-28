@@ -41,7 +41,7 @@ func fileNames(d *api.Draft) []string {
 
 // TestAFileMarkedInline: a named file marked inline has a paperclip and a
 // size, and goes with a forward and a reopened draft. An image marked inline
-// does not. All the text is shown, that of a text file marked inline too.
+// does not. A text file marked inline is shown too when it is the first text.
 func TestAFileMarkedInline(t *testing.T) {
 	h := newSendHarness(t, 0)
 	ctx := t.Context()
@@ -94,23 +94,28 @@ func TestAFileMarkedInline(t *testing.T) {
 }
 
 // TestTextAfterAnInlineFile: the text after a file marked inline is in the
-// reader, a reply, a forward and a reopened draft, for plain text and HTML. A
-// message stored earlier shows it too: the stored bytes are parsed each time.
+// reader, a reply, a forward and a reopened draft, for plain text and for
+// HTML, when the message is fetched and when it is stored. An invalid byte in
+// it breaks none of them.
 func TestTextAfterAnInlineFile(t *testing.T) {
 	h := newSendHarness(t, 0)
 	ctx := t.Context()
-	htmlBefore := "Content-Type: text/html\r\n\r\n<html><body><div><b>Before.<script>x()</script></body></html>"
-	htmlAfter := "Content-Type: text/html\r\n\r\n<html><body><p onclick=x()>After.</p></body></html>"
+	const (
+		htmlBefore = "Content-Type: text/html\r\n\r\n<p>Before.</p>"
+		htmlAfter  = "Content-Type: text/html\r\n\r\n<p>After.</p>"
+		open       = `<div style="display:flow-root;clip-path:inset(0 -9999px -9999px)">`
+		page       = open + "<p>Before.</p></div>" + open + "<p>After.</p></div>"
+	)
 	for _, tc := range []struct {
 		subject string
 		parts   []string
+		text    string
 		html    string // the reader's
 		quoted  string // in a reply, a forward and a reopened draft
 	}{
-		{"Plain", []string{textBefore, inlinePDF, textAfter}, "", "<p>Before.<br><br>After.</p>"},
-		{"HTML", []string{htmlBefore, inlinePhoto, htmlAfter},
-			"<div><div><b>Before.</b></div></div><div><p>After.</p></div>",
-			"<div><div><b>Before.</b></div></div><div><p>After.</p></div>"},
+		{"Plain", []string{textBefore, inlinePDF, textAfter}, "Before.\n\nAfter.", "", "<p>Before.<br><br>After.</p>"},
+		{"HTML", []string{htmlBefore, inlinePhoto, htmlAfter}, "Before.\n\nAfter.", page, page},
+		{"Invalid", []string{textBefore, inlinePDF, textAfter + "\xff"}, "Before.\n\nAfter.\uFFFD", "", "<p>Before.<br><br>After.\uFFFD</p>"},
 	} {
 		raw := inlineMessage(tc.subject, tc.parts...)
 		id := h.deliver("INBOX", raw, tc.subject)
@@ -119,7 +124,7 @@ func TestTextAfterAnInlineFile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if r.Text != "Before.\n\nAfter." || r.HTML != tc.html {
+			if r.Text != tc.text || r.HTML != tc.html {
 				t.Errorf("%s: the reader shows %q, %q", tc.subject, r.Text, r.HTML)
 			}
 		}

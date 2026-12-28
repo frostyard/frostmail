@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail message bodies",
+  "correction": "When the reader shows more of a message than before, limit it to the message shapes the change is for, and test that every other shape, a reply near the size limit, and each part next to another part's CSS are as before.",
+  "evidence": "Review of the text after an inline file found attached and alternative parts shown, replies over 16 MiB, text hidden by another part's style sheet, and an invalid byte that broke the reader. JoinedBody now takes only a flat multipart/mixed with one kind of text, and Render falls back to the first part.",
+  "promoted_to": "internal/mimex/joined_test.go"
+}
