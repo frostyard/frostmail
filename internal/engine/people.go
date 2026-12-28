@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/pimsync"
@@ -59,19 +57,9 @@ func (p people) List(ctx context.Context, params *api.PeopleListParams) ([]api.P
 			continue
 		}
 		out = append(out, api.PersonSummary{ID: r.ID, DisplayName: r.DisplayName, Organization: r.Organization,
-			Email: r.Email, HasPhoto: r.HasPhoto, Index: indexLetter(r.SortKey)})
+			Email: r.Email, HasPhoto: r.HasPhoto, Index: r.Index})
 	}
 	return out, nil
-}
-
-// indexLetter is the letter a sort key files under in the People list: its
-// first letter uppercased, or "#" when it does not start with a letter.
-func indexLetter(sortKey string) string {
-	r, _ := utf8.DecodeRuneInString(sortKey)
-	if !unicode.IsLetter(r) {
-		return "#"
-	}
-	return string(unicode.ToUpper(r))
 }
 
 // Get returns a person and their parseable source contacts in address book order.
