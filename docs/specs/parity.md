@@ -181,20 +181,6 @@ tasks are not Mail's and are not listed; their parity is
 | P-960 | POP accounts | | Later | The sync engine is IMAP; not needed by the user's accounts |  |
 | P-961 | Window tabs: several viewers or compose windows as tabs of one window | | Later | Each viewer and each draft is a window of its own |  |
 
-## Accepted differences of the native app
-
-The native desktop app ([plan 0015](../plans/0015-mygo-desktop.md)) differs
-from the React app in these ways, which Brian accepted on 2026-11-10 ("the
-differences are fine", relayed by the orchestrating session):
-
-- Find in the message (P-309) covers the message bodies only, not the
-  header and banners.
-- Print (P-307) prints the selected message only.
-- HTML and SVG attachments need Save As: they do not open.
-- The action buttons sit in a row under the top bar.
-- Recipient completion (P-504) loads when compose opens, not as each
-  letter is typed.
-
 ## References
 
 - Plan: [plans/0008](../plans/0008-m5-mail-app-parity.md),
