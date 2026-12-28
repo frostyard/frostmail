@@ -95,11 +95,13 @@ describe("spam commands across accounts", () => {
   function spamClient(rows: MessageSummary[], refusedMailbox?: number) {
     const refused = new Error("Account refused the move");
     const placements = new Map(rows.map((row) => [row.id, row]));
-    const move = vi.fn(async ({ ids, mailboxId }: MessageMoveParams) => {
+    const move = vi.fn(async ({ ids, mailboxId, fromMailboxId }: MessageMoveParams) => {
       if (mailboxId === refusedMailbox) throw refused;
       for (const id of ids) {
         const row = placements.get(id);
-        if (row) placements.set(id, { ...row, mailboxIds: [mailboxId] });
+        if (row && (fromMailboxId === undefined || row.mailboxIds.includes(fromMailboxId))) {
+          placements.set(id, { ...row, mailboxIds: [mailboxId] });
+        }
       }
     });
     const summaries: Client["message"]["summaries"] = async ({ ids }) => ids.flatMap((id) => placements.get(id) ?? []);
@@ -131,6 +133,24 @@ describe("spam commands across accounts", () => {
     expect(await undo(client)).toBe(true);
     expect([...placements.values()]).toEqual(rows);
     expect(await undo(client)).toBe(false);
+  });
+
+  it.each<{ source: Source }>([
+    { source: { kind: "mailbox", mailboxId: 1 } },
+    { source: { kind: "role", role: "inbox" } },
+  ])("moves search results outside the selected $source.kind to Junk and back to Inbox", async ({ source }) => {
+    const rows = [summary(101), summary(102, { mailboxIds: [2] }), summary(201, { accountId: 2, mailboxIds: [10] })];
+    const ids = rows.map(({ id }) => id);
+    const { client, move, placements } = spamClient(rows);
+
+    await toggleSpam(client, list(...rows), ids, source, boxes);
+    expect([...placements.values()].map((row) => row.mailboxIds)).toEqual([[5], [5], [13]]);
+    expect(move).toHaveBeenCalledWith({ ids: [101, 102], mailboxId: 5 });
+
+    await toggleSpam(client, list(...placements.values()), ids, source, boxes);
+    expect([...placements.values()].map((row) => row.mailboxIds)).toEqual([[1], [1], [10]]);
+    expect(move).toHaveBeenCalledWith({ ids: [101, 102], mailboxId: 1 });
+    expect(move).toHaveBeenCalledWith({ ids: [201], mailboxId: 10 });
   });
 
   it.each([

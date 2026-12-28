@@ -184,6 +184,7 @@ export async function toggleSpam(
   if (offeredNotSpam !== undefined && (notSpam !== offeredNotSpam || groups.size === 0)) {
     throw new Error("The selected messages no longer match the offered spam action");
   }
+  const memberships = new Map(rows.map(({ id, mailboxIds }) => [id, mailboxIds]));
   const failures: unknown[] = [];
   // One Undo covers the selection, including successful moves if another account refuses.
   await undoableMove(
@@ -192,7 +193,12 @@ export async function toggleSpam(
     async () => {
       for (const [to, group] of groups) {
         try {
-          await client.message.move(moveParams(group, to, source, mailboxes));
+          const params = moveParams(group, to, source, mailboxes);
+          const { fromMailboxId, ...unscoped } = params;
+          // Search results can include messages outside the sidebar source.
+          const inSource =
+            fromMailboxId !== undefined && group.every((id) => memberships.get(id)?.includes(fromMailboxId));
+          await client.message.move(inSource ? params : unscoped);
         } catch (error) {
           failures.push(error);
         }
