@@ -281,8 +281,9 @@ The Flatpak runs its own maild.
 ## Flatpak command line
 
 The bundled mailctl runs in the sandbox too. Scripts that passed paths in
-home to `rules import`, `import` or `send --attach` can no longer assume
-those paths are readable.
+home to `rules import`, `import`, `export --check` or `send --attach` can
+no longer assume those paths are readable. `export` needs a writable,
+persistent destination; being writable in the sandbox is not enough.
 
 - For rules, have the **host shell** open the file and pass it on stdin:
 
@@ -290,10 +291,28 @@ those paths are readable.
   flatpak run --command=mailctl org.frostyard.Frostmail rules import - < "$HOME/rules.json"
   ```
 
-- For a mail export, grant read-only access to just its directory for
-  `mailctl import`. Start maild with the separate host command without
-  the grant, as in the move steps above. The export contains plain
-  secrets; delete it once the imported accounts sync.
+- To export mail **from** the Flatpak to the host, close Frostmail, stop
+  its maild, and grant write access to an existing private host parent on
+  persistent storage. The export directory itself must not exist. For
+  example, with a private `$HOME/frostmail-backups` already created, run
+  from the host shell:
+
+  ```sh
+  flatpak run --command=mailctl org.frostyard.Frostmail shutdown
+  flatpak run --filesystem="$HOME/frostmail-backups:rw" --command=mailctl org.frostyard.Frostmail export "$HOME/frostmail-backups/frostmail-export"
+  ```
+
+  Without the grant, the sandbox's home may be writable but disappear
+  when the sandbox exits. Export refuses memory-backed destinations and
+  paths under the sandbox's temporary and runtime directories, even if
+  writable. Check the backup at the host path before relying on it, and
+  keep it private: it contains plain secrets.
+- For `mailctl import` or `mailctl export --check` of a host export,
+  grant read-only access to just its directory. Both give a grant hint
+  if they cannot open `MANIFEST`. After import, start maild with the
+  separate host command without the grant, as in the move steps above.
+  Delete the export once the imported accounts sync if it was only for
+  the move.
 - For `send --attach`, the path must be readable in **maild's** sandbox.
   Granting access with `flatpak run --filesystem=… --command=mailctl`
   only changes the CLI's sandbox, not the daemon's. A file in the default

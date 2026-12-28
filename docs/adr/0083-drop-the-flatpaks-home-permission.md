@@ -11,7 +11,9 @@ attachments, attached a file and inserted an image through the chooser,
 sent mail, saved a message, and printed to PDF. Dragging from Files into a
 message failed both with and without home access. The CLI's file arguments
 and the welcome's automatic detection of a host install did depend on
-that access.
+that access. Review of `fd7395ab` found that without the grant a writable
+sandbox home can make `mailctl export` report success without leaving a
+copy in the host's home directory.
 
 ## Decision
 
@@ -23,6 +25,13 @@ those steps grants read-only access to just the export directory. Import
 never starts maild: the Flatpak portal would pass the grant on to a spawned
 daemon. Start maild from the host terminal in a separate `flatpak run`
 without the grant, even if a refused import stopped the old daemon.
+
+For exports from the Flatpak to the host, grant write access to an
+existing parent directory on persistent storage for that invocation
+only. Refuse exports on memory-backed storage and in the sandbox's
+temporary and runtime directories before writing mail or secrets. Give
+both `import` and `export --check` a read-only grant hint when they
+cannot open `MANIFEST`.
 
 ## Consequences
 
