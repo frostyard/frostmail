@@ -792,7 +792,10 @@ export interface Invitation {
    * with a calendar that can be written: calendar.addFromMessage can add it.
    */
   canAdd: boolean;
-  /** The stored event has a later SEQUENCE than the message. */
+  /**
+   * A stored copy has a higher SEQUENCE, or removal history marks the request
+   * outdated.
+   */
   outdated: boolean;
   /** Busy occurrences overlapping the event's first occurrence. */
   conflicts: Occurrence[];

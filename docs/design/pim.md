@@ -378,9 +378,10 @@ query flagged messages alongside tasks, and completing one clears the flag.
   the account's events (ADR-0022) and returns the card: the event as the
   message has it, the stored copy's ID, the user's answer (the stored
   copy's when there is one), whether the user can answer (a request to
-  them, not older than the stored copy, with neither the account nor the
-  stored copy's calendar read-only), the busy occurrences it overlaps and
-  the ones just before and after it that day.
+  them, not older than the stored copy or a known later version removed by
+  sync, with neither the account nor the stored copy's calendar read-only),
+  the busy occurrences it overlaps and the ones just before and after it
+  that day.
 - `calendar.respond {messageId | eventId, answer, recurrenceId?,
   comment?}`:
   - **A stored copy** (the event, or the message's `UID` in a calendar)
@@ -392,8 +393,11 @@ query flagged messages alongside tasks, and completing one clears the flag.
     the reply for that answer.
   - **Only the message:** an accepted or tentative invitation goes into the
     account's default calendar (the invitation without `METHOD`, a `put`
-    that creates it); a declined one is not stored. A default the user did
-    not choose (Calendar's "Use as Default Calendar", `default_chosen`)
+    that creates it); a declined one is not stored. With no live copy,
+    the card and daemon use [removed meeting versions](../adr/0082-keep-evidence-of-a-removed-meeting-version.md):
+    an earlier `SEQUENCE` at a different time is outdated. Outlook does
+    not supply an organizer `SEQUENCE`. A default the user did not choose
+    (Calendar's "Use as Default Calendar", `default_chosen`)
     first follows the one the server names (RFC 6638's
     `schedule-default-calendar-URL` on the scheduling inbox), asked for
     then, with a 10 s limit; before, the first calendar listed was the

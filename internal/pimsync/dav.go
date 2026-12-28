@@ -216,7 +216,7 @@ func (p *pass) fetchDAV(ctx context.Context, c *davx.Client, kind davx.Kind, col
 					return err
 				}
 			}
-			n, err := tx.DeleteObjects(ctx, col.ID, missing)
+			n, err := tx.DeleteMissingObjects(ctx, col, missing)
 			if err != nil {
 				return err
 			}
@@ -242,7 +242,7 @@ func (p *pass) deleteDAV(ctx context.Context, col store.Collection, hrefs []stri
 	}
 	changed := false
 	err := p.m.db.Tx(ctx, func(tx *store.Tx) error {
-		n, err := tx.DeleteObjects(ctx, col.ID, hrefs)
+		n, err := tx.DeleteMissingObjects(ctx, col, hrefs)
 		if err != nil {
 			return err
 		}

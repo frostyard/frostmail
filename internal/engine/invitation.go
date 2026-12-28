@@ -48,6 +48,13 @@ func (c calendarService) Invitation(ctx context.Context, p *api.CalendarInvitati
 		}
 	}
 	out := invitationAPI(msg.Method, main, emails, stored, account.ReadOnly)
+	if msg.Method == itip.MethodRequest && out.EventID == nil {
+		out.Outdated, err = c.DB.HasNewerRemovedEvent(ctx, accountID, main)
+		if err != nil {
+			return nil, err
+		}
+		out.CanRespond = out.CanRespond && !out.Outdated
+	}
 	if out.CanAdd, err = c.canAdd(ctx, msg.Method, account, stored); err != nil {
 		return nil, err
 	}

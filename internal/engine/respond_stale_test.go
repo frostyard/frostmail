@@ -161,3 +161,68 @@ func TestAnswerOfAChangedSourceIsStale(t *testing.T) {
 		t.Errorf("the object's source was written:\n%s", obj.Raw)
 	}
 }
+
+func TestAnswerOfMessageReadBeforeSyncRemovalIsStale(t *testing.T) {
+	ctx := t.Context()
+	e := newStaleEnv(t)
+	// Stage the response as read from the old mail before the newer copy
+	// arrived, then let sync store and remove the newer copy before it writes.
+	r := e.read(t)
+	r.stored = nil
+	moved := strings.NewReplacer("SEQUENCE:1", "SEQUENCE:2", "DTSTART:20261015T140000Z", "DTSTART:20261015T160000Z",
+		"DTEND:20261015T150000Z", "DTEND:20261015T170000Z").Replace(inviteSource)
+	col, err := e.db.GetCollection(ctx, e.col)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Tx(ctx, func(tx *store.Tx) error {
+		if err := tx.DonePIMOp(ctx, e.opID); err != nil {
+			return err
+		}
+		id, err := e.put(ctx, tx, moved)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetObjectETag(ctx, id, `"e2"`); err != nil {
+			return err
+		}
+		_, err = tx.DeleteMissingObjects(ctx, col, []string{"/cal/work/launch.ics"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mail := false
+	if _, err := e.c.answerMessage(ctx, r, &mail); !errors.Is(err, errStale) {
+		t.Fatalf("answerMessage = %v; want errStale", err)
+	}
+	if rows, err := e.db.EventsByUID(ctx, e.acct, r.main.UID); err != nil || len(rows) != 0 {
+		t.Errorf("stored events after the old answer: %+v, %v", rows, err)
+	}
+}
+
+func TestRemovedCalendarDoesNotRememberPendingCopy(t *testing.T) {
+	ctx := t.Context()
+	e := newStaleEnv(t)
+	r := e.read(t)
+	moved := strings.NewReplacer("SEQUENCE:1", "SEQUENCE:2", "DTSTART:20261015T140000Z", "DTSTART:20261015T160000Z",
+		"DTEND:20261015T150000Z", "DTEND:20261015T170000Z").Replace(inviteSource)
+	if err := e.db.Tx(ctx, func(tx *store.Tx) error {
+		id, err := e.put(ctx, tx, moved)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetObjectETag(ctx, id, `"e1"`); err != nil {
+			return err
+		}
+		_, err = tx.ReplaceCollections(ctx, e.acct, api.CollectionKindCalendar, nil)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := e.db.EventsByUID(ctx, e.acct, r.main.UID); err != nil || len(rows) != 0 {
+		t.Fatalf("expected the collection's copy to be removed: %+v, %v", rows, err)
+	}
+	if newer, err := e.db.HasNewerRemovedEvent(ctx, e.acct, pimsync.EventRow(r.main)); err != nil || newer {
+		t.Fatalf("pending copy supplied removal evidence: %v, %v", newer, err)
+	}
+}

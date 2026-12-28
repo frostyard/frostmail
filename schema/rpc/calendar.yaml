@@ -109,7 +109,7 @@ types:
       - {name: answer, type: PartStat, optional: true, doc: "The user's current answer to the stored event or, before it is stored, to the message."}
       - {name: canRespond, type: bool, doc: "A request the user is invited to, not outdated, in an account that can write."}
       - {name: canAdd, type: bool, doc: "A published event that no calendar of any account holds, in an account with a calendar that can be written: calendar.addFromMessage can add it."}
-      - {name: outdated, type: bool, doc: "The stored event has a later SEQUENCE than the message."}
+      - {name: outdated, type: bool, doc: "A stored copy has a higher SEQUENCE, or removal history marks the request outdated."}
       - {name: conflicts, type: "[]Occurrence", doc: "Busy occurrences overlapping the event's first occurrence."}
       - {name: adjacent, type: "[]Occurrence", doc: "The occurrences just before and after it on the same day."}
   - name: Invitee

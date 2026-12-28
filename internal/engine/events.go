@@ -355,6 +355,9 @@ func (w *eventWrite) run(ctx context.Context, tx *store.Tx) error {
 			return err
 		}
 	case w.raw == nil:
+		if err := tx.ForgetRemovedEventVersions(ctx, t.col.AccountID, t.obj.ID); err != nil {
+			return err
+		}
 		if err := deleteEventObject(ctx, tx, t.obj, t.col, t.row.Summary, 0); err != nil {
 			return err
 		}
@@ -364,6 +367,9 @@ func (w *eventWrite) run(ctx context.Context, tx *store.Tx) error {
 		}
 	}
 	if w.split != nil {
+		if err := pimsync.RecordEventSequences(ctx, tx, t.col.AccountID, t.col.AccountID, t.obj.Raw, w.split, time.Local); err != nil {
+			return err
+		}
 		if _, err := w.c.createEvent(ctx, tx, splitObj, w.target == nil); err != nil {
 			return err
 		}
@@ -379,6 +385,9 @@ func (w *eventWrite) run(ctx context.Context, tx *store.Tx) error {
 // move writes the changed object into the other calendar and deletes it
 // here once that put is written (ADR-0030).
 func (w *eventWrite) move(ctx context.Context, tx *store.Tx) error {
+	if err := pimsync.RecordEventSequences(ctx, tx, w.t.col.AccountID, w.target.AccountID, w.t.obj.Raw, w.raw, time.Local); err != nil {
+		return err
+	}
 	opID, err := w.c.createEvent(ctx, tx, w.moved, true)
 	if err != nil {
 		return err
@@ -608,6 +617,9 @@ func (c calendarService) putEvent(ctx context.Context, tx *store.Tx, obj store.O
 			return err
 		}
 	}
+	if err := pimsync.RecordEventSequences(ctx, tx, col.AccountID, col.AccountID, obj.Raw, raw, time.Local); err != nil {
+		return err
+	}
 	next := obj
 	next.Raw = raw
 	if _, err := c.storeEvent(ctx, tx, next); err != nil {
@@ -686,6 +698,9 @@ func (c calendarService) restoreEvent(ctx context.Context, tx *store.Tx, o store
 			return 0, err
 		}
 		next.Raw = raised
+		if err := pimsync.RecordEventSequences(ctx, tx, col.AccountID, col.AccountID, nil, raised, time.Local); err != nil {
+			return 0, err
+		}
 	default:
 		deleted, waiting, err := tx.TakeQueuedDelete(ctx, col.ID, o.Href)
 		if err != nil {

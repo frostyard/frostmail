@@ -137,6 +137,11 @@ func (t *Tx) ReplaceCollections(ctx context.Context, accountID int64, kind api.C
 		if kept[c.Href] {
 			continue
 		}
+		if c.Kind == api.CollectionKindCalendar {
+			if err := t.rememberRemovedEvents(ctx, c, nil); err != nil {
+				return nil, err
+			}
+		}
 		if _, err := t.ExecContext(ctx, "DELETE FROM collections WHERE id = ?", c.ID); err != nil {
 			return nil, fmt.Errorf("delete collection: %w", err)
 		}
