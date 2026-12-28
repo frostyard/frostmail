@@ -84,7 +84,10 @@ describe("AttachmentStrip", () => {
   it("renders nothing without attachments", () => {
     const { container } = render(
       <AttachmentStrip
-        parts={[part("1", { contentType: "text/plain" }), part("2", { disposition: "inline", filename: "logo.png" })]}
+        parts={[
+          part("1", { contentType: "text/plain" }),
+          part("2", { contentType: "image/png", disposition: "inline", filename: "logo.png" }),
+        ]}
         onOpen={() => {}}
       />,
     );

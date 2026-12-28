@@ -129,7 +129,7 @@ func planDisplay(bs imap.BodyStructure) *displayPlan {
 }
 
 // shown reports whether a display copy fetches a part's content: text
-// that is not an attachment, by the rule sync uses for has_attachments;
+// that is marked inline, or has neither a mark nor a file name;
 // an invitation; a referenced or inline image; an attached message.
 func shown(sp *imap.BodyStructureSinglePart) bool {
 	typ := strings.ToLower(sp.Type + "/" + sp.Subtype)

@@ -630,10 +630,11 @@ func convertHeader(m *imapclient.FetchMessageBuffer, extra []byte) (store.Messag
 			}
 			p := convertPart(path, sp)
 			h.Parts = append(h.Parts, p)
-			attached := p.Disposition == "attachment" || (p.Filename != "" && p.Disposition != "inline")
-			if attached {
+			if mimex.IsAttachment(p.Disposition, p.Filename, p.ContentType) {
 				h.HasAttachments = true
-				return true
+			}
+			if p.Disposition == "attachment" || (p.Filename != "" && p.Disposition != "inline") {
+				return true // never previewed; a named text marked inline can be
 			}
 			switch {
 			case p.ContentType == "text/plain" && preview.Path == "":

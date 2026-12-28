@@ -105,7 +105,9 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   source's References plus its Message-ID.
 - **Forward:** no recipients; subject gets `Fwd: `; the body starts with a
   header block (From, Date, Subject, To) and the source's text; the source's
-  attachments are attached again.
+  attachments are attached again ([rendering.md](rendering.md), Attachments).
+  A corrupt attachment marked `inline` is left out, here and in a reopened
+  draft.
 - **Forward as Attachment** (draft kind `attached`): as a forward, but the
   body is only the signature and the source is attached whole, as
   `<subject>.eml` (`message/rfc822`, sent as `application/octet-stream`

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail inline files",
+  "correction": "When a rule takes in parts that were ignored before, a corrupt one must not make the operation fail: leave a corrupt file marked inline out of a forward and of a reopened draft, and keep the other attachments.",
+  "evidence": "Review of 1b30cf45 found that a corrupt inline PDF stopped forwarding a message and reopening a draft, where main skipped it and kept the valid attachment. TestACorruptFileMarkedInline fails without the skip.",
+  "promoted_to": "internal/mailsync/inline_file_test.go"
+}

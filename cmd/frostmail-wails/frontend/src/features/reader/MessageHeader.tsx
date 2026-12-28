@@ -179,9 +179,14 @@ function Thumbnail({ part, load }: { part: Part; load: (part: Part) => Promise<s
   return <img src={src} alt="" className="max-h-[92px] max-w-[160px] rounded-md border border-separator" />;
 }
 
-/** isAttachment is whether a part is shown as an attachment rather than inline. */
+/**
+ * isAttachment is whether a part is listed as a file: marked attachment, or
+ * named and not an image marked inline. maild has the same rule
+ * (mimex.IsAttachment).
+ */
 function isAttachment(part: Part): boolean {
-  return part.disposition === "attachment" || (part.filename !== "" && part.disposition !== "inline");
+  if (part.disposition === "attachment") return true;
+  return part.filename !== "" && (part.disposition !== "inline" || !part.contentType.startsWith("image/"));
 }
 
 /** AttachmentStrip shows a message's attachments as chips. */
