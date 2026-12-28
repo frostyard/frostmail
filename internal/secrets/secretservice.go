@@ -66,14 +66,15 @@ var staleObjects = map[string]bool{
 	"org.freedesktop.DBus.Error.UnknownInterface": true,
 }
 
-// isStaleObject reports whether err says that an object path is gone.
-func isStaleObject(err error) bool {
-	var de dbus.Error
-	if errors.As(err, &de) {
-		return staleObjects[de.Name]
+// dbusErrorName returns the name of a wrapped D-Bus error, if any.
+func dbusErrorName(err error) string {
+	if de, ok := errors.AsType[dbus.Error](err); ok {
+		return de.Name
 	}
-	var pde *dbus.Error
-	return errors.As(err, &pde) && staleObjects[pde.Name]
+	if de, ok := errors.AsType[*dbus.Error](err); ok {
+		return de.Name
+	}
+	return ""
 }
 
 // secretStruct is the Secret Service's Secret type (oayays).
@@ -86,11 +87,22 @@ type secretStruct struct {
 
 // SecretService is a Store in the desktop's Secret Service.
 type SecretService struct {
-	conn    *dbus.Conn
-	session dbus.ObjectPath
-	ns      Namespace
-	hint    string     // the end of ErrNoKeyring's message
-	mu      sync.Mutex // one prompt at a time
+	conn *dbus.Conn
+	ns   Namespace
+	hint string // the end of ErrNoKeyring's message
+
+	sessionMu sync.Mutex // serializes opening a session
+	session   serviceSession
+	promptMu  sync.Mutex // one prompt at a time
+}
+
+// A session and all the object paths used in an operation belong to one
+// unique bus owner, not to whichever process currently has ssName.
+// An operation keeps its own immutable copy even if a new one opens a session.
+type serviceSession struct {
+	*SecretService
+	owner string
+	path  dbus.ObjectPath
 }
 
 var _ Store = (*SecretService)(nil)
@@ -100,14 +112,53 @@ var _ Store = (*SecretService)(nil)
 // ones of namespace ns (the zero value is the host's); hint ends the message
 // of the ErrNoKeyring errors it returns.
 func OpenSecretService(ctx context.Context, conn *dbus.Conn, ns Namespace, hint string) (*SecretService, error) {
-	var out dbus.Variant
-	var session dbus.ObjectPath
-	err := conn.Object(ssName, ssPath).CallWithContext(ctx, ssService+".OpenSession", 0, "plain", dbus.MakeVariant("")).
-		Store(&out, &session)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	s := &SecretService{conn: conn, ns: ns, hint: hint}
+	if _, err := s.currentSession(ctx); err != nil {
+		return nil, err
 	}
-	return &SecretService{conn: conn, session: session, ns: ns, hint: hint}, nil
+	return s, nil
+}
+
+func (s *SecretService) nameOwner(ctx context.Context) (string, error) {
+	var owner string
+	err := s.conn.BusObject().CallWithContext(ctx, busName+".GetNameOwner", 0, ssName).Store(&owner)
+	return owner, err
+}
+
+// currentSession reuses a session only while the same owner holds ssName.
+// When the service restarts, the next operation opens a fresh session;
+// an operation interrupted by the restart is not replayed.
+func (s *SecretService) currentSession(ctx context.Context) (serviceSession, error) {
+	s.sessionMu.Lock()
+	defer s.sessionMu.Unlock()
+	owner, err := s.nameOwner(ctx)
+	if dbusErrorName(err) == "org.freedesktop.DBus.Error.NameHasNoOwner" {
+		// Match the activation behavior of opening against the well-known
+		// name, but resolve the resulting unique owner before opening.
+		err = s.conn.BusObject().CallWithContext(ctx, busName+".StartServiceByName", 0, ssName, uint32(0)).Err
+		if err == nil {
+			owner, err = s.nameOwner(ctx)
+		}
+	}
+	if err != nil {
+		return serviceSession{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	if owner == s.session.owner {
+		return s.session, nil
+	}
+	var out dbus.Variant
+	var path dbus.ObjectPath
+	err = s.conn.Object(owner, ssPath).CallWithContext(ctx, ssService+".OpenSession", 0, "plain", dbus.MakeVariant("")).
+		Store(&out, &path)
+	if err != nil {
+		return serviceSession{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	s.session = serviceSession{SecretService: s, owner: owner, path: path}
+	return s.session, nil
+}
+
+func (s serviceSession) object(path dbus.ObjectPath) dbus.BusObject {
+	return s.conn.Object(s.owner, path)
 }
 
 // attributes are the attributes of key's item: the namespace's application,
@@ -123,12 +174,16 @@ func (s *SecretService) attributes(key string) map[string]string {
 
 // Get returns the secret stored under key, or ErrNotFound.
 func (s *SecretService) Get(ctx context.Context, key string) (string, error) {
-	item, err := s.find(ctx, key)
+	sess, err := s.currentSession(ctx)
+	if err != nil {
+		return "", fmt.Errorf("secrets: get %s: %w", key, err)
+	}
+	item, err := sess.find(ctx, key)
 	if err != nil {
 		return "", err
 	}
 	var sec secretStruct
-	if err := s.conn.Object(ssName, item).CallWithContext(ctx, ssItem+".GetSecret", 0, s.session).Store(&sec); err != nil {
+	if err := sess.object(item).CallWithContext(ctx, ssItem+".GetSecret", 0, sess.path).Store(&sec); err != nil {
 		return "", fmt.Errorf("secrets: get %s: %w", key, err)
 	}
 	return string(sec.Value), nil
@@ -136,19 +191,23 @@ func (s *SecretService) Get(ctx context.Context, key string) (string, error) {
 
 // Set stores value under key, replacing any previous item.
 func (s *SecretService) Set(ctx context.Context, key, value string) error {
-	coll, err := s.collection(ctx)
+	sess, err := s.currentSession(ctx)
 	if err != nil {
 		return fmt.Errorf("secrets: set %s: %w", key, err)
 	}
-	err = s.setIn(ctx, coll, key, value)
-	if err != nil && isStaleObject(err) {
+	coll, err := sess.collection(ctx)
+	if err != nil {
+		return fmt.Errorf("secrets: set %s: %w", key, err)
+	}
+	err = sess.setIn(ctx, coll, key, value)
+	if err != nil && staleObjects[dbusErrorName(err)] {
 		// The collection the service named is not there: make the default
 		// collection, as libsecret does, and try once more in it.
-		made, cerr := s.createDefault(ctx)
+		made, cerr := sess.createDefault(ctx)
 		if cerr != nil {
 			return fmt.Errorf("secrets: set %s: %w", key, cerr)
 		}
-		err = s.setIn(ctx, made, key, value)
+		err = sess.setIn(ctx, made, key, value)
 	}
 	if err != nil {
 		return fmt.Errorf("secrets: set %s: %w", key, err)
@@ -158,7 +217,7 @@ func (s *SecretService) Set(ctx context.Context, key, value string) error {
 
 // setIn unlocks the collection at coll and creates or replaces key's item
 // in it, through the service's prompt when it asks for one.
-func (s *SecretService) setIn(ctx context.Context, coll dbus.ObjectPath, key, value string) error {
+func (s serviceSession) setIn(ctx context.Context, coll dbus.ObjectPath, key, value string) error {
 	if err := s.unlock(ctx, []dbus.ObjectPath{coll}); err != nil {
 		return err
 	}
@@ -166,9 +225,9 @@ func (s *SecretService) setIn(ctx context.Context, coll dbus.ObjectPath, key, va
 		ssItem + ".Label":      dbus.MakeVariant("Frostmail: " + key),
 		ssItem + ".Attributes": dbus.MakeVariant(s.attributes(key)),
 	}
-	sec := secretStruct{Session: s.session, Value: []byte(value), ContentType: "text/plain; charset=utf8"}
+	sec := secretStruct{Session: s.path, Value: []byte(value), ContentType: "text/plain; charset=utf8"}
 	var item, prompt dbus.ObjectPath
-	err := s.conn.Object(ssName, coll).CallWithContext(ctx, ssCollection+".CreateItem", 0, props, sec, true).
+	err := s.object(coll).CallWithContext(ctx, ssCollection+".CreateItem", 0, props, sec, true).
 		Store(&item, &prompt)
 	if err != nil {
 		return err
@@ -183,9 +242,9 @@ func (s *SecretService) setIn(ctx context.Context, coll dbus.ObjectPath, key, va
 // collection returns the path of the default collection, making the
 // default collection when the service has none. A service without
 // ReadAlias keeps its collection at the alias path.
-func (s *SecretService) collection(ctx context.Context) (dbus.ObjectPath, error) {
+func (s serviceSession) collection(ctx context.Context) (dbus.ObjectPath, error) {
 	var path dbus.ObjectPath
-	err := s.conn.Object(ssName, ssPath).CallWithContext(ctx, ssService+".ReadAlias", 0, "default").Store(&path)
+	err := s.object(ssPath).CallWithContext(ctx, ssService+".ReadAlias", 0, "default").Store(&path)
 	if err != nil {
 		return defaultCollection, nil
 	}
@@ -197,10 +256,10 @@ func (s *SecretService) collection(ctx context.Context) (dbus.ObjectPath, error)
 
 // createDefault makes the default collection, through the service's prompt
 // when it asks for one, and returns its path.
-func (s *SecretService) createDefault(ctx context.Context) (dbus.ObjectPath, error) {
+func (s serviceSession) createDefault(ctx context.Context) (dbus.ObjectPath, error) {
 	props := map[string]dbus.Variant{ssCollection + ".Label": dbus.MakeVariant("Default keyring")}
 	var path, prompt dbus.ObjectPath
-	err := s.conn.Object(ssName, ssPath).CallWithContext(ctx, ssService+".CreateCollection", 0, props, "default").
+	err := s.object(ssPath).CallWithContext(ctx, ssService+".CreateCollection", 0, props, "default").
 		Store(&path, &prompt)
 	if err != nil {
 		return "", errNoKeyring(fmt.Sprintf("make the default collection: %v", err), s.hint)
@@ -224,7 +283,11 @@ func (s *SecretService) createDefault(ctx context.Context) (dbus.ObjectPath, err
 
 // Delete removes key; a missing key is not an error.
 func (s *SecretService) Delete(ctx context.Context, key string) error {
-	item, err := s.find(ctx, key)
+	sess, err := s.currentSession(ctx)
+	if err != nil {
+		return fmt.Errorf("secrets: delete %s: %w", key, err)
+	}
+	item, err := sess.find(ctx, key)
 	if errors.Is(err, ErrNotFound) {
 		return nil
 	}
@@ -232,11 +295,11 @@ func (s *SecretService) Delete(ctx context.Context, key string) error {
 		return err
 	}
 	var prompt dbus.ObjectPath
-	if err := s.conn.Object(ssName, item).CallWithContext(ctx, ssItem+".Delete", 0).Store(&prompt); err != nil {
+	if err := sess.object(item).CallWithContext(ctx, ssItem+".Delete", 0).Store(&prompt); err != nil {
 		return fmt.Errorf("secrets: delete %s: %w", key, err)
 	}
 	if prompt != noPrompt {
-		if _, err := s.prompt(ctx, prompt); err != nil {
+		if _, err := sess.prompt(ctx, prompt); err != nil {
 			return fmt.Errorf("secrets: delete %s: %w", key, err)
 		}
 	}
@@ -244,9 +307,9 @@ func (s *SecretService) Delete(ctx context.Context, key string) error {
 }
 
 // find returns the item holding key, unlocking it when needed.
-func (s *SecretService) find(ctx context.Context, key string) (dbus.ObjectPath, error) {
+func (s serviceSession) find(ctx context.Context, key string) (dbus.ObjectPath, error) {
 	var unlocked, locked []dbus.ObjectPath
-	err := s.conn.Object(ssName, ssPath).CallWithContext(ctx, ssService+".SearchItems", 0, s.attributes(key)).
+	err := s.object(ssPath).CallWithContext(ctx, ssService+".SearchItems", 0, s.attributes(key)).
 		Store(&unlocked, &locked)
 	if err != nil {
 		return "", fmt.Errorf("secrets: search %s: %w", key, err)
@@ -264,10 +327,10 @@ func (s *SecretService) find(ctx context.Context, key string) (dbus.ObjectPath, 
 }
 
 // unlock unlocks objects, through the service's prompt when it asks for one.
-func (s *SecretService) unlock(ctx context.Context, objects []dbus.ObjectPath) error {
+func (s serviceSession) unlock(ctx context.Context, objects []dbus.ObjectPath) error {
 	var unlocked []dbus.ObjectPath
 	var prompt dbus.ObjectPath
-	err := s.conn.Object(ssName, ssPath).CallWithContext(ctx, ssService+".Unlock", 0, objects).Store(&unlocked, &prompt)
+	err := s.object(ssPath).CallWithContext(ctx, ssService+".Unlock", 0, objects).Store(&unlocked, &prompt)
 	if err != nil {
 		return fmt.Errorf("unlock: %w", err)
 	}
@@ -280,14 +343,16 @@ func (s *SecretService) unlock(ctx context.Context, objects []dbus.ObjectPath) e
 
 // prompt shows a service prompt and waits for its Completed signal,
 // returning the signal's result variant.
-func (s *SecretService) prompt(ctx context.Context, path dbus.ObjectPath) (dbus.Variant, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s serviceSession) prompt(ctx context.Context, path dbus.ObjectPath) (dbus.Variant, error) {
+	s.promptMu.Lock()
+	defer s.promptMu.Unlock()
 	// The prompt's Completed signal, and the service leaving the bus: a
 	// service that crashes while it shows a prompt never completes it.
-	match := []dbus.MatchOption{dbus.WithMatchObjectPath(path), dbus.WithMatchInterface(ssPrompt), dbus.WithMatchMember("Completed")}
+	match := []dbus.MatchOption{dbus.WithMatchSender(s.owner), dbus.WithMatchObjectPath(path),
+		dbus.WithMatchInterface(ssPrompt), dbus.WithMatchMember("Completed")}
 	gone := []dbus.MatchOption{dbus.WithMatchSender(busName), dbus.WithMatchObjectPath(busPath),
-		dbus.WithMatchInterface(busName), dbus.WithMatchMember("NameOwnerChanged"), dbus.WithMatchArg(0, ssName)}
+		dbus.WithMatchInterface(busName), dbus.WithMatchMember("NameOwnerChanged"),
+		dbus.WithMatchArg(0, ssName), dbus.WithMatchArg(1, s.owner)}
 	for _, m := range [][]dbus.MatchOption{match, gone} {
 		if err := s.conn.AddMatchSignalContext(ctx, m...); err != nil {
 			return dbus.Variant{}, fmt.Errorf("prompt: %w", err)
@@ -298,20 +363,23 @@ func (s *SecretService) prompt(ctx context.Context, path dbus.ObjectPath) (dbus.
 	s.conn.Signal(signals)
 	defer s.conn.RemoveSignal(signals)
 	// A service that left before the match took effect sends no signal.
-	var owned bool
-	if err := s.conn.BusObject().CallWithContext(ctx, busName+".NameHasOwner", 0, ssName).Store(&owned); err == nil && !owned {
+	owner, err := s.nameOwner(ctx)
+	if err != nil {
+		return dbus.Variant{}, fmt.Errorf("prompt: %w: %w", ErrUnavailable, err)
+	}
+	if owner != s.owner {
 		return dbus.Variant{}, fmt.Errorf("prompt: %w: the service left the bus", ErrUnavailable)
 	}
-	if err := s.conn.Object(ssName, path).CallWithContext(ctx, ssPrompt+".Prompt", 0, "").Err; err != nil {
+	if err := s.object(path).CallWithContext(ctx, ssPrompt+".Prompt", 0, "").Err; err != nil {
 		return dbus.Variant{}, fmt.Errorf("prompt: %w", err)
 	}
-	return awaitCompleted(ctx, path, signals)
+	return awaitCompleted(ctx, s.owner, path, signals)
 }
 
 // awaitCompleted waits for prompt path's Completed signal on signals and
 // returns its result. The service leaving the bus, or the channel closing
 // (godbus closes it with the connection), ends the wait with ErrUnavailable.
-func awaitCompleted(ctx context.Context, path dbus.ObjectPath, signals <-chan *dbus.Signal) (dbus.Variant, error) {
+func awaitCompleted(ctx context.Context, owner string, path dbus.ObjectPath, signals <-chan *dbus.Signal) (dbus.Variant, error) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -321,12 +389,12 @@ func awaitCompleted(ctx context.Context, path dbus.ObjectPath, signals <-chan *d
 				return dbus.Variant{}, fmt.Errorf("prompt: %w: the session bus closed", ErrUnavailable)
 			}
 			if sig.Name == busName+".NameOwnerChanged" {
-				if left(sig) {
+				if left(sig, owner) {
 					return dbus.Variant{}, fmt.Errorf("prompt: %w: the service left the bus", ErrUnavailable)
 				}
 				continue
 			}
-			if sig.Path != path || sig.Name != ssPrompt+".Completed" || len(sig.Body) < 1 {
+			if sig.Sender != owner || sig.Path != path || sig.Name != ssPrompt+".Completed" || len(sig.Body) < 1 {
 				continue
 			}
 			if dismissed, _ := sig.Body[0].(bool); dismissed {
@@ -341,13 +409,13 @@ func awaitCompleted(ctx context.Context, path dbus.ObjectPath, signals <-chan *d
 	}
 }
 
-// left reports whether sig, a NameOwnerChanged signal, says that the Secret
-// Service's name lost its owner.
-func left(sig *dbus.Signal) bool {
-	if len(sig.Body) != 3 {
+// left reports whether a NameOwnerChanged signal says the prompt's
+// owner no longer holds the Secret Service's name.
+func left(sig *dbus.Signal, owner string) bool {
+	if sig.Sender != busName || len(sig.Body) != 3 {
 		return false
 	}
 	name, _ := sig.Body[0].(string)
-	owner, _ := sig.Body[2].(string)
-	return name == ssName && owner == ""
+	old, _ := sig.Body[1].(string)
+	return name == ssName && old == owner
 }

@@ -104,8 +104,15 @@ caps responses at 64 KB, and never sends the password anywhere.
     `ErrNoKeyring`, says why, and ends with a hint on how to keep secrets in
     a file instead (below). A dismissed prompt, to unlock or to make the
     collection, is `ErrDismissed`.
-  - A prompt wait ends with `ErrUnavailable` when the service leaves the
-    bus (`NameOwnerChanged`) or the bus connection closes.
+  - A Secret Service session belongs to one unique bus owner. Before
+    each get, set or delete, the store checks the owner of
+    `org.freedesktop.secrets` and opens a fresh session when the owner
+    changes. A keyring daemon restart does not require restarting maild
+    if it already selected the Secret Service. An operation interrupted
+    by the restart is not replayed, and the store does not switch to a
+    file. Startup store selection is unchanged.
+  - A prompt wait ends with `ErrUnavailable` when its owner loses the
+    service name (`NameOwnerChanged`) or the bus connection closes.
 - **The namespace** is the `application` attribute, and a `store` attribute
   when there is one. Every search, write and delete uses all of them, so
   that two namespaces never see each other's items

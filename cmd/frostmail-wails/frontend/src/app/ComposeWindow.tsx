@@ -14,7 +14,7 @@ import { TimeSheet } from "../features/later/TimeSheet";
 import { isValidAddress } from "../lib/addressParse";
 import { appLocale } from "../lib/calendarDates";
 import { sendChoices } from "../lib/later";
-import { uploadFile } from "../lib/upload";
+import { type UploadChunk, uploadChunks, uploadFile } from "../lib/upload";
 import {
   type Client,
   type Draft,
@@ -129,6 +129,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   const closing = useRef(false);
   const closeAnswer = useRef<Promise<boolean> | null>(null);
   const pendingChanges = useRef(new Set<Promise<void>>());
+  const dropUpload = useRef<Promise<unknown>>(Promise.resolve());
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const saving = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -275,15 +276,32 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
     [attach, client, id],
   );
 
-  // Host desktop drops attach by path. The Flatpak and the separate browser
-  // build attach by bytes and leave file drops to the webview.
+  // The desktop receives native paths, not DOM Files. In the Flatpak only
+  // the shell reads the portal path; maild receives bytes on this session.
   useEffect(() => {
-    if (!isDesktop() || filesAsBytes()) return;
-    const off = listen<string[]>(FILES_DROPPED, (e) => attachPaths(e.payload));
+    if (!isDesktop()) return;
+    const off = listen<string[]>(FILES_DROPPED, ({ payload: paths }) => {
+      if (!filesAsBytes()) {
+        attachPaths(paths);
+        return;
+      }
+      for (const path of paths) {
+        const filename = basename(path);
+        attach(filename, () => {
+          // Keep every file pending, but upload one at a time: maild caps
+          // concurrent uploads, and a drop can contain many files.
+          const next = dropUpload.current.then(() =>
+            uploadChunks(client, id, filename, (offset) => invoke<UploadChunk>("read_dropped_file", { path, offset })),
+          );
+          dropUpload.current = next.catch(() => {});
+          return next;
+        });
+      }
+    });
     return () => void off.then((f) => f());
-  }, [attachPaths]);
+  }, [attach, attachPaths, client, id]);
   useEffect(() => {
-    if (isDesktop() && !filesAsBytes()) return;
+    if (isDesktop()) return;
     const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") === true;
     const over = (e: DragEvent) => {
       if (hasFiles(e)) e.preventDefault();
@@ -528,7 +546,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   const suggest = useMemo(() => (prefix: string) => client.address.suggest({ prefix, limit: 8 }), [client]);
 
   return (
-    <div className="flex h-full flex-col bg-window text-primary" inert={closingWindow}>
+    <div className="flex h-full flex-col bg-window text-primary" data-file-drop-target inert={closingWindow}>
       <ComposeToolbar
         subject={content.subject}
         canSend={canSend}

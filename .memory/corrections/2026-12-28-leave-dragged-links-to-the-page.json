@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail compose drops",
+  "correction": "Do not let a GTK file drop target take every drag that offers text/uri-list: a web link offers it too. Test with a real drag of a link, text and a file into the compose body.",
+  "evidence": "Review dragged an https link into a Flatpak compose window: with Wails' file drops on, the page got no drop and the body stayed unchanged. TestComposeDrags now fails then.",
+  "promoted_to": "cmd/frostmail-wails/live_compose_drop_test.go"
+}

@@ -81,8 +81,9 @@ the desktop platform.
   call), `windows.go` (windows and their roles), `assets.go` (the app's CSP
   and the parts cache), `parts.go` (GTK's save dialog and thumbnails),
   `host.go` (tray, launcher count, notifications and maild changes),
-  `chrome.go` and `native_linux.go` (navigation policy, spelling, frame
-  and GTK menus), and `sink.go` (the no-forward web view proxy, ADR-0071).
+  `dropped_files.go` (the Flatpak's reads of dropped files),
+  `chrome.go` and `native_linux.go` (navigation policy, spelling, which
+  drags are file drops, frame and GTK menus), and `sink.go` (the no-forward web view proxy, ADR-0071).
   `frontend/` is its React UI (Vite, Tailwind, local primitives and theme in `src/ui`):
   `src/shell/` is the only place that touches Wails' runtime,
   `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the

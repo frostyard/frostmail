@@ -25,6 +25,7 @@ import (
 // closeDraftRPC supplies a fresh reply and observes its writes across the
 // real socket without needing IMAP or a running maild process.
 type closeDraftRPC struct {
+	attach      chan<- api.DraftAttachParams
 	alreadyGone bool
 	deleting    func(context.Context)
 	updating    func(context.Context)
@@ -46,6 +47,8 @@ func (r *closeDraftRPC) Dispatch(ctx context.Context, method string, params json
 		return api.Draft{ID: p.ID, AccountID: 1, Kind: api.DraftKindReply, Attachments: []api.DraftAttachment{},
 			Content: api.DraftContent{IdentityID: 1, Subject: "Re: Plans", HTML: "<p><br></p><blockquote><p>Saturday?</p></blockquote>",
 				To: []api.Address{{Name: "Ann", Address: "ann@example.test"}}, Cc: []api.Address{}, Bcc: []api.Address{}}}, nil
+	case "draft.attach":
+		return r.attachDropped(ctx, params)
 	case "draft.update":
 		r.updates.Add(1)
 		if r.updating != nil {
