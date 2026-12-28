@@ -24,7 +24,7 @@ and the button does not start it. The window connects once maild answers: a
 store with no account opens on the welcome and Settings, and a store with
 accounts opens on its mail.
 
-The launcher, `mailctl import` and, in the release Flatpak, maild still refuse such a file and never change it. A maild on the host does not check it. A file that cannot be read as JSON still shows its error
+A file that cannot be read as JSON still shows its error
 and no button.
 
 ## Consequences
@@ -33,8 +33,7 @@ In the release Flatpak the user needs no terminal and no file manager. A
 host install whose maild is stopped still needs that service started. The
 choice stays explicit, so mail that is already on this computer does not
 open unasked. The page can cause one rename of one file, after a check that the file selects a server. A file that another program puts there between the check and the rename is set aside instead. A file system that cannot refuse to replace a file in
-a rename gives an error, and the file stays. If maild does not start after
-the rename, the window shows the usual reconnecting text; in the release Flatpak, the next start of Frostmail tries to start maild again.
+a rename gives an error, and the file stays.
 
 ## Alternatives considered
 
