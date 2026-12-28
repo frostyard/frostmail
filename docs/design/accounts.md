@@ -105,7 +105,12 @@ caps responses at 64 KB, and never sends the password anywhere.
     a file instead (below). A dismissed prompt, to unlock or to make the
     collection, is `ErrDismissed`.
   - A prompt wait ends with `ErrUnavailable` when the service leaves the
-    bus (`NameOwnerChanged`) or the bus connection closes.
+    bus (`NameOwnerChanged`) or the bus connection closes. maild opens
+    its Secret Service session at startup, so a restarted keyring can
+    reject the old session with `NoSession`. Settings recovery advice
+    for an unavailable keyring or session says to log out of the desktop
+    and back in, then make sure the keyring is running before opening
+    Frostmail.
 - **The namespace** is the `application` attribute, and a `store` attribute
   when there is one. Every search, write and delete uses all of them, so
   that two namespaces never see each other's items

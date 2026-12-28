@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail recovery advice for an unavailable desktop keyring",
+  "correction": "Tell users to log out of the desktop and back in before retrying, including when Secret Service rejects the old session with NoSession.",
+  "evidence": "Review restarted the fake Secret Service. The running maild reused the old session, and three retries failed with NoSession rather than saving the secret.",
+  "promoted_to": "internal/engine/signin_keyring_test.go"
+}

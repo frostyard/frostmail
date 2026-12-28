@@ -103,17 +103,29 @@ func TestFinishSignInExplainsDismissedKeyringPrompt(t *testing.T) {
 }
 
 func TestOAuthClientSaveExplainsUnavailableKeyring(t *testing.T) {
-	sec := secrets.NewFile(filepath.Join(t.TempDir(), "secrets.json"))
-	c := rpctest.StartWith(t, rpctest.Options{Secrets: failCredentialWrite{
-		Store: sec, keySuffix: secrets.OAuthClientSecret("google"), err: secrets.ErrUnavailable,
-	}}).Dial(t)
-	ctx := t.Context()
-	_, err := c.Oauth().SetClient(ctx, &api.OauthSetClientParams{
-		Provider: api.OAuthProviderGoogle, ClientID: "test-client", ClientSecret: ptr("test-secret"),
-	})
-	assertUnavailableMessage(t, err, "Could not save your OAuth client secret. The desktop keyring is unavailable. Make sure it is running. Try again.")
-	_, err = c.Oauth().GetClient(ctx, &api.OauthGetClientParams{Provider: api.OAuthProviderGoogle})
-	if !errors.Is(err, api.ErrNotFound) {
-		t.Fatalf("GetClient = %v, want not found", err)
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"service left during a prompt", secrets.ErrUnavailable},
+		{"service unknown", dbus.NewError("org.freedesktop.DBus.Error.ServiceUnknown", []any{"The name is not provided"})},
+		{"service has no owner", dbus.NewError("org.freedesktop.DBus.Error.NameHasNoOwner", []any{"The name has no owner"})},
+		{"service rejected the old session", dbus.Error{Name: "org.freedesktop.Secret.Error.NoSession", Body: []any{"The session does not exist"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sec := secrets.NewFile(filepath.Join(t.TempDir(), "secrets.json"))
+			c := rpctest.StartWith(t, rpctest.Options{Secrets: failCredentialWrite{
+				Store: sec, keySuffix: secrets.OAuthClientSecret("google"), err: tc.err,
+			}}).Dial(t)
+			ctx := t.Context()
+			_, err := c.Oauth().SetClient(ctx, &api.OauthSetClientParams{
+				Provider: api.OAuthProviderGoogle, ClientID: "test-client", ClientSecret: ptr("test-secret"),
+			})
+			assertUnavailableMessage(t, err, "Could not save your OAuth client secret. The desktop keyring is unavailable. Log out of your desktop session and log back in, then make sure your keyring is running before opening Frostmail. Try again.")
+			_, err = c.Oauth().GetClient(ctx, &api.OauthGetClientParams{Provider: api.OAuthProviderGoogle})
+			if !errors.Is(err, api.ErrNotFound) {
+				t.Fatalf("GetClient = %v, want not found", err)
+			}
+		})
 	}
 }
