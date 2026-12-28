@@ -63,8 +63,8 @@ func (p *pass) finishing(ctx context.Context, op store.PIMOp, fn func(*finishTx)
 // keepCopy stores a notice of a change that failed for good, with a copy of
 // the item as it is here (ADR-0080). It comes before the item is removed or
 // replaced by the server's. An item that is gone already, deleted by the
-// user, has none, and a move that failed has its put's. An error ends the
-// transaction, which finishing runs again without the copy.
+// user, has none; a move's delete whose put failed has the put's. An error
+// ends the transaction, which finishing runs again without the copy.
 func (p *pass) keepCopy(ctx context.Context, tx *finishTx, op store.PIMOp, why error) error {
 	if tx.noCopy || errors.Is(why, errMove) {
 		return nil
@@ -124,7 +124,18 @@ func (m *Manager) describe(ctx context.Context, tx *store.Tx, op store.PIMOp) (s
 			c.Title = card.DisplayName()
 		}
 	case obj.Kind == store.ObjectGTask:
-		c.Source, c.Title, c.Date = googleTaskSource(obj, m.db.Now())
+		waiting, err := tx.WaitingPIMOps(ctx, op.AccountID)
+		if err != nil {
+			return c, err
+		}
+		// Google's answer to an earlier edit, stored here, lacks op's and the later ones.
+		var edits []string
+		for _, o := range append([]store.PIMOp{op}, waiting...) {
+			if o.Kind == "tasks.patch" && o.ID >= op.ID && o.ObjectID != nil && *o.ObjectID == obj.ID {
+				edits = append(edits, o.Payload)
+			}
+		}
+		c.Source, c.Title, c.Date = googleTaskSource(obj, m.db.Now(), edits...)
 	case c.Kind == api.KeptKindTask:
 		if todo, err := calendar.ParseTodo(obj.Raw, opts); err == nil {
 			c.Title, c.Date = todo.Summary, todo.Due
@@ -232,15 +243,22 @@ func (p *pass) replaceCollections(ctx context.Context, kind api.CollectionKind, 
 	return cols, err
 }
 
-// googleTaskSource is a Google task stored here as a VTODO with its title,
-// notes and due date.
-func googleTaskSource(obj store.Object, now time.Time) (source []byte, title, due string) {
+// googleTaskSource is a Google task stored here, with edits (each a
+// store.TaskChange) in it, as a VTODO with its title, notes, due date and
+// whether it is completed.
+func googleTaskSource(obj store.Object, now time.Time, edits ...string) (source []byte, title, due string) {
 	var task struct {
 		Title string `json:"title"`
 		Notes string `json:"notes"`
 		Due   string `json:"due"`
+		// When, in Google's JSON; whether, in an edit.
+		Completed any `json:"completed"`
 	}
 	_ = json.Unmarshal(obj.Raw, &task) // maild's own JSON
+	for _, edit := range edits {
+		_ = json.Unmarshal([]byte(edit), &task)
+	}
+	completed := task.Completed != nil && task.Completed != false
 	due = task.Due
 	if len(due) > len(time.DateOnly) {
 		due = due[:len(time.DateOnly)]
@@ -248,5 +266,5 @@ func googleTaskSource(obj store.Object, now time.Time) (source []byte, title, du
 	// iCalendar text has one line break; a bare carriage return would go.
 	breaks := strings.NewReplacer("\r\n", "\n", "\r", "\n")
 	task.Title, task.Notes = breaks.Replace(task.Title), breaks.Replace(task.Notes)
-	return calendar.NewTodo(obj.UID, calendar.TodoChange{Summary: &task.Title, Description: &task.Notes, Due: &due}, "", now), task.Title, due
+	return calendar.NewTodo(obj.UID, calendar.TodoChange{Summary: &task.Title, Description: &task.Notes, Due: &due, Completed: &completed}, "", now), task.Title, due
 }

@@ -18,7 +18,8 @@ again on its own could make the item twice.
   stores the item in `kept_copies`: the account, the collection's name,
   the kind, title, date, the last error and the source as it is here at
   that moment. The source is the iCalendar or vCard text; a Google task,
-  which has neither, becomes a VTODO with its title, notes and due date.
+  which has neither, becomes a VTODO with its title, notes, due date and
+  whether it is completed.
 - **An item the server took and does not have when it is read back** is
   kept the same way. An invitation the user declined in Outlook is not:
   Outlook takes it off the calendar itself.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/calendar"
 	"github.com/frostyard/frostmail/internal/davtest"
 	"github.com/frostyard/frostmail/internal/pimsync"
 	"github.com/frostyard/frostmail/internal/secrets"
@@ -283,6 +284,83 @@ func TestOneNoticeForAnItem(t *testing.T) {
 	b.dropped()
 	if list := b.notices(); len(list) != 0 || !strings.Contains(b.told(nil), "kept.changed") {
 		t.Errorf("after a delete: %+v; told %s", list, b.told(nil))
+	}
+}
+
+// TestCopyOfAGoogleEditAfterASavedOne: Google's answer to the first edit
+// replaces the task here; the copy of the next has that edit all the same,
+// and the ones that wait after it.
+func TestCopyOfAGoogleEditAfterASavedOne(t *testing.T) {
+	for name, tt := range map[string]struct {
+		status   int
+		listGone bool
+	}{"refused": {403, false}, "the task is gone": {404, false}, "the list is gone": {503, true}} {
+		t.Run(name, func(t *testing.T) {
+			b := googleWrite(true, func(b *bench) {
+				b.updateTask(api.TasksUpdateParams{Title: ptr("Mine")})
+				b.later()
+				b.updateTask(api.TasksUpdateParams{Completed: ptr(true)})
+			})(t)
+			b.wire.a = &answer{write: 2, reply: status(tt.status)}
+			if err := b.m.Replay(t.Context(), b.acct); err != nil {
+				t.Fatal(err)
+			}
+			b.wire.a = nil
+			if tt.listGone {
+				b.exec(`UPDATE collections SET href = 'gone'`)
+				b.sync()
+			}
+			list := b.notices()
+			if len(list) == 0 {
+				t.Fatal("no notice")
+			}
+			todo := must[calendar.Todo](t)(calendar.ParseTodo(list[0].Source, calendar.Options{Local: time.UTC}))
+			if list[0].Change != api.KeptChangeEdit || todo.Summary != "Mine" || todo.Description != "Later" || !todo.Completed {
+				t.Errorf("notice = %+v", list[0])
+			}
+		})
+	}
+}
+
+// TestDeletedItemHasNoLateEdit: deleting an item here ends the notice of
+// its edit, and only the delete is told of later.
+func TestDeletedItemHasNoLateEdit(t *testing.T) {
+	for name, tt := range changes() {
+		if tt.want.Change != api.KeptChangeEdit {
+			continue
+		}
+		t.Run(name, func(t *testing.T) {
+			b := tt.open(t)
+			b.now = b.now.Add(15 * time.Minute)
+			b.tellLate()
+			b.notice()
+			b.events = nil
+			b.dropped()
+			if list := b.notices(); len(list) != 0 || !strings.Contains(b.told(nil), "kept.changed") {
+				t.Errorf("after the delete: %+v; told %s", list, b.told(nil))
+			}
+			b.now = b.now.Add(15 * time.Minute)
+			b.tellLate()
+			if c := b.notice(); c.Change != api.KeptChangeDelete {
+				t.Errorf("notice = %+v", c)
+			}
+		})
+	}
+}
+
+// TestLateNoticeGoesWithItsList: an open window is told that the notice of a
+// delete went with its list.
+func TestLateNoticeGoesWithItsList(t *testing.T) {
+	b := googleWrite(true, (*bench).deleteTask)(t)
+	b.now = b.now.Add(15 * time.Minute)
+	b.tellLate()
+	b.notice()
+	b.exec(`UPDATE collections SET href = 'gone'`)
+	b.exec(`UPDATE pim_ops SET next_try_at = '2099-01-01T00:00:00.000Z'`)
+	b.events = nil
+	b.sync()
+	if list := b.notices(); len(list) != 0 || !strings.Contains(b.told(nil), "kept.changed") {
+		t.Errorf("notices = %+v; told %s", list, b.told(nil))
 	}
 }
 

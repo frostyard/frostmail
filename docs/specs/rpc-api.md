@@ -1405,7 +1405,7 @@ Result: `[]KeptCopy`.
 
 ### `kept.save`
 
-Write a copy to path, replacing a file there: a contact as a vCard (.vcf), an event or a task as iCalendar (.ics). A Google task's file has its title, notes and due date. The copy stays. invalidParams for a relative path, and for a copy without a file (hasFile).
+Write a copy to path, replacing a file there: a contact as a vCard (.vcf), an event or a task as iCalendar (.ics). A Google task's file has its title, notes, due date and whether it is completed. The copy stays. invalidParams for a relative path, and for a copy without a file (hasFile).
 
 | Field | Type | Meaning |
 | --- | --- | --- |

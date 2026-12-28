@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "An edit's copy must take the edit from the queue when an earlier edit's answer has replaced the item here. Google Tasks edits wait one by one, so the stored task lacks the later ones after each answer.",
+  "evidence": "Review had Google Tasks accept a title edit and refuse the next notes edit: the exported file had the old notes. TestCopyOfAGoogleEditAfterASavedOne fails without the fix for a refusal, a task that is gone and a list that is gone.",
+  "promoted_to": "internal/pimsync/late_test.go"
+}

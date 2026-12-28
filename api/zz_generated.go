@@ -2768,8 +2768,9 @@ type KeptService interface {
 	List(ctx context.Context, p *KeptListParams) ([]KeptCopy, error)
 	// Save implements kept.save. Write a copy to path, replacing a file there: a
 	// contact as a vCard (.vcf), an event or a task as iCalendar (.ics). A Google
-	// task's file has its title, notes and due date. The copy stays.
-	// invalidParams for a relative path, and for a copy without a file (hasFile).
+	// task's file has its title, notes, due date and whether it is completed. The
+	// copy stays. invalidParams for a relative path, and for a copy without a
+	// file (hasFile).
 	Save(ctx context.Context, p *KeptSaveParams) error
 	// Dismiss implements kept.dismiss. Dismiss one kept copy. A waiting change's
 	// change goes on.

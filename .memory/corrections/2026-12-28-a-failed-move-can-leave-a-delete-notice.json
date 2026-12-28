@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Do not document that a failed move has only its creation's notice: the creation can succeed and the delete at the old calendar fail.",
+  "evidence": "Review had a CalDAV move's create succeed and its delete return HTTP 403, which left a delete notice. The sentence is deleted from the design.",
+  "promoted_to": "docs/design/pim.md"
+}

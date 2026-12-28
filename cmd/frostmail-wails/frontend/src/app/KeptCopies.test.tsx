@@ -95,6 +95,14 @@ it("says what a failed or waiting change was, and offers no file where there is 
   ]);
 });
 
+it("shows the copies of an older maild, which sends only creations with a file", async () => {
+  await open(
+    withCopies([{ ...lunch, change: undefined, waiting: undefined, hasFile: undefined } as unknown as KeptCopy]),
+  );
+  within(await notices()).getByText(text.lunch);
+  button("Save as File…", text.lunch);
+});
+
 it("dismisses only the notice pressed, and shows the rest again after a restart", async () => {
   const mock = withCopies([lunch, ann]);
   await open(mock);

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "The app must give a default to each result field added within protocol 1, since an older maild does not send it.",
+  "evidence": "Review showed a kept.list answer of main's maild as \"couldn't confirm that undefined\" and without Save as File. The tests with an older maild's copies in KeptCopies.test.tsx and SettingsWindow.test.tsx fail without the defaults.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/KeptCopies.test.tsx and cmd/frostmail-wails/frontend/src/app/SettingsWindow.test.tsx"
+}

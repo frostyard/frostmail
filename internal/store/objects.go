@@ -196,10 +196,14 @@ func (t *Tx) DeleteMissingObjects(ctx context.Context, col Collection, hrefs []s
 	return t.DeleteObjects(ctx, col.ID, hrefs)
 }
 
-// DeleteObjects removes the named objects and returns how many existed.
+// DeleteObjects removes the named objects, with the notices that their
+// changes wait, and returns how many existed.
 func (t *Tx) DeleteObjects(ctx context.Context, collectionID int64, hrefs []string) (int, error) {
 	var count int
 	for _, href := range hrefs {
+		if err := t.dropLateNotices(ctx, `object_id = (SELECT id FROM objects WHERE collection_id = ? AND href = ?)`, collectionID, href); err != nil {
+			return 0, err
+		}
 		res, err := t.ExecContext(ctx, "DELETE FROM objects WHERE collection_id = ? AND href = ?", collectionID, href)
 		if err != nil {
 			return 0, fmt.Errorf("delete object: %w", err)

@@ -13,16 +13,17 @@ const KINDS = {
 /** keptText says what may not be saved, and once maild gave it up where to look. */
 export function keptText(copy: KeptCopy): string {
   const { untitled, place } = KINDS[copy.kind];
+  const { change = "create" } = copy; // an older maild sends only creations
   const title = copy.title.trim();
   // A delete with no title may be of an item that had one.
-  const item = title ? `“${title}”` : copy.change === "delete" ? untitled.replace(/ with .*/, "") : untitled;
+  const item = title ? `“${title}”` : change === "delete" ? untitled.replace(/ with .*/, "") : untitled;
   const what = {
     create: `${item} was saved`,
     edit: `the change to ${item} was saved`,
     delete: `${item} was deleted`,
-  }[copy.change];
+  }[change];
   if (copy.waiting) return `Frostmail hasn't confirmed yet that ${what}. The change is still waiting.`;
-  const again = copy.change === "create" ? " before adding it again" : "";
+  const again = change === "create" ? " before adding it again" : "";
   return `Frostmail couldn't confirm that ${what}. Check your ${place}${again}.`;
 }
 
@@ -119,7 +120,7 @@ function Notice({ client, copy, onGone }: { client: Client; copy: KeptCopy; onGo
         )}
       </div>
       <div className="flex shrink-0 gap-4 text-accent">
-        {copy.hasFile && (
+        {copy.hasFile !== false && (
           <button
             type="button"
             aria-describedby={text}

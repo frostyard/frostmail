@@ -52,6 +52,14 @@ const copy: KeptCopy = {
   keptAt: "2026-10-07T12:00:00Z",
 };
 
+const fromOlderMaild = {
+  ...copy,
+  id: 2,
+  change: undefined,
+  waiting: undefined,
+  hasFile: undefined,
+} as unknown as KeptCopy;
+
 describe("SettingsWindow", () => {
   // account.create returns before the account list reloads on maild's
   // account.changed; the new account must stay selected, not give its
@@ -91,7 +99,7 @@ describe("SettingsWindow", () => {
   // Removing an account deletes its kept copies, the only ones there are.
   it("warns of the account's kept copies before it is removed, and of no other's", async () => {
     const user = userEvent.setup();
-    const { mock, calls } = await setup([copy, { ...copy, id: 2 }, { ...copy, id: 3, waiting: true, hasFile: false }]);
+    const { mock, calls } = await setup([copy, fromOlderMaild, { ...copy, id: 3, waiting: true, hasFile: false }]);
     const confirm = vi.fn((_text?: string) => false);
     vi.stubGlobal("confirm", confirm);
     await waitFor(() => expect(email().value).not.toBe(""));

@@ -73,15 +73,15 @@ func (t *Tx) KeepCopy(ctx context.Context, c KeptCopy) error {
 }
 
 // dropLateNotices deletes the notices that changes wait, when the changes
-// where selects end.
-func (t *Tx) dropLateNotices(ctx context.Context, where string, arg int64) error {
+// where selects end or have nothing left to write.
+func (t *Tx) dropLateNotices(ctx context.Context, where string, args ...any) error {
 	var account int64
-	err := t.QueryRowContext(ctx, `SELECT account_id FROM kept_copies WHERE op_id IN (SELECT id FROM pim_ops WHERE `+where+`)`, arg).Scan(&account)
+	err := t.QueryRowContext(ctx, `SELECT account_id FROM kept_copies WHERE op_id IN (SELECT id FROM pim_ops WHERE `+where+`)`, args...).Scan(&account)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err == nil {
-		_, err = t.ExecContext(ctx, `DELETE FROM kept_copies WHERE op_id IN (SELECT id FROM pim_ops WHERE `+where+`)`, arg)
+		_, err = t.ExecContext(ctx, `DELETE FROM kept_copies WHERE op_id IN (SELECT id FROM pim_ops WHERE `+where+`)`, args...)
 	}
 	if err != nil {
 		return fmt.Errorf("drop late notices: %w", err)
