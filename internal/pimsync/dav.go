@@ -36,12 +36,7 @@ func (p *pass) syncDAV(ctx context.Context, c *davx.Client, kind davx.Kind, coll
 		list = append(list, store.RemoteCollection{Href: col.Href, Name: collectionName(col.Name, collectionKind),
 			Description: col.Description, Color: col.Color, Components: col.Components, ReadOnly: col.ReadOnly})
 	}
-	var cols []store.Collection
-	err = p.m.db.Tx(ctx, func(tx *store.Tx) error {
-		var err error
-		cols, err = tx.ReplaceCollections(ctx, p.acct.ID, collectionKind, list)
-		return err
-	})
+	cols, err := p.replaceCollections(ctx, collectionKind, list, "")
 	if err != nil {
 		return fmt.Errorf("replace dav collections: %w", err)
 	}

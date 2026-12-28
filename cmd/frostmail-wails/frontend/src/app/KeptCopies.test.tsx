@@ -25,6 +25,9 @@ const lunch: KeptCopy = {
   accountId: 1,
   collection: "Home",
   kind: "event",
+  change: "create",
+  waiting: false,
+  hasFile: true,
   title: "Lunch / plans",
   date: "2026-10-08T12:00:00.000Z",
   reason: "HTTP 503",
@@ -61,6 +64,43 @@ it("names each item and where to look, and offers only a file and a dismissal", 
   expect(region.getAllByRole("button").map((b) => b.textContent)).toEqual(
     [1, 2, 3].flatMap(() => ["Save as File…", "Dismiss"]),
   );
+});
+
+it("says what a failed or waiting change was, and offers no file where there is none", async () => {
+  const edit: KeptCopy = { ...lunch, id: 11, change: "edit" };
+  const gone: KeptCopy = { ...ann, id: 12, change: "delete", hasFile: false };
+  const late = { waiting: true, hasFile: false };
+  await open(
+    withCopies([
+      edit,
+      gone,
+      { ...gone, id: 13, title: "" },
+      { ...lunch, id: 14, ...late },
+      { ...edit, id: 15, ...late },
+      { ...gone, id: 16, ...late },
+    ]),
+  );
+  const region = within(await notices());
+  expect(region.getAllByRole("status").map((line) => line.textContent)).toEqual([
+    "Frostmail couldn't confirm that the change to “Lunch / plans” was saved. Check your calendar.",
+    "Frostmail couldn't confirm that “Ann” was deleted. Check your contacts.",
+    "Frostmail couldn't confirm that a contact was deleted. Check your contacts.",
+    "Frostmail hasn't confirmed yet that “Lunch / plans” was saved. The change is still waiting.",
+    "Frostmail hasn't confirmed yet that the change to “Lunch / plans” was saved. The change is still waiting.",
+    "Frostmail hasn't confirmed yet that “Ann” was deleted. The change is still waiting.",
+  ]);
+  expect(region.getAllByRole("button").map((b) => b.textContent)).toEqual([
+    "Save as File…",
+    ...Array(6).fill("Dismiss"),
+  ]);
+});
+
+it("shows the copies of an older maild, which sends only creations with a file", async () => {
+  await open(
+    withCopies([{ ...lunch, change: undefined, waiting: undefined, hasFile: undefined } as unknown as KeptCopy]),
+  );
+  within(await notices()).getByText(text.lunch);
+  button("Save as File…", text.lunch);
 });
 
 it("dismisses only the notice pressed, and shows the rest again after a restart", async () => {

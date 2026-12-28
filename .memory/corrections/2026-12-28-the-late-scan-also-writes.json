@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Do not write that the scan for late changes only reads the queue: it reads collections and objects too, and writes kept_copies. It sends nothing.",
+  "evidence": "Review compared the sentence in docs/design/pim.md with tellLate. The clause is deleted.",
+  "promoted_to": "docs/design/pim.md"
+}

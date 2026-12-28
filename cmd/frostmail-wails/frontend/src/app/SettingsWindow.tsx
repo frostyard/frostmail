@@ -474,8 +474,9 @@ async function enableServices(client: Client, id: number, services: ServiceKind[
 async function confirmRemove(client: Client, { id, email }: Account): Promise<boolean> {
   // The account takes its kept copies with it (app/KeptCopies.tsx). maild can
   // keep one while the question is open: then the answer was not about it,
-  // and the question comes again.
-  const copies = async () => (await client.kept.list()).filter((copy) => copy.accountId === id).map((copy) => copy.id);
+  // and the question comes again. An older maild sends no hasFile.
+  const copies = async () =>
+    (await client.kept.list()).filter((copy) => copy.accountId === id && copy.hasFile !== false).map((copy) => copy.id);
   let kept = await copies();
   for (;;) {
     let text = `Remove ${email}? Its mail is deleted from this computer, not from the server.`;

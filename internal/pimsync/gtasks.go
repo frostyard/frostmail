@@ -26,12 +26,8 @@ func (p *pass) syncGoogleTasks(ctx context.Context, s store.Service) error {
 	for _, list := range lists {
 		remote = append(remote, store.RemoteCollection{Href: list.ID, Name: collectionName(list.Title, api.CollectionKindTasklist)})
 	}
-	var cols []store.Collection
-	if err := p.m.db.Tx(ctx, func(tx *store.Tx) error {
-		var err error
-		cols, err = tx.ReplaceCollections(ctx, p.acct.ID, api.CollectionKindTasklist, remote)
-		return err
-	}); err != nil {
+	cols, err := p.replaceCollections(ctx, api.CollectionKindTasklist, remote, "")
+	if err != nil {
 		return fmt.Errorf("replace google task lists: %w", err)
 	}
 	var first error

@@ -142,6 +142,9 @@ func (t *Tx) ReplaceCollections(ctx context.Context, accountID int64, kind api.C
 				return nil, err
 			}
 		}
+		if err := t.dropLateNotices(ctx, `collection_id = ?`, c.ID); err != nil {
+			return nil, err
+		}
 		if _, err := t.ExecContext(ctx, "DELETE FROM collections WHERE id = ?", c.ID); err != nil {
 			return nil, fmt.Errorf("delete collection: %w", err)
 		}

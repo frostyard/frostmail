@@ -25,18 +25,27 @@ func TestKept(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return tx.KeepCopy(ctx, store.KeptCopy{AccountID: acct.ID, Collection: "Friends", Kind: api.KeptKindContact, Title: "Ann",
-			Reason: "HTTP 503", Source: []byte(source)})
+		if err := tx.KeepCopy(ctx, store.KeptCopy{AccountID: acct.ID, Collection: "Friends", Kind: api.KeptKindContact, Title: "Ann",
+			Reason: "HTTP 503", Source: []byte(source)}); err != nil {
+			return err
+		}
+		return tx.KeepCopy(ctx, store.KeptCopy{AccountID: acct.ID, Kind: api.KeptKindContact, Change: api.KeptChangeDelete, Title: "Bea"})
 	}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := c.Kept().List(ctx, &api.KeptListParams{})
-	if err != nil || len(list) != 1 || list[0].Title != "Ann" || list[0].Kind != api.KeptKindContact ||
+	if err != nil || len(list) != 2 || list[0].Title != "Ann" || list[0].Change != api.KeptChangeCreate || list[0].Waiting || !list[0].HasFile || list[0].Kind != api.KeptKindContact ||
 		list[0].Collection != "Friends" || list[0].Reason != "HTTP 503" || list[0].KeptAt.IsZero() {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
 	id := list[0].ID
 	path := filepath.Join(t.TempDir(), "Ann.vcf")
+	if err := c.Kept().Save(ctx, &api.KeptSaveParams{ID: list[1].ID, Path: path}); list[1].HasFile || code(err) != api.CodeInvalidParams {
+		t.Errorf("saving a delete's = %v, %+v", err, list[1])
+	}
+	if err := c.Kept().Dismiss(ctx, &api.KeptDismissParams{ID: list[1].ID}); err != nil {
+		t.Error(err)
+	}
 	if err := c.Kept().Save(ctx, &api.KeptSaveParams{ID: id, Path: path}); err != nil {
 		t.Fatal(err)
 	}

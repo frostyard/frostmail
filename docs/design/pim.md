@@ -620,22 +620,37 @@ contacts and events writable through `people.create`, `update`, `delete`,
 ### Kept copies
 
 A new item whose creation fails for good (refused, or the fifth try
-failed), or which the server took and then answers 404 for, is removed
-here. The same transaction first stores a copy in
-`kept_copies` ([ADR-0080](../adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md)),
-in `failed`, `refusedTask`, `giveWay` and `keep` (`internal/pimsync`): the
+failed), or which the server took and then answers 404 for, has a
+copy stored first in `kept_copies` ([ADR-0080](../adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md)),
+in `failed`, `giveWay` and `keep` (`internal/pimsync`): the
 account, the collection's name, the kind, title, date, last error and the
 item's source as it is here then, with the edits made while it waited. A
-Google task's source is a VTODO of its title, notes and due date. A
-series has the title and date of the series, not of a changed occurrence.
+Google task's source is a VTODO of its title, notes, due date and whether
+it is completed. A series has the title and date of the series, not of a
+changed occurrence.
 An item the user deleted meanwhile has no copy, nor has an invitation the
 user declined in Outlook, which takes it off the calendar itself.
+
+An edit or a delete that fails for good leaves a row too (`change`): an
+edit's source is the item with the edit in it, a delete's is empty. When
+the server no longer lists a calendar, address book or task list,
+`replaceCollections` keeps a copy of each item with a creation or an edit
+waiting in it.
+
+A change that has waited 15 minutes (`Config.Late`) gets a row with its
+`op_id` and no source. `watchLate`, one loop for all accounts, looks every
+minute and sends nothing, so it also tells of an account that cannot sign
+in or has the service off. Of an item with several
+waiting changes only the oldest is told. The row goes when the change ends
+or its item is deleted here (`dropLateNotices`). Dismissing it only hides
+it (`dismissed`), so that the change is not told again while it waits.
 
 - The copy is apart from `objects` and `pim_ops`: nothing sends, syncs or
   edits it, and the queue and its requests are the same with it.
 - `kept.list` returns the copies without their sources, `kept.save` writes
-  one's source to a file, and `kept.dismiss` deletes one. An ID is never
-  used again. `kept.changed` (durable) follows a new copy and a dismissal.
+  one's source to a file, and `kept.dismiss` dismisses one. An ID is never
+  used again. `kept.changed` (durable) follows a new row, a dismissal and the
+  end of a late change.
   The title, collection's name and error are stored as valid UTF-8 of
   about 500 bytes at most, so that `kept.list` can always send them; the
   source is stored whole.
@@ -645,9 +660,6 @@ user declined in Outlook, which takes it off the calendar itself.
   creation the server took is not sent again.
 - A creation is also how an undone delete, a split series' second part and
   a move to another calendar reach the server, so those leave copies too.
-- A contact whose undone delete is refused has no copy: that call leaves
-  the contact here and lists the address book again. The listing then
-  removes the contact when the server does not have it.
 
 ### Tasks
 

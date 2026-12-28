@@ -175,14 +175,13 @@ func TestKeptCopyHasLaterEdits(t *testing.T) {
 	}
 }
 
-// TestNoKeptCopy: a creation that still waits, a change to an item the
-// server has, and an item the user deleted leave no copy.
+// TestNoKeptCopy: a change that was saved, one that waits and is not late,
+// and an item the user deleted leave no copy.
 func TestNoKeptCopy(t *testing.T) {
 	create := davWrite(api.ServiceKindCalendar, davtest.Options{}, nil, func(b *davBench) { b.createEvent(api.EventFields{}) })
 	edit := davWrite(api.ServiceKindCalendar, davtest.Options{}, eventSource, func(b *davBench) {
 		b.updateEvent(api.EventFields{Summary: ptr("Mine")})
 	})
-	remove := davWrite(api.ServiceKindCalendar, davtest.Options{}, eventSource, func(b *davBench) { b.deleteEvent() })
 	for _, tt := range []struct {
 		name string
 		open func(*testing.T) *bench
@@ -191,9 +190,9 @@ func TestNoKeptCopy(t *testing.T) {
 		{"taken", create, answer{}},
 		{"four 503s", create, answer{reply: status(503), times: 4}},
 		{"deleted here meanwhile", create, answer{reply: status(503), times: 5, during: func(b *bench) { b.dropped() }}},
-		{"an edit refused", edit, answer{reply: status(403)}},
-		{"an edit after five 503s", edit, answer{reply: status(503), times: 5}},
-		{"a delete refused", remove, answer{reply: status(403)}},
+		{"an edit taken", edit, answer{}},
+		{"an edit after four 503s", edit, answer{reply: status(503), times: 4}},
+		{"an edit deleted here meanwhile", edit, answer{reply: status(403), during: func(b *bench) { b.dropped() }}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			b := tt.open(t)
@@ -205,10 +204,10 @@ func TestNoKeptCopy(t *testing.T) {
 	}
 }
 
-// TestNoKeptCopyOfAContactThatStays: a refused restore of a deleted contact
-// leaves the contact here and lists its address book again, so there is
-// nothing to keep a copy of.
-func TestNoKeptCopyOfAContactThatStays(t *testing.T) {
+// TestKeptCopyOfARefusedRestore: a refused restore of a deleted contact
+// leaves the contact here only until its address book is listed again, so
+// the user is told of it too.
+func TestKeptCopyOfARefusedRestore(t *testing.T) {
 	b := davWrite(api.ServiceKindContacts, davtest.Options{}, contactSource, func(b *davBench) {
 		id := b.deleteContact().RestoreID
 		b.sync()
@@ -224,7 +223,8 @@ func TestNoKeptCopyOfAContactThatStays(t *testing.T) {
 	if got := b.only(); string(got) != string(source) {
 		t.Errorf("the contact is now\n%s", got)
 	}
-	if list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context())); len(list) != 0 {
+	list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context()))
+	if len(list) != 1 || list[0].Change != api.KeptChangeCreate || string(list[0].Source) != string(source) {
 		t.Errorf("copies = %+v", list)
 	}
 }
@@ -318,7 +318,7 @@ func TestKeptCopyGoesWithTheRemoval(t *testing.T) {
 
 // TestKeptCopyOfAnItemNotThereAfterwards: the server takes a new item
 // without an ETag and answers 404 to the read after it. The item goes here,
-// and a copy of it as it was here is kept; an edit's item leaves none.
+// and a copy of it as it was here is kept.
 func TestKeptCopyOfAnItemNotThereAfterwards(t *testing.T) {
 	noETag := davtest.Options{NoETagOnPut: true}
 	create := func(b *bench) { b.createEvent(api.EventFields{}) }
@@ -327,7 +327,7 @@ func TestKeptCopyOfAnItemNotThereAfterwards(t *testing.T) {
 		name   string
 		open   func(*testing.T) *bench
 		during func(*bench)
-		kind   api.KeptKind // "" keeps none
+		kind   api.KeptKind
 		has    string
 	}{
 		{"CalDAV event", davWrite(api.ServiceKindCalendar, noETag, nil, dav(create)), nil, api.KeptKindEvent, "SUMMARY:Mine"},
@@ -339,7 +339,7 @@ func TestKeptCopyOfAnItemNotThereAfterwards(t *testing.T) {
 		{"Outlook event", graphWrite("", "", create), nil, api.KeptKindEvent, "SUMMARY:Mine"},
 		{"edit of an event", davWrite(api.ServiceKindCalendar, noETag, eventSource, func(b *davBench) {
 			b.updateEvent(api.EventFields{Summary: ptr("Mine")})
-		}), nil, "", ""},
+		}), nil, api.KeptKindEvent, "SUMMARY:Mine"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			b := tt.open(t)
@@ -353,12 +353,6 @@ func TestKeptCopyOfAnItemNotThereAfterwards(t *testing.T) {
 				}
 			}
 			list := must[[]store.KeptCopy](t)(b.db.KeptCopies(t.Context()))
-			if tt.kind == "" {
-				if len(list) != 0 {
-					t.Errorf("copies = %+v", list)
-				}
-				return
-			}
 			if len(list) != 1 || list[0].Kind != tt.kind || list[0].Title != "Mine" || list[0].Reason == "" ||
 				!strings.Contains(string(list[0].Source), tt.has) {
 				t.Errorf("copies = %+v", list)

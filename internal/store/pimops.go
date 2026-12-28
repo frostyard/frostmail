@@ -50,12 +50,30 @@ func (t *Tx) QueuePIMOp(ctx context.Context, op PIMOp) (int64, error) {
 // DuePIMOps returns an account's queued changes that are due at now, oldest
 // first.
 func (d *DB) DuePIMOps(ctx context.Context, accountID int64, now time.Time) ([]PIMOp, error) {
-	rows, err := d.db.QueryContext(ctx, `SELECT id, account_id, collection_id, object_id, kind, href, if_match,
+	return queuedPIMOps(ctx, d.db, `account_id = ? AND next_try_at <= ?`, accountID, FormatTime(now))
+}
+
+// WaitingPIMOps returns an account's queued changes, oldest first.
+func (t *Tx) WaitingPIMOps(ctx context.Context, accountID int64) ([]PIMOp, error) {
+	return queuedPIMOps(ctx, t, `account_id = ?`, accountID)
+}
+
+// LatePIMOps returns the changes made at or before a time that still wait
+// and have no notice (KeptCopy.OpID), oldest first: of an item the oldest
+// one only, and of a move the put its delete waits for.
+func (t *Tx) LatePIMOps(ctx context.Context, madeBy time.Time) ([]PIMOp, error) {
+	return queuedPIMOps(ctx, t, `created_at <= ? AND NOT EXISTS (SELECT 1 FROM kept_copies k WHERE k.op_id = pim_ops.id)
+		AND NOT EXISTS (SELECT 1 FROM pim_ops o WHERE o.state = 'queued' AND o.object_id = pim_ops.object_id AND o.id < pim_ops.id)
+		AND NOT EXISTS (SELECT 1 FROM pim_ops o
+			WHERE o.id = iif(json_valid(pim_ops.payload_json), json_extract(pim_ops.payload_json, '$.after'), NULL))`, FormatTime(madeBy))
+}
+
+func queuedPIMOps(ctx context.Context, q collectionReader, where string, args ...any) ([]PIMOp, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, account_id, collection_id, object_id, kind, href, if_match,
 		payload_json, state, attempts, next_try_at, last_error, answer_json
-		FROM pim_ops WHERE account_id = ? AND state = 'queued' AND next_try_at <= ? ORDER BY id`,
-		accountID, FormatTime(now))
+		FROM pim_ops WHERE state = 'queued' AND `+where+` ORDER BY id`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("due pim ops: %w", err)
+		return nil, fmt.Errorf("queued pim ops: %w", err)
 	}
 	defer rows.Close()
 	var out []PIMOp
@@ -67,7 +85,7 @@ func (d *DB) DuePIMOps(ctx context.Context, accountID int64, now time.Time) ([]P
 		)
 		if err := rows.Scan(&op.ID, &op.AccountID, &op.CollectionID, &obj, &op.Kind, &op.Href, &op.IfMatch,
 			&op.Payload, &op.State, &op.Attempts, &next, &op.LastError, &op.Answer); err != nil {
-			return nil, fmt.Errorf("due pim ops: %w", err)
+			return nil, fmt.Errorf("queued pim ops: %w", err)
 		}
 		if obj.Valid {
 			op.ObjectID = &obj.Int64
@@ -80,8 +98,11 @@ func (d *DB) DuePIMOps(ctx context.Context, accountID int64, now time.Time) ([]P
 	return out, rows.Err()
 }
 
-// DonePIMOp removes a change the server took.
+// DonePIMOp removes a change that ended, with the notice that it waits.
 func (t *Tx) DonePIMOp(ctx context.Context, id int64) error {
+	if err := t.dropLateNotices(ctx, `id = ?`, id); err != nil {
+		return err
+	}
 	if _, err := t.ExecContext(ctx, `DELETE FROM pim_ops WHERE id = ?`, id); err != nil {
 		return fmt.Errorf("done pim op: %w", err)
 	}
@@ -116,11 +137,15 @@ func (t *Tx) HasAcceptedCreateID(ctx context.Context, objectID int64) (bool, err
 }
 
 // RetryPIMOp counts a failed attempt and waits until next; with next zero
-// the change has failed for good and the server's version stands.
+// the change has failed for good and the server's version stands. It waits
+// no longer, so the notice of that goes.
 func (t *Tx) RetryPIMOp(ctx context.Context, id int64, next time.Time, errText string) error {
 	state, nextAt := "queued", FormatTime(next)
 	if next.IsZero() {
 		state, nextAt = "failed", FormatTime(t.Now())
+		if err := t.dropLateNotices(ctx, `id = ?`, id); err != nil {
+			return err
+		}
 	}
 	_, err := t.ExecContext(ctx, `UPDATE pim_ops SET state = ?, attempts = attempts + 1, next_try_at = ?, last_error = ?
 		WHERE id = ?`, state, nextAt, errText, id)

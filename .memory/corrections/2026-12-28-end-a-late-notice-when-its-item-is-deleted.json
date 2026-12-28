@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Deleting an item here ends the late notices of its changes, in the function that every deletion goes through, not in one caller.",
+  "evidence": "Review deleted a synced event offline after its edit was told of as late, and both changes were shown as waiting. TestDeletedItemHasNoLateEdit fails without the fix for CalDAV and Outlook events and for contacts.",
+  "promoted_to": "internal/pimsync/late_test.go"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "A row that an open window shows must not go by a foreign key's cascade alone: delete it first and emit its event in the same transaction.",
+  "evidence": "Review removed a Google task list while a delete waited in it: the notice went without kept.changed and an open window kept it. TestLateNoticeGoesWithItsList fails without the fix.",
+  "promoted_to": "internal/pimsync/late_test.go"
+}

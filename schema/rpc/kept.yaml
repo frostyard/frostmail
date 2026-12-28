@@ -1,9 +1,10 @@
 domain: kept
 doc: >-
-  Copies of new events, contacts and tasks that maild could not confirm
-  were saved (docs/design/pim.md, Kept copies). maild never sends, syncs
-  or changes one; it stays until the user dismisses it
-  or its account is removed.
+  Notices of changes to events, contacts and tasks that maild could not
+  confirm were saved, or that have waited long (docs/design/pim.md, Kept
+  copies). One of a change that failed stays until the user dismisses it
+  or its account is removed; one of a waiting change goes when the change
+  ends.
 enums:
   - name: KeptKind
     doc: What a kept copy is of.
@@ -11,6 +12,12 @@ enums:
       - {name: event}
       - {name: contact}
       - {name: task}
+  - name: KeptChange
+    doc: What the change does to its item.
+    values:
+      - {name: create, doc: "Also an undone delete, and a move to another calendar."}
+      - {name: edit}
+      - {name: delete}
 types:
   - name: KeptCopy
     doc: One kept copy, without its source.
@@ -19,9 +26,12 @@ types:
       - {name: accountId, type: int}
       - {name: collection, type: string, doc: "The name of the calendar, address book or task list it was made in."}
       - {name: kind, type: KeptKind}
+      - {name: change, type: KeptChange}
+      - {name: waiting, type: bool, doc: "The change still waits to be written; false once it failed."}
+      - {name: hasFile, type: bool, doc: "Whether save can write the item to a file: not for a delete or a waiting change."}
       - {name: title, type: string, doc: "The event's or task's title or the contact's name; may be empty."}
-      - {name: date, type: string, doc: "An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; else empty."}
-      - {name: reason, type: string, doc: "The error that ended the last try."}
+      - {name: date, type: string, doc: "An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; may be empty."}
+      - {name: reason, type: string}
       - {name: keptAt, type: time}
 methods:
   - name: list
@@ -31,21 +41,21 @@ methods:
     doc: >-
       Write a copy to path, replacing a file there: a contact as a vCard
       (.vcf), an event or a task as iCalendar (.ics). A Google task's file
-      has its title, notes and due date. The copy stays. invalidParams for a
-      relative path.
+      has its title, notes, due date and whether it is completed. The copy stays. invalidParams for a
+      relative path, and for a copy without a file (hasFile).
     params:
       - {name: id, type: int}
       - {name: path, type: string, doc: "An absolute path the user chose."}
     errors: [notFound, invalidParams]
     callers: [local]
   - name: dismiss
-    doc: Delete one kept copy.
+    doc: Dismiss one kept copy. A waiting change's change goes on.
     params:
       - {name: id, type: int}
     errors: [notFound]
 events:
   - name: changed
-    doc: A copy was kept or dismissed.
+    doc: A copy was kept or dismissed, or its change ended.
     durable: true
     fields:
       - {name: accountId, type: int}

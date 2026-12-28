@@ -1391,7 +1391,7 @@ One From address of an account.
 
 ## kept
 
-Copies of new events, contacts and tasks that maild could not confirm were saved (docs/design/pim.md, Kept copies). maild never sends, syncs or changes one; it stays until the user dismisses it or its account is removed.
+Notices of changes to events, contacts and tasks that maild could not confirm were saved, or that have waited long (docs/design/pim.md, Kept copies). One of a change that failed stays until the user dismisses it or its account is removed; one of a waiting change goes when the change ends.
 
 Callers: `local`, `session`.
 
@@ -1405,7 +1405,7 @@ Result: `[]KeptCopy`.
 
 ### `kept.save`
 
-Write a copy to path, replacing a file there: a contact as a vCard (.vcf), an event or a task as iCalendar (.ics). A Google task's file has its title, notes and due date. The copy stays. invalidParams for a relative path.
+Write a copy to path, replacing a file there: a contact as a vCard (.vcf), an event or a task as iCalendar (.ics). A Google task's file has its title, notes, due date and whether it is completed. The copy stays. invalidParams for a relative path, and for a copy without a file (hasFile).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1418,7 +1418,7 @@ Callers of this method: `local`.
 
 ### `kept.dismiss`
 
-Delete one kept copy.
+Dismiss one kept copy. A waiting change's change goes on.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1429,7 +1429,7 @@ Errors: `notFound`.
 
 ### Event `kept.changed` (durable)
 
-A copy was kept or dismissed.
+A copy was kept or dismissed, or its change ended.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1445,9 +1445,12 @@ One kept copy, without its source.
 | `accountId` | `int` |  |
 | `collection` | `string` | The name of the calendar, address book or task list it was made in. |
 | `kind` | `KeptKind` |  |
+| `change` | `KeptChange` |  |
+| `waiting` | `bool` | The change still waits to be written; false once it failed. |
+| `hasFile` | `bool` | Whether save can write the item to a file: not for a delete or a waiting change. |
 | `title` | `string` | The event's or task's title or the contact's name; may be empty. |
-| `date` | `string` | An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; else empty. |
-| `reason` | `string` | The error that ended the last try. |
+| `date` | `string` | An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; may be empty. |
+| `reason` | `string` |  |
 | `keptAt` | `time` |  |
 
 ### Enum `KeptKind`
@@ -1459,6 +1462,16 @@ What a kept copy is of.
 | `event` |  |
 | `contact` |  |
 | `task` |  |
+
+### Enum `KeptChange`
+
+What the change does to its item.
+
+| Value | Meaning |
+| --- | --- |
+| `create` | Also an undone delete, and a move to another calendar. |
+| `edit` |  |
+| `delete` |  |
 
 ## mailbox
 

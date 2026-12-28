@@ -10,11 +10,21 @@ const KINDS = {
   task: { untitled: "a task with no title", place: "tasks", ext: "ics", filter: "iCalendar File" },
 } as const;
 
-/** keptText says what may be missing, and where to look before adding it again. */
+/** keptText says what may not be saved, and once maild gave it up where to look. */
 export function keptText(copy: KeptCopy): string {
   const { untitled, place } = KINDS[copy.kind];
+  const { change = "create" } = copy; // an older maild sends only creations
   const title = copy.title.trim();
-  return `Frostmail couldn't confirm that ${title ? `“${title}”` : untitled} was saved. Check your ${place} before adding it again.`;
+  // A delete with no title may be of an item that had one.
+  const item = title ? `“${title}”` : change === "delete" ? untitled.replace(/ with .*/, "") : untitled;
+  const what = {
+    create: `${item} was saved`,
+    edit: `the change to ${item} was saved`,
+    delete: `${item} was deleted`,
+  }[change];
+  if (copy.waiting) return `Frostmail hasn't confirmed yet that ${what}. The change is still waiting.`;
+  const again = change === "create" ? " before adding it again" : "";
+  return `Frostmail couldn't confirm that ${what}. Check your ${place}${again}.`;
 }
 
 /** saveCopy asks where, and maild writes the copy there; the copy stays. */
@@ -37,9 +47,9 @@ async function saveCopy(client: Client, copy: KeptCopy): Promise<void> {
 }
 
 /**
- * KeptCopies shows a notice for each new event, contact or task that maild
- * could not confirm was saved, until the user dismisses it
- * (docs/specs/pim-ui.md). The notices take the window's foot, not an overlay:
+ * KeptCopies shows a notice for each change to an event, contact or task
+ * that maild could not confirm was saved, or that has waited long, until the
+ * user dismisses it or a waiting one ends (docs/specs/pim-ui.md). The notices take the window's foot, not an overlay:
  * they stay for as long as the user likes and must cover nothing.
  */
 export function KeptCopies() {
@@ -110,14 +120,16 @@ function Notice({ client, copy, onGone }: { client: Client; copy: KeptCopy; onGo
         )}
       </div>
       <div className="flex shrink-0 gap-4 text-accent">
-        <button
-          type="button"
-          aria-describedby={text}
-          disabled={busy}
-          onClick={() => void act("The file was not saved", () => saveCopy(client, copy))}
-        >
-          Save as File…
-        </button>
+        {copy.hasFile !== false && (
+          <button
+            type="button"
+            aria-describedby={text}
+            disabled={busy}
+            onClick={() => void act("The file was not saved", () => saveCopy(client, copy))}
+          >
+            Save as File…
+          </button>
+        )}
         <button
           type="button"
           aria-describedby={text}

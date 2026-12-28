@@ -216,6 +216,9 @@ evidence.
 | 8 Contacts (planned) | the same | events | old row, newer server field; photo gets a 503 |
 | 9 Events (planned) | all, with moves | nothing | A→B→A→C; old move without its create; new or unplaceable exception |
 
+**Notice, no buttons:** Built on the safety copies' notice
+([pim.md](pim.md#kept-copies)).
+
 **Answer kept, in part:** For an Outlook contact created without a photo,
 maild commits the successful POST's status, ID, Location and ETag to the
 existing row before reading the contact back. Replay does not send a POST
