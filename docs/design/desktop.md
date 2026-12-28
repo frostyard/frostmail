@@ -213,8 +213,16 @@ The Flatpak runs its own maild.
   Maild writes the message there with `message.save`. The compose
   chooser uses the portal for opening, and the app sends attachment bytes
   to maild rather than a path. See [ADR-0083](../adr/0083-drop-the-flatpaks-home-permission.md).
-  In the Snow test, dragging from Files into the Flatpak composer failed
-  both with and without home access; use the chooser.
+- **Compose drops.** Files can be dragged from Files into the Flatpak's
+  compose editor without granting home access. GTK resolves the drop
+  through Wails. The shell reads the dropped files from the document portal
+  in chunks, and the compose page sends the bytes to maild, not the paths.
+  Use Attach Files if the drag source does not provide a document-portal
+  path. Wails' target would also take a dragged web link, so the shell
+  reads what the drag holds and leaves links and text to the page
+  (`native_linux.go`, `fm_on_drag`). See
+  [ADR-0084](../adr/0084-take-compose-file-drops-through-gtk.md) and
+  [Compose UI: Attachments](../specs/compose-ui.md#attachments).
 - **Moving from a host maild** (plan 0013, Phase 7). The app never reads,
   copies or stops a host maild, and never touches the host's data or its
   keyring items. When the release Flatpak's store has no account, the

@@ -83,11 +83,67 @@ static void fm_on_pressed(GtkGestureClick *gesture, int n, double x, double y, g
 	last->y = y;
 }
 
+// fm_has_paths reports whether every entry of a dragged list is a file with
+// a local path, the only entries Wails can hand on.
+static gboolean fm_has_paths(const GValue *value) {
+	if (value == NULL || !G_VALUE_HOLDS(value, GDK_TYPE_FILE_LIST)) return FALSE;
+	GSList *files = g_value_get_boxed(value);
+	for (GSList *f = files; f != NULL; f = f->next) {
+		char *path = g_file_get_path(G_FILE(f->data));
+		if (path == NULL) return FALSE;
+		g_free(path);
+	}
+	return files != NULL;
+}
+
+// fm_take_drop says whose a release is: Wails' target takes it in the
+// capture phase; with no phase, it reaches WebKit's own target.
+static void fm_take_drop(GtkDropTarget *target, gboolean take) {
+	gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(target), take ? GTK_PHASE_CAPTURE : GTK_PHASE_NONE);
+}
+
+static void fm_on_drag_read(GObject *source, GAsyncResult *result, gpointer data) {
+	GdkDrop *drop = GDK_DROP(source);
+	GtkDropTarget *target = data;
+	const GValue *value = gdk_drop_read_value_finish(drop, result, NULL);
+	// The answer may come after the drag has left, or another has begun.
+	if (gtk_drop_target_get_current_drop(target) == drop) fm_take_drop(target, fm_has_paths(value));
+	g_object_unref(target);
+}
+
+// Wails' target accepts every drag that offers text/uri-list, and a web
+// link offers it too. What the list holds is known only once it is read,
+// so it is read while the drag is over the window. Until then a drag that
+// offers the file transfer portal's types is taken as files, and any other
+// is WebKit's, so a link released early still reaches the page.
+static void fm_on_drag(GtkDropTarget *target, GParamSpec *pspec, gpointer data) {
+	GdkDrop *drop = gtk_drop_target_get_current_drop(target);
+	if (drop == NULL) return;
+	GdkContentFormats *formats = gdk_drop_get_formats(drop);
+	fm_take_drop(target, gdk_content_formats_contain_mime_type(formats, "application/vnd.portal.filetransfer") ||
+		gdk_content_formats_contain_mime_type(formats, "application/vnd.portal.files"));
+	gdk_drop_read_value_async(drop, GDK_TYPE_FILE_LIST, G_PRIORITY_DEFAULT, NULL, fm_on_drag_read, g_object_ref(target));
+}
+
+// fm_drop_target is the target Wails adds to the web view of a window with
+// EnableFileDrop, or NULL. WebKit's own is a GtkDropTargetAsync.
+static GtkDropTarget *fm_drop_target(GtkWidget *view) {
+	GListModel *controllers = gtk_widget_observe_controllers(view);
+	GtkDropTarget *target = NULL;
+	for (guint i = 0; target == NULL && i < g_list_model_get_n_items(controllers); i++) {
+		GtkEventController *c = g_list_model_get_item(controllers, i);
+		if (GTK_IS_DROP_TARGET(c)) target = GTK_DROP_TARGET(c);
+		g_object_unref(c); // the view still holds it
+	}
+	g_object_unref(controllers);
+	return target;
+}
+
 // fm_prepare sets a window's native side once: the navigation policy, the
-// web view's proxy, the spelling languages, the title, and a client-side
-// frame with no title bar (csd), so the desktop still draws the window's
-// shadow and resize border around a window whose title bar is the page's
-// own toolbar.
+// web view's proxy, the spelling languages, which drags Wails' file drop
+// target leaves to the page, the title, and a client-side frame with no
+// title bar (csd), so the desktop still draws the window's shadow and
+// resize border around a window whose title bar is the page's own toolbar.
 static gboolean fm_prepare(GtkWindow *win, uintptr_t handle, const char *title, char **languages, gboolean csd, const char *proxy) {
 	WebKitWebView *view = fm_find_webview(GTK_WIDGET(win));
 	if (view == NULL) return FALSE;
@@ -106,6 +162,8 @@ static gboolean fm_prepare(GtkWindow *win, uintptr_t handle, const char *title, 
 		webkit_web_context_set_spell_checking_languages(context, (const gchar *const *)languages);
 		webkit_web_context_set_spell_checking_enabled(context, TRUE);
 	}
+	GtkDropTarget *drops = fm_drop_target(GTK_WIDGET(view));
+	if (drops != NULL) g_signal_connect(drops, "notify::current-drop", G_CALLBACK(fm_on_drag), NULL);
 	gtk_window_set_title(win, title);
 	g_object_set_data(G_OBJECT(win), "fm-handle", (gpointer)handle);
 	GtkGesture *click = gtk_gesture_click_new();

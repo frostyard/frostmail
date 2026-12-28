@@ -312,13 +312,28 @@ Named pieces of text kept by maild
 ### Attachments
 
 - Attach Files (Ctrl+Shift+A) opens the system file dialog; files dropped
-  anywhere on the window are attached as well. Each file shows as being
-  attached until maild has stored it.
-- The Flatpak sends file bytes in chunks (`draft.attachData`, `lib/upload.ts`): its maild
-  cannot read the paths the window sees outside the sandbox. Attach Files
-  clicks the webview's own file input, whose chooser goes through the file
-  chooser portal, and drops reach the webview as files (`open_compose`
-  leaves them to it; [desktop.md](../design/desktop.md#the-flatpaks-own-maild)).
+  on the editor, or on a sheet open over it, are attached as well. Each
+  file shows as being attached until maild has stored it.
+- On the desktop, Wails takes file drops through GTK in both installs.
+  The compose editor root is a Wails drop target, and only the window
+  that receives the drop attaches its files. Outside the Flatpak, a drop
+  attaches by path (`draft.attach`); the browser build uses DOM file drops.
+- A link or text dragged into the body is the page's: the editor inserts
+  it. A dragged link offers `text/uri-list` as a file does, so the shell
+  reads the list during the drag, and GTK takes the drop only when every
+  entry has a local path (`native_linux.go`, `fm_on_drag`). A drop made
+  before the list is read goes to the page, unless the drag offers the
+  file transfer portal's types.
+- In the Flatpak the shell reads dropped files from the document portal
+  and the editor sends their bytes in chunks (`draft.attachData`), so maild
+  does not need to open the portal path from its own sandbox. A path
+  outside the portal or an unreadable file shows an attachment error.
+  See [ADR-0084](../adr/0084-take-compose-file-drops-through-gtk.md) and
+  [the desktop design](../design/desktop.md#the-flatpaks-own-maild).
+- Attach Files in the Flatpak still clicks the webview's own file input,
+  whose chooser goes through the file chooser portal; the editor sends
+  the chosen files' bytes. Outside the Flatpak the desktop dialog still
+  attaches by path.
 - Remove takes the file off the draft (`draft.detach`).
 
 ### Entry points

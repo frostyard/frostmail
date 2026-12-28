@@ -102,6 +102,7 @@ spec sections describe the current app.
 - [0081 — Refuse a save over a value the editor did not show](adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md) (Proposed)
 - [0082 — Keep evidence of a removed meeting version](adr/0082-keep-evidence-of-a-removed-meeting-version.md) (Proposed)
 - [0083 — Drop the Flatpak's home permission](adr/0083-drop-the-flatpaks-home-permission.md) (Accepted)
+- [0084 — Take compose file drops through GTK](adr/0084-take-compose-file-drops-through-gtk.md) (Proposed)
 
 ### Design
 
