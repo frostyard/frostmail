@@ -1,6 +1,6 @@
 // The people domain and account collections of MockTransport: address
 // books and the people in them, with maild's matching, ordering and contact
-// cards (docs/specs/pim-ui.md; internal/engine/people.go).
+// cards (docs/specs/pim-ui.md; internal/store/people.go).
 import {
   type Account,
   type Address,
@@ -46,17 +46,40 @@ export interface MockMail {
 
 type Params = Record<string, unknown>;
 
-const words = (s: string): string[] =>
-  s
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((w) => w !== "");
+// Match maild's foldPeopleText: drop combining marks only after a Latin base.
+function foldPeopleText(s: string): string {
+  let folded = "";
+  let latin = false;
+  for (const c of s.normalize("NFD")) {
+    if (/\p{M}/u.test(c)) {
+      if (latin) continue;
+    } else {
+      latin = /\p{Script=Latin}/u.test(c);
+    }
+    folded += c.toLowerCase();
+  }
+  return folded.normalize("NFC");
+}
+
+const peopleWords = (s: string): string[] => foldPeopleText(s).match(/[\p{L}\p{Nd}]+/gu) ?? [];
 
 /** sortKey files a person by the first contact's family name, else the name. */
 function sortKey(p: Person): string {
   const c = p.contacts[0];
   const family = c?.familyName.trim() ?? "";
-  return (family !== "" ? `${family} ${c?.givenName ?? ""}` : p.displayName).trim().toLowerCase();
+  return foldPeopleText((family !== "" ? `${family} ${c?.givenName ?? ""}` : p.displayName).trim());
+}
+
+// Go compares UTF-8 keys bytewise, which orders them by Unicode code point.
+function compareSortKeys(a: string, b: string): number {
+  let i = 0;
+  for (const c of a) {
+    if (i === b.length) return 1;
+    const diff = (c.codePointAt(0) ?? 0) - (b.codePointAt(i) ?? 0);
+    if (diff !== 0) return diff;
+    i += c.length;
+  }
+  return a.length - b.length;
 }
 
 function firstEmail(p: Person): string {
@@ -193,31 +216,33 @@ export class MockPeople {
     return { ...s };
   }
 
-  private sorted(): Person[] {
-    return [...this.data.people].sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || a.id - b.id);
-  }
-
   private list(query: string, collectionId: number | undefined): PersonSummary[] {
-    const q = words(query);
-    return this.sorted()
+    // maild splits the query only at whitespace but indexes letters and digits in the contact fields.
+    const q = foldPeopleText(query).match(/[^\p{White_Space}]+/gu) ?? [];
+    return this.data.people
       .filter((p) => collectionId === undefined || p.contacts.some((c) => c.collectionId === collectionId))
       .filter((p) => {
+        if (q.length === 0) return true;
         const ws = [p.displayName, p.organization, ...p.contacts.flatMap((c) => c.emails.map((e) => e.value))].flatMap(
-          words,
+          peopleWords,
         );
         return q.every((w) => ws.some((x) => x.startsWith(w)));
       })
       .map((p) => {
-        const letter = sortKey(p).charAt(0).toUpperCase();
-        return {
-          id: p.id,
-          displayName: p.displayName,
-          organization: p.organization,
-          email: firstEmail(p),
-          hasPhoto: p.hasPhoto,
-          index: /\p{L}/u.test(letter) ? letter : "#",
-        };
-      });
+        const key = sortKey(p);
+        return { p, key, index: /^[a-z]/.test(key) ? key.charAt(0).toUpperCase() : "#" };
+      })
+      .sort(
+        (a, b) => Number(a.index === "#") - Number(b.index === "#") || compareSortKeys(a.key, b.key) || a.p.id - b.p.id,
+      )
+      .map(({ p, index }) => ({
+        id: p.id,
+        displayName: p.displayName,
+        organization: p.organization,
+        email: firstEmail(p),
+        hasPhoto: p.hasPhoto,
+        index,
+      }));
   }
 
   /** emailsOf names a person and lists their addresses, lowercased; undefined for no such person. */

@@ -89,8 +89,10 @@ selection, and its avatars are squares at the theme's corner.
 - **Index headers:** before the first person of each letter, a 24px
   header (`role="presentation"`), sticky at the top while its letter
   scrolls, `--bg-sidebar`, 12px left padding, 11/14 600
-  `--text-secondary`, showing the person's `index` (A–Z, or # for
-  anything else).
+  `--text-secondary`, showing the person's `index`. The family-first
+  sort key (display name if there is no family name) ignores case and
+  Latin accents. An A–Z initial files under that letter; everything else
+  files under # after Z. The displayed name keeps its spelling.
 - **Rows** (`role="option"`, `aria-selected`) are 44 high: 12px left
   padding, a 28px avatar circle, 10px gap, then two lines: the name 13/18
   600 truncated (the email when the name is empty); below it the
@@ -251,7 +253,8 @@ Settings, window controls); `Toolbar`'s `mode` is `"people"`:
 - over the person pane: none of Mail's message actions.
 - The search field's placeholder is "Search Contacts"; it filters the list
   (`people.list` with `query`) 250 ms after typing stops; Escape clears it.
-  Mail's scope bar does not appear.
+  Contact word-prefix matching ignores case and Latin accents. Mail's
+  scope bar does not appear.
 
 ### Behavior
 
