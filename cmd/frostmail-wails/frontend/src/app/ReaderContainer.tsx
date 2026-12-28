@@ -455,6 +455,7 @@ function ConversationMessage({
   const [message, setMessage] = useState<Message | null>(null);
   const [rendering, setRendering] = useState<Rendering | null>(null);
   const [loadedSizes, setLoadedSizes] = useState<Record<string, number>>({});
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -542,11 +543,13 @@ function ConversationMessage({
 
   const openPart = useCallback(
     (part: Part) => {
-      void loadPart(part).then((f) => {
-        if (isDesktop())
-          void invoke("open_part", { path: f.path }).catch((err: unknown) => console.warn("open part", err));
-        else window.open(`/mailpart/${f.path}`, "_blank", "noopener,noreferrer");
-      });
+      setAttachmentError(null);
+      void loadPart(part)
+        .then((f) => {
+          if (isDesktop()) return invoke("open_part", { path: f.path });
+          window.open(`/mailpart/${f.path}`, "_blank", "noopener,noreferrer");
+        })
+        .catch(() => setAttachmentError("Could not open this attachment."));
     },
     [loadPart],
   );
@@ -554,11 +557,12 @@ function ConversationMessage({
   // The shell uses the desktop’s own dialog to choose where to save a part.
   const savePart = useCallback(
     (part: Part) => {
+      setAttachmentError(null);
       void loadPart(part)
         .then((f) => {
           if (isDesktop()) return invoke("save_part", { path: f.path, filename: f.filename });
         })
-        .catch((err: unknown) => console.warn("save part", err));
+        .catch(() => setAttachmentError("Could not save this attachment."));
     },
     [loadPart],
   );
@@ -778,6 +782,11 @@ function ConversationMessage({
             </div>
           </div>
         ))}
+      {attachmentError && (
+        <p role="alert" className="px-5 py-2 text-reader-meta text-secondary">
+          {attachmentError}
+        </p>
+      )}
       {message && (
         <AttachmentStrip
           parts={invitation ? message.parts.filter((p) => p !== part) : message.parts}

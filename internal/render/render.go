@@ -359,7 +359,9 @@ func SafeFilename(name, partPath, contentType string) string {
 	}
 	if name == "" {
 		ext := imageTypes[contentType]
-		if ext == "" {
+		if contentType == "message/rfc822" {
+			ext = "eml"
+		} else if ext == "" {
 			ext = "bin"
 		}
 		name = "part-" + partPath + "." + ext
