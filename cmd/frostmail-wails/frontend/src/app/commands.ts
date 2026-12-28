@@ -1,5 +1,6 @@
 // Commands on the selection and the window, shared by the keyboard, the
 // toolbar and context menus (docs/specs/ui.md, Behavior).
+import { messageSummaries } from "../data/messageSummaries";
 import { type Source, useMail, useUI } from "../data/stores";
 import { isUnread } from "../data/unread";
 import type { ViewModel } from "../data/view";
@@ -121,19 +122,19 @@ export function junkOf(accountId: number, mailboxes: Mailbox[]): Mailbox | undef
   return mailboxes.find((mb) => mb.accountId === accountId && mb.role === "junk");
 }
 
-/** SpamTarget describes the menu action and its first available destination. */
+/** SpamTarget describes the menu action and its first destination, if all messages can move. */
 export interface SpamTarget {
   notSpam: boolean;
   to: Mailbox | undefined;
 }
 
-function spamPlan(model: ViewModel | null, ids: number[], mailboxes: Mailbox[]) {
-  const rows = selectedSummaries(model, ids).map((row) => ({ row, junk: junkOf(row.accountId, mailboxes) }));
+function spamPlan(summaries: MessageSummary[], mailboxes: Mailbox[]) {
+  const rows = summaries.map((row) => ({ row, junk: junkOf(row.accountId, mailboxes) }));
   const notSpam = rows.length > 0 && rows.every(({ row, junk }) => junk && row.mailboxIds.includes(junk.id));
   const groups = new Map<Mailbox, number[]>();
   for (const { row, junk } of rows) {
     const to = notSpam ? mailboxes.find((mb) => mb.accountId === row.accountId && mb.role === "inbox") : junk;
-    if (!to) continue;
+    if (!to) return { notSpam, groups: new Map<Mailbox, number[]>() };
     const group = groups.get(to);
     if (group) group.push(row.id);
     else groups.set(to, [row.id]);
@@ -141,10 +142,32 @@ function spamPlan(model: ViewModel | null, ids: number[], mailboxes: Mailbox[]) 
   return { notSpam, groups };
 }
 
-/** spamTarget describes the action offered for the selection. */
-export function spamTarget(model: ViewModel | null, ids: number[], mailboxes: Mailbox[]): SpamTarget {
-  const { notSpam, groups } = spamPlan(model, ids, mailboxes);
+async function resolveSpamRows(client: Client, ids: number[], loaded: MessageSummary[]) {
+  const byID = new Map(loaded.map((row) => [row.id, row]));
+  const missing = ids.filter((id) => !byID.has(id));
+  for (const [id, row] of await messageSummaries(client, missing)) byID.set(id, row);
+  return ids.map((id) => {
+    const row = byID.get(id);
+    // Without the whole selection we cannot safely choose the direction.
+    if (!row || row.deleted) throw new Error(`Selected message ${id} is no longer available`);
+    return row;
+  });
+}
+
+function spamTargetFor(rows: MessageSummary[], mailboxes: Mailbox[]): SpamTarget {
+  const { notSpam, groups } = spamPlan(rows, mailboxes);
   return { notSpam, to: groups.keys().next().value };
+}
+
+/** spamTarget describes the action when the list has the whole selection. */
+export function spamTarget(model: ViewModel | null, ids: number[], mailboxes: Mailbox[]): SpamTarget {
+  const rows = selectedSummaries(model, ids);
+  return spamTargetFor(rows.length === ids.length ? rows : [], mailboxes);
+}
+
+/** Resolve absent list rows before a menu chooses a label and enables the action. */
+export async function loadSpamTarget(client: Client, ids: number[], loaded: MessageSummary[], mailboxes: Mailbox[]) {
+  return spamTargetFor(await resolveSpamRows(client, ids, loaded), mailboxes);
 }
 
 /** toggleSpam moves the selection into junk or back into the inbox. */
@@ -154,8 +177,13 @@ export async function toggleSpam(
   ids: number[],
   source: Source,
   mailboxes: Mailbox[],
+  offeredNotSpam?: boolean,
 ): Promise<void> {
-  const { groups } = spamPlan(model, ids, mailboxes);
+  const rows = await resolveSpamRows(client, ids, selectedSummaries(model, ids));
+  const { notSpam, groups } = spamPlan(rows, mailboxes);
+  if (offeredNotSpam !== undefined && (notSpam !== offeredNotSpam || groups.size === 0)) {
+    throw new Error("The selected messages no longer match the offered spam action");
+  }
   const failures: unknown[] = [];
   // One Undo covers the selection, including successful moves if another account refuses.
   await undoableMove(

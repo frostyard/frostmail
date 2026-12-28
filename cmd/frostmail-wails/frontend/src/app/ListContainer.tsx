@@ -37,21 +37,22 @@ import {
   copyMessages,
   copyTargets,
   DRAG_TYPE,
+  loadSpamTarget,
   markRead,
   moveTargets,
   rangeIds,
   remindMessages,
+  type SpamTarget,
   selectedSummaries,
   setFlagColor,
   sourceHolds,
   spamTarget,
   step,
   toggleFlag,
-  toggleSpam,
 } from "./commands";
 import { DRAFT_OUTBOX_HELP, openCompose, openDraftMessage } from "./compose";
 import { MailFetchFailure, mailFetchFailures } from "./MailFetchFailure";
-import { endMailDrag, listTargets, runMailAction, startMailDrag } from "./mailActions";
+import { endMailDrag, listTargets, runMailAction, runSpamAction, startMailDrag } from "./mailActions";
 import { useTextScale } from "./useTextScale";
 import { draftsScope, useUnsavedDrafts } from "./useUnsavedDrafts";
 
@@ -63,6 +64,7 @@ export interface ListHandle {
 
 interface Menu {
   readSeen: boolean;
+  spam: SpamTarget | null;
   targets: ReturnType<typeof listTargets>;
   x: number;
   y: number;
@@ -407,9 +409,24 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
         // the click. Keep the offered action and the original message IDs.
         const readSeen = rows.length === 0 || rows.some(isUnread);
         if (!selected.includes(id)) select([id], id);
-        setMenu({ x, y, ids, readSeen, targets: listTargets(model, ids) });
+        const spam = spamTarget(model, ids, mailboxes);
+        const pending = {
+          x,
+          y,
+          ids,
+          readSeen,
+          targets: listTargets(model, ids),
+          spam: rows.length === ids.length ? spam : null,
+        };
+        setMenu(pending);
+        if (pending.spam === null) {
+          // Native menus take just one snapshot of their items on open.
+          void loadSpamTarget(client, ids, rows, mailboxes)
+            .catch(() => spam)
+            .then((target) => setMenu((current) => (current === pending ? { ...pending, spam: target } : current)));
+        }
       },
-      [selected, select, model],
+      [client, selected, select, model, mailboxes],
     );
 
     useImperativeHandle(
@@ -481,14 +498,14 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
     );
 
     const menuItems = useMemo((): MenuItem[] => {
-      if (!menu || !model) return [];
+      if (!menu?.spam || !model) return [];
       const rows = selectedSummaries(model, menu.ids);
       const allMuted = rows.length > 0 && rows.every((r) => r.muted);
       const accountId = rows[0]?.accountId;
       const readOnly = accounts.find((account) => account.id === accountId)?.readOnly === true;
       const targets = moveTargets(rows[0], mailboxes);
       const copies = copyTargets(rows[0], mailboxes);
-      const spam = spamTarget(model, menu.ids, mailboxes);
+      const spam = menu.spam;
       const items: MenuItem[] = [
         { kind: "item", id: "reply", label: "Reply", keys: "Ctrl+R" },
         { kind: "item", id: "replyAll", label: "Reply All", keys: "Ctrl+Shift+R" },
@@ -634,8 +651,9 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
                 return markRead(client, ids, rows, menu.readSeen, model?.query.threads === true);
             })
             .catch((err: unknown) => console.warn("mark read", err));
-        } else if (id === "spam") void toggleSpam(client, model, ids, source, mailboxes);
-        else if (id === "toggleFlag") void toggleFlag(client, model, ids);
+        } else if (id === "spam") {
+          if (menu.spam?.to) void runSpamAction(client, model, ids, source, mailboxes, menu.spam.notSpam);
+        } else if (id === "toggleFlag") void toggleFlag(client, model, ids);
         else if (id === "delete") void runMailAction(client, menu.targets, { kind: "delete" });
         else if (id === "archive") void runMailAction(client, menu.targets, { kind: "archive" });
         else if (id.startsWith("flag:")) void setFlagColor(client, ids, Number(id.slice(5)));
@@ -795,7 +813,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
             }}
           />
         )}
-        {menu && (
+        {menu?.spam && (
           <ContextMenu
             items={menuItems}
             x={menu.x}

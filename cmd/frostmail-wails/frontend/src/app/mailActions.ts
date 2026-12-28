@@ -1,9 +1,10 @@
 // In-app Archive, Delete and Move (docs/specs/ui.md, Behavior).
 import { create } from "zustand";
-import { listQuery, useMail, useUI } from "../data/stores";
+import { MESSAGE_BATCH as BATCH, messageSummaries as summaries } from "../data/messageSummaries";
+import { listQuery, type Source, useMail, useUI } from "../data/stores";
 import type { ViewModel } from "../data/view";
 import type { Client, Mailbox, MessageSummary, ViewQuery } from "../rpc/gen/api";
-import { archiveOf } from "./commands";
+import { archiveOf, toggleSpam } from "./commands";
 import { rememberMove, type UndoCall, UndoMailError, undo, useUndo } from "./undo";
 
 export type MailAction = { kind: "archive" | "delete" } | { kind: "move"; to: number };
@@ -111,16 +112,6 @@ export const useMailAction = create<{ notice: Notice | null; confirm: Confirmati
   notice: null,
   confirm: null,
 }));
-
-// Bound both store queries and the size of each mutation for long selections.
-const BATCH = 200;
-async function summaries(client: Client, ids: number[]) {
-  const rows = new Map<number, MessageSummary>();
-  for (let i = 0; i < ids.length; i += BATCH) {
-    for (const row of await client.message.summaries({ ids: ids.slice(i, i + BATCH) })) rows.set(row.id, row);
-  }
-  return rows;
-}
 
 async function plan(client: Client, selection: Selection, action: MailAction, problems: Problem[]) {
   const { mailboxes, accounts } = useMail.getState();
@@ -371,6 +362,23 @@ export function runMailAction(client: Client, selection: Selection, action: Mail
     pendingDeletes.set(client, pending);
   }
   return lastAction;
+}
+
+/** Report spam failures in the same place as Archive and Delete failures. */
+export async function runSpamAction(
+  client: Client,
+  model: ViewModel | null,
+  ids: number[],
+  source: Source,
+  mailboxes: Mailbox[],
+  offeredNotSpam?: boolean,
+) {
+  try {
+    await toggleSpam(client, model, ids, source, mailboxes, offeredNotSpam);
+  } catch (err) {
+    console.warn("spam move", err);
+    useMailAction.setState({ notice: { text: "Could not complete the spam action for the selection.", problems: [] } });
+  }
 }
 
 export function undoMailAction(client: Client, entry?: UndoCall[]): Promise<void> {
