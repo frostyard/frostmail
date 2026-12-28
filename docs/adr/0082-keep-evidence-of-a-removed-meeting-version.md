@@ -5,38 +5,32 @@
 
 ## Context
 
-Once a newer calendar copy disappears, answering an older invitation can put
-back an obsolete meeting and mail the organizer an obsolete reply. The copy's
-`SEQUENCE` alone is not the organizer's revision: an attendee edit, Undo, or
-the server may raise it. A user who deletes a copy must still be able to accept
-its invitation again.
+Once a newer calendar copy disappears, answering an older invitation can
+put back the meeting at its old time. Undo can raise a copy's `SEQUENCE`
+without a new invitation from the organizer.
 
 ## Decision
 
-When calendar reconciliation removes a server copy with a known `SEQUENCE`
-and no queued or running edit, keep its `SEQUENCE` and times, even if the
-whole calendar disappears. Keep one version per account, UID, occurrence,
-and organizer, and retain the highest sequence. Do not record a waiting edit,
-local deletion, or write rollback as server evidence. An explicit local deletion
-clears any prior evidence for the copy's events.
+When CalDAV sync removes an event with an ETag, a positive `SEQUENCE` and an
+organizer, keep the highest removed sequence and its times per account,
+UID, occurrence and organizer. This also applies when sync removes the
+calendar. Skip copies with pending writes and versions Frostmail marked
+when it raised their sequence. A local deletion clears the event's removal
+history.
 
-With no live copy, refuse an invitation only when this evidence gives both a
-higher sequence and a different scheduled time. An equal sequence or a
-sequence bump alone does not establish a later invitation. This decision does
-not change how Frostmail compares an invitation with a live copy.
+Without a live copy, mark a request outdated if its `SEQUENCE` is lower
+and its time differs. Check again in the transaction that queues the answer.
 
 ## Consequences
 
-The card and daemon agree on the refusal, and the daemon verifies it before
-committing a calendar or outbox change. The store cannot identify the actor
-behind a remote removal and cannot recover pre-migration removals. A provider
-that supplies no comparable sequence, or an update that leaves the time
-unchanged, does not give enough evidence for this guard.
+The guard has no history of removals or local sequence raises from before
+this migration. It does not change how invitations are compared to live
+copies.
 
 ## Alternatives considered
 
-- **Remember every deleted copy's sequence:** this treats local deletes and
-  server-only sequence bumps as organizer changes and refuses current mail.
+- **Remember every deleted copy's sequence:** a local delete is not
+  evidence that the organizer changed the meeting.
 - **Keep the full removed calendar source:** the version comparison does not
   need to retain the event's content, attendees, or alerts.
 

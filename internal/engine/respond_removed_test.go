@@ -146,3 +146,48 @@ func assertAcceptAfterRemoval(t *testing.T, e *inviteEnv, id int64, seq int) {
 		t.Errorf("the new reply: %q", replies)
 	}
 }
+
+func TestUndoRaisedCopyIsNotRemovalEvidence(t *testing.T) {
+	for _, removal := range []string{"object", "collection"} {
+		t.Run(removal, func(t *testing.T) {
+			e := newInviteEnv(t)
+			ctx := t.Context()
+			id := e.mail(t, request("REQUEST", 3, userLine))
+			meetingCal := e.dav.Calendar("meetings", "Meetings", "")
+			href := meetingCal + "launch.ics"
+			e.dav.Put(href, inviteCopy(2, true))
+			e.pass(t)
+			inv := e.invitation(t, id)
+			if inv.EventID == nil {
+				t.Fatal("missing calendar copy")
+			}
+			w, err := e.c.Calendar().Update(ctx, &api.CalendarUpdateParams{ID: *inv.EventID, Fields: api.EventFields{Alarms: []int64{10}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			e.pass(t)
+			// The organizer sends the meeting back to its original hour.
+			// Undo restores the earlier time at a new, locally raised sequence.
+			e.dav.Put(href, inviteCopy(3, false))
+			e.pass(t)
+			if err := e.c.Calendar().Restore(ctx, &api.CalendarRestoreParams{RestoreID: w.RestoreID}); err != nil {
+				t.Fatal(err)
+			}
+			e.pass(t)
+			got := e.serverCopy(t, launchUID)
+			if !strings.Contains(got, "SEQUENCE:4\r\n") || !strings.Contains(got, "DTSTART:20261015T160000Z") {
+				t.Fatalf("server did not get the raised, differently timed copy:\n%s", got)
+			}
+			// Pull the raised copy back through normal calendar sync too.
+			e.dav.Put(href, []byte(strings.Replace(got, "SUMMARY:Launch review", "SUMMARY:Launch review (room confirmed)", 1)))
+			e.pass(t)
+			if removal == "collection" {
+				e.dav.RemoveCollection(meetingCal)
+			} else {
+				e.dav.Delete(href)
+			}
+			e.pass(t)
+			assertAcceptAfterRemoval(t, e, id, 3)
+		})
+	}
+}

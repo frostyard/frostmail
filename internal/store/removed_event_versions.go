@@ -15,10 +15,14 @@ func (t *Tx) rememberRemovedEvents(ctx context.Context, col Collection, href *st
 		FROM objects o JOIN events e ON e.object_id = o.id
 		WHERE o.collection_id = ? AND (? IS NULL OR o.href = ?) AND o.etag <> ''
 			AND e.organizer <> '' AND e.sequence > 0
+			AND NOT EXISTS (SELECT 1 FROM local_event_versions l
+				WHERE l.account_id = ? AND l.uid = e.uid AND l.recurrence_id = e.recurrence_id
+					AND l.organizer = e.organizer AND l.sequence = e.sequence
+					AND l.start_at = e.start_at AND l.end_at = e.end_at)
 			AND NOT EXISTS (SELECT 1 FROM pim_ops p WHERE p.object_id = o.id AND p.state IN ('queued', 'running'))
 		ON CONFLICT (account_id, uid, recurrence_id, organizer) DO UPDATE
 			SET sequence = excluded.sequence, start_at = excluded.start_at, end_at = excluded.end_at
-			WHERE excluded.sequence > removed_event_versions.sequence`, col.AccountID, col.ID, href, href)
+			WHERE excluded.sequence > removed_event_versions.sequence`, col.AccountID, col.ID, href, href, col.AccountID)
 	if err != nil {
 		return fmt.Errorf("remember removed event versions: %w", err)
 	}

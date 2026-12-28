@@ -393,19 +393,10 @@ query flagged messages alongside tasks, and completing one clears the flag.
     the reply for that answer.
   - **Only the message:** an accepted or tentative invitation goes into the
     account's default calendar (the invitation without `METHOD`, a `put`
-    that creates it); a declined one is not stored. When calendar sync
-    records a server copy's removal, it retains the highest removed
-    `SEQUENCE` and times per account, UID, occurrence and organizer
-    ([ADR-0082](../adr/0082-keep-evidence-of-a-removed-meeting-version.md)). With no
-    live copy, a request with both a lower `SEQUENCE` and a different time
-    is refused without creating a copy or mailing an answer. A `SEQUENCE`
-    bump alone is insufficient; attendee edits and servers can raise it.
-    A removal found while a change to that meeting is still queued or
-    running is not remembered, even if the whole calendar disappears.
-    The stored copy may include the waiting edit, not the server's version.
-    Microsoft accounts carry no organizer `SEQUENCE` and are not covered by
-    this check. A local deletion clears this history for the deleted event.
-    Past removals cannot be recovered. A default the user did not choose
+    that creates it); a declined one is not stored. With no live copy,
+    the card and daemon use [removed meeting versions](../adr/0082-keep-evidence-of-a-removed-meeting-version.md):
+    an earlier `SEQUENCE` at a different time is outdated. Outlook does
+    not supply an organizer `SEQUENCE`. A default the user did not choose
     (Calendar's "Use as Default Calendar", `default_chosen`)
     first follows the one the server names (RFC 6638's
     `schedule-default-calendar-URL` on the scheduling inbox), asked for
@@ -631,7 +622,7 @@ contacts and events writable through `people.create`, `update`, `delete`,
 A new item whose creation fails for good (refused, or the fifth try
 failed), or which the server took and then answers 404 for, is removed
 here. The same transaction first stores a copy in
-`kept_copies` ([ADR-0082](../adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md)),
+`kept_copies` ([ADR-0080](../adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md)),
 in `failed`, `refusedTask`, `giveWay` and `keep` (`internal/pimsync`): the
 account, the collection's name, the kind, title, date, last error and the
 item's source as it is here then, with the edits made while it waited. A

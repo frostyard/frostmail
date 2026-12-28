@@ -62,6 +62,11 @@ func (p *pass) reapplyEvent(ctx context.Context, c objectServer, op store.PIMOp,
 		if err != nil {
 			return result{verdict: refused, err: because, reason: "changed", server: &server}
 		}
+		if err := p.m.db.TxDurable(ctx, func(tx *store.Tx) error {
+			return RecordEventSequences(ctx, tx, op.AccountID, op.AccountID, server.Data, raw, p.m.cfg.Local)
+		}); err != nil {
+			return notRead(err)
+		}
 		w, err := c.Put(ctx, op.Href, raw, davx.Calendars, server.ETag)
 		if errors.Is(err, davx.ErrPrecondition) {
 			continue

@@ -793,8 +793,8 @@ export interface Invitation {
    */
   canAdd: boolean;
   /**
-   * The stored copy has a later SEQUENCE than the message, or sync removed a
-   * later version at a different time.
+   * A stored copy has a higher SEQUENCE, or removal history marks the request
+   * outdated.
    */
   outdated: boolean;
   /** Busy occurrences overlapping the event's first occurrence. */

@@ -1531,8 +1531,8 @@ type Invitation struct {
 	// A published event that no calendar of any account holds, in an account with
 	// a calendar that can be written: calendar.addFromMessage can add it.
 	CanAdd bool `json:"canAdd"`
-	// The stored copy has a later SEQUENCE than the message, or sync removed a
-	// later version at a different time.
+	// A stored copy has a higher SEQUENCE, or removal history marks the request
+	// outdated.
 	Outdated bool `json:"outdated"`
 	// Busy occurrences overlapping the event's first occurrence.
 	Conflicts []Occurrence `json:"conflicts"`

@@ -199,3 +199,30 @@ func TestAnswerOfMessageReadBeforeSyncRemovalIsStale(t *testing.T) {
 		t.Errorf("stored events after the old answer: %+v, %v", rows, err)
 	}
 }
+
+func TestRemovedCalendarDoesNotRememberPendingCopy(t *testing.T) {
+	ctx := t.Context()
+	e := newStaleEnv(t)
+	r := e.read(t)
+	moved := strings.NewReplacer("SEQUENCE:1", "SEQUENCE:2", "DTSTART:20261015T140000Z", "DTSTART:20261015T160000Z",
+		"DTEND:20261015T150000Z", "DTEND:20261015T170000Z").Replace(inviteSource)
+	if err := e.db.Tx(ctx, func(tx *store.Tx) error {
+		id, err := e.put(ctx, tx, moved)
+		if err != nil {
+			return err
+		}
+		if err := tx.SetObjectETag(ctx, id, `"e1"`); err != nil {
+			return err
+		}
+		_, err = tx.ReplaceCollections(ctx, e.acct, api.CollectionKindCalendar, nil)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := e.db.EventsByUID(ctx, e.acct, r.main.UID); err != nil || len(rows) != 0 {
+		t.Fatalf("expected the collection's copy to be removed: %+v, %v", rows, err)
+	}
+	if newer, err := e.db.HasNewerRemovedEvent(ctx, e.acct, pimsync.EventRow(r.main)); err != nil || newer {
+		t.Fatalf("pending copy supplied removal evidence: %v, %v", newer, err)
+	}
+}
