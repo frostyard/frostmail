@@ -2737,8 +2737,7 @@ type KeptCopy struct {
 	Title string `json:"title"`
 	// An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due
 	// date; else empty.
-	Date string `json:"date"`
-	// The error of the last try; empty for a waiting change not tried yet.
+	Date   string    `json:"date"`
 	Reason string    `json:"reason"`
 	KeptAt time.Time `json:"keptAt"`
 }

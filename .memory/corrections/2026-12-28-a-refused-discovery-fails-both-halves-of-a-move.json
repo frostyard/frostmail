@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Do not write that a move leaves one failure notice: its creation and its delete fail apart when the server refuses the discovery before either write.",
+  "evidence": "Review had CalDAV discovery return HTTP 403, which left both notices with neither write sent. The claim is deleted from the pull request's text and from keepCopy's comment.",
+  "promoted_to": "internal/pimsync/kept.go"
+}

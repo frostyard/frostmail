@@ -640,8 +640,8 @@ waiting in it.
 
 A change that has waited 15 minutes (`Config.Late`) gets a row with its
 `op_id` and no source. `watchLate`, one loop for all accounts, looks every
-minute; it only reads `pim_ops` and sends nothing, so it also tells of an
-account that cannot sign in or has the service off. Of an item with several
+minute and sends nothing, so it also tells of an account that cannot sign
+in or has the service off. Of an item with several
 waiting changes only the oldest is told. The row goes when the change ends
 or its item is deleted here (`dropLateNotices`). Dismissing it only hides
 it (`dismissed`), so that the change is not told again while it waits.

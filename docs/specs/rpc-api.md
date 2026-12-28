@@ -1450,7 +1450,7 @@ One kept copy, without its source.
 | `hasFile` | `bool` | Whether save can write the item to a file: not for a delete or a waiting change. |
 | `title` | `string` | The event's or task's title or the contact's name; may be empty. |
 | `date` | `string` | An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due date; else empty. |
-| `reason` | `string` | The error of the last try; empty for a waiting change not tried yet. |
+| `reason` | `string` |  |
 | `keptAt` | `time` |  |
 
 ### Enum `KeptKind`

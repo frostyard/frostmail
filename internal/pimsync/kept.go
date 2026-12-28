@@ -63,8 +63,8 @@ func (p *pass) finishing(ctx context.Context, op store.PIMOp, fn func(*finishTx)
 // keepCopy stores a notice of a change that failed for good, with a copy of
 // the item as it is here (ADR-0080). It comes before the item is removed or
 // replaced by the server's. An item that is gone already, deleted by the
-// user, has none; a move's delete whose put failed has the put's. An error
-// ends the transaction, which finishing runs again without the copy.
+// user, has none. An error ends the transaction, which finishing runs again
+// without the copy.
 func (p *pass) keepCopy(ctx context.Context, tx *finishTx, op store.PIMOp, why error) error {
 	if tx.noCopy || errors.Is(why, errMove) {
 		return nil
@@ -248,17 +248,17 @@ func (p *pass) replaceCollections(ctx context.Context, kind api.CollectionKind, 
 // whether it is completed.
 func googleTaskSource(obj store.Object, now time.Time, edits ...string) (source []byte, title, due string) {
 	var task struct {
-		Title string `json:"title"`
-		Notes string `json:"notes"`
-		Due   string `json:"due"`
-		// When, in Google's JSON; whether, in an edit.
-		Completed any `json:"completed"`
+		Title  string `json:"title"`
+		Notes  string `json:"notes"`
+		Due    string `json:"due"`
+		Status string `json:"status"`
 	}
 	_ = json.Unmarshal(obj.Raw, &task) // maild's own JSON
+	completed := task.Status == "completed"
+	change := store.TaskChange{Title: &task.Title, Notes: &task.Notes, Due: &task.Due, Completed: &completed}
 	for _, edit := range edits {
-		_ = json.Unmarshal([]byte(edit), &task)
+		_ = json.Unmarshal([]byte(edit), &change) // through its pointers
 	}
-	completed := task.Completed != nil && task.Completed != false
 	due = task.Due
 	if len(due) > len(time.DateOnly) {
 		due = due[:len(time.DateOnly)]

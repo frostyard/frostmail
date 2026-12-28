@@ -1539,7 +1539,6 @@ export interface KeptCopy {
    * date; else empty.
    */
   date: string;
-  /** The error of the last try; empty for a waiting change not tried yet. */
   reason: string;
   keptAt: string /* RFC 3339 */;
 }

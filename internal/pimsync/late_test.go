@@ -322,6 +322,55 @@ func TestCopyOfAGoogleEditAfterASavedOne(t *testing.T) {
 	}
 }
 
+// TestCopyOfEachFieldOfAGoogleEdit: each field a refused edit changes is in
+// the copy as the edit has it, over what Google answered to an earlier one.
+func TestCopyOfEachFieldOfAGoogleEdit(t *testing.T) {
+	type todo struct {
+		title, notes, due string
+		completed         bool
+	}
+	for name, tt := range map[string]struct {
+		edit api.TasksUpdateParams
+		want todo
+	}{
+		"title":      {api.TasksUpdateParams{Title: ptr("Mine")}, todo{"Mine", "Notes", "2026-10-30", true}},
+		"notes":      {api.TasksUpdateParams{Notes: ptr("Mine")}, todo{"Saved", "Mine", "2026-10-30", true}},
+		"no notes":   {api.TasksUpdateParams{Notes: ptr("")}, todo{"Saved", "", "2026-10-30", true}},
+		"due":        {api.TasksUpdateParams{Due: ptr("2026-11-02")}, todo{"Saved", "Notes", "2026-11-02", true}},
+		"no due":     {api.TasksUpdateParams{Due: ptr("")}, todo{"Saved", "Notes", "", true}},
+		"reopened":   {api.TasksUpdateParams{Completed: ptr(false)}, todo{"Saved", "Notes", "2026-10-30", false}},
+		"every one":  {api.TasksUpdateParams{Title: ptr("Mine"), Notes: ptr("New"), Due: ptr(""), Completed: ptr(false)}, todo{"Mine", "New", "", false}},
+		"still done": {api.TasksUpdateParams{Completed: ptr(true)}, todo{"Saved", "Notes", "2026-10-30", true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := googleWrite(true, func(b *bench) {
+				b.updateTask(api.TasksUpdateParams{Title: ptr("Saved"), Notes: ptr("Notes"), Due: ptr("2026-10-30"), Completed: ptr(true)})
+				b.updateTask(tt.edit)
+			})(t)
+			b.wire.a = &answer{write: 2, reply: status(403)}
+			if err := b.m.Replay(t.Context(), b.acct); err != nil {
+				t.Fatal(err)
+			}
+			c := must[calendar.Todo](t)(calendar.ParseTodo(b.notice().Source, calendar.Options{Local: time.UTC}))
+			if got := (todo{c.Summary, c.Description, c.Due, c.Completed}); got != tt.want {
+				t.Errorf("copy = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCopyOfACompletedGoogleTaskWithoutItsTime: the status says whether a
+// task is completed, as it does where the task is listed.
+func TestCopyOfACompletedGoogleTaskWithoutItsTime(t *testing.T) {
+	b := googleWrite(true, func(b *bench) { b.updateTask(api.TasksUpdateParams{Completed: ptr(true)}) })(t)
+	b.exec(`UPDATE objects SET raw = CAST(json_remove(CAST(raw AS TEXT), '$.completed') AS BLOB)`)
+	b.exec(`UPDATE pim_ops SET payload_json = '{"title":"Mine"}'`)
+	outcome(b, answer{reply: status(403)})
+	if c := must[calendar.Todo](t)(calendar.ParseTodo(b.notice().Source, calendar.Options{Local: time.UTC})); !c.Completed || c.Summary != "Mine" {
+		t.Errorf("copy = %+v", c)
+	}
+}
+
 // TestDeletedItemHasNoLateEdit: deleting an item here ends the notice of
 // its edit, and only the delete is told of later.
 func TestDeletedItemHasNoLateEdit(t *testing.T) {

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Do not document a late notice's reason as the error of the last try: it is stored when the notice is made and later tries do not change it.",
+  "evidence": "Review made a notice before the first try, which then got HTTP 503: kept.list still returned an empty reason. The description is deleted from the contract.",
+  "promoted_to": "schema/rpc/kept.yaml"
+}

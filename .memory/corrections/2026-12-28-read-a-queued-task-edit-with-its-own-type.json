@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail change notices",
+  "correction": "Read a queued Google Tasks edit into store.TaskChange, not into the struct of Google's JSON: `completed` is a time there and a boolean in an edit, and json/v2 does not decode one over the other.",
+  "evidence": "Review had Google accept a completion and refuse the queued reopen: the exported VTODO said STATUS:COMPLETED. TestCopyOfEachFieldOfAGoogleEdit fails without the fix for a reopen, alone and with other fields.",
+  "promoted_to": "internal/pimsync/late_test.go"
+}
