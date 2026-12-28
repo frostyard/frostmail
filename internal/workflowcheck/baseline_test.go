@@ -384,7 +384,8 @@ var governedPaths = []string{
 	"packaging/flatpak/org.frostyard.Frostmail.json",
 	"packaging/flatpak/frostmail",
 
-	"internal/desktop/mail/page.go",
+	"cmd/frostmail-wails/assets.go",
+	"cmd/frostmail-wails/frontend/src/features/reader/MessageFrame.tsx",
 	"internal/desktop/mail/reader.go",
 	"internal/desktop/opener/opener.go",
 	"internal/desktop/conn/socket.go",

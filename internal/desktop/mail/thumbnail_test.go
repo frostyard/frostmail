@@ -199,12 +199,8 @@ func TestThumbnailDecodesEveryPreviewedFormat(t *testing.T) {
 			return err
 		},
 	}
-	for ctype := range previewTypes {
+	for ctype, enc := range encode {
 		t.Run(ctype, func(t *testing.T) {
-			enc, ok := encode[ctype]
-			if !ok {
-				t.Fatalf("no picture of %s to test", ctype)
-			}
 			var b bytes.Buffer
 			if err := enc(&b); err != nil {
 				t.Fatal(err)

@@ -1,22 +1,15 @@
-// Package announce names notification IDs, reads presses, and selects fresh reminders.
+// Package announce names notification IDs and selects fresh reminders.
 // The Wails client (cmd/frostmail-wails) uses it. A hidden window can announce
 // due reminders as notifications; a visible one shows its own notice.
 package announce
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/frostyard/frostmail/api"
 )
 
 const reminderPrefix = "reminders/"
-
-// Press is what a pressed notification opens.
-type Press struct {
-	Message   int64 // the message's ID; 0, with Reminders false, opens All Inboxes
-	Reminders bool  // the calendar reminders
-}
 
 // MessageID returns the notification ID for a message or All Inboxes (0).
 func MessageID(origin string, message int64) string {
@@ -26,46 +19,6 @@ func MessageID(origin string, message int64) string {
 // ReminderID returns the notification ID for a calendar reminder.
 func ReminderID(origin, reminder string) string {
 	return origin + "/" + reminderPrefix + reminder
-}
-
-// ParsePress reads a notification ID from the given origin.
-func ParsePress(id, origin string) (Press, bool) {
-	prefix, rest, ok := strings.Cut(id, "/")
-	if !ok || prefix != origin {
-		return Press{}, false
-	}
-	if reminder, ok := strings.CutPrefix(rest, reminderPrefix); ok && reminder != "" {
-		return Press{Reminders: true}, true
-	}
-	message, err := strconv.ParseInt(rest, 10, 64)
-	if err != nil || message < 0 {
-		return Press{}, false
-	}
-	return Press{Message: message}, true
-}
-
-// Route returns the client route for the press.
-func (p Press) Route() string {
-	if p.Reminders {
-		return "/reminders"
-	}
-	if p.Message > 0 {
-		return "/message/" + strconv.FormatInt(p.Message, 10)
-	}
-	return "/"
-}
-
-// ReminderNote returns the title and body of a reminder notification.
-func ReminderNote(r api.Reminder) (title, body string) {
-	title = r.Summary
-	if title == "" {
-		title = "(no title)"
-	}
-	body = "Reminder"
-	if r.Location != "" {
-		body += " · " + r.Location
-	}
-	return title, body
 }
 
 // Reminders remembers the IDs of reminders already returned. Its zero value is ready to use.

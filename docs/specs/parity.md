@@ -87,7 +87,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-311 | Calendar invitations in mail | The invitation card | Have | `Invitation.test.tsx`, `Invitation.once.test.tsx` | `TestInvitationCard` |
 | P-312 | Add the sender to VIPs, to Contacts | VIPs; Add to Contacts | Have | `ContactPopover.vip.test.tsx`, `VipStar.test.tsx`, `ContactCard.test.tsx` | `TestContactPopover` |
 | P-313 | Data detectors: a date, an address or a flight in a message, offered as an event or a contact | | Later | Needs a detector over the message's text; invitations already make events (P-311) |  |
-| P-315 | Picture attachments shown in the message | A thumbnail in place of the attachment's chip, in the desktop app; a PDF opens in the system's viewer ([#205](https://github.com/frostyard/frostmail/issues/205)) | Have | `TestThumbnailScalesDownToFitAndNeverUp`, `TestThumbnailIsUpright`, `TestThumbnailRefuses`, `TestPreviewable` | `TestPictureAttachmentsShowAsThumbnails` |
+| P-315 | Picture attachments shown in the message | A thumbnail in place of the attachment's chip, in the desktop app; a PDF opens in the system's viewer ([#205](https://github.com/frostyard/frostmail/issues/205)) | Have | `TestThumbnailScalesDownToFitAndNeverUp`, `TestThumbnailIsUpright`, `TestThumbnailRefuses`, `TestPartThumbnail` | `TestPictureAttachmentsShowAsThumbnails` |
 | P-314 | Add an event that a message carries as a file (a ticket, a booking) to Calendar | Add to Calendar on the card of a published event: the user's own copy, without the sender's organizer, attendees and alarms ([ADR-0059](../adr/0059-add-a-published-event-from-mail-as-the-users-own.md)) | Have | `TestAddFromMessageStoresThePublishedEventAsTheUsersOwn`, `TestAddFromMessageRefuses`, `TestPublishedIsTheUsersOwnEvent`, `InvitationCard.add.test.tsx`, `Invitation.add.test.tsx` | `TestPublishedEventIsAddedFromTheCard` |
 
 ## Acting on messages
@@ -180,20 +180,6 @@ tasks are not Mail's and are not listed; their parity is
 | P-959 | Exchange accounts (Exchange Web Services) | Microsoft accounts over IMAP, SMTP and Graph; personal accounts only | Out | Exchange Web Services is being retired, and ActiveSync is licensed ([ADR-0039](../adr/0039-microsoft-accounts-over-imap-smtp-and-graph.md)). Work and school Microsoft 365 accounts are Later ([plan 0010](../plans/0010-m7-microsoft-and-windows.md)) |  |
 | P-960 | POP accounts | | Later | The sync engine is IMAP; not needed by the user's accounts |  |
 | P-961 | Window tabs: several viewers or compose windows as tabs of one window | | Later | Each viewer and each draft is a window of its own |  |
-
-## Accepted differences of the native app
-
-The native desktop app ([plan 0015](../plans/0015-mygo-desktop.md)) differs
-from the React app in these ways, which Brian accepted on 2026-11-10 ("the
-differences are fine", relayed by the orchestrating session):
-
-- Find in the message (P-309) covers the message bodies only, not the
-  header and banners.
-- Print (P-307) prints the selected message only.
-- HTML and SVG attachments need Save As: they do not open.
-- The action buttons sit in a row under the top bar.
-- Recipient completion (P-504) loads when compose opens, not as each
-  letter is typed.
 
 ## References
 

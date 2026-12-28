@@ -29,8 +29,7 @@ export function textScale(settings: Settings | null | undefined): number {
  * zoom is for the screen; paper keeps its size. It is !important in a
  * cascade layer of its own, which comes before any the message has: a
  * layered important declaration beats an unlayered one, so no style of the
- * message, !important or not, can undo it (internal/desktop/mail,
- * ZoomStyle, writes the same).
+ * message, !important or not, can undo it.
  */
 export function zoomStyle(scale: number): string {
   if (!(scale > 0) || scale === 1) return "";

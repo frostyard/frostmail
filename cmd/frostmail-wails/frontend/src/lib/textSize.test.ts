@@ -21,7 +21,6 @@ describe("the desktop app's text size", () => {
   });
 
   it("zooms the reader's page in a layer of its own, on screen only, and adds nothing at the usual size", () => {
-    // The same text internal/desktop/mail's ZoomStyle writes.
     expect(zoomStyle(1.15)).toBe("@layer text-size{@media screen{:root{zoom:1.15!important}}}");
     expect(zoomStyle(0.9)).toBe("@layer text-size{@media screen{:root{zoom:0.9!important}}}");
     expect(zoomStyle(1)).toBe("");
