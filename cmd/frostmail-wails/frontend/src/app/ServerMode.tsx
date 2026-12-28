@@ -5,7 +5,8 @@ import { ALERT, PRIMARY_BUTTON } from "../features/settings/labels";
 import { invoke } from "../shell/core";
 
 /** ServerMode asks before it opens this computer's mail. The session keeps
- * trying to connect, so the welcome, or the mail already here, takes over. */
+ * trying to connect, so once maild answers, the welcome or the mail already
+ * here takes over. */
 export function ServerMode() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

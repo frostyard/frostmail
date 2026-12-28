@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,6 +101,26 @@ func TestSetAsideServerSelection(t *testing.T) {
 		}
 		if got, err := os.ReadFile(path); err != nil || string(got) != tc.file {
 			t.Fatalf("app.json = %q, %v; want %q unchanged", got, err, tc.file)
+		}
+	}
+}
+
+// The rename itself refuses a name that is taken, so a file made there after
+// any earlier look is never lost.
+func TestRenameNewKeepsWhatExists(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "app.json"), filepath.Join(dir, "app.json.server")
+	for _, path := range []string{from, to} {
+		if err := os.WriteFile(path, []byte(path), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := renameNew(from, to); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("renameNew = %v; want fs.ErrExist", err)
+	}
+	for _, path := range []string{from, to} {
+		if got, err := os.ReadFile(path); err != nil || string(got) != path {
+			t.Errorf("%s = %q, %v; want it unchanged", path, got, err)
 		}
 	}
 }

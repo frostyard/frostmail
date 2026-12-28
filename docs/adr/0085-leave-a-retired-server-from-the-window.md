@@ -14,14 +14,15 @@ account, and the owner asked for one.
 
 ## Decision
 
-While `app.json` selects a server, the window says that Frostmail keeps
-mail on this computer now, and offers the button Use This Computer. Nothing
+While `app.json` selects a server, the window says that Frostmail keeps mail
+on this computer now, and offers the button Use This Computer. Nothing
 changes before the user presses it. The press renames `app.json` to
-`app.json.server` beside it (`app.json.server-2` when that exists), with
-its bytes unchanged. In the release Flatpak the shell then runs the
-launcher's `--start-maild`. The window connects by itself: a store with no
-account opens on the welcome and Settings, and a store with accounts opens
-on its mail.
+`app.json.server` beside it (`app.json.server-2` when that exists), with its
+bytes unchanged, and replaces no file. In the release Flatpak the shell then
+runs the launcher's `--start-maild`; elsewhere maild is the host's service,
+and the button does not start it. The window connects once maild answers: a
+store with no account opens on the welcome and Settings, and a store with
+accounts opens on its mail.
 
 The launcher, maild and `mailctl import` still refuse such a file, and
 never change it. A file that cannot be read as JSON still shows its error
@@ -29,11 +30,14 @@ and no button.
 
 ## Consequences
 
-The user needs no terminal and no file manager. The choice stays explicit,
-so mail that is already on this computer does not open unasked. The page
-can cause one rename of one file, and only while that file selects a
-server. If maild does not start after the rename, the window shows the
-usual reconnecting text, and the next start of Frostmail starts maild.
+In the release Flatpak the user needs no terminal and no file manager. A
+host install whose maild is stopped still needs that service started. The
+choice stays explicit, so mail that is already on this computer does not
+open unasked. The page can cause one rename of one file, and only while that
+file selects a server. A file system that cannot refuse to replace a file in
+a rename gives an error, and the file stays. If maild does not start after
+the rename, the window shows the usual reconnecting text; in the release
+Flatpak, the next start of Frostmail starts maild.
 
 ## Alternatives considered
 
