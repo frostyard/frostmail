@@ -43,6 +43,9 @@ const copy: KeptCopy = {
   accountId: 1,
   collection: "Home",
   kind: "event",
+  change: "create",
+  waiting: false,
+  hasFile: true,
   title: "Lunch",
   date: "",
   reason: "HTTP 503",
@@ -88,7 +91,7 @@ describe("SettingsWindow", () => {
   // Removing an account deletes its kept copies, the only ones there are.
   it("warns of the account's kept copies before it is removed, and of no other's", async () => {
     const user = userEvent.setup();
-    const { mock, calls } = await setup([copy, { ...copy, id: 2 }]);
+    const { mock, calls } = await setup([copy, { ...copy, id: 2 }, { ...copy, id: 3, waiting: true, hasFile: false }]);
     const confirm = vi.fn((_text?: string) => false);
     vi.stubGlobal("confirm", confirm);
     await waitFor(() => expect(email().value).not.toBe(""));

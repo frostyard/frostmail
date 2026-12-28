@@ -31,6 +31,14 @@ again on its own could make the item twice.
   user dismisses it, also after a restart. The notice says that Frostmail
   could not confirm the save, and to check before adding the item again.
   It offers a file and a dismissal, which deletes that one copy.
+- **Failed edits and deletes get the same notice.** An edit's copy is the
+  item with the edit in it; a delete has no copy, so its notice offers no
+  file.
+- **A change that has waited 15 minutes gets a notice too.** maild looks
+  once a minute, apart from the accounts' passes, and sends nothing when it
+  looks. The notice goes when the change is saved, fails or is dropped with
+  its item; a failure then has its own. One the user dismissed does not
+  come back while the change waits.
 - **IDs are never reused** (`AUTOINCREMENT`), so a late dismissal cannot
   delete another copy.
 
@@ -44,10 +52,10 @@ again on its own could make the item twice.
 - A copy stays in the store until it is dismissed or its account is
   removed. The question before an account is removed says so when it has
   copies.
-- A contact whose undone delete is refused leaves no copy. The refusal
-  does not remove it; the next listing of its address book does.
 - With no room on the disk for a copy, the item is removed without one.
-- Changes to and deletes of items the server has are not covered.
+- The notice of an edit names the item, not what was changed.
+- After the computer slept or maild was off, a notice can show for a
+  change that is about to be saved, and go again.
 
 ## Alternatives considered
 

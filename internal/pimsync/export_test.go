@@ -22,3 +22,6 @@ func (m *Manager) Replay(ctx context.Context, accountID int64) error {
 	}
 	return p.replay(ctx, services)
 }
+
+// TellLate looks once for late changes, as watchLate does.
+func (m *Manager) TellLate(ctx context.Context) error { return m.tellLate(ctx) }

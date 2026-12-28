@@ -110,17 +110,7 @@ func (p *pass) syncGraphCalendars(ctx context.Context, c *graph.Client) error {
 			defaultHref = cal.ID
 		}
 	}
-	var cols []store.Collection
-	err = p.m.db.Tx(ctx, func(tx *store.Tx) error {
-		var err error
-		if cols, err = tx.ReplaceCollections(ctx, p.acct.ID, api.CollectionKindCalendar, list); err != nil {
-			return err
-		}
-		if defaultHref != "" {
-			_, err = tx.UseServerDefault(ctx, p.acct.ID, api.CollectionKindCalendar, defaultHref)
-		}
-		return err
-	})
+	cols, err := p.replaceCollections(ctx, api.CollectionKindCalendar, list, defaultHref)
 	if err != nil {
 		return fmt.Errorf("replace graph calendars: %w", err)
 	}
@@ -394,12 +384,7 @@ func (p *pass) syncGraphContacts(ctx context.Context, c *graph.Client) (err erro
 	for _, f := range folders {
 		list = append(list, store.RemoteCollection{Href: f.ID, Name: collectionName(f.DisplayName, api.CollectionKindAddressbook)})
 	}
-	var cols []store.Collection
-	err = p.m.db.Tx(ctx, func(tx *store.Tx) error {
-		var err error
-		cols, err = tx.ReplaceCollections(ctx, p.acct.ID, api.CollectionKindAddressbook, list)
-		return err
-	})
+	cols, err := p.replaceCollections(ctx, api.CollectionKindAddressbook, list, "")
 	if err != nil {
 		return fmt.Errorf("replace graph contact folders: %w", err)
 	}

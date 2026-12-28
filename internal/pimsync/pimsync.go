@@ -36,6 +36,9 @@ type Config struct {
 	// to skip the account [1m].
 	MinGap time.Duration
 	Batch  int // hrefs per multiget [100]
+	// Late is how long a change waits before the user is told (ADR-0080)
+	// [15m]; LateCheck is how often maild looks [1m].
+	Late, LateCheck time.Duration
 	// HTTP sends DAV and Tasks requests; nil uses davx's default.
 	HTTP *http.Client
 	// AllowHTTP permits plain http:// servers, for local test servers only
@@ -74,6 +77,12 @@ func (c Config) withDefaults() Config {
 	if c.Batch == 0 {
 		c.Batch = 100
 	}
+	if c.Late == 0 {
+		c.Late = 15 * time.Minute
+	}
+	if c.LateCheck == 0 {
+		c.LateCheck = time.Minute
+	}
 	return c
 }
 
@@ -106,11 +115,13 @@ func New(db *store.DB, sec secrets.Store, log *slog.Logger, cfg Config) *Manager
 		loops: map[int64]*loop{}, passes: map[int64]*sync.Mutex{}}
 }
 
-// Start runs a loop for every account with a service on until ctx ends.
+// Start runs a loop for every account with a service on, and the one that
+// tells of late changes, until ctx ends.
 func (m *Manager) Start(ctx context.Context) error {
 	m.mu.Lock()
 	m.ctx = ctx
 	m.mu.Unlock()
+	m.wg.Go(func() { m.watchLate(ctx) })
 	return m.Reload(ctx)
 }
 

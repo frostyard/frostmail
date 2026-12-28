@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -12,26 +13,30 @@ import (
 	"github.com/frostyard/frostmail/api"
 )
 
-// KeptCopy is a kept_copies row: a new event, contact or task whose
-// creation failed for good, apart from the synced ones (ADR-0080).
+// KeptCopy is a kept_copies row: a change to an event, contact or task that
+// failed for good, or that has waited long (ADR-0080). It is apart from the
+// synced items.
 type KeptCopy struct {
 	ID         int64
 	AccountID  int64
 	Collection string // its name
 	Kind       api.KeptKind
+	Change     api.KeptChange // "" is a create
+	OpID       int64          // the change while it waits, else 0
 	Title      string
 	Date       string // an event's start as events.start_at, a task's due date, or ""
 	Reason     string
-	Source     []byte // iCalendar, or a contact's vCard
+	Source     []byte // iCalendar or a contact's vCard; none of a delete or a waiting change
 	KeptAt     time.Time
 }
 
-const keptColumns = `SELECT id, account_id, collection, kind, title, date, reason, source, kept_at FROM kept_copies`
+const keptColumns = `SELECT id, account_id, collection, kind, change, COALESCE(op_id, 0), title, date, reason, source, kept_at
+	FROM kept_copies WHERE dismissed = 0`
 
 func scanKept(row rowScanner) (KeptCopy, error) {
 	var c KeptCopy
 	var at string
-	if err := row.Scan(&c.ID, &c.AccountID, &c.Collection, &c.Kind, &c.Title, &c.Date, &c.Reason, &c.Source, &at); err != nil {
+	if err := row.Scan(&c.ID, &c.AccountID, &c.Collection, &c.Kind, &c.Change, &c.OpID, &c.Title, &c.Date, &c.Reason, &c.Source, &at); err != nil {
 		return KeptCopy{}, err
 	}
 	var err error
@@ -58,14 +63,33 @@ func keptText(s string) string {
 // api.KeptChanged.
 func (t *Tx) KeepCopy(ctx context.Context, c KeptCopy) error {
 	if _, err := t.ExecContext(ctx, `INSERT INTO kept_copies
-		(account_id, collection, kind, title, date, reason, source, kept_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.AccountID, keptText(c.Collection), c.Kind, keptText(c.Title), c.Date, keptText(c.Reason), c.Source, FormatTime(t.Now())); err != nil {
+		(account_id, collection, kind, change, op_id, title, date, reason, source, kept_at)
+		VALUES (?, ?, ?, ?, NULLIF(?, 0), ?, ?, ?, COALESCE(?, x''), ?)`,
+		c.AccountID, keptText(c.Collection), c.Kind, cmp.Or(c.Change, api.KeptChangeCreate), c.OpID,
+		keptText(c.Title), c.Date, keptText(c.Reason), c.Source, FormatTime(t.Now())); err != nil {
 		return fmt.Errorf("keep copy: %w", err)
 	}
 	return t.Emit(ctx, api.KeptChanged{AccountID: c.AccountID})
 }
 
-// KeptCopies returns every kept copy, oldest first.
+// dropLateNotices deletes the notices that changes wait, when the changes
+// where selects end.
+func (t *Tx) dropLateNotices(ctx context.Context, where string, arg int64) error {
+	var account int64
+	err := t.QueryRowContext(ctx, `SELECT account_id FROM kept_copies WHERE op_id IN (SELECT id FROM pim_ops WHERE `+where+`)`, arg).Scan(&account)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err == nil {
+		_, err = t.ExecContext(ctx, `DELETE FROM kept_copies WHERE op_id IN (SELECT id FROM pim_ops WHERE `+where+`)`, arg)
+	}
+	if err != nil {
+		return fmt.Errorf("drop late notices: %w", err)
+	}
+	return t.Emit(ctx, api.KeptChanged{AccountID: account})
+}
+
+// KeptCopies returns every kept copy not dismissed, oldest first.
 func (d *DB) KeptCopies(ctx context.Context) ([]KeptCopy, error) {
 	rows, err := d.db.QueryContext(ctx, keptColumns+` ORDER BY id`)
 	if err != nil {
@@ -85,7 +109,7 @@ func (d *DB) KeptCopies(ctx context.Context) ([]KeptCopy, error) {
 
 // KeptCopy returns one kept copy, or ErrNotFound.
 func (d *DB) KeptCopy(ctx context.Context, id int64) (KeptCopy, error) {
-	c, err := scanKept(d.db.QueryRowContext(ctx, keptColumns+` WHERE id = ?`, id))
+	c, err := scanKept(d.db.QueryRowContext(ctx, keptColumns+` AND id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return KeptCopy{}, ErrNotFound
 	}
@@ -95,13 +119,17 @@ func (d *DB) KeptCopy(ctx context.Context, id int64) (KeptCopy, error) {
 	return c, nil
 }
 
-// DropKeptCopy deletes one kept copy and emits api.KeptChanged;
-// ErrNotFound when it is gone.
+// DropKeptCopy dismisses one kept copy and emits api.KeptChanged;
+// ErrNotFound when it is gone. A waiting change's row is hidden until the
+// change ends; any other is deleted.
 func (t *Tx) DropKeptCopy(ctx context.Context, id int64) error {
 	var account int64
-	err := t.QueryRowContext(ctx, `DELETE FROM kept_copies WHERE id = ? RETURNING account_id`, id).Scan(&account)
+	err := t.QueryRowContext(ctx, `UPDATE kept_copies SET dismissed = 1 WHERE id = ? AND dismissed = 0 RETURNING account_id`, id).Scan(&account)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
+	}
+	if err == nil {
+		_, err = t.ExecContext(ctx, `DELETE FROM kept_copies WHERE id = ? AND op_id IS NULL`, id)
 	}
 	if err != nil {
 		return fmt.Errorf("drop kept copy: %w", err)

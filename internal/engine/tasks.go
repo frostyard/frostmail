@@ -11,6 +11,7 @@ import (
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/calendar"
+	"github.com/frostyard/frostmail/internal/pimsync"
 	"github.com/frostyard/frostmail/internal/providers"
 	"github.com/frostyard/frostmail/internal/store"
 )
@@ -560,7 +561,11 @@ func (t tasksService) deleteLocal(ctx context.Context, tx *store.Tx, col store.C
 			}
 			continue
 		}
-		op := store.PIMOp{AccountID: col.AccountID, CollectionID: col.ID, Kind: "delete", Href: obj.Href, IfMatch: obj.ETag}
+		payload, err := pimsync.EventPayload{Summary: pimsync.TaskTitle(obj)}.Encode()
+		if err != nil {
+			return err
+		}
+		op := store.PIMOp{AccountID: col.AccountID, CollectionID: col.ID, Kind: "delete", Href: obj.Href, IfMatch: obj.ETag, Payload: payload}
 		if google {
 			if i > 0 {
 				continue

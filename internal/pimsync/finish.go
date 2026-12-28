@@ -135,7 +135,7 @@ func (p *pass) keep(ctx context.Context, tx *finishTx, col store.Collection, op 
 		return true, p.keepServer(ctx, tx.Tx, col, *r.server)
 	}
 	if r.gone {
-		if op.Kind == "put" && op.IfMatch == "" && !p.declined(*r.sent) {
+		if !p.declined(*r.sent) {
 			if err := p.keepCopy(ctx, tx, op, errNotThere); err != nil {
 				return false, err
 			}
@@ -226,17 +226,15 @@ func (p *pass) giveWay(ctx context.Context, col store.Collection, op store.PIMOp
 	}
 	name, id := named(ctx, op)
 	return p.finishing(ctx, op, func(tx *finishTx) error {
+		if err := p.keepCopy(ctx, tx, op, r.err); err != nil {
+			return err
+		}
 		switch {
 		case r.server != nil:
 			if err := p.indexDAV(ctx, tx.Tx, col, *r.server); err != nil {
 				return err
 			}
 		case r.reason == "deleted" || event && op.IfMatch == "":
-			if op.Kind == "put" && op.IfMatch == "" {
-				if err := p.keepCopy(ctx, tx, op, r.err); err != nil {
-					return err
-				}
-			}
 			if _, err := tx.DeleteObjects(ctx, col.ID, []string{op.Href}); err != nil {
 				return err
 			}
@@ -315,16 +313,19 @@ func (p *pass) failed(ctx context.Context, op store.PIMOp, err error) error {
 		if err := tx.RetryPIMOp(ctx, op.ID, next, err.Error()); err != nil {
 			return err
 		}
-		if next.IsZero() && strings.HasPrefix(op.Kind, "tasks.") {
-			return p.refusedTask(ctx, tx, op, err)
-		}
-		if !next.IsZero() || op.Kind != "put" || op.IfMatch != "" {
+		if !next.IsZero() {
 			return nil
 		}
-		// A creation that failed for good is removed here, and a copy kept.
 		if err := p.keepCopy(ctx, tx, op, err); err != nil {
 			return err
 		}
+		if strings.HasPrefix(op.Kind, "tasks.") {
+			return p.refusedTask(ctx, tx, op)
+		}
+		if op.Kind != "put" || op.IfMatch != "" {
+			return nil
+		}
+		// A creation that failed for good is removed here.
 		if _, err := tx.DeleteObjects(ctx, op.CollectionID, []string{op.Href}); err != nil {
 			return err
 		}
@@ -333,13 +334,10 @@ func (p *pass) failed(ctx context.Context, op store.PIMOp, err error) error {
 }
 
 // refusedTask follows a Google task change that failed for good: a new
-// task is removed here, and a copy kept; otherwise the list is listed in
-// full at the next pass.
-func (p *pass) refusedTask(ctx context.Context, tx *finishTx, op store.PIMOp, why error) error {
+// task is removed here; otherwise the list is listed in full at the next
+// pass.
+func (p *pass) refusedTask(ctx context.Context, tx *finishTx, op store.PIMOp) error {
 	if op.Kind == "tasks.insert" {
-		if err := p.keepCopy(ctx, tx, op, why); err != nil {
-			return err
-		}
 		_, err := tx.DeleteObjects(ctx, op.CollectionID, []string{op.Href})
 		return err
 	}

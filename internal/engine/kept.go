@@ -23,6 +23,7 @@ func (k kept) List(ctx context.Context, _ *api.KeptListParams) ([]api.KeptCopy, 
 	out := make([]api.KeptCopy, 0, len(rows))
 	for _, c := range rows {
 		out = append(out, api.KeptCopy{ID: c.ID, AccountID: c.AccountID, Collection: c.Collection, Kind: c.Kind,
+			Change: c.Change, Waiting: c.OpID != 0, HasFile: len(c.Source) > 0,
 			Title: c.Title, Date: c.Date, Reason: c.Reason, KeptAt: c.KeptAt})
 	}
 	return out, nil
@@ -36,6 +37,9 @@ func (k kept) Save(ctx context.Context, p *api.KeptSaveParams) error {
 	c, err := k.DB.KeptCopy(ctx, p.ID)
 	if err != nil {
 		return apiError(err, fmt.Sprintf("kept copy %d", p.ID))
+	}
+	if len(c.Source) == 0 {
+		return api.InvalidParams("kept copy %d has no file", p.ID)
 	}
 	if err := os.WriteFile(p.Path, c.Source, 0o600); err != nil {
 		return api.InvalidParams("save kept copy %d: %v", p.ID, err)

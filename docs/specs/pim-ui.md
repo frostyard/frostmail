@@ -917,7 +917,9 @@ segment fills the list's width and the right segment the pane's.
 When maild gives up saving a new event, contact or task, it keeps a copy
 ([pim.md](../design/pim.md#kept-copies)). The main window shows a notice
 for each copy (`KeptCopies`), in every module, until the user dismisses
-it; a restart brings back the ones not dismissed.
+it; a restart brings back the ones not dismissed. A failed edit or delete
+has a notice too, and so has a change that has waited 15 minutes, until it
+ends.
 
 - **Place:** rows at the window's foot, above a separator, oldest first.
   They take their own room, since they stay and must cover nothing; more
@@ -926,11 +928,20 @@ it; a restart brings back the ones not dismissed.
   your calendar before adding it again.` A contact's says `your contacts`,
   a task's `your tasks`. Without a title, `an event with no title`, `a
   contact with no name` or `a task with no title` takes its place.
+- **An edit's text** is `Frostmail couldn't confirm that the change to
+  “<title>” was saved. Check your calendar.`, and a delete's `Frostmail
+  couldn't confirm that “<title>” was deleted. Check your calendar.` It
+  does not say what was changed.
+- **A waiting change's text** is `Frostmail hasn't confirmed yet that
+  “<title>” was saved. The change is still waiting.`, with `the change to
+  “<title>” was saved` for an edit and `“<title>” was deleted` for a
+  delete.
 - **Save as File…** asks where with the desktop's file dialog, with the
   title as the name, `.vcf` for a contact and `.ics` for the rest, and
   maild writes the file (`kept.save`). The notice stays. An error shows
-  under the text.
-- **Dismiss** deletes that copy only (`kept.dismiss`). Removing the
+  under the text. A delete's and a waiting change's notice do not have it.
+- **Dismiss** removes that notice only (`kept.dismiss`); a waiting change
+  goes on. Removing the
   account deletes its copies; the question before it says so
   ([settings-ui.md](settings-ui.md)).
 - There is no Try Again and no import: the server may have the item.

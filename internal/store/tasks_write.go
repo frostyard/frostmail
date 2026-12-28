@@ -58,7 +58,11 @@ func (t *Tx) SetObjectHref(ctx context.Context, id int64, href string) error {
 // DropPIMOps removes an object's waiting changes, for an object deleted
 // before the server ever had it, and returns how many there were.
 func (t *Tx) DropPIMOps(ctx context.Context, objectID int64) (int, error) {
-	res, err := t.ExecContext(ctx, `DELETE FROM pim_ops WHERE object_id = ? AND state != 'running'`, objectID)
+	const waiting = `object_id = ? AND state != 'running'`
+	if err := t.dropLateNotices(ctx, waiting, objectID); err != nil {
+		return 0, err
+	}
+	res, err := t.ExecContext(ctx, `DELETE FROM pim_ops WHERE `+waiting, objectID)
 	if err != nil {
 		return 0, fmt.Errorf("drop pim ops: %w", err)
 	}

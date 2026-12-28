@@ -1,6 +1,7 @@
 package pimsync
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -59,15 +60,16 @@ func (p *pass) finishing(ctx context.Context, op store.PIMOp, fn func(*finishTx)
 	return run(true)
 }
 
-// keepCopy stores a copy of the new object op could not create, for the
-// user, before the object is removed here (ADR-0080). An object that is
-// gone already, deleted by the user, has none. An error ends the
+// keepCopy stores a notice of a change that failed for good, with a copy of
+// the item as it is here (ADR-0080). It comes before the item is removed or
+// replaced by the server's. An item that is gone already, deleted by the
+// user, has none, and a move that failed has its put's. An error ends the
 // transaction, which finishing runs again without the copy.
 func (p *pass) keepCopy(ctx context.Context, tx *finishTx, op store.PIMOp, why error) error {
-	if tx.noCopy {
+	if tx.noCopy || errors.Is(why, errMove) {
 		return nil
 	}
-	obj, err := tx.ObjectByHref(ctx, op.CollectionID, op.Href)
+	c, err := p.m.describe(ctx, tx.Tx, op)
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -75,32 +77,59 @@ func (p *pass) keepCopy(ctx context.Context, tx *finishTx, op store.PIMOp, why e
 	if err != nil {
 		return err
 	}
-	col, err := tx.GetCollection(ctx, op.CollectionID)
-	if err != nil {
-		return err
-	}
-	c := store.KeptCopy{AccountID: op.AccountID, Collection: col.Name, Source: obj.Raw}
 	if why != nil {
 		c.Reason = why.Error()
 	}
-	// A source that does not parse is kept without a title or a date.
-	opts := calendar.Options{Local: p.m.cfg.Local}
-	switch {
-	case col.Kind == api.CollectionKindAddressbook:
+	return tx.KeepCopy(ctx, c)
+}
+
+// describe is op's item as the user is told of it, or store.ErrNotFound
+// when it is not here. A source that does not parse has no title or date.
+func (m *Manager) describe(ctx context.Context, tx *store.Tx, op store.PIMOp) (store.KeptCopy, error) {
+	col, err := tx.GetCollection(ctx, op.CollectionID)
+	if err != nil {
+		return store.KeptCopy{}, err
+	}
+	c := store.KeptCopy{AccountID: op.AccountID, Collection: col.Name, Kind: api.KeptKindEvent, Change: api.KeptChangeEdit}
+	switch col.Kind {
+	case api.CollectionKindAddressbook:
 		c.Kind = api.KeptKindContact
+	case api.CollectionKindTasklist:
+		c.Kind = api.KeptKindTask
+	}
+	switch {
+	case strings.HasSuffix(op.Kind, "delete"):
+		var item struct {
+			Summary string `json:"summary"`
+			Name    string `json:"name"` // a contact's
+		}
+		_ = json.Unmarshal([]byte(op.Payload), &item)
+		c.Change, c.Title = api.KeptChangeDelete, cmp.Or(item.Summary, item.Name)
+		return c, nil
+	case op.Kind == "tasks.insert" || op.Kind == "put" && op.IfMatch == "":
+		c.Change = api.KeptChangeCreate
+	}
+	if op.ObjectID == nil {
+		return c, store.ErrNotFound
+	}
+	obj, err := tx.GetObject(ctx, *op.ObjectID)
+	if err != nil {
+		return c, err
+	}
+	c.Source = obj.Raw
+	opts := calendar.Options{Local: m.cfg.Local}
+	switch {
+	case c.Kind == api.KeptKindContact:
 		if card, err := vcardx.Parse(obj.Raw); err == nil {
 			c.Title = card.DisplayName()
 		}
 	case obj.Kind == store.ObjectGTask:
-		c.Kind = api.KeptKindTask
-		c.Source, c.Title, c.Date = googleTaskSource(obj, p.m.db.Now())
-	case col.Kind == api.CollectionKindTasklist:
-		c.Kind = api.KeptKindTask
+		c.Source, c.Title, c.Date = googleTaskSource(obj, m.db.Now())
+	case c.Kind == api.KeptKindTask:
 		if todo, err := calendar.ParseTodo(obj.Raw, opts); err == nil {
 			c.Title, c.Date = todo.Summary, todo.Due
 		}
 	default:
-		c.Kind = api.KeptKindEvent
 		if events, err := calendar.Parse(obj.Raw, opts); err == nil && len(events) > 0 {
 			// The series, not a changed occurrence written before it.
 			event := events[max(0, slices.IndexFunc(events, func(e calendar.Event) bool { return e.RecurrenceID == "" }))]
@@ -110,7 +139,97 @@ func (p *pass) keepCopy(ctx context.Context, tx *finishTx, op store.PIMOp, why e
 			}
 		}
 	}
-	return tx.KeepCopy(ctx, c)
+	return c, nil
+}
+
+// TaskTitle is a task object's title, for the payload of its delete.
+func TaskTitle(obj store.Object) string {
+	if obj.Kind == store.ObjectGTask {
+		_, title, _ := googleTaskSource(obj, time.Time{})
+		return title
+	}
+	todo, _ := calendar.ParseTodo(obj.Raw, calendar.Options{})
+	return todo.Summary
+}
+
+// watchLate tells of late changes until ctx ends. It is no account's loop:
+// a change can wait because its account's loop cannot write, or has none.
+func (m *Manager) watchLate(ctx context.Context) {
+	tick := time.NewTicker(m.cfg.LateCheck)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+		if err := m.tellLate(ctx); err != nil && ctx.Err() == nil {
+			m.log.Warn("late changes not told", "err", err)
+		}
+	}
+}
+
+// tellLate stores a notice for each change that has waited Config.Late. It
+// sends nothing and leaves the queue as it is; the notice goes with the
+// change (store.Tx.DonePIMOp).
+func (m *Manager) tellLate(ctx context.Context) error {
+	return m.db.Tx(ctx, func(tx *store.Tx) error {
+		ops, err := tx.LatePIMOps(ctx, m.db.Now().Add(-m.cfg.Late))
+		if err != nil {
+			return err
+		}
+		for _, op := range ops {
+			c, err := m.describe(ctx, tx, op)
+			if errors.Is(err, store.ErrNotFound) {
+				continue // nothing is left to write
+			}
+			if err != nil {
+				return err
+			}
+			c.OpID, c.Reason, c.Source = op.ID, op.LastError, nil
+			if err := tx.KeepCopy(ctx, c); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// errListGone is why the changes waiting in a list failed.
+var errListGone = errors.New("the server no longer lists its calendar, address book or task list")
+
+// replaceCollections stores the server's lists of a kind, and makes the one
+// at defaultHref, when set, the default. A list that is gone takes its
+// waiting changes with it: each item's oldest is kept a copy of.
+func (p *pass) replaceCollections(ctx context.Context, kind api.CollectionKind, list []store.RemoteCollection, defaultHref string) ([]store.Collection, error) {
+	var cols []store.Collection
+	err := p.finishing(ctx, store.PIMOp{}, func(tx *finishTx) error {
+		ops, err := tx.WaitingPIMOps(ctx, p.acct.ID)
+		if err != nil {
+			return err
+		}
+		told := map[int64]bool{}
+		for _, op := range ops {
+			col, err := tx.GetCollection(ctx, op.CollectionID)
+			if err != nil {
+				return err
+			}
+			listed := slices.ContainsFunc(list, func(c store.RemoteCollection) bool { return c.Href == col.Href })
+			if col.Kind != kind || listed || op.ObjectID == nil || told[*op.ObjectID] {
+				continue
+			}
+			told[*op.ObjectID] = true
+			if err := p.keepCopy(ctx, tx, op, errListGone); err != nil {
+				return err
+			}
+		}
+		if cols, err = tx.ReplaceCollections(ctx, p.acct.ID, kind, list); err != nil || defaultHref == "" {
+			return err
+		}
+		_, err = tx.UseServerDefault(ctx, p.acct.ID, kind, defaultHref)
+		return err
+	})
+	return cols, err
 }
 
 // googleTaskSource is a Google task stored here as a VTODO with its title,

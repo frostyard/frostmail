@@ -1512,6 +1512,10 @@ function identityClient(t: Transport): IdentityClient {
 export type KeptKind = "event" | "contact" | "task";
 export const KeptKindValues: readonly KeptKind[] = ["event", "contact", "task"];
 
+/** What the change does to its item. */
+export type KeptChange = "create" | "edit" | "delete";
+export const KeptChangeValues: readonly KeptChange[] = ["create", "edit", "delete"];
+
 /** One kept copy, without its source. */
 export interface KeptCopy {
   /** Never used again after a dismissal. */
@@ -1520,6 +1524,14 @@ export interface KeptCopy {
   /** The name of the calendar, address book or task list it was made in. */
   collection: string;
   kind: KeptKind;
+  change: KeptChange;
+  /** The change still waits to be written; false once it failed. */
+  waiting: boolean;
+  /**
+   * Whether save can write the item to a file: not for a delete or a waiting
+   * change.
+   */
+  hasFile: boolean;
   /** The event's or task's title or the contact's name; may be empty. */
   title: string;
   /**
@@ -1527,7 +1539,7 @@ export interface KeptCopy {
    * date; else empty.
    */
   date: string;
-  /** The error that ended the last try. */
+  /** The error of the last try; empty for a waiting change not tried yet. */
   reason: string;
   keptAt: string /* RFC 3339 */;
 }
@@ -1547,16 +1559,16 @@ export interface KeptDismissParams {
   id: number;
 }
 
-/** A copy was kept or dismissed. */
+/** A copy was kept or dismissed, or its change ended. */
 export interface KeptChanged {
   accountId: number;
 }
 
 /**
- * Copies of new events, contacts and tasks that maild could not confirm were
- * saved (docs/design/pim.md, Kept copies). maild never sends, syncs or
- * changes one; it stays until the user dismisses it or its account is
- * removed.
+ * Notices of changes to events, contacts and tasks that maild could not
+ * confirm were saved, or that have waited long (docs/design/pim.md, Kept
+ * copies). One of a change that failed stays until the user dismisses it or
+ * its account is removed; one of a waiting change goes when the change ends.
  */
 export interface KeptClient {
   /** Every kept copy, oldest first. */
@@ -1565,10 +1577,10 @@ export interface KeptClient {
    * Write a copy to path, replacing a file there: a contact as a vCard
    * (.vcf), an event or a task as iCalendar (.ics). A Google task's file has
    * its title, notes and due date. The copy stays. invalidParams for a
-   * relative path.
+   * relative path, and for a copy without a file (hasFile).
    */
   save(params: KeptSaveParams): Promise<void>;
-  /** Delete one kept copy. */
+  /** Dismiss one kept copy. A waiting change's change goes on. */
   dismiss(params: KeptDismissParams): Promise<void>;
 }
 

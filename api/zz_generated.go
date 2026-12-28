@@ -2700,20 +2700,45 @@ func (v KeptKind) Valid() bool {
 	return false
 }
 
+// KeptChange: What the change does to its item.
+type KeptChange string
+
+const (
+	// Also an undone delete, and a move to another calendar.
+	KeptChangeCreate KeptChange = "create"
+	KeptChangeEdit   KeptChange = "edit"
+	KeptChangeDelete KeptChange = "delete"
+)
+
+// Valid reports whether v is one of the declared values.
+func (v KeptChange) Valid() bool {
+	switch v {
+	case KeptChangeCreate, KeptChangeEdit, KeptChangeDelete:
+		return true
+	}
+	return false
+}
+
 // KeptCopy: One kept copy, without its source.
 type KeptCopy struct {
 	// Never used again after a dismissal.
 	ID        int64 `json:"id"`
 	AccountID int64 `json:"accountId"`
 	// The name of the calendar, address book or task list it was made in.
-	Collection string   `json:"collection"`
-	Kind       KeptKind `json:"kind"`
+	Collection string     `json:"collection"`
+	Kind       KeptKind   `json:"kind"`
+	Change     KeptChange `json:"change"`
+	// The change still waits to be written; false once it failed.
+	Waiting bool `json:"waiting"`
+	// Whether save can write the item to a file: not for a delete or a waiting
+	// change.
+	HasFile bool `json:"hasFile"`
 	// The event's or task's title or the contact's name; may be empty.
 	Title string `json:"title"`
 	// An event's start, a UTC instant or YYYY-MM-DD when all-day; a task's due
 	// date; else empty.
 	Date string `json:"date"`
-	// The error that ended the last try.
+	// The error of the last try; empty for a waiting change not tried yet.
 	Reason string    `json:"reason"`
 	KeptAt time.Time `json:"keptAt"`
 }
@@ -2733,19 +2758,21 @@ type KeptDismissParams struct {
 	ID int64 `json:"id"`
 }
 
-// KeptService: Copies of new events, contacts and tasks that maild could not
-// confirm were saved (docs/design/pim.md, Kept copies). maild never sends,
-// syncs or changes one; it stays until the user dismisses it or its account
-// is removed.
+// KeptService: Notices of changes to events, contacts and tasks that maild
+// could not confirm were saved, or that have waited long (docs/design/pim.md,
+// Kept copies). One of a change that failed stays until the user dismisses it
+// or its account is removed; one of a waiting change goes when the change
+// ends.
 type KeptService interface {
 	// List implements kept.list. Every kept copy, oldest first.
 	List(ctx context.Context, p *KeptListParams) ([]KeptCopy, error)
 	// Save implements kept.save. Write a copy to path, replacing a file there: a
 	// contact as a vCard (.vcf), an event or a task as iCalendar (.ics). A Google
 	// task's file has its title, notes and due date. The copy stays.
-	// invalidParams for a relative path.
+	// invalidParams for a relative path, and for a copy without a file (hasFile).
 	Save(ctx context.Context, p *KeptSaveParams) error
-	// Dismiss implements kept.dismiss. Delete one kept copy.
+	// Dismiss implements kept.dismiss. Dismiss one kept copy. A waiting change's
+	// change goes on.
 	Dismiss(ctx context.Context, p *KeptDismissParams) error
 }
 
@@ -2798,7 +2825,7 @@ func (x KeptClient) Dismiss(ctx context.Context, p *KeptDismissParams) error {
 	return x.c.Call(ctx, "kept.dismiss", p, nil)
 }
 
-// KeptChanged: A copy was kept or dismissed.
+// KeptChanged: A copy was kept or dismissed, or its change ended.
 type KeptChanged struct {
 	AccountID int64 `json:"accountId"`
 }
