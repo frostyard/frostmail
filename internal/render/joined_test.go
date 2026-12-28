@@ -111,6 +111,61 @@ func TestRenderPartsFitAReply(t *testing.T) {
 	}
 }
 
+// An empty first HTML part shows nothing, as it does alone: the part after a
+// file does not take its place, without the limits of a later part.
+func TestRenderEmptyFirstPart(t *testing.T) {
+	photo := base64.StdEncoding.EncodeToString(make([]byte, 28<<20/10))
+	parts := []string{htmlPart("\r\n")}
+	page := "<p>After</p>"
+	for i := range 5 {
+		id := strconv.Itoa(i)
+		parts = append(parts, "Content-Type: image/jpeg\r\nContent-ID: <"+id+">\r\nContent-Disposition: inline; filename="+id+
+			".jpg\r\nContent-Transfer-Encoding: base64\r\n\r\n"+photo)
+		page += `<img src="cid:` + id + `">`
+	}
+	if got := renderMixed(t, append(parts, htmlPart(page))...); got.HTML != "" || got.Text != "" {
+		t.Errorf("%d bytes of HTML, text %q", len(got.HTML), got.Text)
+	}
+}
+
+// The first part shown alone after all has the remote images it has without
+// the later part, also one that only its style sheet names.
+func TestRenderFirstPartAloneIsUnchanged(t *testing.T) {
+	big := append(pngBytes(t), make([]byte, 4<<20)...)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		if strings.HasPrefix(req.URL.Path, "/big") {
+			_, _ = w.Write(big)
+		} else {
+			_, _ = w.Write(pngBytes(t))
+		}
+	}))
+	defer srv.Close()
+	render := func(parts ...string) Rendering {
+		raw := "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n" + strings.Join(parts, "\r\n--b\r\n") + "\r\n--b--\r\n"
+		cache := &PartsCache{Root: t.TempDir()}
+		r := &Renderer{Parts: cache, Fetcher: NewFetcher(cache, loopback)}
+		got, err := r.Render(t.Context(), 1, []byte(raw), true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	first := "<style>p{background:url(" + srv.URL + "/sheet)}</style><p>Before</p>"
+	for i := range 3 {
+		first += fmt.Sprintf(`<img src="%s/big%d">`, srv.URL, i)
+	}
+	later := "<p>After</p>"
+	for i := range MaxImagesPerMail {
+		later += fmt.Sprintf(`<img src="%s/later%d">`, srv.URL, i)
+	}
+	alone := render(htmlPart(first), photoPart)
+	got := render(htmlPart(first), photoPart, htmlPart(later))
+	if got.HTML != alone.HTML || got.Text != alone.Text || got.Remote != 0 {
+		t.Errorf("%d bytes, text %q, %d remote; want %d bytes, %q", len(got.HTML), got.Text, got.Remote, len(alone.HTML), alone.Text)
+	}
+}
+
 // Showing the first part alone after all asks for no remote image twice, and
 // the 2 tries together for no more than one message may.
 func TestRenderPartsFetchImagesOnce(t *testing.T) {

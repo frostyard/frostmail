@@ -40,7 +40,8 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   parts are then shown in order. A plain-text or HTML file marked `inline`
   that comes after some text is not body text here: it is only in the file
   list. One before all text is body text, so an HTML file followed by plain
-  text is 2 kinds. Any other message shows its first text, as above.
+  text is 2 kinds. Any other message, such as one whose first HTML part is
+  empty, shows what it shows without this rule.
   - Each HTML part is sanitized on its own and put in a `<div>` that keeps
     its floats and margins inside and paints nothing above its top. `<style>`
     elements are left out of all of them, the first too, because their rules

@@ -16,8 +16,8 @@ const maxJoined = 1 << 20
 // one kind (all plain or all HTML) of at most maxJoined bytes, text is that
 // of every body part in order, with a blank line between 2, docs holds every
 // HTML part, and hasHTML says which kind it is. A text or HTML file marked
-// inline is not body text when some text comes before it. Any other message
-// gives what Body gives.
+// inline is not body text when some text comes before it. Any other message,
+// such as one whose first HTML part is empty, gives what Body gives.
 //
 // Each of docs is a document of its own: sanitize them one by one, so that
 // what one leaves open cannot swallow the next.
@@ -95,6 +95,9 @@ func (b *bodyParts) joined() []string {
 		return nil
 	}
 	if strings.TrimSpace(first) == "" {
+		if l.html {
+			return nil
+		}
 		return l.texts
 	}
 	return append([]string{strings.ToValidUTF8(first, "\uFFFD")}, l.texts...)

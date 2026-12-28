@@ -121,24 +121,29 @@ var dataImage = regexp.MustCompile(`^data:image/(png|gif|jpeg|webp);base64,[A-Za
 //
 // HTML parts to show together (mimex.JoinedBody) are only shown so when a
 // later one has text left and the result fits in a reply. Else the first is
-// shown alone (mimex.Body), without asking for a remote image again.
+// shown alone (mimex.Body). It is rendered before the others are, so that
+// they change nothing in it, and no remote image is asked for twice.
 func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remote bool) (Rendering, error) {
 	text, docs, _, err := mimex.JoinedBody(raw)
 	if err != nil {
 		return Rendering{}, r.parseFailed(err)
 	}
 	fetched := map[string]string{}
-	if len(docs) > 1 {
-		if out, err := r.render(ctx, messageID, raw, text, docs, remote, fetched); err == nil && fitsReply(out) {
-			return out, nil
-		}
-		var first string
-		if text, first, _, err = mimex.Body(raw); err != nil {
-			return Rendering{}, r.parseFailed(err)
-		}
-		docs = []string{first}
+	if len(docs) < 2 {
+		return r.render(ctx, messageID, raw, text, docs, remote, fetched)
 	}
-	return r.render(ctx, messageID, raw, text, docs, remote, fetched)
+	firstText, first, _, err := mimex.Body(raw)
+	if err != nil {
+		return Rendering{}, r.parseFailed(err)
+	}
+	alone, err := r.render(ctx, messageID, raw, firstText, []string{first}, remote, fetched)
+	if err != nil {
+		return Rendering{}, err
+	}
+	if all, err := r.render(ctx, messageID, raw, text, docs, remote, fetched); err == nil && fitsReply(all) {
+		return all, nil
+	}
+	return alone, nil
 }
 
 // render prepares the body text and the HTML documents docs of a message.

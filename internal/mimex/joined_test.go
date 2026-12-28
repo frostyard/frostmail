@@ -90,6 +90,7 @@ func TestJoinedBodyGivesTheFirstText(t *testing.T) {
 		{"no file in a multipart marked inline", []byte("Content-Disposition: inline\r\n" + string(mixed(plainPart("Before."), plainPart("After.")))), "Before.", nil},
 		{"no file in a named multipart marked inline", []byte("Content-Disposition: inline; filename=mail\r\n" +
 			string(mixed(htmlPart("<p>Before!</p>"), htmlPart("<p>After!</p>")))), "Before!", page},
+		{"empty HTML before a file", mixed(htmlPart("\r\n"), inlinePhoto, htmlPart("<p>After!</p>")), "", nil},
 		{"alternative, then plain", mixed(alternative, inlinePDF, plainPart("After.")), "Before.", page},
 		{"alternative with a mixed in it", []byte(multipart("alternative", "a", plainPart("Before."),
 			multipart("mixed", "m", htmlPart("<p>Before!</p>"), inlinePDF, htmlPart("<p>After!</p>")))), "Before.", page},
@@ -101,12 +102,12 @@ func TestJoinedBodyGivesTheFirstText(t *testing.T) {
 		{"long text", mixed(plainPart("Before."), inlinePDF, plainPart(strings.Repeat("After.\r\n", maxJoined/8+1))), "Before.", nil},
 	} {
 		text, docs, hasHTML, err := JoinedBody(tc.raw)
-		if err != nil || text != tc.text || !slices.Equal(docs, tc.docs) || hasHTML != (tc.docs != nil) {
-			t.Errorf("%s: JoinedBody = %.80q, %q, %v, %v; want %q, %q", tc.name, text, docs, hasHTML, err, tc.text, tc.docs)
+		if err != nil || text != tc.text || !slices.Equal(docs, tc.docs) {
+			t.Errorf("%s: JoinedBody = %.80q, %q, %v; want %q, %q", tc.name, text, docs, err, tc.text, tc.docs)
 		}
-		first, html, _, err := Body(tc.raw)
-		if err != nil || first != tc.text || len(tc.docs) > 0 && html != tc.docs[0] {
-			t.Errorf("%s: Body = %q, %q, %v", tc.name, first, html, err)
+		first, html, firstHTML, err := Body(tc.raw)
+		if err != nil || first != tc.text || len(tc.docs) > 0 && html != tc.docs[0] || hasHTML != firstHTML {
+			t.Errorf("%s: Body = %q, %q, %v, %v; JoinedBody has HTML: %v", tc.name, first, html, firstHTML, err, hasHTML)
 		}
 	}
 }
