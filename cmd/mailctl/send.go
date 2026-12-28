@@ -12,6 +12,7 @@ import (
 	"html"
 	"io"
 	"net/mail"
+	"os"
 	"path/filepath"
 	"strings"
 	"text/tabwriter"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/frostyard/clix"
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/config"
 	"github.com/spf13/cobra"
 )
 
@@ -80,6 +82,9 @@ func newDraft(ctx context.Context, c *api.Client, account int64, to, cc, bcc []a
 	}
 	for _, f := range files {
 		if _, err := c.Draft().Attach(ctx, &api.DraftAttachParams{ID: dr.ID, Path: f}); err != nil {
+			if config.InFlatpak(os.Getenv) {
+				return nil, fmt.Errorf("attach %s: %w; the draft is kept. With --attach, maild must be able to read the file; a filesystem grant to mailctl alone does not help. Use the desktop attachment chooser for files outside maild's sandbox", f, err)
+			}
 			return nil, fmt.Errorf("attach %s: %w; the draft is kept", f, err)
 		}
 	}
@@ -222,7 +227,7 @@ func newSendCmd(opts *rootOptions) *cobra.Command {
 	cmd.Flags().StringArrayVar(&cc, "cc", nil, "carbon copy (repeatable)")
 	cmd.Flags().StringArrayVar(&bcc, "bcc", nil, "blind carbon copy (repeatable)")
 	cmd.Flags().StringVar(&subject, "subject", "", "the subject line")
-	cmd.Flags().StringArrayVar(&attach, "attach", nil, "attach a file by path (repeatable)")
+	cmd.Flags().StringArrayVar(&attach, "attach", nil, "attach a file by path readable by maild (repeatable)")
 	cmd.Flags().Int64Var(&account, "account", 0, "send from this account (default: maild's choice)")
 	cmd.Flags().BoolVar(&isHTML, "html", false, "stdin is already HTML")
 	cmd.Flags().BoolVar(&wait, "wait", false, "wait for the message to go out")

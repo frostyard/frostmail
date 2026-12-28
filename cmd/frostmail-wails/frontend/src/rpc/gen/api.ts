@@ -2442,8 +2442,8 @@ export interface PersonSummary {
   email: string;
   hasPhoto: boolean;
   /**
-   * The letter the person files under in the list: the sort key's first
-   * letter, uppercased, or # when it is not a letter.
+   * The first letter of the accent-folded sort key (A–Z), or # when it does
+   * not start with one.
    */
   index: string;
 }

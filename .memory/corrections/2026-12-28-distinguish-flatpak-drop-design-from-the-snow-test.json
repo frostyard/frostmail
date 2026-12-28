@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail Flatpak compose documentation",
+  "correction": "Describe GTK file drops in the current desktop design without treating the pre-fix Snow result as current or as verification of the new path. Keep that result in ADR-0083 and the no-home-permission Snow smoke test open until run.",
+  "evidence": "Merging the home-permission change brought in a desktop design sentence directing users to the chooser because the pre-fix Files drop failed. The compose change adds a GTK drop path that reads document-portal files without the home grant; the automated drop tests do not repeat the Snow test.",
+  "promoted_to": "docs/design/desktop.md"
+}

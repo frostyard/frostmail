@@ -1,4 +1,4 @@
-# 0083 — Take compose file drops through GTK
+# 0084 — Take compose file drops through GTK
 
 - **Status:** Proposed
 - **Date:** 2026-12-28
@@ -65,4 +65,5 @@ transfer portal's types counts as files and any other as the page's.
 - Shapes: [desktop design](../design/desktop.md#the-flatpaks-own-maild),
   [compose UI](../specs/compose-ui.md#attachments)
 - Builds on: [ADR-0046](0046-the-desktop-flatpak-carries-its-own-maild.md),
-  [ADR-0066](0066-draw-the-desktop-app-in-a-wails-window.md)
+  [ADR-0066](0066-draw-the-desktop-app-in-a-wails-window.md),
+  [ADR-0083](0083-drop-the-flatpaks-home-permission.md)

@@ -1,7 +1,7 @@
 // The first run of a store with no account (docs/specs/ui.md, First run; plan
 // 0013's Phase 6): the welcome in place of the modules, its two actions, the
 // settings window the main window opens on Accounts itself, once, and the move
-// note with its three commands (plan 0013, Phase 7).
+// note with its four commands (plan 0013, Phase 7).
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -126,44 +126,43 @@ describe("first run", () => {
   });
 });
 
-/** MOVE_FOUND and MOVE_SECRETS are the move note's words (docs/specs/ui.md, First run, the move note). */
-const MOVE_FOUND =
-  "This computer also has mail from a Frostmail installed outside Flatpak. Nothing moves by itself. To move it here, run these commands in a terminal:";
+/** MOVE_INTRO and MOVE_SECRETS are the move note's words (docs/specs/ui.md, First run, the move note). */
+const MOVE_INTRO =
+  "If you have mail from a Frostmail installed outside Flatpak, you can move it here. Nothing moves automatically. Run these commands in a host terminal:";
 const MOVE_SECRETS =
-  "Then open Frostmail again. The folder ~/frostmail-export holds your passwords in plain text: delete it once your accounts sync.";
+  "The last command starts Frostmail’s mail service without the export grant. The folder ~/frostmail-export holds your passwords in plain text: delete it once your accounts sync.";
 
 /** The move note's top element (docs/specs/ui.md, First run, the move note). */
 const moveNote = () => screen.queryByRole("note", { name: "Mail from another install" });
 
-/** asked reports how often the welcome asked the shell about a host install's mail. */
-const asked = () => env.invoke.mock.calls.filter((call) => call[0] === "host_mail_found").length;
+const asked = () => env.invoke.mock.calls.filter((call) => call[0] === "host_import_available").length;
 
-/** answerHostMail answers host_mail_found with found, and every other shell command with null. */
-function answerHostMail(found: boolean) {
-  env.invoke.mockImplementation(async (command: string) => (command === "host_mail_found" ? found : null));
+function answerHostImport(available: boolean) {
+  env.invoke.mockImplementation(async (command: string) => (command === "host_import_available" ? available : null));
 }
 
 describe("the move note", () => {
-  it("says how to move a host install's mail here, once it is found", async () => {
-    answerHostMail(true);
+  it("offers the move in the release Flatpak without asking whether host mail exists", async () => {
+    answerHostImport(true);
     await setup();
     const note = await screen.findByRole("note", { name: "Mail from another install" });
-    expect(within(note).getByText(MOVE_FOUND)).toBeTruthy();
+    expect(within(note).getByText(MOVE_INTRO)).toBeTruthy();
     const steps = within(note).getAllByRole("listitem");
     expect(steps.map((step) => step.textContent)).toEqual([
       "systemctl --user disable --now maild.service",
       "mailctl export ~/frostmail-export",
-      "flatpak run --command=mailctl org.frostyard.Frostmail import ~/frostmail-export",
+      'flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"',
+      "flatpak run org.frostyard.Frostmail --start-maild",
     ]);
     for (const step of steps) expect(step.querySelector("code")?.className).toContain("font-mono");
     expect(within(note).getByText(MOVE_SECRETS)).toBeTruthy();
     expect(within(note).getByRole("button", { name: "Dismiss" })).toBeTruthy();
-    // Asked once, on the first render.
     expect(asked()).toBe(1);
+    expect(env.invoke.mock.calls.map(([command]) => command)).not.toContain("host_mail_found");
   });
 
-  it("shows no note when no host install's mail is here", async () => {
-    answerHostMail(false);
+  it("shows no note in the development bundle", async () => {
+    answerHostImport(false);
     await setup();
     await screen.findByRole("region", { name: "Welcome" });
     await waitFor(() => expect(asked()).toBe(1));
@@ -172,7 +171,7 @@ describe("the move note", () => {
 
   it("asks nothing outside the Flatpak", async () => {
     env.flatpak = false;
-    answerHostMail(true);
+    answerHostImport(true);
     await setup();
     const section = await screen.findByRole("region", { name: "Welcome" });
     expect(within(section).getByRole("button", { name: "Add Account…" })).toBeTruthy();
@@ -182,7 +181,7 @@ describe("the move note", () => {
 
   it("keeps the note away on this computer after Dismiss", async () => {
     const user = userEvent.setup();
-    answerHostMail(true);
+    answerHostImport(true);
     await setup();
     const note = await screen.findByRole("note", { name: "Mail from another install" });
     await user.click(within(note).getByRole("button", { name: "Dismiss" }));
@@ -192,16 +191,16 @@ describe("the move note", () => {
 
   it("shows no note on a computer that dismissed it", async () => {
     localStorage.setItem("frostmail.moveNote", "dismissed");
-    answerHostMail(true);
+    answerHostImport(true);
     await setup();
     await screen.findByRole("region", { name: "Welcome" });
-    await waitFor(() => expect(asked()).toBe(1));
+    expect(asked()).toBe(0);
     expect(moveNote()).toBeNull();
   });
 
   it("shows no note when the shell cannot answer", async () => {
     env.invoke.mockImplementation(async (command: string) => {
-      if (command === "host_mail_found") throw new Error("no shell");
+      if (command === "host_import_available") throw new Error("no shell");
       return null;
     });
     await setup();

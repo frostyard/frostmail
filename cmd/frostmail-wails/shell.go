@@ -170,10 +170,12 @@ func (s *Shell) StartupMessage() *launch {
 	return nil
 }
 
-// HostMailFound reports whether this computer also has a Frostmail
-// installed outside Flatpak with mail (docs/specs/ui.md, First run, the
-// move note).
-func (s *Shell) HostMailFound() bool { return settings.FactsFrom(s.h.getenv).HostMail }
+// HostImportAvailable reports whether the welcome can offer to import
+// into the Flatpak's own store. The development bundle uses the host's
+// socket. Neither bundle checks the host's database here.
+func (s *Shell) HostImportAvailable() bool {
+	return s.InFlatpak() && s.h.getenv("FROSTMAIL_SOCKET") == ""
+}
 
 // SetWindowTitle names the calling window for the desktop's window list:
 // the window draws its own title bar, so the page says what it shows.

@@ -328,7 +328,7 @@ Named pieces of text kept by maild
   and the editor sends their bytes in chunks (`draft.attachData`), so maild
   does not need to open the portal path from its own sandbox. A path
   outside the portal or an unreadable file shows an attachment error.
-  See [ADR-0083](../adr/0083-take-compose-file-drops-through-gtk.md) and
+  See [ADR-0084](../adr/0084-take-compose-file-drops-through-gtk.md) and
   [the desktop design](../design/desktop.md#the-flatpaks-own-maild).
 - Attach Files in the Flatpak still clicks the webview's own file input,
   whose chooser goes through the file chooser portal; the editor sends

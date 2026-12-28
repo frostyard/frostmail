@@ -10,8 +10,9 @@
 #                            maild.log in the state directory, and moves a log
 #                            over 1 MiB to maild.log.1 itself, once it holds the
 #                            data directory's lock, so no live log ever moves.
-#   frostmail --start-maild  Start the daemon without a window, as used by
-#                            a local import. Exit nonzero if it cannot start.
+#   frostmail --start-maild  Start the daemon without a window. After a local
+#                            import, run this from the host without the export
+#                            grant. Exit nonzero if the daemon cannot start.
 #   frostmail [ARGS]         Ensure maild runs and open the desktop app.
 #                            For an old server setting, open just the app
 #                            so it can display the configuration error.

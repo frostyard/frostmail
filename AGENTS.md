@@ -69,7 +69,7 @@ the desktop platform.
 - `internal/desktop/`: the desktop app's logic with no UI, which the Wails
   client uses: `conn` (local socket resolution and file saves),
   `mail` (attachment opening and thumbnails),
-  `settings` (local installation facts and the close-to-tray choice),
+  `settings` (the close-to-tray choice),
   `announce` (notification IDs and reminder filtering),
   `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
   icon) and `launcher`, which shows the All Inboxes count on the launcher

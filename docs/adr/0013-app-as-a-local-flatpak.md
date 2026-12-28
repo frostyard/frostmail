@@ -1,7 +1,8 @@
 # 0013 — The app installs as a local Flatpak; maild stays on the host
 
 - **Status:** Accepted; amended in part by
-  [0046](0046-the-desktop-flatpak-carries-its-own-maild.md)
+  [0046](0046-the-desktop-flatpak-carries-its-own-maild.md); home access
+  superseded by [0083](0083-drop-the-flatpaks-home-permission.md)
 - **Date:** 2026-10-08
 
 ## Context
@@ -29,7 +30,8 @@ was always going to ship a Flatpak.
 - **Sandbox:** Wayland with an X11 fallback, IPC and the GPU; the
   `xdg-run/frostmail` directory (maild's socket); `xdg-cache/frostmail`
   read-only (the decoded parts maild writes); the home directory
-  read-only, for attaching files. No network: the app never fetches
+  read-only, for attaching files (home access superseded by [ADR-0083](0083-drop-the-flatpaks-home-permission.md)).
+  No network: the app never fetches
   anything itself (ADR-0005).
 - **Paths:** inside the Flatpak the app reads maild's cache from the
   host's cache directory (`$HOST_XDG_CACHE_HOME`, else `~/.cache`), since
@@ -47,7 +49,7 @@ was always going to ship a Flatpak.
   inside the SDK instead (a flatpak-builder manifest with vendored crates
   and npm packages).
 - Read-only home access is broader than the file chooser portal needs;
-  M6 narrows it once attaching goes through the portal.
+  M6 narrows it once attaching goes through the portal. See [ADR-0083](0083-drop-the-flatpaks-home-permission.md).
 - Opening links and attachments goes through `xdg-open` in the sandbox,
   which calls the OpenURI portal.
 

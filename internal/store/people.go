@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // PersonRow is a person as the People list and contact cards show them.
@@ -16,6 +18,7 @@ type PersonRow struct {
 	ID           int64
 	DisplayName  string
 	SortKey      string
+	Index        string // A–Z or #, set by the list queries
 	Organization string
 	Email        string // the first email of the person's first contact, or ""
 	HasPhoto     bool
@@ -165,8 +168,24 @@ func (t *Tx) joinContactEmails(ctx context.Context, parents map[int64]int64) err
 	return rows.Err()
 }
 
+// foldPeopleText lowercases text and ignores combining marks on Latin letters.
+// Canonical decomposition treats precomposed and decomposed accents alike.
+func foldPeopleText(s string) string {
+	latin := false
+	return norm.NFC.String(strings.Map(func(r rune) rune {
+		if unicode.IsMark(r) {
+			if latin {
+				return -1
+			}
+		} else {
+			latin = unicode.Is(unicode.Latin, r)
+		}
+		return unicode.ToLower(r)
+	}, norm.NFD.String(s)))
+}
+
 func peopleWords(s string) []string {
-	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 }
 
 func matchesPeopleWords(words, query []string) bool {
@@ -185,10 +204,42 @@ func matchesPeopleWords(words, query []string) bool {
 	return true
 }
 
-// People returns people ordered by sort key and ID, matching every query word
-// against word prefixes in their name, organization and contacts' emails.
+// sortPeople folds keys on read so old contact and person rows need no reindex.
+// The returned keys order both the A–Z groups and the people within each group.
+func sortPeople(rows []PersonRow) {
+	for i := range rows {
+		key := foldPeopleText(rows[i].SortKey)
+		rows[i].SortKey = key
+		rows[i].Index = "#"
+		if key != "" && key[0] >= 'a' && key[0] <= 'z' {
+			rows[i].Index = strings.ToUpper(key[:1])
+		}
+	}
+	slices.SortFunc(rows, func(a, b PersonRow) int {
+		if a.Index != b.Index {
+			if a.Index == "#" {
+				return 1
+			}
+			if b.Index == "#" {
+				return -1
+			}
+		}
+		if n := cmp.Compare(a.SortKey, b.SortKey); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+}
+
+// People returns people in folded sort key order (# last), matching every
+// query word against folded word prefixes in their name, organization and emails.
 func (d *DB) People(ctx context.Context, query string) ([]PersonRow, error) {
-	return d.readPeople(ctx, "", nil, strings.Fields(strings.ToLower(query)))
+	rows, err := d.readPeople(ctx, "", nil, strings.Fields(foldPeopleText(query)))
+	if err != nil {
+		return nil, err
+	}
+	sortPeople(rows)
+	return rows, nil
 }
 
 func (d *DB) readPeople(ctx context.Context, where string, args []any, query []string) ([]PersonRow, error) {
@@ -196,7 +247,7 @@ func (d *DB) readPeople(ctx context.Context, where string, args []any, query []s
  c.object_id, COALESCE(length(c.photo), 0) > 0, COALESCE(ce.email, '')
  FROM people p JOIN contacts c ON c.person_id = p.id
  LEFT JOIN contact_emails ce ON ce.contact_id = c.object_id `+where+`
- ORDER BY p.sort_key, p.id, c.object_id, ce.position`, args...)
+ ORDER BY p.id, c.object_id, ce.position`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read people: %w", err)
 	}
@@ -219,13 +270,18 @@ func (d *DB) readPeople(ctx context.Context, where string, args []any, query []s
 			flush()
 			current = p
 			current.ContactIDs = []int64{}
-			words = peopleWords(p.DisplayName + " " + p.Organization)
+			words = nil
+			if len(query) != 0 {
+				words = peopleWords(foldPeopleText(p.DisplayName + " " + p.Organization))
+			}
 		}
 		if len(current.ContactIDs) == 0 || current.ContactIDs[len(current.ContactIDs)-1] != contactID {
 			current.ContactIDs = append(current.ContactIDs, contactID)
 		}
 		current.HasPhoto = current.HasPhoto || p.HasPhoto
-		words = append(words, peopleWords(p.Email)...)
+		if len(query) != 0 {
+			words = append(words, peopleWords(foldPeopleText(p.Email))...)
+		}
 	}
 	flush()
 	return out, rows.Err()
@@ -249,7 +305,12 @@ func (d *DB) Person(ctx context.Context, id int64) (PersonRow, error) {
 // query matches their words only. It is what an agent whose scope names
 // these accounts may see (ADR-0042).
 func (d *DB) ScopedPeople(ctx context.Context, query string, accounts []int64) ([]PersonRow, error) {
-	return d.readScopedPeople(ctx, accounts, 0, strings.Fields(strings.ToLower(query)))
+	rows, err := d.readScopedPeople(ctx, accounts, 0, strings.Fields(foldPeopleText(query)))
+	if err != nil {
+		return nil, err
+	}
+	sortPeople(rows)
+	return rows, nil
 }
 
 // ScopedPerson returns a person made of their contacts in the accounts'
@@ -319,21 +380,19 @@ func (d *DB) readScopedPeople(ctx context.Context, accounts []int64, id int64, q
 			if current.Organization == "" {
 				current.Organization = org
 			}
-			words = append(words, peopleWords(name+" "+org)...)
+			if len(query) != 0 {
+				words = append(words, peopleWords(foldPeopleText(name+" "+org))...)
+			}
 		}
 		current.HasPhoto = current.HasPhoto || photo
-		words = append(words, peopleWords(email)...)
+		if len(query) != 0 {
+			words = append(words, peopleWords(foldPeopleText(email))...)
+		}
 	}
 	flush()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(out, func(a, b PersonRow) int {
-		if n := cmp.Compare(a.SortKey, b.SortKey); n != 0 {
-			return n
-		}
-		return cmp.Compare(a.ID, b.ID)
-	})
 	return out, nil
 }
 
@@ -395,7 +454,7 @@ func (d *DB) SuggestContacts(ctx context.Context, prefix string, limit int) ([]A
 		if err := rows.Scan(&a.Addr, &a.Name, &count, &seen); err != nil {
 			return nil, fmt.Errorf("suggest contact: %w", err)
 		}
-		if strings.HasPrefix(a.Addr, prefix) || matchesPeopleWords(peopleWords(a.Name), []string{prefix}) {
+		if strings.HasPrefix(a.Addr, prefix) || matchesPeopleWords(peopleWords(strings.ToLower(a.Name)), []string{prefix}) {
 			out = append(out, a)
 			if len(out) == limit {
 				break
