@@ -106,7 +106,7 @@ Store the password (or app-specific password) the account logs in with, and reco
 | `password` | `string` |  |
 
 Result: none (`null`).
-Errors: `notFound`, `invalidParams`.
+Errors: `notFound`, `invalidParams`, `unavailable`.
 
 ### `account.discover`
 
@@ -2105,7 +2105,7 @@ Store the client maild signs in to a provider with, replacing any previous one.
 | `clientSecret` | `string` (optional) | Desktop clients have one; it is kept in the secret store. |
 
 Result: `OAuthClient`.
-Errors: `invalidParams`.
+Errors: `invalidParams`, `unavailable`.
 
 ### `oauth.getClient`
 

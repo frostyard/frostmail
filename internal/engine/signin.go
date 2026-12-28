@@ -67,7 +67,7 @@ func (a accounts) FinishSignIn(ctx context.Context, p *api.AccountFinishSignInPa
 	case errors.Is(err, oauth.ErrNoCode), errors.As(err, &te):
 		return nil, api.InvalidParams("%v", err)
 	case err != nil:
-		return nil, err
+		return nil, a.signInSaveError(err, "Could not save your sign-in.", "Start sign-in again.")
 	}
 	acct, err := a.DB.GetAccount(ctx, id)
 	if err != nil {
@@ -136,13 +136,23 @@ func (o oauthClients) SetClient(ctx context.Context, p *api.OauthSetClientParams
 	}
 	if p.ClientSecret != nil {
 		if err := o.Secrets.Set(ctx, secrets.OAuthClientSecret(string(p.Provider)), *p.ClientSecret); err != nil {
-			return nil, err
+			return nil, o.signInSaveError(err, "Could not save your OAuth client secret.", "Try again.")
 		}
 	}
 	if err := o.DB.Tx(ctx, func(tx *store.Tx) error { return tx.SetOAuthClientID(ctx, string(p.Provider), id) }); err != nil {
 		return nil, err
 	}
 	return o.client(ctx, p.Provider)
+}
+
+// signInSaveError gives Settings a user-facing message for known keyring
+// failures. Other failures keep their existing RPC error and message.
+func (d Deps) signInSaveError(err error, failure, retry string) error {
+	if advice := secrets.KeyringAdvice(err); advice != "" {
+		d.Log.Warn("could not save sign-in details", "err", err)
+		return api.Unavailable("%s %s %s", failure, advice, retry)
+	}
+	return err
 }
 
 func (o oauthClients) GetClient(ctx context.Context, p *api.OauthGetClientParams) (*api.OAuthClient, error) {

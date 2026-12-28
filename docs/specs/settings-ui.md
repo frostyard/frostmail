@@ -531,8 +531,9 @@ interface ServicesSectionProps {
   empty host are left out, so a Gmail or iCloud profile fills them. An
   `unavailable` error from authorize means no Google client is stored: the
   error says "Set up your Google client under Sign-In first." An error
-  from any other step, such as `account.create` when the secret store
-  cannot keep a secret, says maild's own message.
+  from any other step says maild's own message. Known keyring failures
+  during account creation or credential saves name the keyring problem
+  and say what to try next.
 - **Edit:** the form's `eraseMailboxes` are the names of the selected
   account's mailboxes with the `trash` and `junk` roles (`mailbox.list`,
   again on `mailbox.changed`; only the latest read counts, so a slow
@@ -551,7 +552,9 @@ interface ServicesSectionProps {
   account that was not signed in reports `signedIn`, when another account
   is selected, when authorize fails, or after 5 minutes (maild's limit for
   a sign-in). Finish Sign-In calls `account.finishSignIn` with the
-  address; its error goes to the form's alert.
+  address; its error goes to the form's alert. If maild cannot save the
+  sign-in because of a known keyring failure, the alert gives keyring
+  recovery steps and says to start sign-in again.
 - **Remove:** asks "Remove <email>? Its mail is deleted from this computer,
   not from the server." and calls `account.delete` when confirmed.
 - **Services (edit mode):** `account.services` of the selected account,
