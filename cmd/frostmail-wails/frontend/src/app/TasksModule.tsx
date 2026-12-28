@@ -17,7 +17,7 @@ import type { TasksData } from "./useTasks";
 
 /** TasksHandle focuses panes and editing fields. */
 export interface TasksHandle {
-  focus: (pane: Pane) => void;
+  focus: (pane: Pane, options?: FocusOptions) => void;
   focusNewTask: () => void;
   focusTitle: () => void;
 }
@@ -69,14 +69,18 @@ export function tasksCommand(command: Command, data: TasksData, handle: TasksHan
 }
 
 interface TasksModuleProps {
+  active: boolean;
   data: TasksData;
   resizeSidebar: (delta: number) => void;
   endDrag: () => void;
 }
 
+// Hiding the panel moves focus but does not commit the user's draft.
+const commitOnBlur = () => useUI.getState().module === "tasks";
+
 /** TasksModule connects the sidebar, list and task pane. */
 export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function TasksModule(
-  { data, resizeSidebar, endDrag },
+  { active, data, resizeSidebar, endDrag },
   ref,
 ) {
   const ui = useUI();
@@ -89,10 +93,10 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
   useImperativeHandle(
     ref,
     () => ({
-      focus: (pane) => {
-        if (pane === "sidebar") sidebar.current?.focus();
-        else if (pane === "list") list.current?.focus();
-        else reader.current?.focus();
+      focus: (pane, options) => {
+        if (pane === "sidebar") sidebar.current?.focus(options);
+        else if (pane === "list") list.current?.focus(options);
+        else reader.current?.focus(options);
       },
       focusNewTask: () => newTask.current?.focus(),
       focusTitle: () => title.current?.focus(),
@@ -155,6 +159,7 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       now={data.now}
       titleRef={title}
       drafts={drafts}
+      commitOnBlur={commitOnBlur}
       onNewSubtask={data.createSubtask}
       onDelete={data.remove}
       onOpenMessage={data.openMessage}
@@ -227,16 +232,23 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
             style={{ width: ui.sidebarWidth }}
           >
             <div className="min-h-0 flex-1 overflow-y-auto">{sidebarList}</div>
-            <ModuleBar modules={["mail", "calendar", "people", "tasks"]} current={ui.module} onSelect={ui.setModule} />
+            <ModuleBar
+              modules={["mail", "calendar", "people", "tasks"]}
+              current={ui.module}
+              onSelect={ui.setModule}
+              preserveFocus
+            />
           </fieldset>
-          <Splitter
-            orientation="vertical"
-            label="Resize sidebar"
-            value={panePercent(ui.sidebarWidth)}
-            onStart={endDrag}
-            onMove={resizeSidebar}
-            onEnd={endDrag}
-          />
+          {active && (
+            <Splitter
+              orientation="vertical"
+              label="Resize sidebar"
+              value={panePercent(ui.sidebarWidth)}
+              onStart={endDrag}
+              onMove={resizeSidebar}
+              onEnd={endDrag}
+            />
+          )}
         </>
       )}
       <section

@@ -18,10 +18,12 @@ export interface ModuleBarProps {
   modules: readonly Module[];
   current: Module;
   onSelect: (m: Module) => void;
+  /** Keep the old pane focused until a pointer click actually switches modules. */
+  preserveFocus?: boolean;
 }
 
 /** ModuleBar switches between the window's modules. */
-export function ModuleBar({ modules, current, onSelect }: ModuleBarProps) {
+export function ModuleBar({ modules, current, onSelect, preserveFocus }: ModuleBarProps) {
   return (
     <div
       role="toolbar"
@@ -37,6 +39,9 @@ export function ModuleBar({ modules, current, onSelect }: ModuleBarProps) {
             aria-label={MODULE_LABEL[module]}
             title={`${MODULE_LABEL[module]} (${MODULE_SHORTCUT[module]})`}
             aria-pressed={module === current}
+            onMouseDown={(event) => {
+              if (preserveFocus && module !== current && event.button === 0) event.preventDefault();
+            }}
             onClick={() => onSelect(module)}
             className="flex h-7 w-9 items-center justify-center rounded-md hover:bg-selection-inactive"
           >

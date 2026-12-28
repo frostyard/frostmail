@@ -12,6 +12,7 @@ import { useCalendarFrame } from "./useCalendar";
 
 const noSubscribe = () => () => {};
 const zero = () => 0;
+const emptyFlags = { messages: [] as MessageSummary[], count: 0, ready: false };
 
 function useFlagged(client: Client, active: boolean) {
   const [model, setModel] = useState<ViewModel | null>(null);
@@ -25,15 +26,26 @@ function useFlagged(client: Client, active: boolean) {
     view.ensure(0, 200);
     return () => view.close();
   }, [client, active]);
-  useSyncExternalStore(model?.subscribe ?? noSubscribe, model?.getVersion ?? zero);
-  const messages: MessageSummary[] = [];
-  if (active && model) {
-    for (let i = 0; i < Math.min(200, model.count); i++) {
+  const version = useSyncExternalStore(model?.subscribe ?? noSubscribe, model?.getVersion ?? zero);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the live model mutates in place and notifies with its version
+  const snapshot = useMemo(() => {
+    if (!active || !model) return emptyFlags;
+    const messages: MessageSummary[] = [];
+    const limit = Math.min(200, model.count);
+    for (let i = 0; i < limit; i++) {
       const row = model.row(i);
       if (row) messages.push(row);
     }
-  }
-  return { messages, count: active ? (model?.count ?? 0) : 0 };
+    return { messages, count: model.count, ready: model.ready && messages.length === limit };
+  }, [active, model, version]);
+  // Close the RPC view when it is not needed, not the rows the user was on.
+  // Replace the snapshot once the reopened view has its whole first page set.
+  const [cached, setCached] = useState<typeof emptyFlags | null>(null);
+  if (snapshot.ready && snapshot !== cached) setCached(snapshot);
+  return {
+    ...(snapshot.ready ? snapshot : (cached ?? snapshot)),
+    ready: snapshot.ready,
+  };
 }
 
 function useTaskRecords(client: Client, active: boolean) {
@@ -103,7 +115,7 @@ export function useTasks() {
   const client = useClient();
   const ui = useUI();
   const active = ui.module === "tasks" || (ui.module === "mail" && ui.todoBar);
-  const frame = useCalendarFrame();
+  const frame = useCalendarFrame(active);
   const records = useTaskRecords(client, active);
   const { tasks, collections, setTasks, refresh, generation } = records;
   const accounts = useMail((state) => state.accounts);
@@ -132,10 +144,13 @@ export function useTasks() {
     showCompleted: ui.tasksShowCompleted,
     ticked,
   });
-  const rows = ui.tasksSource === "flagged" ? flagged.messages : shown;
+  const isFlagged = ui.tasksSource === "flagged";
+  const rows = isFlagged ? flagged.messages : shown;
+  const currentRows = active && (!isFlagged || flagged.ready);
   useEffect(() => {
-    if (active && ui.tasksSelected !== null && !rows.some((row) => row.id === ui.tasksSelected)) ui.selectTask(null);
-  }, [active, rows, ui.tasksSelected, ui.selectTask]);
+    if (currentRows && ui.tasksSelected !== null && !rows.some((row) => row.id === ui.tasksSelected))
+      ui.selectTask(null);
+  }, [currentRows, rows, ui.tasksSelected, ui.selectTask]);
   const writable = (id: number) => {
     const task = tasks.find((task) => task.id === id);
     return task && !task.readOnly && !lists.find((list) => list.id === task.listId)?.readOnly;

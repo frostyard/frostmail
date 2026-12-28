@@ -888,6 +888,11 @@ segment fills the list's width and the right segment the pane's.
   (a task's ID, or a message's in Flagged Mail; first none),
   `tasksFocus` (first `list`) and `tasksShowCompleted` (first false).
   Window state, not persisted.
+- **Switching modules:** Tasks keeps its list and detail panes after the
+  first visit, including scroll and unfinished typing. Switching away
+  does not save a title or notes edit. Returning restores the previous
+  control and its text selection if still available, or focuses the
+  current pane.
 - **Keys** with the list focused: ↑ ↓ Home End move the selection;
   Space toggles the selected task's completion (in Flagged Mail, clears
   the flag); Delete and Backspace delete the selected task (never a

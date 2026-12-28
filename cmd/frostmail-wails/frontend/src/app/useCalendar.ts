@@ -8,13 +8,15 @@ import { busyDates } from "../lib/eventLayout";
 import type { CalendarEvent, Client, Collection, Event, Occurrence } from "../rpc/gen/api";
 
 /** useCalendarFrame supplies the local calendar date, locale and minute clock. */
-export function useCalendarFrame() {
+export function useCalendarFrame(active = true) {
   const selected = useUI((state) => state.calendarDate);
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
+    if (!active) return;
+    setNow(new Date());
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [active]);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const locale = appLocale(navigator.language);
   const current = today(timeZone, now);

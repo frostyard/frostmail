@@ -5,7 +5,7 @@ import { MODULE_LABEL, type Module } from "../../lib/modules";
 import { MODULE_ICONS, type ModuleBarProps } from "./ModuleBar";
 
 /** ModuleTabs switches between the window's modules in a narrow window. */
-export function ModuleTabs({ modules, current, onSelect }: ModuleBarProps) {
+export function ModuleTabs({ modules, current, onSelect, preserveFocus }: ModuleBarProps) {
   return (
     <div
       role="toolbar"
@@ -21,6 +21,9 @@ export function ModuleTabs({ modules, current, onSelect }: ModuleBarProps) {
             type="button"
             aria-label={MODULE_LABEL[module]}
             aria-pressed={module === current}
+            onMouseDown={(event) => {
+              if (preserveFocus && module !== current && event.button === 0) event.preventDefault();
+            }}
             onClick={() => onSelect(module)}
             className="flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md hover:bg-selection-inactive"
           >

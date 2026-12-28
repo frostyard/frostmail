@@ -67,7 +67,8 @@ function Row({
   const contrast = selected && props.focused;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (selected) ref.current?.scrollIntoView?.({ block: "nearest" });
+    const row = ref.current;
+    if (selected && row && !row.closest("[hidden], [inert]")) row.scrollIntoView?.({ block: "nearest" });
   }, [selected]);
   return (
     <div
