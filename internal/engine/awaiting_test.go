@@ -3,6 +3,7 @@ package engine_test
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -326,6 +327,88 @@ func TestAwaitingOthers(t *testing.T) {
 	if d, err := c.Thread().AwaitingOthers(ctx, &api.ThreadAwaitingOthersParams{Limit: new(int64(1)), WaitingDays: new(int64(0))}); err != nil ||
 		d.Total != int64(len(want)+1) || !slices.Equal(subjects(d), []string{"To a VIP"}) {
 		t.Errorf("awaitingOthers waitingDays 0, limit 1 = %q of %d, %v; want the VIP's of %d", subjects(d), d.Total, err, len(want)+1)
+	}
+}
+
+// TestDismissFollowUp: message.dismissFollowUp takes one conversation out of
+// thread.awaitingOthers and changes nothing else; the user's next message
+// in it brings it back, and so does taking the dismissal back.
+func TestDismissFollowUp(t *testing.T) {
+	mine := func(days time.Duration) waitThread {
+		return waitThread{acct: "a", msgs: []waitMsg{{mailboxes: []string{"Sent"}, from: "me@a.test", to: []string{"bob@x.test"}, ago: days * 24 * hour}}}
+	}
+	srv, newest, accts := waitServer(t, map[string]waitThread{"Thanks": mine(8), "Question": mine(9),
+		"To me": {acct: "a", msgs: []waitMsg{{mailboxes: []string{"INBOX"}, from: "ann@x.test", to: []string{"me@a.test"}, ago: 48 * hour}}}})
+	ctx := t.Context()
+	c := srv.Dial(t)
+	waiting := func(when string, want ...string) {
+		t.Helper()
+		got, err := c.Thread().AwaitingOthers(ctx, &api.ThreadAwaitingOthersParams{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(subjects(got), want) || got.Total != int64(len(want)) {
+			t.Errorf("%s: awaitingOthers = %q of %d, want %q", when, subjects(got), got.Total, want)
+		}
+	}
+	dismiss := func(on bool, ids ...int64) error {
+		return c.Message().DismissFollowUp(ctx, &api.MessageDismissFollowUpParams{IDs: ids, Dismissed: on})
+	}
+	mail := func() []api.MessageSummary {
+		t.Helper()
+		rows, err := c.Message().Summaries(ctx, &api.MessageSummariesParams{IDs: []int64{newest["Thanks"]}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before := mail()
+	waiting("at first", "Thanks", "Question")
+	if err := dismiss(true, newest["Thanks"], newest["To me"]); err != nil {
+		t.Fatal(err)
+	}
+	waiting("after the dismissal", "Question")
+	if after := mail(); !reflect.DeepEqual(after, before) {
+		t.Errorf("the dismissed message = %+v, want it as it was: %+v", after, before)
+	}
+	if queued, err := srv.DB.HasQueuedOps(ctx, accts["a"]); err != nil || queued {
+		t.Errorf("queued for the server = %v, %v; want nothing", queued, err)
+	}
+	if r, err := c.Thread().AwaitingReply(ctx, &api.ThreadAwaitingReplyParams{}); err != nil || !slices.Equal(subjects(r), []string{"To me"}) {
+		t.Errorf("awaitingReply = %q, %v; want the mail to the user still there", subjects(r), err)
+	}
+	if err := dismiss(false, newest["Thanks"]); err != nil {
+		t.Fatal(err)
+	}
+	waiting("after taking it back", "Thanks", "Question")
+	if err := dismiss(true, newest["Thanks"]); err != nil {
+		t.Fatal(err)
+	}
+
+	// The user writes again in the conversation, and nobody answers.
+	if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		date := waitNow.Add(-6 * 24 * hour)
+		ids, err := tx.InsertHeaders(ctx, accts["a"], before[0].MailboxIDs[0], []store.MessageHeader{{UID: 99, Subject: "Thanks again",
+			From: store.Address{Addr: "me@a.test"}, To: addrs([]string{"bob@x.test"}), Date: date, InternalDate: date,
+			MessageID: "again@test", InReplyTo: "Thanks-0@test", References: []string{"Thanks-0@test"}}})
+		if err != nil {
+			return err
+		}
+		_, err = tx.AssignThreads(ctx, accts["a"], ids)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := c.Thread().Messages(ctx, &api.ThreadMessagesParams{ID: before[0].ThreadID}); err != nil || len(again) != 2 {
+		t.Fatalf("the conversation = %+v, %v; want both messages", again, err)
+	}
+	waiting("after a new message", "Thanks again", "Question")
+
+	if err := dismiss(true); !errors.Is(err, api.ErrInvalidParams) {
+		t.Errorf("dismissing nothing = %v, want invalidParams", err)
+	}
+	if err := dismiss(true, 9999); code(err) != api.CodeNotFound {
+		t.Errorf("dismissing an unknown message = %v, want notFound", err)
 	}
 }
 

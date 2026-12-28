@@ -45,9 +45,11 @@ function awaiting(threads: AwaitingThread[], total = threads.length): Awaiting {
 }
 
 function show(threads: AwaitingThread[], total = threads.length) {
-  const onOpen = vi.fn();
-  const view = render(<FollowUpSection awaiting={awaiting(threads, total)} onOpen={onOpen} />);
-  return { onOpen, ...view };
+  const actions = { onOpen: vi.fn(), onDismiss: vi.fn(), onContextMenu: vi.fn(), onLeave: vi.fn() };
+  const view = render(<FollowUpSection awaiting={awaiting(threads, total)} {...actions} />);
+  const rerender = (next: AwaitingThread[]) =>
+    view.rerender(<FollowUpSection awaiting={awaiting(next)} {...actions} />);
+  return { ...view, ...actions, rerender };
 }
 
 function row(text: string): HTMLElement {
@@ -58,9 +60,10 @@ function row(text: string): HTMLElement {
 
 describe("FollowUpSection", () => {
   it("renders nothing while the threads load, and when none wait", () => {
-    const { container, rerender } = render(<FollowUpSection awaiting={undefined} onOpen={() => {}} />);
+    const none = { onOpen: () => {}, onDismiss: () => {}, onContextMenu: () => {}, onLeave: () => {} };
+    const { container, rerender } = render(<FollowUpSection awaiting={undefined} {...none} />);
     expect(container.innerHTML).toBe("");
-    rerender(<FollowUpSection awaiting={awaiting([])} onOpen={() => {}} />);
+    rerender(<FollowUpSection awaiting={awaiting([])} {...none} />);
     expect(container.innerHTML).toBe("");
     expect(screen.queryByRole("region", { name: "Follow Up" })).toBeNull();
   });
@@ -134,5 +137,56 @@ describe("FollowUpSection", () => {
     const { onOpen } = show([thread]);
     fireEvent.click(row("Offsite plan"));
     expect(onOpen).toHaveBeenCalledWith(thread);
+  });
+
+  it("dismisses a thread by a button named after its subject, without opening it", () => {
+    const thread = awaitingThread({ threadId: 7, message: summary(7, "Offsite plan") });
+    const { onOpen, onDismiss } = show([thread, awaitingThread({ threadId: 8, message: summary(8, " ") })]);
+    expect(screen.getByRole("button", { name: "Dismiss “(No Subject)”" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss “Offsite plan”" }));
+    expect(onDismiss.mock.calls).toEqual([[thread]]);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("asks for a row's menu on right click, the Menu key and Shift+F10", () => {
+    const thread = awaitingThread({ threadId: 7, message: summary(7, "Offsite plan") });
+    const { onContextMenu } = show([thread]);
+    fireEvent.contextMenu(row("Offsite plan"), { clientX: 30, clientY: 40 });
+    expect(onContextMenu.mock.calls).toEqual([[thread, 30, 40]]);
+    fireEvent.keyDown(row("Offsite plan"), { key: "ContextMenu" });
+    fireEvent.keyDown(row("Offsite plan"), { key: "F10", shiftKey: true });
+    expect(onContextMenu).toHaveBeenCalledTimes(3);
+    fireEvent.keyDown(row("Offsite plan"), { key: "F10" });
+    expect(onContextMenu).toHaveBeenCalledTimes(3);
+  });
+
+  it("moves by the arrow keys among the rows and to their Dismiss buttons", () => {
+    const { onLeave } = show(
+      [1, 2].map((id) => awaitingThread({ threadId: id, message: summary(id, `Thread ${id}`) })),
+    );
+    const press = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
+    row("Thread 1").focus();
+    press("ArrowRight");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Dismiss “Thread 1”" }));
+    press("ArrowLeft");
+    expect(document.activeElement).toBe(row("Thread 1"));
+    press("ArrowDown");
+    press("ArrowDown");
+    expect(document.activeElement).toBe(row("Thread 2"));
+    press("ArrowUp");
+    expect(onLeave).not.toHaveBeenCalled();
+    press("ArrowUp");
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands the focus to a neighbor when the focused row goes, and only then", () => {
+    const [a, b, c] = [1, 2, 3].map((id) => awaitingThread({ threadId: id, message: summary(id, `Thread ${id}`) }));
+    if (!a || !b || !c) throw new Error("no threads");
+    const { rerender } = show([a, b, c]);
+    rerender([a, b]);
+    expect(document.activeElement).toBe(document.body);
+    screen.getByRole("button", { name: "Dismiss “Thread 1”" }).focus();
+    rerender([b]);
+    expect(document.activeElement).toBe(row("Thread 2"));
   });
 });

@@ -44,8 +44,9 @@ methods:
     doc: >-
       Conversations waiting on other people: those whose newest message,
       chosen as for awaitingReply, is from one of its account's identities to
-      someone who is none of any account's identities, not muted, and dated
-      between withinDays and waitingDays ago.
+      someone who is none of any account's identities, not muted, not
+      dismissed (message.dismissFollowUp), and dated between withinDays and
+      waitingDays ago.
     params:
       - {name: limit, type: int, optional: true, doc: "1 to 25; default 10."}
       - {name: waitingDays, type: int, optional: true, doc: "At least this many days old, 0 to 30; default 5."}

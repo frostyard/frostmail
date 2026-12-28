@@ -58,6 +58,9 @@ lexically. Highlights:
   newest matching non-draft message represents a thread and its sort key
   sets the row's position. Each matching draft (by flag or Drafts mailbox)
   and unthreaded message keeps its own row.
+- `dismissed_follow_ups`: sent messages the user no longer waits on, by
+  Message-ID ([organize.md](organize.md#follow-up)). The rows go with the
+  account.
 - `kept_copies`: changes to events, contacts and tasks that failed, until
   the user dismisses them or removes the account, and changes that have
   waited long, until they end ([pim.md](pim.md#kept-copies)); its IDs are

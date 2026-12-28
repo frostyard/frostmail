@@ -5,7 +5,7 @@ import { listQuery, type Source, useMail, useUI } from "../data/stores";
 import type { ViewModel } from "../data/view";
 import type { Client, Mailbox, MessageSummary, ViewQuery } from "../rpc/gen/api";
 import { archiveOf, toggleSpam } from "./commands";
-import { rememberMove, type UndoCall, UndoMailError, undo, useUndo } from "./undo";
+import { rememberMove, type UndoCall, UndoMailError, undo, undoableDismissal, useUndo } from "./undo";
 
 export type MailAction = { kind: "archive" | "delete" } | { kind: "move"; to: number };
 
@@ -379,6 +379,28 @@ export async function runSpamAction(
     console.warn("spam move", err);
     useMailAction.setState({ notice: { text: "Could not complete the spam action for the selection.", problems: [] } });
   }
+}
+
+/** Take a message out of Follow Up, in turn with the other mail actions; reports whether maild did. */
+export function dismissFollowUp(client: Client, row: MessageSummary): Promise<boolean> {
+  const done = lastAction.then(async () => {
+    try {
+      const entry = await undoableDismissal(client, row.id);
+      useMailAction.setState({ notice: { text: "Dismissed from Follow Up.", problems: [], entry } });
+      return true;
+    } catch (err) {
+      console.warn("dismiss follow up", err);
+      useMailAction.setState({
+        notice: {
+          text: "Could not dismiss from Follow Up.",
+          problems: [{ row, reason: "The result could not be verified." }],
+        },
+      });
+      return false;
+    }
+  });
+  lastAction = done.then(() => {});
+  return done;
 }
 
 export function undoMailAction(client: Client, entry?: UndoCall[]): Promise<void> {

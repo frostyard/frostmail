@@ -120,6 +120,7 @@ export class MockTransport implements Transport {
   kept: KeptCopy[];
   /** Lists unsubscribed from, by name. */
   private readonly unsubscribed = new Set<string>();
+  private readonly dismissed = new Set<number>();
   private readonly remoteImagePolicies = new Map<string, RemoteImagePolicy>();
   /** One-click requests fail while this is set, as a sender's server can. */
   oneClickFails = false;
@@ -532,6 +533,9 @@ export class MockTransport implements Transport {
       case "message.mute":
         this.mute(ids(p.ids), p.muted === true);
         return null;
+      case "message.dismissFollowUp":
+        this.dismissFollowUp(ids(p.ids), p.dismissed === true);
+        return null;
       case "thread.messages":
         return this.thread(num(p.id));
       case "thread.awaitingOthers":
@@ -655,8 +659,9 @@ export class MockTransport implements Transport {
 
   /** awaitingOthers answers maild's thread.awaitingOthers: the threads whose
    *  newest message is from an address of its own account to someone who is
-   *  none of any account's addresses, not muted, dated between withinDays and
-   *  waitingDays ago, those with a VIP first, then the newest first. */
+   *  none of any account's addresses, not muted, not dismissed, dated between
+   *  withinDays and waitingDays ago, those with a VIP first, then the newest
+   *  first. */
   private awaitingOthers(p: Params): Awaiting {
     const { limit, waiting, within } = awaitingRange(p);
     const day = 86_400_000;
@@ -686,7 +691,7 @@ export class MockTransport implements Transport {
       if (age < waiting * day || age >= within * day) continue;
       if (!senderOf(s.accountId).has(lower(s.from.address))) continue;
       if (!recipients.some((a) => !anyone.has(lower(a.address)))) continue;
-      if (s.muted === true) continue;
+      if (s.muted === true || this.dismissed.has(s.id)) continue;
       const vip = recipients.some((a) => this.organize.isVip(a.address));
       picked.push({
         vip,
@@ -936,6 +941,18 @@ export class MockTransport implements Transport {
       else delete summary.muted;
       m.summary = summary;
     });
+  }
+
+  /** dismissFollowUp keeps, or takes back, that nobody waits for an answer to
+   *  messages, as maild's message.dismissFollowUp; it changes none of them. */
+  private dismissFollowUp(list: number[], dismissed: boolean): void {
+    if (list.length === 0) throw new RPCError(ErrorCode.invalidParams, "dismissFollowUp needs at least one message");
+    const accounts = new Set(list.map((id) => this.find(id).summary.accountId));
+    for (const id of list) {
+      if (dismissed) this.dismissed.add(id);
+      else this.dismissed.delete(id);
+    }
+    for (const accountId of accounts) this.emit({ event: "message.followUpChanged", data: { accountId } });
   }
 
   /** applyRules runs the enabled rules on messages, as maild's rule.apply:

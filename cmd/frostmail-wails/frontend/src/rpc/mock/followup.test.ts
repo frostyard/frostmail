@@ -150,6 +150,33 @@ describe("thread.awaitingOthers", () => {
   });
 });
 
+describe("message.dismissFollowUp", () => {
+  it("leaves a thread out until its next message, or until it is taken back", async () => {
+    const messages = [sent({ id: 1, daysAgo: 6, to: [ann], threadId: 11 }), sent({ id: 2, daysAgo: 6, to: [bob] })];
+    const waiting = async (c: Client) => (await c.thread.awaitingOthers({})).threads.map((t) => t.message.id);
+    const c = client(messages);
+    await c.message.dismissFollowUp({ ids: [1], dismissed: true });
+    expect(await waiting(c)).toEqual([2]);
+    await c.message.dismissFollowUp({ ids: [1], dismissed: false });
+    expect(await waiting(c)).toEqual([2, 1]);
+
+    const again = client([...messages, sent({ id: 3, daysAgo: 5, to: [ann], threadId: 11 })]);
+    await again.message.dismissFollowUp({ ids: [1], dismissed: true });
+    expect(await waiting(again)).toEqual([3, 2]);
+  });
+
+  it("refuses no messages and an unknown one", async () => {
+    const c = client([]);
+    for (const [ids, code] of [
+      [[], ErrorCode.invalidParams],
+      [[9], ErrorCode.notFound],
+    ] as const) {
+      const err = await c.message.dismissFollowUp({ ids: [...ids], dismissed: true }).catch((e: unknown) => e);
+      expect((err as RPCError).code).toBe(code);
+    }
+  });
+});
+
 describe("thread.awaitingOthers and identities", () => {
   const alias: Address = { name: "Test One Alias", address: "alias@mailtest.test" };
 

@@ -594,6 +594,16 @@ func (m messages) Mute(ctx context.Context, p *api.MessageMuteParams) error {
 	return m.DB.Tx(ctx, func(tx *store.Tx) error { return tx.MuteThreads(ctx, p.IDs, p.Muted) })
 }
 
+// DismissFollowUp implements message.dismissFollowUp. It is local, so mail
+// in read-only accounts can be dismissed too.
+func (m messages) DismissFollowUp(ctx context.Context, p *api.MessageDismissFollowUpParams) error {
+	if len(p.IDs) == 0 {
+		return api.InvalidParams("dismissFollowUp needs at least one message")
+	}
+	err := m.DB.Tx(ctx, func(tx *store.Tx) error { return tx.DismissFollowUps(ctx, p.IDs, p.Dismissed) })
+	return apiError(err, "a message")
+}
+
 // Blocks implements the block domain (ADR-0028).
 func (e *Engine) Blocks() api.BlockService { return blocks{e.d} }
 

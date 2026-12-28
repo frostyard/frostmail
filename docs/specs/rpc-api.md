@@ -1841,6 +1841,18 @@ Mute or unmute the conversations of messages (ADR-0028): a muted conversation's 
 Result: none (`null`).
 Errors: `notFound`, `invalidParams`.
 
+### `message.dismissFollowUp`
+
+Dismiss messages the user no longer waits on, or take that back: thread.awaitingOthers leaves a conversation out while its newest message is a dismissed one. The messages themselves do not change, and nothing goes to the server.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `ids` | `[]int` | At least one. |
+| `dismissed` | `bool` |  |
+
+Result: none (`null`).
+Errors: `notFound`, `invalidParams`.
+
 ### `message.remind`
 
 Remind Me: at a time, bring messages back to the top of their account's inbox and notify (ADR-0025). Without at, clear their reminders. Conflict for a read-only account's messages.
@@ -1854,6 +1866,14 @@ Result: none (`null`).
 Errors: `notFound`, `invalidParams`, `conflict`.
 Callers of this method: `local`, `session`, `agent`.
 An agent's scope must grant `write`.
+
+### Event `message.followUpChanged` (durable)
+
+Messages of the account were dismissed from follow-up, or that was taken back.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `accountId` | `int` |  |
 
 ### Event `message.refused` (durable)
 
@@ -3219,7 +3239,7 @@ Callers of this method: `local`, `session`, `agent`.
 
 ### `thread.awaitingOthers`
 
-Conversations waiting on other people: those whose newest message, chosen as for awaitingReply, is from one of its account's identities to someone who is none of any account's identities, not muted, and dated between withinDays and waitingDays ago.
+Conversations waiting on other people: those whose newest message, chosen as for awaitingReply, is from one of its account's identities to someone who is none of any account's identities, not muted, not dismissed (message.dismissFollowUp), and dated between withinDays and waitingDays ago.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

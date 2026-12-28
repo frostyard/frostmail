@@ -174,7 +174,7 @@ func (t threads) awaiting(ctx context.Context, r awaitingRange, reply bool) (*ap
 			continue
 		}
 		someoneElse := slices.ContainsFunc(recipients, func(a store.Address) bool { return !w.anyOwn[lowerAddr(a.Addr)] })
-		if !own[from] || !someoneElse || n.Muted {
+		if !own[from] || !someoneElse || n.Muted || n.FollowUpDismissed {
 			continue
 		}
 		picked = append(picked, pick{n, anyAddress(recipients, w.vips)})

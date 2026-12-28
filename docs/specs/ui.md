@@ -219,7 +219,8 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   whose newest message is the user's and waits on someone else: when the
   window connects, 1000 ms after the last `mailbox.changed`,
   `message.changed`, `message.removed`, `vip.changed`, `account.changed`
-  or `settings.changed`, and every 15 minutes; an answer to an older
+  or `settings.changed`, at once after `message.followUpChanged`, and
+  every 15 minutes; an answer to an older
   request is dropped, and a failed refresh keeps the list it had. The
   section is hidden while the call has not answered and when no
   conversation waits. A row per conversation, in maild's order (those with
@@ -239,7 +240,18 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   the selection. From a pinned message that the list has not loaded, the
   arrow keys go to the first row. The user can also leave the pin by
   selecting a row or changing the source or filter. In a narrow window
-  the click closes Mailboxes. This is a
+  the click closes Mailboxes. A row shows, on hover and while the keyboard
+  is on it (always on a touch screen), a 14px `x` button named `Dismiss
+  “<subject>”`; right click (or the Menu key or Shift+F10) on the row opens
+  a menu with Dismiss. Both take the row away and call
+  `message.dismissFollowUp` for its message
+  ([organize.md](../design/organize.md#follow-up)). A notice says
+  "Dismissed from Follow Up." with Undo; when the call fails, a notice says
+  so and the list is asked for again. A focused row that goes gives the
+  focus to the next row, or to the one before it. The keyboard comes in by
+  the Down key on the last mailbox: Up and Down go from row to row, Right to
+  a row's Dismiss button and Left back, Enter and Space press the button,
+  and Up on the first row goes back to the mailboxes. This is a
   section of the sidebar's source list, after the accounts, with the
   mailboxes' rows, hover, selection, keys and collapse
   (frostyard/frostmail#271): a row is the subject after an `alarm` icon
@@ -1072,7 +1084,8 @@ desktop window has a larger minimum width.
 - **Undo** (M5, P-406, ADR-0028): Ctrl+Z takes back the newest of the
   main window's last 20 moves, deletes, archives, spam moves, and flag,
   flag color and read changes, made from the list, its menus and row
-  actions, the toolbar, drag and drop or the keyboard. Opening a message,
+  actions, the toolbar, drag and drop or the keyboard, and dismissals from
+  Follow Up. Opening a message,
   which marks it read, and copies are not undone; the list is gone when
   the window closes.
   - **Mailbox Undo:** Put each message back where the action removed it
@@ -1230,7 +1243,7 @@ hold, since maild has finished that request.
 | Ctrl+Shift+P | the [command palette](#command-palette) | anywhere |
 | Ctrl+K | the command palette (native app; plan 0015, shared rule 1) | anywhere but a text editor |
 | Ctrl+J | show or hide Activity (native app) | anywhere |
-| Ctrl+Z | undo the newest move, delete or flag change (M5) | anywhere but a text field |
+| Ctrl+Z | undo the newest move, delete, flag change or dismissal from Follow Up (M5) | anywhere but a text field |
 | Ctrl+Shift+E | Redirect… the selection's last message (M5) | anywhere with a selection, writable account |
 | Ctrl+P | print the message shown (M5) | anywhere with one message selected |
 | Ctrl+Alt+U | Raw Source… of the message selected (M5) | anywhere with one message selected |

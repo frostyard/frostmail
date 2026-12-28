@@ -1,13 +1,17 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
 import { useMail, useUI } from "../data/stores";
-import { type Address, Client, type MessageSummary } from "../rpc/gen/api";
+import { type Address, Client, ErrorCode, type MessageSummary } from "../rpc/gen/api";
 import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { type MockMessage, MockTransport } from "../rpc/mock/mock";
+import { RPCError } from "../rpc/transport";
 import { toggleFlag, toggleRead } from "./commands";
 import { MainWindow } from "./MainWindow";
+import { useMailAction } from "./mailActions";
+import { useUndo } from "./undo";
 
 const ME: Address = { name: "Test One", address: "test1@mailtest.test" };
 const ANN: Address = { name: "Ann Smith", address: "ann.smith@northwind.test" };
@@ -17,6 +21,8 @@ beforeEach(() => {
   localStorage.clear();
   useUI.setState(useUI.getInitialState());
   useMail.setState({ outbox: [] });
+  useUndo.setState({ entries: [] });
+  useMailAction.setState({ notice: null, confirm: null });
 });
 
 /** sent is a message in Sent, from the account to someone else, in a thread of its own. */
@@ -127,6 +133,73 @@ describe("Follow Up in the main window", () => {
     await waitFor(() => expect(useUI.getState().revealing).toBeNull());
     expect(useUI.getState().selected).toEqual([9001]);
     expect(useUI.getState().source).toEqual({ kind: "mailbox", mailboxId: FIXTURE.sent });
+  });
+});
+
+describe("dismissing a Follow Up row", () => {
+  const dismissals = (mock: MockTransport) =>
+    mock.calls.filter((c) => c.method === "message.dismissFollowUp").map((c) => c.params);
+  const region = () => screen.queryByRole("region", { name: "Follow Up" });
+
+  it("takes the row away and leaves the mail as it was; Undo brings the row back", async () => {
+    const { mock } = setup([sent(9001, 9001, "Thanks", ANN, 4), sent(9002, 9002, "Signed contract", BOB, 5)]);
+    const before = structuredClone(mock.message(9001)?.summary);
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss “Thanks”" }));
+    expect(within(region() as HTMLElement).queryByText("Thanks")).toBeNull();
+    const notice = await screen.findByText("Dismissed from Follow Up.");
+    expect(dismissals(mock)).toEqual([{ ids: [9001], dismissed: true }]);
+    expect(within(region() as HTMLElement).getAllByRole("listitem")).toHaveLength(1);
+    expect(mock.message(9001)?.summary).toEqual(before);
+    expect(useUI.getState().selected).not.toEqual([9001]);
+
+    fireEvent.click(within(notice.closest(".fixed") as HTMLElement).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(within(region() as HTMLElement).getByText("Thanks")).toBeTruthy());
+    expect(dismissals(mock).at(-1)).toEqual({ ids: [9001], dismissed: false });
+    expect(screen.queryByText("Dismissed from Follow Up.")).toBeNull();
+  });
+
+  it("dismisses from the row's menu, and Ctrl+Z takes it back", async () => {
+    setup([sent(9001, 9001, "Thanks", ANN, 4)]);
+    const section = await screen.findByRole("region", { name: "Follow Up" });
+    fireEvent.contextMenu(within(section).getByText("Thanks"), { clientX: 50, clientY: 50 });
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Dismiss" }));
+    await waitFor(() => expect(region()).toBeNull());
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(region()).not.toBeNull());
+    expect(useUndo.getState().entries).toEqual([]);
+  });
+
+  it("is reached from the mailboxes by the arrow keys, and Enter dismisses", async () => {
+    const { mock } = setup([sent(9001, 9001, "Thanks", ANN, 4), sent(9002, 9002, "Signed contract", BOB, 5)]);
+    await screen.findByRole("button", { name: "Dismiss “Thanks”" });
+    const user = userEvent.setup();
+    const tree = screen.getByRole("tree", { name: "Mailboxes" });
+    act(() => tree.focus());
+    await user.keyboard("{End}{ArrowDown}");
+    expect(document.activeElement?.textContent).toContain("Thanks");
+    await user.keyboard("{ArrowRight}{Enter}");
+    await screen.findByText("Dismissed from Follow Up.");
+    expect(dismissals(mock)).toEqual([{ ids: [9001], dismissed: true }]);
+    expect(document.activeElement?.textContent).toContain("Signed contract");
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(tree);
+  });
+
+  it("says so and shows the row again when maild refuses", async () => {
+    const { mock } = setup([sent(9001, 9001, "Thanks", ANN, 4)]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const button = await screen.findByRole("button", { name: "Dismiss “Thanks”" });
+    const call = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) =>
+      method === "message.dismissFollowUp"
+        ? Promise.reject(new RPCError(ErrorCode.unavailable, "maild is restarting"))
+        : call(method, params),
+    );
+    fireEvent.click(button);
+    expect(await screen.findByText("Could not dismiss from Follow Up.")).toBeTruthy();
+    await waitFor(() => expect(within(region() as HTMLElement).getByText("Thanks")).toBeTruthy());
+    expect(useUndo.getState().entries).toEqual([]);
+    warn.mockRestore();
   });
 });
 
