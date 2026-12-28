@@ -228,10 +228,11 @@ the desktop platform.
 - API changes: edit `schema/rpc/*.yaml`, run `make gen`, implement. Changes
   within protocol 1 are additive only. Quote doc strings inside inline YAML
   `{...}` mappings.
-- The app never fetches remote content. In the desktop app, message HTML is
-  shown only in a frame sandboxed without scripts
+- The app never fetches remote content. In the desktop app, the reader shows
+  message HTML only in a frame sandboxed without scripts
   (`cmd/frostmail-wails/frontend/src/features/reader/MessageFrame.tsx`).
-  It inherits the app's CSP, which blocks network loads
+  A reply or forward draft quotes sanitized message HTML
+  in the compose editor, in the app's own document. The frame inherits the app's CSP, which blocks network loads
   (`cmd/frostmail-wails/assets.go`; [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)).
   Its links open in the system browser, after `internal/desktop/opener`'s
   check, and never make a window. A web view of the Wails client has no
