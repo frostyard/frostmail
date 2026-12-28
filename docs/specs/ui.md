@@ -771,26 +771,23 @@ A local store with no account opens on account setup
   computer.” The Add Account button opens Settings on Accounts. The
   first ready connection to an empty store also opens that pane once.
 
-- **The move note** (plan 0013, Phase 7). In the release Flatpak on this
-  computer's maild, when a host install's database exists
-  (`~/.local/share/frostmail/frostmail.db`, which the window sees through
-  `--filesystem=home:ro`), the welcome also shows, below its buttons
-  (`mt-6`), a `div` `role="note"` `aria-label="Mail from another install"`
+- **The move note** (plan 0013, Phase 7;
+  [ADR-0083](../adr/0083-drop-the-flatpaks-home-permission.md)). In the
+  release Flatpak, the welcome also shows, below its buttons (`mt-6`), a
+  `div` `role="note"` `aria-label="Mail from another install"`
   (`--bg-banner`, 6 radius, 12px padding, 12/16 text). The shell's
-  `host_mail_found` command answers whether to show it: true only in the
-  Flatpak (`FLATPAK_ID`), with `FROSTMAIL_SOCKET` unset (the development
-  bundle sets it, because its maild is the host's), and when that file
-  exists. It reads the file's metadata only, never the file. The note
-  changes nothing ([ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md),
-  Moving from a host maild):
-  - a `p`: "This computer also has mail from a Frostmail installed outside
-    Flatpak. Nothing moves by itself. To move it here, run these commands
+  `host_import_available` command answers true only in the Flatpak
+  (`FLATPAK_ID`), with `FROSTMAIL_SOCKET` unset (the development bundle
+  sets it, because its maild is the host's). It does not probe host files.
+  The note changes nothing:
+  - a `p`: "If you have mail from a Frostmail installed outside Flatpak,
+    you can move it here. Nothing moves automatically. Run these commands
     in a terminal:";
   - an `ol` (`mt-2`, decimal, inside), each item a `code` in the
     monospace font, selectable:
     1. `systemctl --user disable --now maild.service`
     2. `mailctl export ~/frostmail-export`
-    3. `flatpak run --command=mailctl org.frostyard.Frostmail import ~/frostmail-export`
+    3. `flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"`
   - a `p` (`mt-2`): "Then open Frostmail again. The folder
     ~/frostmail-export holds your passwords in plain text: delete it once
     your accounts sync.";

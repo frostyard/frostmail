@@ -66,8 +66,12 @@ DIR holds the secrets in plain text (secrets.json): remove it once the
 accounts sync. In the Flatpak, import starts maild again with the imported
 accounts, through the launcher (/app/bin/frostmail --start-maild), so open
 windows reconnect; elsewhere, open Frostmail to start maild. An import that
-fails after it stopped maild starts it again too.`,
-		Args: cobra.ExactArgs(1),
+fails after it stopped maild starts it again too.
+
+For a host directory, grant read-only access to that absolute path for this
+Flatpak invocation only, as in the example.`,
+		Example: `  flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if clix.DryRun {
 				return errors.New("import changes the store, so it has no dry run: use export --check DIR")

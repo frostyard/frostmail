@@ -34,7 +34,7 @@ Flatpak does not use it (see below).
 maild's data stays in `$XDG_DATA_HOME/frostmail`, its cache in
 `$XDG_CACHE_HOME/frostmail`, its socket in
 `$XDG_RUNTIME_DIR/frostmail/maild.sock`. The Flatpak sees the socket's
-directory and, read-only, the cache and the home directory.
+directory and the cache (read-only), but does not get home access.
 
 `maild.service` is a simple service: `ExecStart` maild,
 `Restart=on-failure`, `RestartSec=2`, `FROSTMAIL_APP` set to
@@ -75,8 +75,13 @@ and its build holds it no longer.
 - **Sandbox.** `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`,
   `--device=dri`, `--share=network`,
   `--talk-name=org.freedesktop.Notifications`,
-  `--talk-name=org.freedesktop.secrets` and `--filesystem=home:ro`.
-  It no longer sees the host's socket directory or cache (ADR-0046).
+  `--talk-name=org.freedesktop.secrets` and
+  `--talk-name=org.kde.StatusNotifierWatcher`.
+  It does not get access to the host maild's socket or cache, or general
+  access to the home directory
+  ([ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md),
+  [ADR-0083](../adr/0083-drop-the-flatpaks-home-permission.md)). A running
+  instance, including maild, keeps its old sandbox until it exits.
   The secrets permission goes with the Flatpak's own keyring namespace: see
   [The Flatpak's own maild](#the-flatpaks-own-maild) and
   [design/accounts.md](accounts.md#secrets).
@@ -205,24 +210,27 @@ The Flatpak runs its own maild.
 - **Files.** Save As uses GTK's native file chooser, which goes through the
   file chooser portal in the Flatpak; the path it answers is
   under the document portal, which every instance of the app can write.
-  Maild writes the message there with `message.save`. See
-  [ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md),
-  Files in the sandbox.
+  Maild writes the message there with `message.save`. The compose
+  chooser uses the portal for opening, and the app sends attachment bytes
+  to maild rather than a path. See [ADR-0083](../adr/0083-drop-the-flatpaks-home-permission.md).
+  In the Snow test, dragging from Files into the Flatpak composer failed
+  both with and without home access; use the chooser.
 - **Moving from a host maild** (plan 0013, Phase 7). The app never reads,
   copies or stops a host maild, and never touches the host's data or its
-  keyring items. When the store has no account and the host's database
-  exists (`~/.local/share/frostmail/frostmail.db`, seen through
-  `home:ro`), the welcome shows a note with the steps, which the user can
-  dismiss; `settings.FactsFrom` reads the file's metadata only,
-  and answers false in the development bundle, whose maild is the host's
-  ([ui.md](../specs/ui.md#first-run-m6)). The move is 3 commands, which
-  the user runs with the window open or not:
-  1. `systemctl --user disable --now maild.service`, on the host;
+  keyring items. When the release Flatpak's store has no account, the
+  welcome offers the steps without checking for a host install. The user
+  can dismiss the note. The development bundle, whose maild is the host's,
+  does not offer the move ([ui.md](../specs/ui.md#first-run-m6)). If you
+  have a host install to move, run these commands in a host terminal, with
+  the window open or not:
+  1. `systemctl --user disable --now maild.service` (if you started the
+     host's maild without the service, stop it before exporting);
   2. `mailctl export ~/frostmail-export`, the host's mailctl (it refuses
      while that maild runs);
-  3. `flatpak run --command=mailctl org.frostyard.Frostmail import
-     ~/frostmail-export`. The directory must be in the home folder, which
-     the sandbox reads; the sandbox's `/tmp` is its own.
+  3. `flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"`.
+     This grants that invocation of mailctl read-only access to the
+     export directory. To use a different directory, give its absolute
+     path in both places.
 
   `mailctl import DIR` (`cmd/mailctl/import.go`) runs `export --check`'s
   validation and stops on any problem; stops the Flatpak's maild
@@ -268,6 +276,29 @@ The Flatpak runs its own maild.
   checks refusal with a live local socket and verifies the file is untouched.
   The file chooser portal itself needs
   the real-desktop checks of plan 0013.
+
+## Flatpak command line
+
+The bundled mailctl runs in the sandbox too. Scripts that passed paths in
+home to `rules import`, `import` or `send --attach` can no longer assume
+those paths are readable.
+
+- For rules, have the **host shell** open the file and pass it on stdin:
+
+  ```sh
+  flatpak run --command=mailctl org.frostyard.Frostmail rules import - < "$HOME/rules.json"
+  ```
+
+- For a mail export, grant just its directory read-only access for the
+  import invocation, as in the move steps above. The export contains plain
+  secrets; delete it once the imported accounts sync.
+- For `send --attach`, the path must be readable in **maild's** sandbox.
+  Granting access with `flatpak run --filesystem=… --command=mailctl`
+  only changes the CLI's sandbox, not the daemon's. A file in the default
+  Flatpak's private data directory (`$HOME/.var/app/org.frostyard.Frostmail/data/`)
+  can be passed by absolute path. If a script stages a private copy there,
+  it can remove its copy after mailctl reports the message was queued. For
+  files the daemon cannot read, use the desktop attachment chooser.
 
 ## Application icon
 

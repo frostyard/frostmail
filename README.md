@@ -75,6 +75,9 @@ from source, see the Wails build below. If you used an unreleased Windows
 build, keep that install and use its matching `mailctl export` to back up
 your mail before switching. Exports contain secrets: keep them private.
 See [the export and import guide](docs/design/desktop.md#the-flatpaks-own-maild).
+The Flatpak built from this source does not request general access to your
+home folder; see
+[how to pass files to the bundled mailctl](docs/design/desktop.md#flatpak-command-line).
 
 ## Remove
 

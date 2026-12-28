@@ -11,6 +11,7 @@ import (
 
 	"github.com/frostyard/clix"
 	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/config"
 	"github.com/spf13/cobra"
 )
 
@@ -183,12 +184,18 @@ func newRulesApplyCmd(opts *rootOptions) *cobra.Command {
 
 func newRulesImportCmd(opts *rootOptions) *cobra.Command {
 	return &cobra.Command{
-		Use: "import FILE", Short: "Import a rules JSON array (- for stdin)", Args: cobra.ExactArgs(1),
+		Use:     "import FILE",
+		Short:   "Import a rules JSON array (- for stdin)",
+		Example: `  flatpak run --command=mailctl org.frostyard.Frostmail rules import - < "$HOME/rules.json"`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			r := cmd.InOrStdin()
 			if args[0] != "-" {
 				f, err := os.Open(args[0])
 				if err != nil {
+					if config.InFlatpak(os.Getenv) {
+						return fmt.Errorf("open rules file: %w; for a file outside the Flatpak, run rules import - and redirect the file into stdin from the host shell", err)
+					}
 					return fmt.Errorf("open rules file: %w", err)
 				}
 				defer f.Close()

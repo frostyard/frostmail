@@ -2,7 +2,9 @@
 
 - **Status:** Accepted (Brian, 2026-10-28); amended 2026-10-29 (Brian,
   T491c): with the Background portal refused, maild runs only while a
-  window is open; superseded in part by [0075](0075-use-only-the-local-mail-daemon.md) for the desktop app’s server connection only
+  window is open; superseded in part by
+  [0075](0075-use-only-the-local-mail-daemon.md) for the desktop app’s
+  server connection, and by [0083](0083-drop-the-flatpaks-home-permission.md) for home access and the move note
 - **Date:** 2026-10-27
 
 ## Context
@@ -289,9 +291,12 @@ In local mode everything is the app's own, under
   window chose.
 - **The home stays read-only** (`--filesystem=home:ro`) for the attach
   dialog, until ADR-0045's open item, the file chooser portal for opening,
-  is solved.
+  is solved. Home access was later removed by [ADR-0083](0083-drop-the-flatpaks-home-permission.md).
 
 ### Moving from a host maild: optional and explicit
+
+[ADR-0083](0083-drop-the-flatpaks-home-permission.md) supersedes the automatic detection and import
+command below. See the [current move steps](../design/desktop.md#the-flatpaks-own-maild).
 
 - The app never reads, copies or stops a host maild by itself, and never
   touches the host's data or its keyring items.
@@ -343,7 +348,8 @@ In local mode everything is the app's own, under
 The permissions become: `--socket=wayland`, `--socket=fallback-x11`,
 `--share=ipc`, `--device=dri`, `--share=network`,
 `--talk-name=org.freedesktop.Notifications`,
-`--talk-name=org.freedesktop.secrets` and `--filesystem=home:ro`. The
+`--talk-name=org.freedesktop.secrets` and `--filesystem=home:ro` (home
+access superseded by [ADR-0083](0083-drop-the-flatpaks-home-permission.md)). The
 Background, FileChooser, OpenURI and Flatpak portals need no finish-arg.
 
 ## Consequences

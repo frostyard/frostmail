@@ -229,8 +229,9 @@ Mail row records it (Lucilla).
 
 - `mailctl import DIR`, with `export --check`'s validation and its
   refusals; tests with a staged export.
-- The app's note when the host's data directory exists and the store is
-  empty.
+- The app's note when the store is empty. Originally it also required the
+  host's data directory to exist; [ADR-0083](../adr/0083-drop-the-flatpaks-home-permission.md)
+  removes that check.
 - The steps in [design/desktop.md](../design/desktop.md).
 - **Decided in the build:** the note sits in the first-run welcome
   ([ui.md](../specs/ui.md#first-run-m6)), its dismissal is kept in the
@@ -989,9 +990,10 @@ publication and the single digest, not that install.
 
 - A switch in Settings for maild in the background, beside the portal's.
 - Notifications in lodge mode with the window closed (see Open questions).
-- ~~Narrowing `home:ro` with the file chooser portal for opening (ADR-0045).~~
-  Decided (T387a, Brian, 2026-10-28): `--filesystem=home:ro` stays, as
-  ADR-0046 says, for Phase 7's note; Save As and attaching no longer need it.
+- Home access was kept for Phase 7's note (T387a, Brian, 2026-10-28).
+  [ADR-0083](../adr/0083-drop-the-flatpaks-home-permission.md) supersedes
+  that decision: the welcome offers the move without checking for host
+  mail, and the import invocation alone gets read-only access to the export.
 - The Secret portal, if the suite moves to it together.
 
 ## Open questions
