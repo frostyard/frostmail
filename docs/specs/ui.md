@@ -964,9 +964,11 @@ desktop window has a larger minimum width.
     Attachment opens a draft of kind `attached` as Forward opens its
     draft. Redirect… (Ctrl+Shift+E) opens the Redirect sheet (below).
   - Archive (only when the account has an archive destination), Delete,
-    and Mark as Spam, which moves to the account's junk mailbox; when every
-    message is already there it reads Not Spam and moves them to the
-    inbox. Disabled without a junk mailbox (or an inbox, for Not Spam).
+    and Mark as Spam, which moves each selected message to its own account's
+    Junk mailbox, even across accounts. If every selected message is already
+    in its account's Junk, the action reads Not Spam and moves each message to
+    its own account's Inbox. Disabled if any selected account lacks the mailbox
+    needed for the action.
   - Move to ▸ and Copy to ▸, each the account's mailboxes except those
     holding the first message (Copy to on a Gmail account: only labels, and
     not Starred), by path; disabled when empty.

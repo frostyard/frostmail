@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail spam moves",
+  "correction": "Test a first-account move failure by checking that the second account still moves, that the error is reported, and that Undo reverses only the successful move.",
+  "evidence": "Review removed the per-account failure handling and all UI tests still passed. The regression test refuses the first move and checks the other account and its Undo.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/commands.test.ts"
+}

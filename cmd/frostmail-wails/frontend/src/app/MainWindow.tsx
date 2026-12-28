@@ -24,7 +24,7 @@ import { Splitter } from "../ui/Splitter";
 import { activityAvailable, openActivity } from "./activity";
 import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";
-import { compose, getMail, toggleFlag, toggleRead, toggleSpam } from "./commands";
+import { compose, getMail, toggleFlag, toggleRead } from "./commands";
 import { useComposeOpening } from "./compose";
 import { watchBadge, watchShellCommands } from "./desktop";
 import { watchDraftSelection } from "./draftSelection";
@@ -32,7 +32,7 @@ import { FirstRun, useOpenSettingsOnFirstRun } from "./FirstRun";
 import { KeptCopies } from "./KeptCopies";
 import { ListContainer, type ListHandle } from "./ListContainer";
 import { MailActionFeedback } from "./MailActionFeedback";
-import { listTargets, runMailAction, undoMailAction, useMailAction } from "./mailActions";
+import { listTargets, runMailAction, runSpamAction, undoMailAction, useMailAction } from "./mailActions";
 import { calendarPane, isNarrow, narrowPane, peoplePane, tasksPane, useNarrow } from "./narrow";
 import { UndoToasts } from "./OutboxContainer";
 import { newEventAt, openEvent } from "./openEvent";
@@ -141,7 +141,7 @@ function mailCommand(
       void runMailAction(client, listTargets(model, ids), { kind: "archive" });
       break;
     case "junk":
-      void toggleSpam(client, model, ids, ui.source, mailboxes);
+      void runSpamAction(client, model, ids, ui.source, mailboxes);
       break;
     case "redirect":
       return handles.list.current?.command("redirect") ?? false;

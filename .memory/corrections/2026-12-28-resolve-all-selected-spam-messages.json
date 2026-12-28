@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail spam moves",
+  "correction": "Plan a spam move and choose its direction from the full selection, not just the rows still loaded in the list. Report an unavailable selection instead of silently dropping an ID.",
+  "evidence": "Review reproduced incomplete moves after changing the sort or selecting past the list cache. The regression tests select IDs in two accounts with only one row loaded and check moves, menu direction and Undo.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/commands.test.ts"
+}

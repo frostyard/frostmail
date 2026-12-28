@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail spam moves",
+  "correction": "Send the sidebar mailbox as the source of a Spam or Not Spam move only if it contains every message in that account's group.",
+  "evidence": "Review reproduced messages left behind when the search results spanned accounts and included a message outside the selected Inbox. The command tests cover both mailbox and unified-role sources in both directions.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/commands.test.ts"
+}
