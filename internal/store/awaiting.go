@@ -21,6 +21,7 @@ type NewestFilter struct {
 // read of it.
 type NewestMessage struct {
 	MessageID, AccountID, ThreadID int64
+	MsgIDHdr                       string // its Message-ID; "" when it has none
 	Date                           time.Time
 	From                           Address
 	To, Cc                         []Address
@@ -59,7 +60,7 @@ func (d *DB) NewestMessages(ctx context.Context, f NewestFilter) ([]NewestMessag
  SELECT m.id, COALESCE(m.date_hdr, m.internal_date) AS d,
   ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY COALESCE(m.date_hdr, m.internal_date) DESC, m.id DESC) AS rn
  FROM messages m WHERE `+where+`)
-SELECT m.id, m.account_id, m.thread_id, r.d, m.from_name, m.from_addr, m.to_json, m.cc_json,
+SELECT m.id, m.account_id, m.thread_id, m.msgid_hdr, r.d, m.from_name, m.from_addr, m.to_json, m.cc_json,
  m.list_id, m.list_unsubscribe, m.answered, t.muted,
  EXISTS (SELECT 1 FROM message_mailbox mm JOIN mailboxes mb ON mb.id = mm.mailbox_id
   WHERE mm.message_id = m.id AND mb.role = 'inbox'),
@@ -74,7 +75,7 @@ WHERE r.rn = 1 AND r.d <= ? ORDER BY r.d DESC, m.id DESC`, args...)
 	for rows.Next() {
 		var n NewestMessage
 		var date, to, cc string
-		if err := rows.Scan(&n.MessageID, &n.AccountID, &n.ThreadID, &date, &n.From.Name, &n.From.Addr, &to, &cc,
+		if err := rows.Scan(&n.MessageID, &n.AccountID, &n.ThreadID, &n.MsgIDHdr, &date, &n.From.Name, &n.From.Addr, &to, &cc,
 			&n.ListID, &n.ListUnsubscribe, &n.Answered, &n.Muted, &n.InInbox, &n.FollowUpDismissed); err != nil {
 			return nil, fmt.Errorf("newest message: %w", err)
 		}

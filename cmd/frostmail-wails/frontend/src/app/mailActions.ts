@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { MESSAGE_BATCH as BATCH, messageSummaries as summaries } from "../data/messageSummaries";
 import { listQuery, type Source, useMail, useUI } from "../data/stores";
 import type { ViewModel } from "../data/view";
-import type { Client, Mailbox, MessageSummary, ViewQuery } from "../rpc/gen/api";
+import type { AwaitingThread, Client, Mailbox, MessageSummary, ViewQuery } from "../rpc/gen/api";
 import { archiveOf, toggleSpam } from "./commands";
 import { rememberMove, type UndoCall, UndoMailError, undo, undoableDismissal, useUndo } from "./undo";
 
@@ -381,15 +381,23 @@ export async function runSpamAction(
   }
 }
 
-/** The messages whose dismissal from Follow Up maild has not answered yet. */
-export const usePendingDismissals = create<{ ids: number[] }>(() => ({ ids: [] }));
+/** The dismissals from Follow Up that maild has not answered yet, and the
+ *  last one it accepted. */
+export const usePendingDismissals = create<{ pending: AwaitingThread[]; accepted: AwaitingThread | null }>(() => ({
+  pending: [],
+  accepted: null,
+}));
 
-/** Take a message out of Follow Up, in turn with the other mail actions. */
-export function dismissFollowUp(client: Client, row: MessageSummary): Promise<void> {
-  usePendingDismissals.setState(({ ids }) => ({ ids: [...ids, row.id] }));
+/** Take a conversation's newest message out of Follow Up, in turn with the
+ *  other mail actions. */
+export function dismissFollowUp(client: Client, thread: AwaitingThread): Promise<void> {
+  const row = thread.message;
+  usePendingDismissals.setState(({ pending }) => ({ pending: [...pending, thread] }));
   lastAction = lastAction.then(async () => {
+    let accepted = false;
     try {
       const entry = await undoableDismissal(client, row.id);
+      accepted = true;
       useMailAction.setState({ notice: { text: "Dismissed from Follow Up.", problems: [], entry } });
     } catch (err) {
       console.warn("dismiss follow up", err);
@@ -400,7 +408,10 @@ export function dismissFollowUp(client: Client, row: MessageSummary): Promise<vo
         },
       });
     }
-    usePendingDismissals.setState(({ ids }) => ({ ids: ids.filter((id) => id !== row.id) }));
+    usePendingDismissals.setState((now) => ({
+      pending: now.pending.filter((other) => other !== thread),
+      accepted: accepted ? thread : now.accepted,
+    }));
   });
   return lastAction;
 }

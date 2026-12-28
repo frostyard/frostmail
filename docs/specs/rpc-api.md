@@ -3260,6 +3260,7 @@ A conversation waiting on a reply (ADR-0042).
 | `threadId` | `int` |  |
 | `accountId` | `int` |  |
 | `message` | `MessageSummary` | The thread's newest message. |
+| `messageId` | `string` (optional) | The newest message's Message-ID without angle brackets, which it keeps when it gets a new row ID; absent when it has none. |
 | `recipients` | `[]Address` | The first 10 of the newest message's To and Cc. |
 | `recipientCount` | `int` | How many addresses its To and Cc hold. |
 | `vip` | `bool` | awaitingReply: the sender is a VIP. awaitingOthers: a recipient is. |

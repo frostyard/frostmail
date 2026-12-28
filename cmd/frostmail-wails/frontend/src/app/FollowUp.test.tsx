@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
 import { useMail, useUI } from "../data/stores";
@@ -23,7 +23,7 @@ beforeEach(() => {
   useMail.setState({ outbox: [] });
   useUndo.setState({ entries: [] });
   useMailAction.setState({ notice: null, confirm: null });
-  usePendingDismissals.setState({ ids: [] });
+  usePendingDismissals.setState({ pending: [], accepted: null });
 });
 
 /** sent is a message in Sent, from the account to someone else, in a thread of its own. */
@@ -218,13 +218,118 @@ describe("dismissing a Follow Up row", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss “Signed contract”" }));
     release();
     await waitFor(() => expect(useUndo.getState().entries).toHaveLength(2));
-    await waitFor(() => expect(usePendingDismissals.getState().ids).toEqual([]));
+    await waitFor(() => expect(usePendingDismissals.getState().pending).toEqual([]));
     expect(texts("Thanks", "Signed contract", "Offsite plan")).toEqual(["Offsite plan"]);
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     await waitFor(() => expect(texts("Thanks", "Signed contract")).toEqual(["Thanks", "Signed contract"]));
     expect(useUndo.getState().entries).toEqual([]);
     spy.mockRestore();
+  });
+
+  /** withMessageId is a message with a Message-ID, which a new row keeps. */
+  const withMessageId = (m: MockMessage, messageId: string): MockMessage => ({ ...m, messageId });
+
+  // A test that fails leaves no call held: the mail actions run in turn.
+  let release = () => {};
+  afterEach(() => release());
+
+  /** heldDismissal starts dismissing Thanks and holds maild's answer. */
+  async function heldDismissal(thanks: MockMessage) {
+    const { mock } = setup([
+      thanks,
+      sent(9002, 9002, "Signed contract", BOB, 5),
+      sent(9003, 9003, "Elsewhere", BOB, 6),
+    ]);
+    const button = await screen.findByRole("button", { name: "Dismiss “Thanks”" });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const call = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation(async (method: string, params: unknown) => {
+      if (method === "message.dismissFollowUp" && (params as { ids: number[] }).ids[0] === 9001) await held;
+      return call(method, params);
+    });
+    fireEvent.click(button);
+    /** refreshed has another client dismiss Elsewhere, and waits for the list after that. */
+    const refreshed = async () => {
+      await act(() => call("message.dismissFollowUp", { ids: [9003], dismissed: true }));
+      await waitFor(() => expect(within(region() as HTMLElement).queryByText("Elsewhere")).toBeNull());
+    };
+    return { mock, refreshed };
+  }
+  const shown = (subject: string) => within(region() as HTMLElement).queryByText(subject) !== null;
+
+  it("keeps the message away under a new row ID while its dismissal is pending, and after", async () => {
+    const thanks = withMessageId(sent(9001, 9001, "Thanks", ANN, 4), "thanks@mailtest.test");
+    const { mock, refreshed } = await heldDismissal(thanks);
+    // Another client copied it: the thread's newest row is a new one.
+    act(() => mock.add([withMessageId(sent(9101, 9001, "Thanks", ANN, 4), "thanks@mailtest.test")]));
+    await refreshed();
+    expect(shown("Thanks")).toBe(false);
+    release();
+    await screen.findByText("Dismissed from Follow Up.");
+    await waitFor(() => expect(usePendingDismissals.getState().pending).toEqual([]));
+    expect(shown("Thanks")).toBe(false);
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(shown("Thanks")).toBe(true));
+  });
+
+  it("shows the message's new row when the dismissed one went before maild answered", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const thanks = withMessageId(sent(9001, 9001, "Thanks", ANN, 4), "thanks@mailtest.test");
+    const { mock, refreshed } = await heldDismissal(thanks);
+    act(() => {
+      mock.remove([9001]);
+      mock.add([withMessageId(sent(9101, 9101, "Thanks", ANN, 4), "thanks@mailtest.test")]);
+    });
+    await refreshed();
+    expect(shown("Thanks")).toBe(false);
+    release();
+    await screen.findByText("Could not dismiss from Follow Up.");
+    await waitFor(() => expect(shown("Thanks")).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss “Thanks”" }));
+    await screen.findByText("Dismissed from Follow Up.");
+    expect(shown("Thanks")).toBe(false);
+    expect(dismissals(mock).at(-1)).toEqual({ ids: [9101], dismissed: true });
+    warn.mockRestore();
+  });
+
+  it("tells messages with one subject apart while a dismissal is pending", async () => {
+    const thanks = withMessageId(sent(9001, 9001, "Thanks", ANN, 4), "thanks@mailtest.test");
+    const { mock, refreshed } = await heldDismissal(thanks);
+    act(() => mock.add([withMessageId(sent(9101, 9101, "Thanks", BOB, 4), "other@mailtest.test")]));
+    await refreshed();
+    expect(shown("Thanks")).toBe(true);
+    expect(within(region() as HTMLElement).getAllByRole("listitem")).toHaveLength(2);
+    release();
+    await screen.findByText("Dismissed from Follow Up.");
+  });
+
+  it.each([
+    ["shows the row again when maild refuses", true],
+    ["keeps the row away when maild accepts", false],
+  ])("%s, also while no refresh succeeds", async (_, refused) => {
+    const { mock } = setup([sent(9001, 9001, "Thanks", ANN, 4), sent(9002, 9002, "Signed contract", BOB, 5)]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const button = await screen.findByRole("button", { name: "Dismiss “Thanks”" });
+    const call = mock.call.bind(mock);
+    let failed = 0;
+    vi.spyOn(mock, "call").mockImplementation((method: string, params: unknown) => {
+      const refresh = method === "thread.awaitingOthers";
+      if (refresh) failed++;
+      return refresh || (refused && method === "message.dismissFollowUp")
+        ? Promise.reject(new RPCError(ErrorCode.unavailable, "maild is restarting"))
+        : call(method, params);
+    });
+    fireEvent.click(button);
+    expect(shown("Thanks")).toBe(false);
+    await screen.findByText(refused ? "Could not dismiss from Follow Up." : "Dismissed from Follow Up.");
+    await waitFor(() => expect(usePendingDismissals.getState().pending).toEqual([]));
+    await waitFor(() => expect(failed).toBeGreaterThan(0));
+    expect(shown("Thanks")).toBe(refused);
+    expect(shown("Signed contract")).toBe(true);
+    warn.mockRestore();
   });
 
   it("says so and shows the row again when maild refuses", async () => {

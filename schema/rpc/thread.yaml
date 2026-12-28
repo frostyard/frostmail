@@ -7,6 +7,7 @@ types:
       - {name: threadId, type: int}
       - {name: accountId, type: int}
       - {name: message, type: MessageSummary, doc: "The thread's newest message."}
+      - {name: messageId, type: string, optional: true, doc: "The newest message's Message-ID without angle brackets, which it keeps when it gets a new row ID; absent when it has none."}
       - {name: recipients, type: "[]Address", doc: "The first 10 of the newest message's To and Cc."}
       - {name: recipientCount, type: int, doc: "How many addresses its To and Cc hold."}
       - {name: vip, type: bool, doc: "awaitingReply: the sender is a VIP. awaitingOthers: a recipient is."}

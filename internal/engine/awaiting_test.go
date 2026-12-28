@@ -305,6 +305,9 @@ func TestAwaitingOthers(t *testing.T) {
 		t.Errorf("awaitingOthers = %q, want %q", got, want)
 	}
 	for _, th := range got.Threads {
+		if want := strings.ReplaceAll(th.Message.Subject, " ", "-") + "-0@test"; th.MessageID == nil || *th.MessageID != want {
+			t.Errorf("the Message-ID of %q = %v, want %q", th.Message.Subject, th.MessageID, want)
+		}
 		switch th.Message.Subject {
 		case "To a VIP":
 			if !th.Vip || th.WaitingDays != 8 || th.RecipientCount != 2 {

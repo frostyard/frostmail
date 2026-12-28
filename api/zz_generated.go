@@ -5968,6 +5968,9 @@ type AwaitingThread struct {
 	AccountID int64 `json:"accountId"`
 	// The thread's newest message.
 	Message MessageSummary `json:"message"`
+	// The newest message's Message-ID without angle brackets, which it keeps when
+	// it gets a new row ID; absent when it has none.
+	MessageID *string `json:"messageId,omitzero"`
 	// The first 10 of the newest message's To and Cc.
 	Recipients []Address `json:"recipients"`
 	// How many addresses its To and Cc hold.

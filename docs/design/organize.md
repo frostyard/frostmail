@@ -360,6 +360,10 @@ user's and has no answer. The user can dismiss one: `message.dismissFollowUp
   Message-ID is kept by its row ID.
 - The row ID that was dismissed is kept with it. The app's Undo names the
   message by that ID, so it works after the message got a new row too.
+- `thread.awaitingOthers` gives the newest message's Message-ID, so that the
+  app knows the message in a new row while its dismissal is pending. A
+  dismissal of a row that is gone before maild handles it is `notFound`:
+  the app says so, and shows the message's new row.
 - It stays on this computer. The message, its conversation and the server
   do not change, so mail in a read-only account can be dismissed too.
 - It takes no conversation out of `thread.awaitingReply`.

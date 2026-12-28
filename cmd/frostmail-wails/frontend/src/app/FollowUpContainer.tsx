@@ -20,7 +20,7 @@ export function FollowUpContainer({ onLeave }: { onLeave: () => void }) {
     void revealMessage(client, thread.message.id).catch((err: unknown) => console.warn("open follow up", err));
   };
   const onDismiss = (thread: AwaitingThread) => {
-    void dismissFollowUp(client, thread.message);
+    void dismissFollowUp(client, thread);
   };
   return (
     <>

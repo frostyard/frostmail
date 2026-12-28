@@ -213,6 +213,9 @@ func (t threads) awaiting(ctx context.Context, r awaitingRange, reply bool) (*ap
 		a := api.AwaitingThread{ThreadID: p.n.ThreadID, AccountID: p.n.AccountID, Message: s.API(),
 			Recipients: make([]api.Address, 0, min(len(recipients), maxAwaitingRecipients)), RecipientCount: int64(len(recipients)),
 			Vip: p.vip, WaitingDays: int64(now.Sub(p.n.Date) / day)}
+		if p.n.MsgIDHdr != "" {
+			a.MessageID = &p.n.MsgIDHdr
+		}
 		for _, rc := range recipients[:min(len(recipients), maxAwaitingRecipients)] {
 			a.Recipients = append(a.Recipients, api.Address{Name: rc.Name, Address: rc.Addr})
 		}

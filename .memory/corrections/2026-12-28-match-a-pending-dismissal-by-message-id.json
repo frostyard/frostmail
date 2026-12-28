@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Follow Up dismissals",
+  "correction": "While a Follow Up dismissal was pending, the list left the message out by its row ID. When the message got a new row, a refresh brought it back. thread.awaitingOthers now gives the Message-ID, and the list leaves the message out by it, as maild keeps the dismissal.",
+  "evidence": "Review of 081c33b3, finding 1 (cmd/frostmail-wails/frontend/src/app/useFollowUp.ts:28); FollowUp.test.tsx, 'keeps the message away under a new row ID while its dismissal is pending, and after', fails without the fix",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/FollowUp.test.tsx"
+}

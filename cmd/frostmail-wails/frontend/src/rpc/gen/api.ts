@@ -3437,6 +3437,11 @@ export interface AwaitingThread {
   accountId: number;
   /** The thread's newest message. */
   message: MessageSummary;
+  /**
+   * The newest message's Message-ID without angle brackets, which it keeps
+   * when it gets a new row ID; absent when it has none.
+   */
+  messageId?: string;
   /** The first 10 of the newest message's To and Cc. */
   recipients: Address[];
   /** How many addresses its To and Cc hold. */

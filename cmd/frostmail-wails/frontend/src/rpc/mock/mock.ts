@@ -46,6 +46,8 @@ import { MockTasks, type MockTasksData } from "./tasks";
 /** MockMessage is a stored message: its summary plus what the reader shows. */
 export interface MockMessage {
   summary: MessageSummary;
+  /** Its Message-ID; absent for a message without one. */
+  messageId?: string;
   to: Address[];
   cc: Address[];
   parts: Part[];
@@ -59,6 +61,13 @@ export interface MockMessage {
   unsubscribe?: Omit<Unsubscribe, "done">;
   /** The provider's sender check; absent when it said nothing (ADR-0050). */
   senderCheck?: SenderCheck;
+}
+
+/** sameMail is whether two rows are one message to maild's dismissals: by
+ *  account and Message-ID, or by row ID without one. */
+function sameMail(a: MockMessage, b: MockMessage): boolean {
+  if (!a.messageId) return a.summary.id === b.summary.id;
+  return a.summary.accountId === b.summary.accountId && a.messageId === b.messageId;
 }
 
 /** MockMailbox is a mailbox without counts; the mock computes them. */
@@ -120,8 +129,8 @@ export class MockTransport implements Transport {
   kept: KeptCopy[];
   /** Lists unsubscribed from, by name. */
   private readonly unsubscribed = new Set<string>();
-  /** The accounts of the messages dismissed from Follow Up, by message. */
-  private readonly dismissed = new Map<number, number>();
+  /** The messages dismissed from Follow Up, by the row ID they had. */
+  private readonly dismissed = new Map<number, MockMessage>();
   private readonly remoteImagePolicies = new Map<string, RemoteImagePolicy>();
   /** One-click requests fail while this is set, as a sender's server can. */
   oneClickFails = false;
@@ -692,7 +701,7 @@ export class MockTransport implements Transport {
       if (age < waiting * day || age >= within * day) continue;
       if (!senderOf(s.accountId).has(lower(s.from.address))) continue;
       if (!recipients.some((a) => !anyone.has(lower(a.address)))) continue;
-      if (s.muted === true || this.dismissed.has(s.id)) continue;
+      if (s.muted === true || this.isDismissed(m)) continue;
       const vip = recipients.some((a) => this.organize.isVip(a.address));
       picked.push({
         vip,
@@ -701,6 +710,7 @@ export class MockTransport implements Transport {
           threadId: s.threadId,
           accountId: s.accountId,
           message: s,
+          ...(m.messageId ? { messageId: m.messageId } : {}),
           recipients: recipients.slice(0, 10),
           recipientCount: recipients.length,
           vip,
@@ -946,18 +956,21 @@ export class MockTransport implements Transport {
 
   /** dismissFollowUp keeps, or takes back, that nobody waits for an answer to
    *  messages, as maild's message.dismissFollowUp; it changes none of them.
-   *  A dismissal can be taken back when its message is gone. */
+   *  It holds for every row with the message's Message-ID, and can be taken
+   *  back when its row is gone. */
   private dismissFollowUp(list: number[], dismissed: boolean): void {
     if (list.length === 0) throw new RPCError(ErrorCode.invalidParams, "dismissFollowUp needs at least one message");
-    const accounts = new Map(
-      list.map((id) => [id, (dismissed ? undefined : this.dismissed.get(id)) ?? this.find(id).summary.accountId]),
-    );
-    for (const [id, accountId] of accounts) {
-      if (dismissed) this.dismissed.set(id, accountId);
-      else this.dismissed.delete(id);
+    const named = list.map((id) => (dismissed ? undefined : this.dismissed.get(id)) ?? this.find(id));
+    for (const m of named) {
+      if (dismissed) this.dismissed.set(m.summary.id, m);
+      else for (const [id, other] of this.dismissed) if (sameMail(m, other)) this.dismissed.delete(id);
     }
-    for (const accountId of new Set(accounts.values()))
+    for (const accountId of new Set(named.map((m) => m.summary.accountId)))
       this.emit({ event: "message.followUpChanged", data: { accountId } });
+  }
+
+  private isDismissed(m: MockMessage): boolean {
+    return [...this.dismissed.values()].some((other) => sameMail(m, other));
   }
 
   /** applyRules runs the enabled rules on messages, as maild's rule.apply:
