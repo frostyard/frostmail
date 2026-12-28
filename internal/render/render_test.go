@@ -171,6 +171,9 @@ func TestSafeFilename(t *testing.T) {
 		{"a\x00b\nc", "2", "", "abc"},
 		{"Ünal Rechnung.pdf", "2", "", "Ünal Rechnung.pdf"},
 		{"", "1.2", "image/png", "part-1.2.png"},
+		{"", "3", "message/rfc822", "part-3.eml"},
+		{"report.html", "3", "message/rfc822", "report.html"},
+		{"", "3", "text/html", "part-3.bin"},
 		{"", "3", "application/zip", "part-3.bin"},
 		{strings.Repeat("é", 150), "2", "", strings.Repeat("é", 100)},
 	}
