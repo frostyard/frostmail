@@ -1,4 +1,4 @@
-// The welcome and local host-install hint shown when there are no accounts.
+// The welcome and optional import instructions shown when there are no accounts.
 import { useEffect, useRef, useState } from "react";
 import { BUTTON, PRIMARY_BUTTON } from "../features/settings/labels";
 import { inFlatpak } from "../rpc/transport/wails";
@@ -18,16 +18,17 @@ const MOVE_NOTE_DISMISSED = "dismissed";
 const MOVE_STEPS = [
   "systemctl --user disable --now maild.service",
   "mailctl export ~/frostmail-export",
-  "flatpak run --command=mailctl org.frostyard.Frostmail import ~/frostmail-export",
+  'flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"',
+  "flatpak run org.frostyard.Frostmail --start-maild",
 ];
 
-/** MOVE_FOUND is what the move note says about the host install's mail. */
-const MOVE_FOUND =
-  "This computer also has mail from a Frostmail installed outside Flatpak. Nothing moves by itself. To move it here, run these commands in a terminal:";
+/** MOVE_INTRO offers the move without claiming there is a host install. */
+const MOVE_INTRO =
+  "If you have mail from a Frostmail installed outside Flatpak, you can move it here. Nothing moves automatically. Run these commands in a host terminal:";
 
 /** MOVE_SECRETS is what the move note says about the export folder. */
 const MOVE_SECRETS =
-  "Then open Frostmail again. The folder ~/frostmail-export holds your passwords in plain text: delete it once your accounts sync.";
+  "The last command starts Frostmail’s mail service without the export grant. The folder ~/frostmail-export holds your passwords in plain text: delete it once your accounts sync.";
 
 /** onThisComputer reports whether the desktop app reads this computer's maild. */
 function onThisComputer(): boolean {
@@ -62,7 +63,7 @@ export function useOpenSettingsOnFirstRun(empty: boolean): void {
 /**
  * MoveNote says how to move a host install's mail into the Flatpak
  * (docs/specs/ui.md, First run, the move note). It changes nothing: the move
- * is the three commands, run by the user. Dismiss keeps that choice in the
+ * is the four commands, run by the user. Dismiss keeps that choice in the
  * window's localStorage, so the note does not return on this computer.
  */
 function MoveNote() {
@@ -78,11 +79,11 @@ function MoveNote() {
       aria-label="Mail from another install"
       className="mt-6 rounded-[6px] bg-banner p-3 text-[12px] leading-4"
     >
-      <p>{MOVE_FOUND}</p>
+      <p>{MOVE_INTRO}</p>
       <ol className="mt-2 list-inside list-decimal">
         {MOVE_STEPS.map((step) => (
           <li key={step}>
-            <code className="font-mono select-text">{step}</code>
+            <code className="font-mono select-text wrap-anywhere">{step}</code>
           </li>
         ))}
       </ol>
@@ -97,20 +98,15 @@ function MoveNote() {
 /** FirstRun is the welcome a store with no account shows in place of the modules. */
 export function FirstRun() {
   const thisComputer = onThisComputer();
-  // The move note is the Flatpak's: elsewhere the app does not ask about a
-  // host install (docs/specs/ui.md, First run, the move note).
-  const flatpak = thisComputer && inFlatpak();
-  const [hostMail, setHostMail] = useState(false);
-  const asked = useRef(false);
-  // The shell answers whether another install's mail is here, once. A shell
-  // that cannot answer, and any answer other than true, shows no note.
+  const offerImport = thisComputer && inFlatpak() && !moveNoteDismissed();
+  const [importAvailable, setImportAvailable] = useState(false);
+  // The shell distinguishes the release Flatpak from the development bundle.
   useEffect(() => {
-    if (asked.current || !flatpak) return;
-    asked.current = true;
-    void invoke<boolean>("host_mail_found")
-      .then((found) => setHostMail(found === true))
-      .catch(() => setHostMail(false));
-  }, [flatpak]);
+    if (!offerImport) return;
+    void invoke<boolean>("host_import_available")
+      .then((available) => setImportAvailable(available === true))
+      .catch(() => setImportAvailable(false));
+  }, [offerImport]);
   const text = thisComputer
     ? "Add a mail account to start. Frostmail keeps its mail on this computer."
     : "Add a mail account to start.";
@@ -124,7 +120,7 @@ export function FirstRun() {
             Add Account…
           </button>
         </div>
-        {flatpak && hostMail && !moveNoteDismissed() && <MoveNote />}
+        {offerImport && importAvailable && <MoveNote />}
       </div>
     </section>
   );

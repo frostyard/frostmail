@@ -104,13 +104,19 @@ caps responses at 64 KB, and never sends the password anywhere.
     `ErrNoKeyring`, says why, and ends with a hint on how to keep secrets in
     a file instead (below). A dismissed prompt, to unlock or to make the
     collection, is `ErrDismissed`.
-  - A prompt wait ends with `ErrUnavailable` when the service leaves the
-    bus (`NameOwnerChanged`) or the bus connection closes. maild opens
-    its Secret Service session at startup, so a restarted keyring can
-    reject the old session with `NoSession`. Settings recovery advice
-    for an unavailable keyring or session says to log out of the desktop
-    and back in, then make sure the keyring is running before opening
-    Frostmail.
+  - A Secret Service session belongs to one unique bus owner. Before
+    each get, set or delete, the store checks the owner of
+    `org.freedesktop.secrets` and opens a fresh session when the owner
+    changes. A keyring daemon restart does not require restarting maild
+    if it already selected the Secret Service. An operation interrupted
+    by the restart is not replayed, and the store does not switch to a
+    file. Startup store selection is unchanged.
+  - A prompt wait ends with `ErrUnavailable` when its owner loses the
+    service name (`NameOwnerChanged`) or the bus connection closes.
+    For an unavailable service or a rejected session (`NoSession`),
+    Settings says to make sure the keyring is running and unlocked
+    before retrying. It does not require logging out for a keyring
+    restart.
 - **The namespace** is the `application` attribute, and a `store` attribute
   when there is one. Every search, write and delete uses all of them, so
   that two namespaces never see each other's items
@@ -159,7 +165,11 @@ caps responses at 64 KB, and never sends the password anywhere.
   `secrets.json` that is there stays as it is (a Warn line says so) until a
   Secret Service answers on a later start, and then it moves in. `mailctl
   export` reads that file, and only for that: `OpenReader` with no Secret
-  Service reads it read-only.
+  Service reads it read-only. If maild started without a keyring, setting
+  one up does not change the chosen store. For `ErrNoKeyring`, Settings
+  advises setting up the keyring and logging out and back in so maild can
+  select a store at startup. It retains the explicit plain-file option
+  when the store supplies it.
 - **The probe.** `account.create` first calls `secrets.Probe`: it writes a
   random value that is not a secret under a key of its own (`probe/` and
   16 random bytes in hex, so that probes that run at once never meet),

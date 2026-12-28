@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail Flatpak mailctl export destinations and export readers",
+  "correction": "Do not treat a writable sandbox path as a persistent export destination. Refuse temporary destinations before copying and show how to grant access to an existing host parent. When import or export --check cannot open MANIFEST, say how to grant read-only access to the export directory.",
+  "evidence": "On Flatpak 1.16.6 with GNOME Platform 51, fd7395ab printed export success for sandbox home on tmpfs, but no copy appeared at the host path. The new build refused that destination and created an export visible on the host with a narrow write grant. CLI regression tests reproduce the old success on tmpfs and the missing MANIFEST hints with the fix absent.",
+  "promoted_to": "docs/adr/0083-drop-the-flatpaks-home-permission.md"
+}

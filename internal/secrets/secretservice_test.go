@@ -32,12 +32,13 @@ const fakeCreatedPath = dbus.ObjectPath("/org/freedesktop/secrets/collection/def
 type fakeSecrets struct {
 	conn *dbus.Conn
 
-	mu      sync.Mutex
-	items   map[dbus.ObjectPath]*fakeItem
-	next    int
-	locked  bool
-	dismiss bool
-	prompts int
+	mu       sync.Mutex
+	items    map[dbus.ObjectPath]*fakeItem
+	next     int
+	locked   bool
+	dismiss  bool
+	prompts  int
+	sessions int
 	// alias is ReadAlias's answer: the default collection, or noPrompt for
 	// a service that has none.
 	alias dbus.ObjectPath
@@ -117,13 +118,23 @@ func (f *fakeSecrets) snapshot() map[string]string {
 	return out
 }
 
+// sessionPath differs for every service connection. The fake rejects a
+// path issued by a previous owner of the well-known name.
+func (f *fakeSecrets) sessionPath() dbus.ObjectPath {
+	id := strings.ReplaceAll(strings.TrimPrefix(f.conn.Names()[0], ":"), ".", "_")
+	return dbus.ObjectPath("/org/freedesktop/secrets/session/" + id)
+}
+
 type fakeService struct{ f *fakeSecrets }
 
 func (s fakeService) OpenSession(algorithm string, _ dbus.Variant) (dbus.Variant, dbus.ObjectPath, *dbus.Error) {
 	if algorithm != "plain" {
 		return dbus.Variant{}, "", dbus.MakeFailedError(errors.New("unsupported algorithm"))
 	}
-	return dbus.MakeVariant(""), "/org/freedesktop/secrets/session/1", nil
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	s.f.sessions++
+	return dbus.MakeVariant(""), s.f.sessionPath(), nil
 }
 
 func (s fakeService) SearchItems(attrs map[string]string) ([]dbus.ObjectPath, []dbus.ObjectPath, *dbus.Error) {
@@ -232,6 +243,9 @@ type fakeCollection struct{ f *fakeSecrets }
 func (c fakeCollection) CreateItem(props map[string]dbus.Variant, secret secretStruct, replace bool) (dbus.ObjectPath, dbus.ObjectPath, *dbus.Error) {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
+	if secret.Session != c.f.sessionPath() || c.f.sessions == 0 {
+		return "", "", &dbus.Error{Name: "org.freedesktop.Secret.Error.NoSession"}
+	}
 	if c.f.locked {
 		return "", "", &dbus.Error{Name: "org.freedesktop.Secret.Error.IsLocked"}
 	}
@@ -264,6 +278,8 @@ func (o fakeItemObject) GetSecret(session dbus.ObjectPath) (secretStruct, *dbus.
 	defer o.f.mu.Unlock()
 	it := o.f.items[o.path]
 	switch {
+	case session != o.f.sessionPath() || o.f.sessions == 0:
+		return secretStruct{}, &dbus.Error{Name: "org.freedesktop.Secret.Error.NoSession"}
 	case it == nil:
 		return secretStruct{}, &dbus.Error{Name: "org.freedesktop.Secret.Error.NoSuchObject"}
 	case it.locked:
@@ -326,6 +342,56 @@ func TestSecretServiceStore(t *testing.T) {
 	}
 	if _, err := ss.Get(ctx, "account/1/password"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("get deleted = %v", err)
+	}
+}
+
+// The client connection and store survive, while the service gets a new
+// bus owner and no longer recognizes the old owner's session path.
+func TestSecretServiceReopensSessionAfterRestart(t *testing.T) {
+	addr := privateBus(t)
+	t.Setenv("DBUS_SESSION_BUS_ADDRESS", addr)
+	t.Setenv("FROSTMAIL_SECRETS", "")
+	first := startFake(t, addr)
+	ctx := t.Context()
+	file := filepath.Join(t.TempDir(), "secrets.json")
+	st, err := Open(ctx, file, slog.New(slog.DiscardHandler), FlatpakOptions("restart-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "account/1/password"
+	if err := st.Set(ctx, key, "before"); err != nil {
+		t.Fatalf("set before restart: %v", err)
+	}
+	if reply, err := first.conn.ReleaseName(ssName); err != nil || reply != dbus.ReleaseNameReplyReleased {
+		t.Fatalf("release %s: %v %v", ssName, reply, err)
+	}
+	if err := first.conn.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Get(ctx, key); err == nil || errors.Is(err, ErrNotFound) {
+		t.Fatalf("get while the service is down = %v; want a service error, not a missing secret", err)
+	}
+	second := startFake(t, addr)
+	if err := st.Set(ctx, key, "after"); err != nil {
+		t.Fatalf("set after restart with the same store: %v", err)
+	}
+	if got, err := st.Get(ctx, key); err != nil || got != "after" {
+		t.Fatalf("get after restart = %q, %v", got, err)
+	}
+	if err := st.Delete(ctx, key); err != nil {
+		t.Fatalf("delete after restart: %v", err)
+	}
+	if _, err := st.Get(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("get after delete = %v; want ErrNotFound", err)
+	}
+	second.mu.Lock()
+	sessions := second.sessions
+	second.mu.Unlock()
+	if sessions != 1 {
+		t.Errorf("replacement service opened %d sessions; want one", sessions)
+	}
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("stat plain file = %v; want no plain file", err)
 	}
 }
 
@@ -579,25 +645,29 @@ func TestSecretServicePromptEndsWhenTheServiceLeaves(t *testing.T) {
 // channel (the connection closed) or the service leaves the bus, and returns
 // the result of the prompt's own Completed signal.
 func TestAwaitCompleted(t *testing.T) {
-	const path = dbus.ObjectPath("/org/freedesktop/secrets/prompt/1")
+	const (
+		path  = dbus.ObjectPath("/org/freedesktop/secrets/prompt/1")
+		owner = ":1.3"
+	)
 	// A bounded context: a wait that does not end fails the test.
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	closed := make(chan *dbus.Signal)
 	close(closed)
-	if _, err := awaitCompleted(ctx, path, closed); !errors.Is(err, ErrUnavailable) {
+	if _, err := awaitCompleted(ctx, owner, path, closed); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("a closed channel: %v; want ErrUnavailable", err)
 	}
 	signals := make(chan *dbus.Signal, 4)
-	signals <- &dbus.Signal{Name: busName + ".NameOwnerChanged", Body: []any{"org.example.other", ":1.4", ""}}
-	signals <- &dbus.Signal{Name: busName + ".NameOwnerChanged", Body: []any{ssName, ":1.3", ""}}
-	if _, err := awaitCompleted(ctx, path, signals); !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("the service left: %v; want ErrUnavailable", err)
+	signals <- &dbus.Signal{Sender: busName, Name: busName + ".NameOwnerChanged", Body: []any{"org.example.other", owner, ""}}
+	signals <- &dbus.Signal{Sender: busName, Name: busName + ".NameOwnerChanged", Body: []any{ssName, owner, ":1.4"}}
+	if _, err := awaitCompleted(ctx, owner, path, signals); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("the service changed owners: %v; want ErrUnavailable", err)
 	}
 	made := dbus.ObjectPath("/org/freedesktop/secrets/collection/made")
-	signals <- &dbus.Signal{Path: "/org/freedesktop/secrets/prompt/2", Name: ssPrompt + ".Completed", Body: []any{true, dbus.MakeVariant("")}}
-	signals <- &dbus.Signal{Path: path, Name: ssPrompt + ".Completed", Body: []any{false, dbus.MakeVariant(made)}}
-	got, err := awaitCompleted(ctx, path, signals)
+	signals <- &dbus.Signal{Sender: ":1.4", Path: path, Name: ssPrompt + ".Completed", Body: []any{true, dbus.MakeVariant("")}}
+	signals <- &dbus.Signal{Sender: owner, Path: "/org/freedesktop/secrets/prompt/2", Name: ssPrompt + ".Completed", Body: []any{true, dbus.MakeVariant("")}}
+	signals <- &dbus.Signal{Sender: owner, Path: path, Name: ssPrompt + ".Completed", Body: []any{false, dbus.MakeVariant(made)}}
+	got, err := awaitCompleted(ctx, owner, path, signals)
 	if err != nil || got.Value() != made {
 		t.Fatalf("Completed: %v, %v; want %s", got, err, made)
 	}

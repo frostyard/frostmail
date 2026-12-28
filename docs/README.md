@@ -64,7 +64,7 @@ spec sections describe the current app.
 - [0043 — Finish an OAuth sign-in with a pasted address when the browser cannot reach maild](adr/0043-finish-a-sign-in-with-a-pasted-address.md)
 - [0044 — On a server, maild seals its secrets file with a key from a systemd credential](adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md) (Superseded in part by [0076](adr/0076-remove-the-server-build.md) for the packaged service; the sealed store remains)
 - [0045 — The desktop app builds as a Flatpak in CI](adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md)
-- [0046 — The desktop Flatpak carries its own maild; lodge is a connection the user chooses](adr/0046-the-desktop-flatpak-carries-its-own-maild.md) (Superseded in part by [0075](adr/0075-use-only-the-local-mail-daemon.md) for the desktop app’s server connection only)
+- [0046 — The desktop Flatpak carries its own maild; lodge is a connection the user chooses](adr/0046-the-desktop-flatpak-carries-its-own-maild.md) (Superseded in part by [0075](adr/0075-use-only-the-local-mail-daemon.md) for the desktop app’s server connection and by [0083](adr/0083-drop-the-flatpaks-home-permission.md) for home access and the move note)
 - [0047 — The .deb makes the secrets key at first start](adr/0047-make-the-secrets-key-at-first-start.md) (Superseded by [0076](adr/0076-remove-the-server-build.md))
 - [0048 — Tag each release on its tested candidate's commit](adr/0048-tag-each-release-on-its-tested-candidates-commit.md) (Superseded in part by [0076](adr/0076-remove-the-server-build.md) for the server package; the Flatpak release gate remains)
 - [0049 — Record problems in the local journal](adr/0049-record-problems-in-the-local-journal.md)
@@ -101,6 +101,8 @@ spec sections describe the current app.
 - [0080 — Keep a copy of an item that was not saved](adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md) (Proposed)
 - [0081 — Refuse a save over a value the editor did not show](adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md) (Proposed)
 - [0082 — Keep evidence of a removed meeting version](adr/0082-keep-evidence-of-a-removed-meeting-version.md) (Proposed)
+- [0083 — Drop the Flatpak's home permission](adr/0083-drop-the-flatpaks-home-permission.md) (Accepted)
+- [0084 — Take compose file drops through GTK](adr/0084-take-compose-file-drops-through-gtk.md) (Proposed)
 
 ### Design
 

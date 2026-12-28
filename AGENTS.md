@@ -69,7 +69,7 @@ the desktop platform.
 - `internal/desktop/`: the desktop app's logic with no UI, which the Wails
   client uses: `conn` (local socket resolution and file saves),
   `mail` (attachment opening and thumbnails),
-  `settings` (local installation facts and the close-to-tray choice),
+  `settings` (the close-to-tray choice),
   `announce` (notification IDs and reminder filtering),
   `opener` (what a link or an attachment may open), `trayhost` (whether a panel hosts the tray), `icons` (the tray
   icon) and `launcher`, which shows the All Inboxes count on the launcher
@@ -81,8 +81,9 @@ the desktop platform.
   call), `windows.go` (windows and their roles), `assets.go` (the app's CSP
   and the parts cache), `parts.go` (GTK's save dialog and thumbnails),
   `host.go` (tray, launcher count, notifications and maild changes),
-  `chrome.go` and `native_linux.go` (navigation policy, spelling, frame
-  and GTK menus), and `sink.go` (the no-forward web view proxy, ADR-0071).
+  `dropped_files.go` (the Flatpak's reads of dropped files),
+  `chrome.go` and `native_linux.go` (navigation policy, spelling, which
+  drags are file drops, frame and GTK menus), and `sink.go` (the no-forward web view proxy, ADR-0071).
   `frontend/` is its React UI (Vite, Tailwind, local primitives and theme in `src/ui`):
   `src/shell/` is the only place that touches Wails' runtime,
   `src/rpc/gen/api.ts` comes from `make gen`, and `dist/` is the build the

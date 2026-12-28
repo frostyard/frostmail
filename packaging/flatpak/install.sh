@@ -55,13 +55,13 @@ done
 install -Dm644 packaging/icons/icon.png "$out/app/files/share/icons/hicolor/512x512/apps/$app.png"
 
 # The sandbox (ADR-0013): display, GPU and IPC; maild's socket directory;
-# its parts cache and the home directory read-only, and the two paths above
-# in the environment, which win over the app's Flatpak defaults. The
-# reader's CSP and the WebKit proxy still block its network access.
+# its read-only parts cache; and the two paths above in the environment,
+# which win over the app's Flatpak defaults. The reader's CSP and the
+# WebKit proxy still block its network access.
 flatpak build-finish "$out/app" --command=frostmail \
 	--socket=wayland --socket=fallback-x11 --share=ipc --device=dri --share=network \
 	--talk-name=org.freedesktop.Notifications \
-	--filesystem=xdg-run/frostmail --filesystem=xdg-cache/frostmail:ro --filesystem=home:ro \
+	--filesystem=xdg-run/frostmail --filesystem=xdg-cache/frostmail:ro \
 	--env=FROSTMAIL_SOCKET="$host_socket" --env=FROSTMAIL_CACHE_DIR="$host_cache"
 
 flatpak build-export "$out/repo" "$out/app"

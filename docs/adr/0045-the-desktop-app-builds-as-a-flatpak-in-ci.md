@@ -2,7 +2,8 @@
 
 - **Status:** Accepted (Brian, 2026-10-26); amended in part by
   [0046](0046-the-desktop-flatpak-carries-its-own-maild.md); the Tauri module
-  superseded by [0054](0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md)
+  superseded by [0054](0054-draw-the-desktop-app-natively-with-mygo-and-frostui.md);
+  home access superseded by [0083](0083-drop-the-flatpaks-home-permission.md)
 - **Date:** 2026-10-26
 
 ## Context
@@ -34,7 +35,8 @@ the host (ADR-0013) or behind lodge (ADR-0041).
 - **The sandbox stays as it is.** The permissions are those of
   `packaging/flatpak/install.sh`, as ADR-0013 and ADR-0041 set them: display,
   IPC, GPU, network, the notification service, `xdg-run/frostmail`,
-  `xdg-cache/frostmail` read-only and the home read-only.
+  `xdg-cache/frostmail` read-only and the home read-only (home access
+  superseded by [ADR-0083](0083-drop-the-flatpaks-home-permission.md)).
 - **Tests run in the build:** `cargo test`, `desktop-file-validate`,
   `appstreamcli validate` and a check that the binary links every library.
 - **Publishing.** A push of a `v*` tag exports an OCI image and pushes it to
@@ -52,10 +54,12 @@ the host (ADR-0013) or behind lodge (ADR-0041).
   permission with it. The `xdg-portal` feature of `tauri-plugin-dialog` makes
   rfd show message dialogs (`ask`) through zenity, and the GNOME runtime has
   no zenity. The app keeps `--filesystem=home:ro` until that is solved.
+  See [ADR-0083](0083-drop-the-flatpaks-home-permission.md) for the later removal.
 - **Known limit: Save As.** With a maild behind lodge, the app's Rust layer
   writes the saved file itself, from the sandbox (`save_content`). The home
   is read-only there, so Save As to a folder in the home fails. With a maild
   on the host, maild writes the file (`message.save`), and Save As works.
+  See [ADR-0083](0083-drop-the-flatpaks-home-permission.md) for the file chooser on the current client.
 
 ## Consequences
 

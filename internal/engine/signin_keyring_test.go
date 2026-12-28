@@ -110,7 +110,7 @@ func TestOAuthClientSaveExplainsUnavailableKeyring(t *testing.T) {
 		{"service left during a prompt", secrets.ErrUnavailable},
 		{"service unknown", dbus.NewError("org.freedesktop.DBus.Error.ServiceUnknown", []any{"The name is not provided"})},
 		{"service has no owner", dbus.NewError("org.freedesktop.DBus.Error.NameHasNoOwner", []any{"The name has no owner"})},
-		{"service rejected the old session", dbus.Error{Name: "org.freedesktop.Secret.Error.NoSession", Body: []any{"The session does not exist"}}},
+		{"service rejected the session", dbus.Error{Name: "org.freedesktop.Secret.Error.NoSession", Body: []any{"The session does not exist"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sec := secrets.NewFile(filepath.Join(t.TempDir(), "secrets.json"))
@@ -121,7 +121,7 @@ func TestOAuthClientSaveExplainsUnavailableKeyring(t *testing.T) {
 			_, err := c.Oauth().SetClient(ctx, &api.OauthSetClientParams{
 				Provider: api.OAuthProviderGoogle, ClientID: "test-client", ClientSecret: ptr("test-secret"),
 			})
-			assertUnavailableMessage(t, err, "Could not save your OAuth client secret. The desktop keyring is unavailable. Log out of your desktop session and log back in, then make sure your keyring is running before opening Frostmail. Try again.")
+			assertUnavailableMessage(t, err, "Could not save your OAuth client secret. The desktop keyring is unavailable. Make sure your keyring is running and unlocked. Try again.")
 			_, err = c.Oauth().GetClient(ctx, &api.OauthGetClientParams{Provider: api.OAuthProviderGoogle})
 			if !errors.Is(err, api.ErrNotFound) {
 				t.Fatalf("GetClient = %v, want not found", err)
