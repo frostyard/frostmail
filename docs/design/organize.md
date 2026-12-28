@@ -358,9 +358,11 @@ user's and has no answer. The user can dismiss one: `message.dismissFollowUp
 - It is kept by account and Message-ID, so it holds when the message gets a
   new row, for example after another client moved it. A message without a
   Message-ID is kept by its row ID.
+- The row ID that was dismissed is kept with it. The app's Undo names the
+  message by that ID, so it works after the message got a new row too.
 - It stays on this computer. The message, its conversation and the server
   do not change, so mail in a read-only account can be dismissed too.
-- `thread.awaitingReply` does not read it.
+- It takes no conversation out of `thread.awaitingReply`.
 - Undo is the app's, as for a move
   ([ADR-0028](../adr/0028-mute-and-block-in-maild-undo-in-the-app.md)): the
   same call with `dismissed: false`.

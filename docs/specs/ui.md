@@ -245,9 +245,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   “<subject>”`; right click (or the Menu key or Shift+F10) on the row opens
   a menu with Dismiss. Both take the row away and call
   `message.dismissFollowUp` for its message
-  ([organize.md](../design/organize.md#follow-up)). A notice says
-  "Dismissed from Follow Up." with Undo; when the call fails, a notice says
-  so and the list is asked for again. A focused row that goes gives the
+  ([organize.md](../design/organize.md#follow-up)). Until that call has
+  answered, no refresh brings the row back; then the list is asked for
+  again. A notice says "Dismissed from Follow Up." with Undo, or that the
+  call failed. A focused row that goes gives the
   focus to the next row, or to the one before it. The keyboard comes in by
   the Down key on the last mailbox: Up and Down go from row to row, Right to
   a row's Dismiss button and Left back, Enter and Space press the button,

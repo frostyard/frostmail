@@ -165,6 +165,16 @@ describe("message.dismissFollowUp", () => {
     expect(await waiting(again)).toEqual([3, 2]);
   });
 
+  it("is taken back by a message that is gone", async () => {
+    const m = mock([sent({ id: 1, daysAgo: 6, to: [ann] })]);
+    const c = new Client(m);
+    await c.message.dismissFollowUp({ ids: [1], dismissed: true });
+    m.remove([1]);
+    await c.message.dismissFollowUp({ ids: [1], dismissed: false });
+    const err = await c.message.dismissFollowUp({ ids: [1], dismissed: false }).catch((e: unknown) => e);
+    expect((err as RPCError).code).toBe(ErrorCode.notFound);
+  });
+
   it("refuses no messages and an unknown one", async () => {
     const c = client([]);
     for (const [ids, code] of [

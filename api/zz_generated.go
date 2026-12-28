@@ -3603,7 +3603,9 @@ type MessageService interface {
 	// DismissFollowUp implements message.dismissFollowUp. Dismiss messages the
 	// user no longer waits on, or take that back: thread.awaitingOthers leaves a
 	// conversation out while its newest message is a dismissed one. The messages
-	// themselves do not change, and nothing goes to the server.
+	// themselves do not change, and nothing goes to the server. A dismissal can
+	// be taken back by the ID it was made with, also when the message has a new
+	// ID since.
 	DismissFollowUp(ctx context.Context, p *MessageDismissFollowUpParams) error
 	// Remind implements message.remind. Remind Me: at a time, bring messages back
 	// to the top of their account's inbox and notify (ADR-0025). Without at,

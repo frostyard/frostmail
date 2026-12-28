@@ -14,7 +14,7 @@ import (
 // TestDismissedFollowUps: a dismissal is of one message. It holds after the
 // database is opened again and when the message gets a new row, of a
 // message without a Message-ID too while its row stays, and goes when it is
-// taken back.
+// taken back, by the ID it was made with too after that row went.
 func TestDismissedFollowUps(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "frostmail.db")
@@ -132,4 +132,35 @@ func TestDismissedFollowUps(t *testing.T) {
 		t.Fatal(err)
 	}
 	want(d, "after taking it back")
+
+	// Undo after another move: the app still has the IDs it dismissed.
+	if err := set(d, true, moved, bare, bare2); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Tx(ctx, func(tx *Tx) error {
+		if _, err := tx.RemoveUIDs(ctx, boxes[1].ID, []uint32{1}); err != nil {
+			return err
+		}
+		_, err := tx.RemoveUIDs(ctx, boxes[0].ID, []uint32{3})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	again := insert(d, 0, 5, "one@a.test")
+	want(d, "after a second move", bare2, again)
+	if err := set(d, true, moved); !errors.Is(err, ErrNotFound) {
+		t.Errorf("dismissing a row that is gone = %v, want ErrNotFound", err)
+	}
+	events = nil
+	d.OnCommit = func(evs []api.EventEnvelope) { events = append(events, evs...) }
+	if err := set(d, false, moved, bare); err != nil {
+		t.Fatalf("taking a dismissal back by the row that is gone: %v", err)
+	}
+	want(d, "after taking it back by the old row", bare2)
+	if len(events) != 1 || events[0].Event != "message.followUpChanged" {
+		t.Errorf("events = %+v, want one message.followUpChanged", events)
+	}
+	if err := set(d, false, moved); !errors.Is(err, ErrNotFound) {
+		t.Errorf("taking it back again by the row that is gone = %v, want ErrNotFound", err)
+	}
 }

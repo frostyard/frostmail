@@ -35,7 +35,7 @@ function sent(): MockMessage {
 
 /** Probe shows what the hook holds, so a test can read it. */
 function Probe() {
-  const { awaiting } = useFollowUp();
+  const awaiting = useFollowUp();
   return <p data-testid="list">{(awaiting?.threads ?? []).map((t) => t.message.subject).join(",") || "none"}</p>;
 }
 

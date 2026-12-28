@@ -381,13 +381,16 @@ export async function runSpamAction(
   }
 }
 
-/** Take a message out of Follow Up, in turn with the other mail actions; reports whether maild did. */
-export function dismissFollowUp(client: Client, row: MessageSummary): Promise<boolean> {
-  const done = lastAction.then(async () => {
+/** The messages whose dismissal from Follow Up maild has not answered yet. */
+export const usePendingDismissals = create<{ ids: number[] }>(() => ({ ids: [] }));
+
+/** Take a message out of Follow Up, in turn with the other mail actions. */
+export function dismissFollowUp(client: Client, row: MessageSummary): Promise<void> {
+  usePendingDismissals.setState(({ ids }) => ({ ids: [...ids, row.id] }));
+  lastAction = lastAction.then(async () => {
     try {
       const entry = await undoableDismissal(client, row.id);
       useMailAction.setState({ notice: { text: "Dismissed from Follow Up.", problems: [], entry } });
-      return true;
     } catch (err) {
       console.warn("dismiss follow up", err);
       useMailAction.setState({
@@ -396,11 +399,10 @@ export function dismissFollowUp(client: Client, row: MessageSummary): Promise<bo
           problems: [{ row, reason: "The result could not be verified." }],
         },
       });
-      return false;
     }
+    usePendingDismissals.setState(({ ids }) => ({ ids: ids.filter((id) => id !== row.id) }));
   });
-  lastAction = done.then(() => {});
-  return done;
+  return lastAction;
 }
 
 export function undoMailAction(client: Client, entry?: UndoCall[]): Promise<void> {

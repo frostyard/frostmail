@@ -120,7 +120,8 @@ export class MockTransport implements Transport {
   kept: KeptCopy[];
   /** Lists unsubscribed from, by name. */
   private readonly unsubscribed = new Set<string>();
-  private readonly dismissed = new Set<number>();
+  /** The accounts of the messages dismissed from Follow Up, by message. */
+  private readonly dismissed = new Map<number, number>();
   private readonly remoteImagePolicies = new Map<string, RemoteImagePolicy>();
   /** One-click requests fail while this is set, as a sender's server can. */
   oneClickFails = false;
@@ -944,15 +945,19 @@ export class MockTransport implements Transport {
   }
 
   /** dismissFollowUp keeps, or takes back, that nobody waits for an answer to
-   *  messages, as maild's message.dismissFollowUp; it changes none of them. */
+   *  messages, as maild's message.dismissFollowUp; it changes none of them.
+   *  A dismissal can be taken back when its message is gone. */
   private dismissFollowUp(list: number[], dismissed: boolean): void {
     if (list.length === 0) throw new RPCError(ErrorCode.invalidParams, "dismissFollowUp needs at least one message");
-    const accounts = new Set(list.map((id) => this.find(id).summary.accountId));
-    for (const id of list) {
-      if (dismissed) this.dismissed.add(id);
+    const accounts = new Map(
+      list.map((id) => [id, (dismissed ? undefined : this.dismissed.get(id)) ?? this.find(id).summary.accountId]),
+    );
+    for (const [id, accountId] of accounts) {
+      if (dismissed) this.dismissed.set(id, accountId);
       else this.dismissed.delete(id);
     }
-    for (const accountId of accounts) this.emit({ event: "message.followUpChanged", data: { accountId } });
+    for (const accountId of new Set(accounts.values()))
+      this.emit({ event: "message.followUpChanged", data: { accountId } });
   }
 
   /** applyRules runs the enabled rules on messages, as maild's rule.apply:

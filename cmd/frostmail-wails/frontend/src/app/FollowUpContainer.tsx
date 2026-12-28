@@ -14,17 +14,13 @@ import { useFollowUp } from "./useFollowUp";
  *  the focus when ArrowUp leaves the section. */
 export function FollowUpContainer({ onLeave }: { onLeave: () => void }) {
   const client = useClient();
-  const { awaiting, drop, refresh } = useFollowUp();
+  const awaiting = useFollowUp();
   const [menu, setMenu] = useState<{ thread: AwaitingThread; x: number; y: number } | null>(null);
   const onOpen = (thread: AwaitingThread) => {
     void revealMessage(client, thread.message.id).catch((err: unknown) => console.warn("open follow up", err));
   };
   const onDismiss = (thread: AwaitingThread) => {
-    drop(thread.threadId);
-    // On success maild's event refreshes the list.
-    void dismissFollowUp(client, thread.message).then((done) => {
-      if (!done) refresh();
-    });
+    void dismissFollowUp(client, thread.message);
   };
   return (
     <>

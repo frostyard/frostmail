@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Follow Up dismissals",
+  "correction": "A refresh of the Follow Up list brought back a row whose dismissal maild had not answered yet. Dismissing that row again put it in the Undo list twice, so two Ctrl+Z restored one message. The list now leaves out rows with a pending dismissal, whatever a refresh answers.",
+  "evidence": "Review of 789d268b, finding 2 (cmd/frostmail-wails/frontend/src/app/useFollowUp.ts:47); FollowUp.test.tsx, 'keeps a row away while its dismissal is pending, so that two Ctrl+Z restore two rows', fails without the fix: Thanks is in the list again",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/FollowUp.test.tsx"
+}

@@ -10,7 +10,7 @@ import { type MockMessage, MockTransport } from "../rpc/mock/mock";
 import { RPCError } from "../rpc/transport";
 import { toggleFlag, toggleRead } from "./commands";
 import { MainWindow } from "./MainWindow";
-import { useMailAction } from "./mailActions";
+import { useMailAction, usePendingDismissals } from "./mailActions";
 import { useUndo } from "./undo";
 
 const ME: Address = { name: "Test One", address: "test1@mailtest.test" };
@@ -23,6 +23,7 @@ beforeEach(() => {
   useMail.setState({ outbox: [] });
   useUndo.setState({ entries: [] });
   useMailAction.setState({ notice: null, confirm: null });
+  usePendingDismissals.setState({ ids: [] });
 });
 
 /** sent is a message in Sent, from the account to someone else, in a thread of its own. */
@@ -183,6 +184,47 @@ describe("dismissing a Follow Up row", () => {
     expect(document.activeElement?.textContent).toContain("Signed contract");
     await user.keyboard("{ArrowUp}");
     expect(document.activeElement).toBe(tree);
+  });
+
+  it("keeps a row away while its dismissal is pending, so that two Ctrl+Z restore two rows", async () => {
+    const { mock, calls } = setup([
+      sent(9001, 9001, "Thanks", ANN, 4),
+      sent(9002, 9002, "Signed contract", BOB, 5),
+      sent(9003, 9003, "Elsewhere", BOB, 6),
+      sent(9004, 9004, "Offsite plan", BOB, 7),
+    ]);
+    const button = await screen.findByRole("button", { name: "Dismiss “Thanks”" });
+    const texts = (...subjects: string[]) =>
+      subjects.filter((subject) => within(region() as HTMLElement).queryByText(subject));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const call = mock.call.bind(mock);
+    const spy = vi.spyOn(mock, "call").mockImplementation(async (method: string, params: unknown) => {
+      if (method === "message.dismissFollowUp" && (params as { ids: number[] }).ids[0] === 9001) await held;
+      return call(method, params);
+    });
+    fireEvent.click(button);
+    expect(texts("Thanks")).toEqual([]);
+
+    // Another client's dismissal refreshes the list; maild still has this row in it.
+    const asked = calls().length;
+    await act(() => call("message.dismissFollowUp", { ids: [9003], dismissed: true }));
+    await waitFor(() => expect(texts("Elsewhere")).toEqual([]));
+    expect(calls().length).toBeGreaterThan(asked);
+    expect(texts("Thanks", "Signed contract", "Offsite plan")).toEqual(["Signed contract", "Offsite plan"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss “Signed contract”" }));
+    release();
+    await waitFor(() => expect(useUndo.getState().entries).toHaveLength(2));
+    await waitFor(() => expect(usePendingDismissals.getState().ids).toEqual([]));
+    expect(texts("Thanks", "Signed contract", "Offsite plan")).toEqual(["Offsite plan"]);
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(texts("Thanks", "Signed contract")).toEqual(["Thanks", "Signed contract"]));
+    expect(useUndo.getState().entries).toEqual([]);
+    spy.mockRestore();
   });
 
   it("says so and shows the row again when maild refuses", async () => {
