@@ -231,30 +231,23 @@ func (c calendarService) byMessage(ctx context.Context, r *response, id int64) e
 		return api.Conflict("message %d is not an invitation to answer", id)
 	}
 	main := msg.Main()
-	stored, err := c.DB.EventsByUID(ctx, r.acct.ID, main.UID)
+	match, err := c.matchInvitation(ctx, r.acct.ID, msg.Method, pimsync.EventRow(main))
 	if err != nil {
 		return err
 	}
-	for _, e := range stored {
-		if e.RecurrenceID != main.RecurrenceID {
-			continue
-		}
-		if e.Sequence > main.Sequence {
+	if match.outdated {
+		if match.copy != nil {
 			return api.Conflict("the calendar has a later version of this invitation")
 		}
-		full, err := c.DB.Event(ctx, e.ID)
+		return api.Conflict("the calendar had a later version of this invitation")
+	}
+	if match.copy != nil {
+		full, err := c.DB.Event(ctx, match.copy.ID)
 		if err != nil {
 			return err
 		}
 		r.request = msg
 		return c.useStored(ctx, r, full)
-	}
-	newer, err := c.DB.HasNewerRemovedEvent(ctx, r.acct.ID, pimsync.EventRow(main))
-	if err != nil {
-		return err
-	}
-	if newer {
-		return api.Conflict("the calendar had a later version of this invitation")
 	}
 	r.main, r.src = main, msg.Source
 	return nil
