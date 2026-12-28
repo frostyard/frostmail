@@ -10,7 +10,7 @@ import { type MockMessage, MockTransport } from "../rpc/mock/mock";
 import { RPCError } from "../rpc/transport";
 import { toggleFlag, toggleRead } from "./commands";
 import { MainWindow } from "./MainWindow";
-import { useMailAction, usePendingDismissals } from "./mailActions";
+import { undoMailAction, useMailAction, usePendingDismissals } from "./mailActions";
 import { useUndo } from "./undo";
 
 const ME: Address = { name: "Test One", address: "test1@mailtest.test" };
@@ -293,6 +293,31 @@ describe("dismissing a Follow Up row", () => {
     expect(shown("Thanks")).toBe(false);
     expect(dismissals(mock).at(-1)).toEqual({ ids: [9101], dismissed: true });
     warn.mockRestore();
+  });
+
+  it("leaves another client's dismissal alone: one that changed nothing has no Undo", async () => {
+    const { mock } = setup([sent(9001, 9001, "Thanks", ANN, 4), sent(9002, 9002, "Signed contract", BOB, 5)]);
+    const button = await screen.findByRole("button", { name: "Dismiss “Thanks”" });
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const call = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation(async (method: string, params: unknown) => {
+      if (method === "thread.awaitingOthers") await held;
+      return call(method, params);
+    });
+    // The refresh after this is on its way: the list still has the row.
+    await act(() => call("message.dismissFollowUp", { ids: [9001], dismissed: true }));
+    expect(shown("Thanks")).toBe(true);
+    fireEvent.click(button);
+    const notice = await screen.findByText("Already dismissed from Follow Up.");
+    expect(within(notice.closest(".fixed") as HTMLElement).queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(useUndo.getState().entries).toEqual([]);
+    await act(() => undoMailAction(new Client(mock)));
+    release();
+    await waitFor(() => expect(usePendingDismissals.getState().pending).toEqual([]));
+    expect(await new Client(mock).thread.awaitingOthers({ waitingDays: 3 })).toMatchObject({ total: 1 });
+    expect(shown("Thanks")).toBe(false);
   });
 
   it("tells messages with one subject apart while a dismissal is pending", async () => {

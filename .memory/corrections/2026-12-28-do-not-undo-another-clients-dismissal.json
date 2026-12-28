@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Follow Up dismissals",
+  "correction": "The app remembered every accepted dismissal for Undo. With a refresh in flight, a message that another client had dismissed was still in the list; dismissing it changed nothing, and Undo then took the other client's dismissal back. message.dismissFollowUp now answers with the IDs it changed, and the app remembers only a dismissal that changed something.",
+  "evidence": "Review of 79f058a3 (cmd/frostmail-wails/frontend/src/app/undo.ts:163, docs/specs/ui.md:1100); FollowUp.test.tsx, \"leaves another client's dismissal alone: one that changed nothing has no Undo\", fails with the old undo.ts",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/FollowUp.test.tsx"
+}

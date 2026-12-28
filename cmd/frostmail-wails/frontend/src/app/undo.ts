@@ -157,9 +157,11 @@ export async function undoableFlags(client: Client, ids: number[], changes: Flag
   remember(flagsBack(before, changes));
 }
 
-/** undoableDismissal takes a message out of Follow Up and remembers how to bring it back. */
+/** undoableDismissal takes a message out of Follow Up and remembers how to
+ *  bring it back, unless it was dismissed already: that one is not ours to undo. */
 export async function undoableDismissal(client: Client, id: number): Promise<UndoCall[] | undefined> {
-  await client.message.dismissFollowUp({ ids: [id], dismissed: true });
+  const changed = await client.message.dismissFollowUp({ ids: [id], dismissed: true });
+  if (!changed.includes(id)) return undefined;
   return remember([{ method: "dismissFollowUp", params: { ids: [id], dismissed: false } }]);
 }
 

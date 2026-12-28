@@ -1843,14 +1843,14 @@ Errors: `notFound`, `invalidParams`.
 
 ### `message.dismissFollowUp`
 
-Dismiss messages the user no longer waits on, or take that back: thread.awaitingOthers leaves a conversation out while its newest message is a dismissed one. The messages themselves do not change, and nothing goes to the server. A dismissal can be taken back by the ID it was made with, also when the message has a new ID since.
+Dismiss messages the user no longer waits on, or take that back: thread.awaitingOthers leaves a conversation out while its newest message is a dismissed one. The messages themselves do not change, and nothing goes to the server. A dismissal can be taken back by the ID it was made with, also when the message has a new ID since. The result is the IDs whose dismissal the call changed: it leaves out those that were already as asked.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `ids` | `[]int` | At least one. |
 | `dismissed` | `bool` |  |
 
-Result: none (`null`).
+Result: `[]int`.
 Errors: `notFound`, `invalidParams`.
 
 ### `message.remind`

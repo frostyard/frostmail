@@ -2271,9 +2271,11 @@ export interface MessageClient {
    * thread.awaitingOthers leaves a conversation out while its newest message
    * is a dismissed one. The messages themselves do not change, and nothing
    * goes to the server. A dismissal can be taken back by the ID it was made
-   * with, also when the message has a new ID since.
+   * with, also when the message has a new ID since. The result is the IDs
+   * whose dismissal the call changed: it leaves out those that were already
+   * as asked.
    */
-  dismissFollowUp(params: MessageDismissFollowUpParams): Promise<void>;
+  dismissFollowUp(params: MessageDismissFollowUpParams): Promise<number[]>;
   /**
    * Remind Me: at a time, bring messages back to the top of their account's
    * inbox and notify (ADR-0025). Without at, clear their reminders. Conflict
@@ -2302,7 +2304,7 @@ function messageClient(t: Transport): MessageClient {
     unsubscribe: (params) => t.call<UnsubscribeResult>("message.unsubscribe", params),
     redirect: (params) => t.call<OutboxItem>("message.redirect", params),
     mute: (params) => t.call<null>("message.mute", params).then(() => undefined),
-    dismissFollowUp: (params) => t.call<null>("message.dismissFollowUp", params).then(() => undefined),
+    dismissFollowUp: (params) => t.call<number[]>("message.dismissFollowUp", params),
     remind: (params) => t.call<null>("message.remind", params).then(() => undefined),
   };
 }

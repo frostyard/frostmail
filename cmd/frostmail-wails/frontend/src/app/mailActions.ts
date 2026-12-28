@@ -398,7 +398,8 @@ export function dismissFollowUp(client: Client, thread: AwaitingThread): Promise
     try {
       const entry = await undoableDismissal(client, row.id);
       accepted = true;
-      useMailAction.setState({ notice: { text: "Dismissed from Follow Up.", problems: [], entry } });
+      const text = entry ? "Dismissed from Follow Up." : "Already dismissed from Follow Up.";
+      useMailAction.setState({ notice: { text, problems: [], entry } });
     } catch (err) {
       console.warn("dismiss follow up", err);
       useMailAction.setState({

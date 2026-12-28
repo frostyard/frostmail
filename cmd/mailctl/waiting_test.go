@@ -56,7 +56,7 @@ func TestWaitingCommand(t *testing.T) {
 	if out := mustRun(t, "--socket", srv.Socket, "waiting", "--waiting-days", "3"); out != "nothing waiting\n" {
 		t.Errorf("waiting --waiting-days 3 = %q", out)
 	}
-	if err := srv.Dial(t).Message().DismissFollowUp(ctx, &api.MessageDismissFollowUpParams{IDs: []int64{bob}, Dismissed: true}); err != nil {
+	if _, err := srv.Dial(t).Message().DismissFollowUp(ctx, &api.MessageDismissFollowUpParams{IDs: []int64{bob}, Dismissed: true}); err != nil {
 		t.Fatal(err)
 	}
 	if out := mustRun(t, "--socket", srv.Socket, "waiting", "--others"); out != "nothing waiting\n" {

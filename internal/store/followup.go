@@ -17,11 +17,12 @@ const followUpDismissed = `EXISTS (SELECT 1 FROM dismissed_follow_ups f
 // an answer to messageIDs, and emits api.MessageFollowUpChanged for each of
 // their accounts. It changes nothing of the messages. ErrNotFound when one
 // of them does not exist; a dismissal can still be taken back by the ID it
-// was made with when that row is gone.
-func (t *Tx) DismissFollowUps(ctx context.Context, messageIDs []int64, dismissed bool) error {
+// was made with when that row is gone. It returns the IDs it changed: those
+// whose message was not dismissed, or not taken back, already.
+func (t *Tx) DismissFollowUps(ctx context.Context, messageIDs []int64, dismissed bool) ([]int64, error) {
 	in, err := json.Marshal(messageIDs)
 	if err != nil {
-		return fmt.Errorf("dismiss follow-ups: %w", err)
+		return nil, fmt.Errorf("dismiss follow-ups: %w", err)
 	}
 	// m is what messageIDs name.
 	named := `WITH m AS (SELECT account_id, msgid_hdr, id FROM messages WHERE id IN (SELECT value FROM json_each(?1))`
@@ -33,15 +34,19 @@ func (t *Tx) DismissFollowUps(ctx context.Context, messageIDs []int64, dismissed
 	var missing bool
 	if err := t.QueryRowContext(ctx, named+`SELECT EXISTS (SELECT 1 FROM json_each(?1)
 		WHERE value NOT IN (SELECT id FROM m))`, string(in)).Scan(&missing); err != nil {
-		return fmt.Errorf("dismiss follow-ups: %w", err)
+		return nil, fmt.Errorf("dismiss follow-ups: %w", err)
 	}
 	if missing {
-		return ErrNotFound
+		return nil, ErrNotFound
 	}
 	// Before the change: the rows it deletes can be all that names an account.
 	accounts, err := queryIDs(ctx, t, "dismiss follow-ups", named+`SELECT DISTINCT account_id FROM m ORDER BY account_id`, string(in))
 	if err != nil {
-		return err
+		return nil, err
+	}
+	changed, err := queryIDs(ctx, t, "dismiss follow-ups", named+`SELECT DISTINCT id FROM m WHERE `+followUpDismissed+` <> ?2 ORDER BY id`, string(in), dismissed)
+	if err != nil {
+		return nil, err
 	}
 	q := `INSERT OR IGNORE INTO dismissed_follow_ups (account_id, msgid_hdr, message_id) SELECT account_id, msgid_hdr, id FROM m`
 	if !dismissed {
@@ -49,12 +54,12 @@ func (t *Tx) DismissFollowUps(ctx context.Context, messageIDs []int64, dismissed
 			WHERE f.account_id = m.account_id AND f.msgid_hdr = m.msgid_hdr AND (m.msgid_hdr <> '' OR f.message_id = m.id))`
 	}
 	if _, err := t.ExecContext(ctx, named+q, string(in)); err != nil {
-		return fmt.Errorf("dismiss follow-ups: %w", err)
+		return nil, fmt.Errorf("dismiss follow-ups: %w", err)
 	}
 	for _, id := range accounts {
 		if err := t.Emit(ctx, api.MessageFollowUpChanged{AccountID: id}); err != nil {
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return changed, nil
 }

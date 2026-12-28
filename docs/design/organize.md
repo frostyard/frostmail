@@ -369,7 +369,12 @@ user's and has no answer. The user can dismiss one: `message.dismissFollowUp
 - It takes no conversation out of `thread.awaitingReply`.
 - Undo is the app's, as for a move
   ([ADR-0028](../adr/0028-mute-and-block-in-maild-undo-in-the-app.md)): the
-  same call with `dismissed: false`.
+  same call with `dismissed: false`. maild answers with the IDs that a call
+  changed, and the app remembers its dismissal for Undo only when it changed
+  something: a message that another client dismissed first stays dismissed.
+  maild does not keep who dismissed a message: when another client takes the
+  app's dismissal back and dismisses the message again, the app's Undo takes
+  that one back.
 
 ## References
 

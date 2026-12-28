@@ -306,10 +306,13 @@ methods:
       thread.awaitingOthers leaves a conversation out while its newest
       message is a dismissed one. The messages themselves do not change,
       and nothing goes to the server. A dismissal can be taken back by the
-      ID it was made with, also when the message has a new ID since.
+      ID it was made with, also when the message has a new ID since. The
+      result is the IDs whose dismissal the call changed: it leaves out
+      those that were already as asked.
     params:
       - {name: ids, type: "[]int", doc: "At least one."}
       - {name: dismissed, type: bool}
+    result: "[]int"
     errors: [notFound, invalidParams]
   - name: remind
     doc: >-

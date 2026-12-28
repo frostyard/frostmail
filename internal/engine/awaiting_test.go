@@ -355,7 +355,8 @@ func TestDismissFollowUp(t *testing.T) {
 		}
 	}
 	dismiss := func(on bool, ids ...int64) error {
-		return c.Message().DismissFollowUp(ctx, &api.MessageDismissFollowUpParams{IDs: ids, Dismissed: on})
+		_, err := c.Message().DismissFollowUp(ctx, &api.MessageDismissFollowUpParams{IDs: ids, Dismissed: on})
+		return err
 	}
 	mail := func() []api.MessageSummary {
 		t.Helper()
@@ -371,6 +372,10 @@ func TestDismissFollowUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	waiting("after the dismissal", "Question")
+	// Again, as another client whose list still has it.
+	if changed, err := c.Message().DismissFollowUp(ctx, &api.MessageDismissFollowUpParams{IDs: []int64{newest["Thanks"]}, Dismissed: true}); err != nil || len(changed) != 0 {
+		t.Errorf("dismissing it again changed %v, %v; want nothing", changed, err)
+	}
 	if after := mail(); !reflect.DeepEqual(after, before) {
 		t.Errorf("the dismissed message = %+v, want it as it was: %+v", after, before)
 	}

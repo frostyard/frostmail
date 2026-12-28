@@ -544,8 +544,7 @@ export class MockTransport implements Transport {
         this.mute(ids(p.ids), p.muted === true);
         return null;
       case "message.dismissFollowUp":
-        this.dismissFollowUp(ids(p.ids), p.dismissed === true);
-        return null;
+        return this.dismissFollowUp(ids(p.ids), p.dismissed === true);
       case "thread.messages":
         return this.thread(num(p.id));
       case "thread.awaitingOthers":
@@ -957,16 +956,18 @@ export class MockTransport implements Transport {
   /** dismissFollowUp keeps, or takes back, that nobody waits for an answer to
    *  messages, as maild's message.dismissFollowUp; it changes none of them.
    *  It holds for every row with the message's Message-ID, and can be taken
-   *  back when its row is gone. */
-  private dismissFollowUp(list: number[], dismissed: boolean): void {
+   *  back when its row is gone. It returns the IDs it changed. */
+  private dismissFollowUp(list: number[], dismissed: boolean): number[] {
     if (list.length === 0) throw new RPCError(ErrorCode.invalidParams, "dismissFollowUp needs at least one message");
     const named = list.map((id) => (dismissed ? undefined : this.dismissed.get(id)) ?? this.find(id));
+    const changed = list.filter((_, i) => this.isDismissed(named[i] as MockMessage) !== dismissed);
     for (const m of named) {
       if (dismissed) this.dismissed.set(m.summary.id, m);
       else for (const [id, other] of this.dismissed) if (sameMail(m, other)) this.dismissed.delete(id);
     }
     for (const accountId of new Set(named.map((m) => m.summary.accountId)))
       this.emit({ event: "message.followUpChanged", data: { accountId } });
+    return changed;
   }
 
   private isDismissed(m: MockMessage): boolean {

@@ -3605,8 +3605,9 @@ type MessageService interface {
 	// conversation out while its newest message is a dismissed one. The messages
 	// themselves do not change, and nothing goes to the server. A dismissal can
 	// be taken back by the ID it was made with, also when the message has a new
-	// ID since.
-	DismissFollowUp(ctx context.Context, p *MessageDismissFollowUpParams) error
+	// ID since. The result is the IDs whose dismissal the call changed: it leaves
+	// out those that were already as asked.
+	DismissFollowUp(ctx context.Context, p *MessageDismissFollowUpParams) ([]int64, error)
 	// Remind implements message.remind. Remind Me: at a time, bring messages back
 	// to the top of their account's inbox and notify (ADR-0025). Without at,
 	// clear their reminders. Conflict for a read-only account's messages.
@@ -3745,7 +3746,7 @@ func registerMessage(r *Router, s MessageService) {
 		if err := decodeParams(raw, &p, []string{"ids", "dismissed"}); err != nil {
 			return nil, err
 		}
-		return nil, s.DismissFollowUp(ctx, &p)
+		return s.DismissFollowUp(ctx, &p)
 	})
 	r.handle("message.remind", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p MessageRemindParams
@@ -3904,8 +3905,10 @@ func (x MessageClient) Mute(ctx context.Context, p *MessageMuteParams) error {
 }
 
 // DismissFollowUp calls message.dismissFollowUp.
-func (x MessageClient) DismissFollowUp(ctx context.Context, p *MessageDismissFollowUpParams) error {
-	return x.c.Call(ctx, "message.dismissFollowUp", p, nil)
+func (x MessageClient) DismissFollowUp(ctx context.Context, p *MessageDismissFollowUpParams) ([]int64, error) {
+	var r []int64
+	err := x.c.Call(ctx, "message.dismissFollowUp", p, &r)
+	return r, err
 }
 
 // Remind calls message.remind.

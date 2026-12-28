@@ -92,13 +92,24 @@ func TestDismissedFollowUps(t *testing.T) {
 
 	var events []api.EventEnvelope
 	d.OnCommit = func(evs []api.EventEnvelope) { events = append(events, evs...) }
+	var changed []int64
 	set := func(d *DB, on bool, ids ...int64) error {
-		return d.Tx(ctx, func(tx *Tx) error { return tx.DismissFollowUps(ctx, ids, on) })
+		return d.Tx(ctx, func(tx *Tx) (err error) {
+			changed, err = tx.DismissFollowUps(ctx, ids, on)
+			return err
+		})
 	}
-	for range 2 { // again changes nothing
+	wantChanged := func(when string, ids ...int64) {
+		t.Helper()
+		if !slices.Equal(changed, ids) {
+			t.Errorf("%s: changed = %v, want %v", when, changed, ids)
+		}
+	}
+	for _, ids := range [][]int64{{first, bare}, nil} { // again changes nothing
 		if err := set(d, true, first, bare); err != nil {
 			t.Fatal(err)
 		}
+		wantChanged("a dismissal", ids...)
 	}
 	want(d, "after a dismissal", first, bare)
 	if len(events) != 2 || slices.ContainsFunc(events, func(e api.EventEnvelope) bool { return e.Event != "message.followUpChanged" }) {
@@ -127,10 +138,15 @@ func TestDismissedFollowUps(t *testing.T) {
 		t.Fatal("the moved message kept its row; the test shows nothing")
 	}
 	want(d, "after a move by another client", bare, moved)
+	if err := set(d, true, moved, bare); err != nil {
+		t.Fatal(err)
+	}
+	wantChanged("dismissing it again by its new row")
 
 	if err := set(d, false, moved, bare, bare2); err != nil {
 		t.Fatal(err)
 	}
+	wantChanged("taking it back", bare, moved)
 	want(d, "after taking it back")
 
 	// Undo after another move: the app still has the IDs it dismissed.
@@ -157,6 +173,7 @@ func TestDismissedFollowUps(t *testing.T) {
 		t.Fatalf("taking a dismissal back by the row that is gone: %v", err)
 	}
 	want(d, "after taking it back by the old row", bare2)
+	wantChanged("taking it back by the old row", bare, moved)
 	if len(events) != 1 || events[0].Event != "message.followUpChanged" {
 		t.Errorf("events = %+v, want one message.followUpChanged", events)
 	}

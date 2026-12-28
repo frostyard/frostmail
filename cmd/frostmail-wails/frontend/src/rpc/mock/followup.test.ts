@@ -175,6 +175,14 @@ describe("message.dismissFollowUp", () => {
     expect((err as RPCError).code).toBe(ErrorCode.notFound);
   });
 
+  it("answers with the messages it changed", async () => {
+    const c = client([sent({ id: 1, daysAgo: 6, to: [ann] }), sent({ id: 2, daysAgo: 6, to: [bob] })]);
+    expect(await c.message.dismissFollowUp({ ids: [1], dismissed: true })).toEqual([1]);
+    expect(await c.message.dismissFollowUp({ ids: [1, 2], dismissed: true })).toEqual([2]);
+    expect(await c.message.dismissFollowUp({ ids: [1, 2], dismissed: false })).toEqual([1, 2]);
+    expect(await c.message.dismissFollowUp({ ids: [1], dismissed: false })).toEqual([]);
+  });
+
   it("refuses no messages and an unknown one", async () => {
     const c = client([]);
     for (const [ids, code] of [
