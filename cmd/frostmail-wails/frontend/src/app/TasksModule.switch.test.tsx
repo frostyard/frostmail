@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
@@ -34,9 +35,10 @@ async function selectTask() {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-it("keeps the Tasks list, scroll, and unfinished New Task text between visits", async () => {
+it("keeps the Tasks list, its selection and its scroll position between visits", async () => {
   const { container, tab, taskCalls } = await setup();
   expect(container.querySelector('[aria-label="Task list"]')).toBeNull();
   fireEvent.click(tab("Tasks"));
@@ -64,48 +66,55 @@ it("keeps the Tasks list, scroll, and unfinished New Task text between visits", 
   expect(taskCalls().some((call) => call.method === "tasks.create")).toBe(false);
 });
 
-it("restores the title and caret on keyboard return without saving on switch blur", async () => {
-  const { tab, taskCalls } = await setup();
-  fireEvent.click(tab("Tasks"));
+const updates = (mock: MockTransport) =>
+  mock.calls.filter((call) => call.method === "tasks.update").map((call) => call.params);
+
+it.each(["Mail", "Calendar", "People"])("saves an edited note when the pointer switches to %s", async (module) => {
+  const user = userEvent.setup();
+  const { container, mock, tab } = await setup();
+  await user.click(tab("Tasks"));
   await selectTask();
-  const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Title" });
-  act(() => input.focus());
-  fireEvent.change(input, { target: { value: "Renew both passports" } });
-  input.setSelectionRange(6, 10, "backward");
+  await user.type(screen.getByRole("textbox", { name: "Notes" }), "Bring both copies");
+  await user.click(tab(module));
+  expect(updates(mock)).toEqual([expect.objectContaining({ notes: expect.stringContaining("Bring both copies") })]);
+  // No field stays behind to hold, or to save later, what was typed.
+  expect(container.querySelector('[aria-label="Notes"], [aria-label="Title"]')).toBeNull();
 
-  switchKey(input, "1");
-  fireEvent.blur(input);
-  await screen.findByRole("listbox", { name: "Messages" });
-  expect(taskCalls().some((call) => call.method === "tasks.update")).toBe(false);
-  switchKey(document.body, "4");
-  expect(screen.getByRole("textbox", { name: "Title" })).toBe(input);
-  expect(document.activeElement).toBe(input);
-  expect(input.value).toBe("Renew both passports");
-  expect([input.selectionStart, input.selectionEnd, input.selectionDirection]).toEqual([6, 10, "backward"]);
-
-  fireEvent.blur(input);
-  await waitFor(() => expect(taskCalls()).toContainEqual(expect.objectContaining({ method: "tasks.update" })));
+  await user.click(tab("Tasks"));
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" }).value).toContain("Bring both copies");
+  expect(updates(mock)).toHaveLength(1);
 });
 
-it("parks a narrow task's notes on a pointer switch and leaves inactive Tasks unfetched", async () => {
+it("saves an edited title when the command palette switches modules", async () => {
+  const user = userEvent.setup();
+  const { mock, tab } = await setup();
+  await user.click(tab("Tasks"));
+  await selectTask();
+  const title = screen.getByRole("textbox", { name: "Title" });
+  await user.clear(title);
+  await user.type(title, "Renew both passports");
+  await user.keyboard("{Control>}{Shift>}p{/Shift}{/Control}");
+  await user.type(await screen.findByRole("combobox", { name: "Command" }), "All Inboxes{Enter}");
+  await screen.findByRole("listbox", { name: "Messages" });
+  expect(updates(mock)).toEqual([expect.objectContaining({ title: "Renew both passports" })]);
+});
+
+it("saves a narrow task's notes on a tab, and leaves inactive Tasks unfetched", async () => {
   vi.stubGlobal("matchMedia", (media: string) => ({
     matches: media === NARROW,
     media,
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
+  const user = userEvent.setup();
   const { mock, tab, taskCalls } = await setup();
-  fireEvent.click(tab("Tasks"));
+  await user.click(tab("Tasks"));
   await selectTask();
-  const notes = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Notes" });
-  act(() => notes.focus());
-  fireEvent.change(notes, { target: { value: "Bring both copies" } });
-  notes.setSelectionRange(5, 9);
-  const mail = tab("Mail");
-  expect(fireEvent.mouseDown(mail)).toBe(false); // The click may switch; pressing it does not blur-save.
-  fireEvent.click(mail);
-  fireEvent.blur(notes);
+  await user.type(screen.getByRole("textbox", { name: "Notes" }), "Bring both copies");
+  await user.click(tab("Mail"));
   await screen.findByRole("listbox", { name: "Messages" });
+  expect(updates(mock)).toEqual([expect.objectContaining({ notes: expect.stringContaining("Bring both copies") })]);
+  await act(async () => {});
 
   const calls = taskCalls();
   vi.useFakeTimers();
@@ -114,14 +123,42 @@ it("parks a narrow task's notes on a pointer switch and leaves inactive Tasks un
     await vi.advanceTimersByTimeAsync(200);
   });
   expect(taskCalls()).toEqual(calls);
-  expect(calls.some((call) => call.method === "tasks.update")).toBe(false);
-  vi.useRealTimers();
+});
 
+it("takes the keyboard from the hidden New Task field", async () => {
+  const { tab } = await setup();
   fireEvent.click(tab("Tasks"));
-  expect(screen.getByRole("textbox", { name: "Notes" })).toBe(notes);
-  expect(document.activeElement).toBe(notes);
-  expect(notes.value).toBe("Bring both copies");
-  expect([notes.selectionStart, notes.selectionEnd]).toEqual([5, 9]);
+  await selectTask();
+  const input = screen.getByRole("textbox", { name: "New Task" });
+  act(() => input.focus());
+  switchKey(input, "1");
+  await screen.findByRole("listbox", { name: "Messages" });
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("keeps the scroll position on return, and scrolls to a task the To-Do bar opens again", async () => {
+  const scrolled = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+  const taskScrolls = () =>
+    scrolled.mock.contexts.filter((row) => /Renew the passport/.test((row as Element).textContent ?? "")).length;
+  const { tab } = await setup();
+  act(() => useUI.setState({ todoBar: true }));
+  fireEvent.click(tab("Tasks"));
+  await selectTask();
+  fireEvent.click(tab("Mail"));
+  const open = async () => {
+    const bar = await screen.findByRole("complementary", { name: "To-Do Bar" });
+    fireEvent.click(await within(bar).findByRole("button", { name: /Renew the passport/ }));
+    expect(await screen.findByRole("option", { name: /Renew the passport/, selected: true })).toBeTruthy();
+  };
+  await open(); // Now the source is the task's list.
+  fireEvent.click(tab("Mail"));
+  let before = taskScrolls();
+  fireEvent.click(tab("Tasks"));
+  expect(taskScrolls()).toBe(before);
+  fireEvent.click(tab("Mail"));
+  before = taskScrolls();
+  await open(); // The same list and task as before, which may be scrolled out of sight.
+  expect(taskScrolls()).toBe(before + 1);
 });
 
 it("keeps the selected Flagged Mail row while pausing and reopening its view", async () => {

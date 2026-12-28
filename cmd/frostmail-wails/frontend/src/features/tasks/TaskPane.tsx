@@ -20,8 +20,6 @@ export interface TaskPaneProps {
   titleRef?: Ref<HTMLInputElement>;
   /** What the user typed over the tasks' fields; it saves them. */
   drafts: TaskDrafts;
-  /** False while changing modules, when a blur should leave the draft alone. */
-  commitOnBlur?: () => boolean;
   /** Adds a subtask of the task; offered for a task that can have one. */
   /** Its promise ends when the subtask is made, and rejects with why it was not. */
   onNewSubtask?: (parentId: number, title: string) => Promise<void> | void;
@@ -99,7 +97,6 @@ function NewSubtask({ onAdd }: { onAdd: (title: string) => Promise<void> | void 
 interface DraftProps {
   task: Task;
   drafts: TaskDrafts;
-  commitOnBlur?: TaskPaneProps["commitOnBlur"];
 }
 
 // Refused says why a field's draft was not saved. The field keeps the draft,
@@ -122,7 +119,7 @@ function useLeave(id: number, field: TaskField, drafts: TaskDrafts) {
   useEffect(() => () => drafts.leave(id, field), [id, field, drafts]);
 }
 
-function DraftTitle({ task, drafts, titleRef, commitOnBlur }: DraftProps & Pick<TaskPaneProps, "titleRef">) {
+function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps, "titleRef">) {
   const draft = drafts.get(task.id, "title");
   useLeave(task.id, "title", drafts);
   const commit = (input: HTMLInputElement) => {
@@ -140,9 +137,7 @@ function DraftTitle({ task, drafts, titleRef, commitOnBlur }: DraftProps & Pick<
         value={draft?.text ?? task.title}
         className="w-full rounded-md border border-transparent bg-transparent text-[17px] font-semibold leading-[22px] hover:border-separator focus:border-separator"
         onChange={(event) => drafts.type(task, "title", event.currentTarget.value)}
-        onBlur={(event) => {
-          if (commitOnBlur?.() !== false) commit(event.currentTarget);
-        }}
+        onBlur={(event) => commit(event.currentTarget)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -160,7 +155,7 @@ function DraftTitle({ task, drafts, titleRef, commitOnBlur }: DraftProps & Pick<
   );
 }
 
-function DraftNotes({ task, drafts, commitOnBlur }: DraftProps) {
+function DraftNotes({ task, drafts }: DraftProps) {
   const draft = drafts.get(task.id, "notes");
   useLeave(task.id, "notes", drafts);
   return (
@@ -172,9 +167,7 @@ function DraftNotes({ task, drafts, commitOnBlur }: DraftProps) {
         className="min-h-[120px] w-full rounded-md border border-separator bg-transparent p-2 text-[13px] leading-[18px]"
         onChange={(event) => drafts.type(task, "notes", event.currentTarget.value)}
         onBlur={(event) => {
-          if (!event.currentTarget.readOnly && commitOnBlur?.() !== false) {
-            drafts.commit(task, "notes", event.currentTarget.value);
-          }
+          if (!event.currentTarget.readOnly) drafts.commit(task, "notes", event.currentTarget.value);
         }}
       />
       <Refused task={task} field="notes" drafts={drafts} />
@@ -240,13 +233,7 @@ export function TaskPane(props: TaskPaneProps) {
   if (!task) return null;
   return (
     <div className="h-full overflow-y-auto bg-window p-5">
-      <DraftTitle
-        key={`title ${task.id}`}
-        task={task}
-        drafts={drafts}
-        titleRef={titleRef}
-        commitOnBlur={props.commitOnBlur}
-      />
+      <DraftTitle key={`title ${task.id}`} task={task} drafts={drafts} titleRef={titleRef} />
       {task.readOnly && (
         <div className="mt-1 flex items-center gap-1 text-[12px] leading-4 text-tertiary">
           <Lock size={12} aria-hidden="true" />
@@ -293,7 +280,7 @@ export function TaskPane(props: TaskPaneProps) {
         <NewSubtask key={task.id} onAdd={(title) => onNewSubtask(task.id, title)} />
       )}
       <h3 className="mb-2 text-[12px] leading-4 text-secondary">Notes</h3>
-      <DraftNotes key={`notes ${task.id}`} task={task} drafts={drafts} commitOnBlur={props.commitOnBlur} />
+      <DraftNotes key={`notes ${task.id}`} task={task} drafts={drafts} />
       {!task.readOnly && (
         <button type="button" className="mt-5 text-[13px] leading-4 text-flag-1" onClick={() => onDelete(task.id)}>
           Delete Task

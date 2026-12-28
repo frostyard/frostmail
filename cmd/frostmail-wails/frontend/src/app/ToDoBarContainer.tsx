@@ -59,11 +59,7 @@ export function ToDoBarContainer({ tasks }: { tasks: TasksData }) {
       onCreate={tasks.createDefault}
       onToggle={tasks.toggle}
       onClearFlag={tasks.clearFlag}
-      onOpenTask={(task) => {
-        ui.setModule("tasks");
-        ui.setTasksSource(task.listId);
-        ui.selectTask(task.id);
-      }}
+      onOpenTask={(task) => ui.openTask(task.listId, task.id)}
       onOpenMessage={tasks.openMessage}
     />
   );

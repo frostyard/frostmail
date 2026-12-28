@@ -743,12 +743,7 @@ export function MainWindow() {
           {messageBar && <ToolbarContainer part="bar" model={model} searchRef={handles.search} />}
           {/* A narrow window's modules: tabs at its foot, where no message bar is. */}
           {narrow && !messageBar && !editingContact && (
-            <ModuleTabs
-              modules={MODULES}
-              current={module}
-              onSelect={(m) => useUI.getState().setModule(m)}
-              preserveFocus={module === "tasks"}
-            />
+            <ModuleTabs modules={MODULES} current={module} onSelect={(m) => useUI.getState().setModule(m)} />
           )}
         </>
       )}

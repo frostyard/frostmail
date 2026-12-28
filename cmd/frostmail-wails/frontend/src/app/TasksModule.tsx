@@ -17,7 +17,7 @@ import type { TasksData } from "./useTasks";
 
 /** TasksHandle focuses panes and editing fields. */
 export interface TasksHandle {
-  focus: (pane: Pane, options?: FocusOptions) => void;
+  focus: (pane: Pane) => void;
   focusNewTask: () => void;
   focusTitle: () => void;
 }
@@ -69,14 +69,12 @@ export function tasksCommand(command: Command, data: TasksData, handle: TasksHan
 }
 
 interface TasksModuleProps {
+  /** The window shows Tasks. False while the panel only keeps the list's place. */
   active: boolean;
   data: TasksData;
   resizeSidebar: (delta: number) => void;
   endDrag: () => void;
 }
-
-// Hiding the panel moves focus but does not commit the user's draft.
-const commitOnBlur = () => useUI.getState().module === "tasks";
 
 /** TasksModule connects the sidebar, list and task pane. */
 export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function TasksModule(
@@ -93,10 +91,10 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
   useImperativeHandle(
     ref,
     () => ({
-      focus: (pane, options) => {
-        if (pane === "sidebar") sidebar.current?.focus(options);
-        else if (pane === "list") list.current?.focus(options);
-        else reader.current?.focus(options);
+      focus: (pane) => {
+        if (pane === "sidebar") sidebar.current?.focus();
+        else if (pane === "list") list.current?.focus();
+        else reader.current?.focus();
       },
       focusNewTask: () => newTask.current?.focus(),
       focusTitle: () => title.current?.focus(),
@@ -123,6 +121,7 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
   );
   const taskList = (
     <TaskList
+      key={ui.tasksOpened}
       title={data.title}
       lines={taskLines(data.shown, typeof ui.tasksSource === "number" ? undefined : names)}
       messages={flagged ? data.messages : null}
@@ -149,7 +148,9 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
     ui.selectTask(other.id);
     ui.openTaskLists(false);
   };
-  const taskPane = (
+  // The fields close with the module: what they save, and what they give up,
+  // is decided as the user leaves, and no draft waits in a hidden field.
+  const taskPane = active && (
     <TaskPane
       task={task}
       message={message}
@@ -159,7 +160,6 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       now={data.now}
       titleRef={title}
       drafts={drafts}
-      commitOnBlur={commitOnBlur}
       onNewSubtask={data.createSubtask}
       onDelete={data.remove}
       onOpenMessage={data.openMessage}
@@ -232,12 +232,7 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
             style={{ width: ui.sidebarWidth }}
           >
             <div className="min-h-0 flex-1 overflow-y-auto">{sidebarList}</div>
-            <ModuleBar
-              modules={["mail", "calendar", "people", "tasks"]}
-              current={ui.module}
-              onSelect={ui.setModule}
-              preserveFocus
-            />
+            <ModuleBar modules={["mail", "calendar", "people", "tasks"]} current={ui.module} onSelect={ui.setModule} />
           </fieldset>
           {active && (
             <Splitter
