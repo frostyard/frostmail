@@ -1,6 +1,7 @@
 # 0076 — Remove the server build
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by
+  [0085](0085-leave-a-retired-server-from-the-window.md) for how the user leaves the old server selection
 - **Date:** 2026-12-24
 
 ## Context

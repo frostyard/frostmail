@@ -765,6 +765,14 @@ A local store with no account opens on account setup
 ([ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md),
 [ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)).
 
+- **A saved server selection**
+  ([ADR-0085](../adr/0085-leave-a-retired-server-from-the-window.md)).
+  While `app.json` selects a server, the window shows a centered section
+  with the heading “Frostmail now keeps mail on this computer”, two
+  sentences on what changed, and the button Use This Computer. It stays
+  while the window tries to connect. The button sets the file aside and
+  starts maild; the window then connects to it. A failure to set the file
+  aside shows below the button, which works again.
 - Once maild answers and lists no accounts, the main window keeps its
   toolbar and shows a centered Welcome section instead of the modules.
   It reads “Add a mail account to start. Frostmail keeps its mail on this

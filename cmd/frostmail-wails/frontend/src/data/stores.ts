@@ -33,7 +33,8 @@ export type Connection =
   | { state: "connecting" }
   | { state: "ready" }
   | { state: "lost"; reason: string }
-  | { state: "store-too-new" };
+  | { state: "store-too-new" }
+  | { state: "server-mode" };
 
 /** MailState mirrors maild's accounts, mailboxes and sync status. */
 export interface MailState {

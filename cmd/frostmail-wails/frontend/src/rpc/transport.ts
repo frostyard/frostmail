@@ -9,6 +9,9 @@ export { JsonRpcSession, RPCError } from "./session";
 /** StoreTooNewError is a startup refusal signalled by the desktop shell. */
 export class StoreTooNewError extends Error {}
 
+/** ServerModeError is the shell's refusal while app.json still selects a server (ADR-0085). */
+export class ServerModeError extends Error {}
+
 /** Transport is what the app's client calls, with maild's events typed. */
 export interface Transport {
   call<T>(method: string, params: unknown): Promise<T>;

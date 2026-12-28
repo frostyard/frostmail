@@ -17,12 +17,14 @@ import { MainWindow } from "./MainWindow";
 import { editorTarget } from "./openEvent";
 import { RemindersWindow } from "./RemindersWindow";
 import { isRemindersWindow } from "./reminders";
+import { ServerMode } from "./ServerMode";
 import { SettingsWindow } from "./SettingsWindow";
 import { isSettingsWindow } from "./settings";
 
 /** Connecting fills the window while it has no maild. */
 export function Connecting() {
   const connection = useMail((s) => s.connection);
+  if (connection.state === "server-mode") return <ServerMode />;
   return (
     <div data-drag-region className="flex h-full items-center justify-center bg-window text-empty text-secondary">
       <span role="status" className="max-w-lg select-text p-4 text-center">

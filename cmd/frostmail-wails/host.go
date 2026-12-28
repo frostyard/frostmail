@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -26,6 +27,7 @@ import (
 type host struct {
 	getenv     func(string) string
 	socketLost func(error)
+	startMaild func(context.Context) error // start.go's, or a test's
 	app        *application.App
 	notes      *notifications.NotificationService
 
@@ -55,6 +57,7 @@ func newHost(getenv func(string) string, socketLost func(error)) *host {
 	return &host{
 		getenv:     getenv,
 		socketLost: socketLost,
+		startMaild: startFlatpakMaild,
 		conns:      map[uint64]func(){},
 		open:       map[string]application.Window{},
 		ready:      map[string]bool{},

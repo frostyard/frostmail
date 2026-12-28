@@ -504,6 +504,82 @@ func TestLegacyServerSelectionBlocksBridge(t *testing.T) {
 	}
 }
 
+// The user's choice leaves the server: the selection is set aside, only the
+// release Flatpak starts a maild, and the bridge then connects.
+func TestUseThisComputer(t *testing.T) {
+	const original = `{"lodge":"https://mail.example.test"}`
+	failed := errors.New("no portal")
+	for _, tc := range []struct {
+		name, appID, socket, file string
+		start                     error
+		wantStarts                int
+	}{
+		{name: "release Flatpak", appID: config.AppID, file: original, wantStarts: 1},
+		{name: "maild does not start", appID: config.AppID, file: original, start: failed, wantStarts: 1},
+		{name: "development bundle", appID: config.AppID, socket: "/host/maild.sock", file: original},
+		{name: "host install", file: original},
+		{name: "no server selected", appID: config.AppID, file: `{}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			env := map[string]string{"XDG_CONFIG_HOME": dir, "HOME": dir, "FLATPAK_ID": tc.appID, "FROSTMAIL_SOCKET": tc.socket}
+			h := newHost(func(key string) string { return env[key] }, nil)
+			path, err := config.AppConfigFile(h.getenv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(tc.file), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			starts := 0
+			h.startMaild = func(context.Context) error {
+				starts++
+				// maild checks the selection itself, so it must be gone.
+				if err := config.CheckLocalDesktop(h.getenv); err != nil {
+					t.Errorf("maild starts with the selection in place: %v", err)
+				}
+				return tc.start
+			}
+			if err := (&Shell{h: h}).UseThisComputer(t.Context()); !errors.Is(err, tc.start) {
+				t.Fatalf("UseThisComputer = %v; want %v", err, tc.start)
+			}
+			if starts != tc.wantStarts {
+				t.Errorf("maild was started %d times; want %d", starts, tc.wantStarts)
+			}
+			kept := path
+			if tc.file == original {
+				kept = path + ".server"
+			}
+			if got, err := os.ReadFile(kept); err != nil || string(got) != tc.file {
+				t.Errorf("%s = %q, %v; want %q", kept, got, err, tc.file)
+			}
+		})
+	}
+}
+
+// startFlatpakMaild runs the launcher's --start-maild, and its error holds
+// what the launcher said.
+func TestStartFlatpakMaild(t *testing.T) {
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	launcher := func(script string) {
+		if err := os.WriteFile(filepath.Join(bin, "frostmail"), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	launcher(`[ "$*" = --start-maild ]`)
+	if err := startFlatpakMaild(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	launcher("echo 'maild did not start' >&2; exit 1")
+	if err := startFlatpakMaild(t.Context()); err == nil || !strings.Contains(err.Error(), "maild did not start") {
+		t.Fatalf("startFlatpakMaild = %v; want the launcher's words", err)
+	}
+}
+
 // A window's connection reaches the local socket, carries lines both ways,
 // and ends when the app closes its connections.
 func TestConnect(t *testing.T) {

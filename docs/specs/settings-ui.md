@@ -1,8 +1,9 @@
 # Spec: the settings window (M4)
 
 The desktop now uses only the local Unix socket. A saved server selection
-blocks startup of the mailbox with instructions for switching to local use
-([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)).
+blocks the mailbox until the user chooses this computer in the window
+([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md),
+[ADR-0085](../adr/0085-leave-a-retired-server-from-the-window.md)).
 
 The look and behavior of Frostmail's settings window: accounts (adding one
 with discovery and Google sign-in, editing, removing), signatures and
@@ -55,7 +56,7 @@ this spec adds no tokens.
 - **Without a maild (desktop app, M6):** while no maild answers (the
   first connection or a lost one), the window keeps its toolbar. Panes
   that need maild show the connecting or reconnecting text. A saved
-  server selection shows how to opt into local mail. Reconnect attempts
+  server selection points to the main window's Use This Computer. Reconnect attempts
   continue, but each attempt refuses that selection before any dial.
 - **In a narrow window** ([ui.md](ui.md#narrow-windows-m8)), a pane with
   a list and a form (Accounts, Signatures, Snippets) stacks the list, the full width

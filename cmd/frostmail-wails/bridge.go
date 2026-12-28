@@ -33,6 +33,8 @@ type greeting struct {
 	OK          bool   `json:"ok"`
 	Error       string `json:"error,omitzero"`
 	StoreTooNew bool   `json:"storeTooNew,omitzero"`
+	// ServerMode says app.json still selects a server (ADR-0085).
+	ServerMode bool `json:"serverMode,omitzero"`
 	// Flatpak says the app runs in its Flatpak, whose maild cannot read
 	// the paths the window sees (ADR-0046, Files in the sandbox).
 	Flatpak bool `json:"flatpak"`
@@ -45,7 +47,9 @@ func (h *host) handleMaild(c *application.StreamConn) {
 	defer func() { _ = c.Close() }()
 	nc, id, err := h.connect(c.Context())
 	if err != nil {
-		_ = c.SendJSON(greeting{Error: err.Error(), StoreTooNew: errors.Is(err, errStoreTooNew)})
+		_ = c.SendJSON(greeting{
+			Error: err.Error(), StoreTooNew: errors.Is(err, errStoreTooNew), ServerMode: errors.Is(err, config.ErrServerMode),
+		})
 		return
 	}
 	defer h.forget(id)

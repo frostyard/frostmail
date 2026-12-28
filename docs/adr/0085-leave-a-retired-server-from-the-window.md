@@ -1,0 +1,51 @@
+# 0085 — Leave a retired server from the window
+
+- **Status:** Proposed
+- **Date:** 2026-12-28
+
+## Context
+
+The owner decided that Lodge mode goes. ADR-0076 removed the server, the
+Lodge client and the dependency on Lodge's kit. An `app.json` that still
+selects a server blocks the desktop, so that no other mailbox opens
+silently (ADR-0075). The window then showed one line of text: move
+`app.json` aside by hand and reopen Frostmail. It offered no way to add an
+account, and the owner asked for one.
+
+## Decision
+
+While `app.json` selects a server, the window says that Frostmail keeps
+mail on this computer now, and offers the button Use This Computer. Nothing
+changes before the user presses it. The press renames `app.json` to
+`app.json.server` beside it (`app.json.server-2` when that exists), with
+its bytes unchanged. In the release Flatpak the shell then runs the
+launcher's `--start-maild`. The window connects by itself: a store with no
+account opens on the welcome and Settings, and a store with accounts opens
+on its mail.
+
+The launcher, maild and `mailctl import` still refuse such a file, and
+never change it. A file that cannot be read as JSON still shows its error
+and no button.
+
+## Consequences
+
+The user needs no terminal and no file manager. The choice stays explicit,
+so mail that is already on this computer does not open unasked. The page
+can cause one rename of one file, and only while that file selects a
+server. If maild does not start after the rename, the window shows the
+usual reconnecting text, and the next start of Frostmail starts maild.
+
+## Alternatives considered
+
+- **Ignore the setting:** a store that this computer already holds, with
+  its queued mail and rules, would start without a choice (ADR-0075).
+- **Delete the setting:** the user could not look up the old address.
+
+## References
+
+- Shapes: [desktop design](../design/desktop.md),
+  [first run](../specs/ui.md#first-run-m6),
+  [settings](../specs/settings-ui.md).
+- Supersedes in part [ADR-0075](0075-use-only-the-local-mail-daemon.md) and
+  [ADR-0076](0076-remove-the-server-build.md): how the user leaves the old
+  selection.
