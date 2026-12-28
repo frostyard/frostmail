@@ -19,15 +19,16 @@ const MOVE_STEPS = [
   "systemctl --user disable --now maild.service",
   "mailctl export ~/frostmail-export",
   'flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"',
+  "flatpak run org.frostyard.Frostmail --start-maild",
 ];
 
 /** MOVE_INTRO offers the move without claiming there is a host install. */
 const MOVE_INTRO =
-  "If you have mail from a Frostmail installed outside Flatpak, you can move it here. Nothing moves automatically. Run these commands in a terminal:";
+  "If you have mail from a Frostmail installed outside Flatpak, you can move it here. Nothing moves automatically. Run these commands in a host terminal:";
 
 /** MOVE_SECRETS is what the move note says about the export folder. */
 const MOVE_SECRETS =
-  "Then open Frostmail again. The folder ~/frostmail-export holds your passwords in plain text: delete it once your accounts sync.";
+  "The last command starts Frostmail’s mail service without the export grant. The folder ~/frostmail-export holds your passwords in plain text: delete it once your accounts sync.";
 
 /** onThisComputer reports whether the desktop app reads this computer's maild. */
 function onThisComputer(): boolean {
@@ -62,7 +63,7 @@ export function useOpenSettingsOnFirstRun(empty: boolean): void {
 /**
  * MoveNote says how to move a host install's mail into the Flatpak
  * (docs/specs/ui.md, First run, the move note). It changes nothing: the move
- * is the three commands, run by the user. Dismiss keeps that choice in the
+ * is the four commands, run by the user. Dismiss keeps that choice in the
  * window's localStorage, so the note does not return on this computer.
  */
 function MoveNote() {

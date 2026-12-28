@@ -228,9 +228,12 @@ The Flatpak runs its own maild.
   2. `mailctl export ~/frostmail-export`, the host's mailctl (it refuses
      while that maild runs);
   3. `flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"`.
-     This grants that invocation of mailctl read-only access to the
-     export directory. To use a different directory, give its absolute
-     path in both places.
+     This gives the import sandbox read-only access to the export
+     directory. To use a different directory, give its absolute path in
+     both places.
+  4. `flatpak run org.frostyard.Frostmail --start-maild`, as a separate
+     command from the host terminal, without the export grant. Open
+     windows can reconnect; open Frostmail if no window is open.
 
   `mailctl import DIR` (`cmd/mailctl/import.go`) runs `export --check`'s
   validation and stops on any problem; stops the Flatpak's maild
@@ -244,14 +247,12 @@ The Flatpak runs its own maild.
   what the store held aside as `frostmail.db.before-import-<stamp>` (with
   its `-wal` and `-shm`), `blobs.before-import-<stamp>` and
   `secrets.json.before-import-<stamp>`; renames the staged files into
-  place, the database last; and releases the lock. In the Flatpak it then
-  runs `/app/bin/frostmail --start-maild` (60 s at most), so maild runs on
-  the imported accounts and a window that was open reconnects by itself;
-  when that start fails, import says why and keeps its line that asks the
-  user to open Frostmail, and it still exits 0. An import
-  that stops a maild and then fails, in the lock or after it, starts that
-  maild again the same way, and returns its own error. The next maild
-  migrates the database and moves the plain secrets into the Flatpak's
+  place, the database last; and releases the lock. It does not start
+  maild, on success or failure: the Flatpak portal would pass the grant
+  through to a daemon launched from the import sandbox. In the Flatpak,
+  successful imports and failures that may have stopped the daemon both
+  print the separate host command in step 4. The next maild migrates the
+  database and moves the plain secrets into the Flatpak's
   namespace under the new store id ([accounts.md](accounts.md#secrets)).
   Import never changes or deletes DIR, and says that DIR holds the secrets
   in plain text. The host maild must stay disabled after the move: a
@@ -289,8 +290,9 @@ those paths are readable.
   flatpak run --command=mailctl org.frostyard.Frostmail rules import - < "$HOME/rules.json"
   ```
 
-- For a mail export, grant just its directory read-only access for the
-  import invocation, as in the move steps above. The export contains plain
+- For a mail export, grant read-only access to just its directory for
+  `mailctl import`. Start maild with the separate host command without
+  the grant, as in the move steps above. The export contains plain
   secrets; delete it once the imported accounts sync.
 - For `send --attach`, the path must be readable in **maild's** sandbox.
   Granting access with `flatpak run --filesystem=… --command=mailctl`

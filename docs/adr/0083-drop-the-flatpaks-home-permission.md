@@ -19,8 +19,10 @@ Drop `--filesystem=home:ro` from the release and development Flatpaks.
 The desktop uses the file chooser rather than a standing permission to
 read the user's files. In the release Flatpak the welcome offers the
 move steps without looking for a host database. The import command in
-those steps grants read-only access to just the export directory for the
-one invocation. It does not grant that permission to the daemon.
+those steps grants read-only access to just the export directory. Import
+never starts maild: the Flatpak portal would pass the grant on to a spawned
+daemon. Start maild from the host terminal in a separate `flatpak run`
+without the grant, even if a refused import stopped the old daemon.
 
 ## Consequences
 
@@ -35,6 +37,10 @@ change does not remove a user's own Flatpak overrides or fix drag and drop.
 
 ## Alternatives considered
 
+- **Restart maild inside the import:** ordinary `flatpak-spawn` inherits
+  the import's filesystem grant. `flatpak-spawn --sandbox` drops the
+  grant but also drops the scoped Secret Service and notification
+  permissions maild needs. Do not trade those for broader bus access.
 - **Keep read-only home access:** it exposes more than the graphical app
   needs and is not needed for the documented move and rules import.
 

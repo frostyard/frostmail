@@ -782,15 +782,16 @@ A local store with no account opens on account setup
   The note changes nothing:
   - a `p`: "If you have mail from a Frostmail installed outside Flatpak,
     you can move it here. Nothing moves automatically. Run these commands
-    in a terminal:";
+    in a host terminal:";
   - an `ol` (`mt-2`, decimal, inside), each item a `code` in the
     monospace font, selectable:
     1. `systemctl --user disable --now maild.service`
     2. `mailctl export ~/frostmail-export`
     3. `flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"`
-  - a `p` (`mt-2`): "Then open Frostmail again. The folder
-    ~/frostmail-export holds your passwords in plain text: delete it once
-    your accounts sync.";
+    4. `flatpak run org.frostyard.Frostmail --start-maild`
+  - a `p` (`mt-2`): "The last command starts Frostmail’s mail service without
+    the export grant. The folder ~/frostmail-export holds your passwords in
+    plain text: delete it once your accounts sync.";
   - a "Dismiss" button (`BUTTON`, `mt-3`). It hides the note and keeps that
     choice in the window's `localStorage` (`frostmail.moveNote` =
     `"dismissed"`), so the note does not return on this computer.

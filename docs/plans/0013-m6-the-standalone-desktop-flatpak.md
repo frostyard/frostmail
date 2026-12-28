@@ -241,12 +241,26 @@ Mail row records it (Lucilla).
   they exist, with the database's stamp.
 - **Done when,** on the desktop VM with a host maild from `make install`
   and generated mail, after the Flatpak's first launch (its maild running,
-  its store empty): nothing changes until the user runs the 3 steps; after
-  them, with the window left open during the import, the Flatpak's maild
-  lists the same accounts and syncs without a new sign-in, the host's maild
-  is disabled, the host's keyring items and data and the export directory
-  are untouched, and the pristine database sits aside. An import into a
-  store with an account refuses and changes nothing.
+  its store empty): nothing changes until the user runs the move steps
+  (originally three; [ADR-0083](../adr/0083-drop-the-flatpaks-home-permission.md)
+  adds a separate daemon start). After them, with the window left open
+  during the import, the Flatpak's maild lists the same accounts and syncs
+  without a new sign-in, the host's maild is disabled, the host's keyring
+  items and data and the export directory are untouched, and the pristine
+  database sits aside. An import into a store with an account refuses and
+  changes nothing.
+
+### Export grant check 2026-12-28
+
+On an isolated staged Flatpak (Flatpak 1.16.6, GNOME Platform 51),
+`flatpak enter` showed that the daemon started by `3f953a0f` could read
+the source `secrets.json` after both a successful import and a refusal
+for a non-empty store. With the separate start from ADR-0083, no daemon
+answered `mailctl hello` between either import and the host start. After
+each start, the test account was listed and the actual daemon sandbox
+could not see the source `secrets.json`. The three export file checksums
+were unchanged. This check used synthetic data and the file secrets
+backend; it did not exercise desktop reconnection, the keyring or sync.
 
 ## VM check 2026-10-28
 
@@ -993,7 +1007,9 @@ publication and the single digest, not that install.
 - Home access was kept for Phase 7's note (T387a, Brian, 2026-10-28).
   [ADR-0083](../adr/0083-drop-the-flatpaks-home-permission.md) supersedes
   that decision: the welcome offers the move without checking for host
-  mail, and the import invocation alone gets read-only access to the export.
+  mail, and the import gets read-only access to the export. It does not
+  start maild; run the launcher from the host in a separate Flatpak
+  invocation without the grant.
 - The Secret portal, if the suite moves to it together.
 
 ## Open questions

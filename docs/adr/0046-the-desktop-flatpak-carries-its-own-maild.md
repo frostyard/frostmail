@@ -295,8 +295,10 @@ In local mode everything is the app's own, under
 
 ### Moving from a host maild: optional and explicit
 
-[ADR-0083](0083-drop-the-flatpaks-home-permission.md) supersedes the automatic detection and import
-command below. See the [current move steps](../design/desktop.md#the-flatpaks-own-maild).
+[ADR-0083](0083-drop-the-flatpaks-home-permission.md) supersedes the automatic detection and
+move commands below. The import grants access to the export, and a separate
+host invocation starts maild without that grant. See the
+[current move steps](../design/desktop.md#the-flatpaks-own-maild).
 
 - The app never reads, copies or stops a host maild by itself, and never
   touches the host's data or its keyring items.

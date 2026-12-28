@@ -1,7 +1,7 @@
 // The first run of a store with no account (docs/specs/ui.md, First run; plan
 // 0013's Phase 6): the welcome in place of the modules, its two actions, the
 // settings window the main window opens on Accounts itself, once, and the move
-// note with its three commands (plan 0013, Phase 7).
+// note with its four commands (plan 0013, Phase 7).
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -128,9 +128,9 @@ describe("first run", () => {
 
 /** MOVE_INTRO and MOVE_SECRETS are the move note's words (docs/specs/ui.md, First run, the move note). */
 const MOVE_INTRO =
-  "If you have mail from a Frostmail installed outside Flatpak, you can move it here. Nothing moves automatically. Run these commands in a terminal:";
+  "If you have mail from a Frostmail installed outside Flatpak, you can move it here. Nothing moves automatically. Run these commands in a host terminal:";
 const MOVE_SECRETS =
-  "Then open Frostmail again. The folder ~/frostmail-export holds your passwords in plain text: delete it once your accounts sync.";
+  "The last command starts Frostmail’s mail service without the export grant. The folder ~/frostmail-export holds your passwords in plain text: delete it once your accounts sync.";
 
 /** The move note's top element (docs/specs/ui.md, First run, the move note). */
 const moveNote = () => screen.queryByRole("note", { name: "Mail from another install" });
@@ -152,6 +152,7 @@ describe("the move note", () => {
       "systemctl --user disable --now maild.service",
       "mailctl export ~/frostmail-export",
       'flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"',
+      "flatpak run org.frostyard.Frostmail --start-maild",
     ]);
     for (const step of steps) expect(step.querySelector("code")?.className).toContain("font-mono");
     expect(within(note).getByText(MOVE_SECRETS)).toBeTruthy();
