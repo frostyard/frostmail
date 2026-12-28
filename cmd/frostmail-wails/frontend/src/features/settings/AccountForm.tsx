@@ -72,6 +72,8 @@ export interface AccountFormProps {
   onFinishSignIn?: (url: string) => Promise<void>;
   /** A request is running. */
   busy: boolean;
+  /** maild has not answered account.create yet. */
+  creating?: boolean;
   /** The last request's error. */
   error: string | null;
   fieldIssue?: AccountFieldIssue | null;
@@ -593,8 +595,12 @@ function FormAlert({ text }: { text: string }) {
 
 /** AccountForm edits a new or an existing account. */
 export function AccountForm(props: AccountFormProps) {
-  const { mode, value, onChange, busy, error, fieldIssue } = props;
+  const { mode, value, onChange, busy, creating, error, fieldIssue } = props;
   const ref = useRef<HTMLFormElement>(null);
+  const status = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (creating) status.current?.scrollIntoView?.({ block: "nearest" });
+  }, [creating]);
   useEffect(() => {
     if (!fieldIssue) return;
     const input = ref.current?.querySelector<HTMLInputElement>(`#${fieldIssue.field}`);
@@ -649,6 +655,10 @@ export function AccountForm(props: AccountFormProps) {
         {mode === "add" ? <AddServices value={value} busy={busy} onChange={onChange} /> : props.services}
       </div>
       {error && <FormAlert text={error} />}
+      <p ref={status} role="status" className={creating ? "mt-4 text-[13px] leading-5 text-secondary" : undefined}>
+        {creating &&
+          "Waiting for account setup. If your desktop asks you to create or unlock a keyring, respond to that prompt. If no prompt is visible, check your other windows or your desktop’s keyring settings."}
+      </p>
       <ButtonRow mode={mode} busy={busy} onSubmit={props.onSubmit} onCancel={props.onCancel} />
     </form>
   );

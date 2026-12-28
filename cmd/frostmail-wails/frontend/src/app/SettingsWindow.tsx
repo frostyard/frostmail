@@ -566,6 +566,7 @@ function AccountsPane() {
   const [value, setValue] = useState<AccountFormValue>(emptyAccount);
   const [discovery, setDiscovery] = useState<DiscoveryState>({ kind: "idle" });
   const [fieldIssue, setFieldIssue] = useState<AccountFieldIssue | null>(null);
+  const [creating, setCreating] = useState(false);
   // The sign-in this window started, while it waits: its account, and
   // whether that account was signed in before. Only that sign-in can finish
   // from a pasted address (ADR-0043).
@@ -696,16 +697,21 @@ function AccountsPane() {
   const submit = () => {
     if (selected === "new") {
       void save(async () => {
-        const a = await client.account.create({
-          kind: value.kind,
-          email: value.email.trim(),
-          displayName: value.displayName,
-          auth: value.auth,
-          ...(value.imap.host.trim() === "" ? {} : { imap: value.imap }),
-          ...(value.smtp.host.trim() === "" ? {} : { smtp: value.smtp }),
-          readOnly: value.readOnly,
-          notify: value.notify,
-        });
+        // maild probes the store before adding the account. If the store
+        // opens a prompt, leave the request pending for the user's answer.
+        setCreating(true);
+        const a = await client.account
+          .create({
+            kind: value.kind,
+            email: value.email.trim(),
+            displayName: value.displayName,
+            auth: value.auth,
+            ...(value.imap.host.trim() === "" ? {} : { imap: value.imap }),
+            ...(value.smtp.host.trim() === "" ? {} : { smtp: value.smtp }),
+            readOnly: value.readOnly,
+            notify: value.notify,
+          })
+          .finally(() => setCreating(false));
         setSelected(a.id);
         setValue(accountValue(a));
         if (value.auth === "password" && value.password !== "")
@@ -805,6 +811,7 @@ function AccountsPane() {
             )
           }
           busy={busy}
+          creating={creating}
           error={error}
           fieldIssue={fieldIssue}
           onSubmit={submit}

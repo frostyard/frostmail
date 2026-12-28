@@ -315,6 +315,7 @@ interface AccountFormProps {
   signInWaiting?: boolean;   // edit mode: this window's sign-in waits for the shown account
   onFinishSignIn?: (url: string) => Promise<void>; // edit mode: finishes it with a pasted address
   busy: boolean;             // a request is running
+  creating?: boolean;        // account.create is waiting for a reply
   error: string | null;      // the last request's error
   onSubmit: () => void;
   onCancel: () => void;      // add mode
@@ -438,6 +439,10 @@ interface AccountFormProps {
   always on and has no checkbox.
 - When `error` is set, a `p` with `role="alert"` (`mt-4 text-[12px]
   leading-4 text-flag-1`) shows it.
+- While `account.create` is pending, a status above the buttons says to
+  respond if the desktop asks to create or unlock a keyring, and where
+  to check if no prompt is visible. The status neither claims a prompt
+  opened nor puts a time limit on the wait.
 - Buttons (`mt-auto flex justify-end gap-2 pt-5`): in add mode "Cancel"
   (`button type="button"`, secondary, `onCancel`) then "Add Account"; in
   edit mode "Save". The submit button is `type="submit"` (primary style)
