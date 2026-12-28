@@ -101,6 +101,7 @@ spec sections describe the current app.
 - [0080 — Keep a copy of an item that was not saved](adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md) (Proposed)
 - [0081 — Refuse a save over a value the editor did not show](adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md) (Proposed)
 - [0082 — Keep evidence of a removed meeting version](adr/0082-keep-evidence-of-a-removed-meeting-version.md) (Proposed)
+- [0083 — Take compose file drops through GTK](adr/0083-take-compose-file-drops-through-gtk.md) (Proposed)
 
 ### Design
 

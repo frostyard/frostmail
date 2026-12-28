@@ -208,6 +208,12 @@ The Flatpak runs its own maild.
   Maild writes the message there with `message.save`. See
   [ADR-0046](../adr/0046-the-desktop-flatpak-carries-its-own-maild.md),
   Files in the sandbox.
+- **Compose drops.** GTK resolves dropped files to paths through Wails.
+  The Flatpak shell reads the app's document portal files in chunks; the
+  compose page sends the chunks on its existing maild connection, not
+  the path. This does not depend on a home filesystem grant. See
+  [ADR-0083](../adr/0083-take-compose-file-drops-through-gtk.md) and
+  [Compose UI: Attachments](../specs/compose-ui.md#attachments).
 - **Moving from a host maild** (plan 0013, Phase 7). The app never reads,
   copies or stops a host maild, and never touches the host's data or its
   keyring items. When the store has no account and the host's database

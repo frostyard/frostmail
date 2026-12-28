@@ -150,11 +150,15 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 		prepared = true
 		h.prepareWindow(w, s.title)
 	})
-	w.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
-		if files := e.Context().DroppedFiles(); len(files) > 0 {
-			w.EmitEvent(eventFilesDropped, files)
-		}
-	})
+	if s.fileDrop {
+		w.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+			if files := e.Context().DroppedFiles(); len(files) > 0 {
+				// EmitEvent broadcasts, even when called on a window. A drop
+				// must only reach the editor the user dropped it on.
+				w.DispatchWailsEvent(&application.CustomEvent{Name: eventFilesDropped, Data: files, Sender: w.Name()})
+			}
+		})
+	}
 	if k := s.keeper; k != nil {
 		observe := func(*application.WindowEvent) {
 			width, height := h.windowSize(w)
@@ -280,8 +284,8 @@ func (h *host) openMain() {
 
 // openCompose opens a draft in its compose window, compose-<id>, or raises
 // the window that already shows it. fresh says the draft was just created:
-// it is discarded when its window closes untouched. Dropped files reach the
-// page as paths only outside the Flatpak, where maild can read them.
+// it is discarded when its window closes untouched. GTK receives file drops
+// even in the Flatpak, where WebKitGTK does not expose dropped files.
 func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
 	if draft <= 0 {
 		return fmt.Errorf("%d is not a draft", draft)
@@ -289,7 +293,7 @@ func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
 	_, err := h.openWindow(spec{
 		name: fmt.Sprintf("compose-%d", draft), title: "New Message",
 		width: 720, height: 560, minW: 480, minH: 360,
-		fileDrop: !config.InFlatpak(h.getenv),
+		fileDrop: true,
 		role:     role{Compose: &draft, Fresh: fresh, Maild: maild},
 	})
 	return err

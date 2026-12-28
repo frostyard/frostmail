@@ -314,11 +314,20 @@ Named pieces of text kept by maild
 - Attach Files (Ctrl+Shift+A) opens the system file dialog; files dropped
   anywhere on the window are attached as well. Each file shows as being
   attached until maild has stored it.
-- The Flatpak sends file bytes in chunks (`draft.attachData`, `lib/upload.ts`): its maild
-  cannot read the paths the window sees outside the sandbox. Attach Files
-  clicks the webview's own file input, whose chooser goes through the file
-  chooser portal, and drops reach the webview as files (`open_compose`
-  leaves them to it; [desktop.md](../design/desktop.md#the-flatpaks-own-maild)).
+- On the desktop, Wails takes file drops through GTK in both installs.
+  The compose editor root is a Wails drop target, and only the window
+  that receives the drop attaches its files. Outside the Flatpak, a drop
+  attaches by path (`draft.attach`); the browser build uses DOM file drops.
+- In the Flatpak the shell reads dropped files from the document portal
+  and the editor sends their bytes in chunks (`draft.attachData`), so maild
+  does not need to open the portal path from its own sandbox. A path
+  outside the portal or an unreadable file shows an attachment error.
+  See [ADR-0083](../adr/0083-take-compose-file-drops-through-gtk.md) and
+  [the desktop design](../design/desktop.md#the-flatpaks-own-maild).
+- Attach Files in the Flatpak still clicks the webview's own file input,
+  whose chooser goes through the file chooser portal; the editor sends
+  the chosen files' bytes. Outside the Flatpak the desktop dialog still
+  attaches by path.
 - Remove takes the file off the draft (`draft.detach`).
 
 ### Entry points

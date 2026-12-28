@@ -22,6 +22,7 @@ const COMMANDS = {
   open_part: (a: Args) => ["OpenPart", a.path],
   save_part: (a: Args) => ["SavePart", a.path, a.filename],
   part_thumbnail: (a: Args) => ["PartThumbnail", a.path],
+  read_dropped_file: (a: Args) => ["ReadDroppedFile", a.path, a.offset],
   in_flatpak: () => ["InFlatpak"],
   notify_mail: (a: Args) => ["NotifyMail", a.accountId, a.notes],
   open_compose: (a: Args) => ["OpenCompose", a.draftId, a.fresh, a.maild ?? null],
