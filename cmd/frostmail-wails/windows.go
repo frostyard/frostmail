@@ -285,7 +285,8 @@ func (h *host) openMain() {
 // openCompose opens a draft in its compose window, compose-<id>, or raises
 // the window that already shows it. fresh says the draft was just created:
 // it is discarded when its window closes untouched. GTK receives file drops
-// even in the Flatpak, where WebKitGTK does not expose dropped files.
+// even in the Flatpak, where WebKitGTK does not expose dropped files; a
+// dragged link or text stays the page's (native_linux.go, fm_on_drag).
 func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
 	if draft <= 0 {
 		return fmt.Errorf("%d is not a draft", draft)

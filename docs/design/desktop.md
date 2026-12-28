@@ -211,7 +211,10 @@ The Flatpak runs its own maild.
 - **Compose drops.** GTK resolves dropped files to paths through Wails.
   The Flatpak shell reads the app's document portal files in chunks; the
   compose page sends the chunks on its existing maild connection, not
-  the path. This does not depend on a home filesystem grant. See
+  the path. This does not depend on a home filesystem grant. Wails'
+  target would also take a dragged web link, so the shell reads what a
+  drag holds and leaves a drag that is not local files to the page
+  (`native_linux.go`, `fm_on_drag`). See
   [ADR-0083](../adr/0083-take-compose-file-drops-through-gtk.md) and
   [Compose UI: Attachments](../specs/compose-ui.md#attachments).
 - **Moving from a host maild** (plan 0013, Phase 7). The app never reads,
