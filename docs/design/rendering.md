@@ -30,8 +30,14 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
 ## Design
 
 - **Choosing the body.** The HTML part `mimex.BodyText` would derive text
-  from (the first `text/html` outside attachments) is rendered. A message
+  from is rendered. A message
   without one returns `html: ""` and the app shows `text` itself.
+- **Attachments** (`mimex.IsAttachment`, and the same rule in the reader's
+  `AttachmentStrip`): a part marked `attachment`, or a part with a file name
+  that is not an image marked `inline`. This decides the reader's list (where an
+  invitation shown as a card is left out), the paperclip (`has_attachments`, which sync sets when it
+  stores a message) and what a forward or a reopened draft takes along. It
+  does not decide the body: a text file marked `inline` can be both.
 - **Sanitizer** (`internal/render/sanitize.go`): parses with
   `golang.org/x/net/html` and rebuilds the tree from an allowlist.
   - Kept elements: structure and text (`div span p br hr h1–h6 blockquote

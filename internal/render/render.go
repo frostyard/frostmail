@@ -240,7 +240,7 @@ func attachmentSizes(raw []byte) map[string]int64 {
 	var sizes map[string]int64
 	// Sizing is best-effort: a broken attachment must not break the body.
 	_ = mimex.WalkParts(raw, func(p mimex.PartInfo, body io.Reader) error {
-		if p.Omitted || (p.Disposition != "attachment" && (p.Filename == "" || p.Disposition == "inline")) {
+		if p.Omitted || !mimex.IsAttachment(p.Disposition, p.Filename, p.ContentType) {
 			return nil
 		}
 		if n, err := io.Copy(io.Discard, body); err == nil {

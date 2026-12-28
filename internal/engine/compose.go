@@ -253,16 +253,19 @@ type mimePart struct {
 	data                  []byte
 }
 
-// attachmentsOf returns a message's attachments: parts marked attachment,
-// and named parts not marked inline.
+// attachmentsOf returns a message's attachments (mimex.IsAttachment). A
+// corrupt one that is marked inline is left out.
 func attachmentsOf(raw []byte) ([]mimePart, error) {
 	var out []mimePart
 	err := mimex.WalkParts(raw, func(p mimex.PartInfo, body io.Reader) error {
-		if p.Disposition != "attachment" && (p.Filename == "" || p.Disposition == "inline") {
+		if !mimex.IsAttachment(p.Disposition, p.Filename, p.ContentType) {
 			return nil
 		}
 		data, err := io.ReadAll(body)
 		if err != nil {
+			if p.Disposition == "inline" {
+				return nil
+			}
 			return err
 		}
 		name := p.Filename
