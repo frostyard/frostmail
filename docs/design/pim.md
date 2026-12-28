@@ -620,9 +620,8 @@ contacts and events writable through `people.create`, `update`, `delete`,
 ### Kept copies
 
 A new item whose creation fails for good (refused, or the fifth try
-failed), or which the server took and then answers 404 for, is removed
-here. The same transaction first stores a copy in
-`kept_copies` ([ADR-0080](../adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md)),
+failed), or which the server took and then answers 404 for, has a
+copy stored first in `kept_copies` ([ADR-0080](../adr/0080-keep-a-copy-of-an-item-that-was-not-saved.md)),
 in `failed`, `giveWay` and `keep` (`internal/pimsync`): the
 account, the collection's name, the kind, title, date, last error and the
 item's source as it is here then, with the edits made while it waited. A
