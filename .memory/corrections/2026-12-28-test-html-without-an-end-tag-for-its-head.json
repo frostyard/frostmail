@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail message bodies",
+  "correction": "When a change leaves out message parts without text, test an HTML part whose optional end tags are missing, and compare the text found with the parsed document, so that no part vanishes without a trace.",
+  "evidence": "The last review of the text after an inline file found that a later HTML part without </head> vanished, because HTMLToText skips everything after an open head.",
+  "promoted_to": "internal/render/joined_test.go"
+}

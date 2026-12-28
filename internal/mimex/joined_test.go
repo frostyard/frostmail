@@ -12,11 +12,11 @@ func mixed(parts ...string) []byte {
 }
 
 func plainPart(s string, extra ...string) string {
-	return part("text/plain; charset=utf-8", "quoted-printable", []byte(s), extra...)
+	return part("text/plain; charset=utf-8", "8bit", []byte(s), extra...)
 }
 
 func htmlPart(s string, extra ...string) string {
-	return part("text/html; charset=utf-8", "quoted-printable", []byte(s), extra...)
+	return part("text/html; charset=utf-8", "8bit", []byte(s), extra...)
 }
 
 var (
@@ -29,7 +29,6 @@ var (
 
 // TestJoinedBody: the text after an inline file is part of the body, in order.
 func TestJoinedBody(t *testing.T) {
-	const damaged = "Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD!!!!\r\n"
 	for _, tc := range []struct {
 		name string
 		raw  []byte
@@ -53,23 +52,33 @@ func TestJoinedBody(t *testing.T) {
 			"Before.\n\nAfter.", []string{"<p>Before.</p>", "<p>After.</p>"}},
 		{"attached text", mixed(plainPart("Before."), inlinePDF,
 			plainPart("Attached.", `Content-Disposition: attachment; filename="a.txt"`), plainPart("After.")), "Before.\n\nAfter.", nil},
-		{"a damaged part", mixed(plainPart("Before."), inlinePDF, damaged, plainPart("After.")), "Before.\n\nABC\n\nAfter.", nil},
+		{"a list, a table and a style sheet", mixed(htmlPart("<html><head><title>T</title><style>p{}</style></head><body><ul><li>One<li>Two</ul>"), inlinePDF,
+			htmlPart("<table>x<tr><td>y</table>")), "- One\n- Two\n\nx\ny",
+			[]string{"<html><head><title>T</title><style>p{}</style></head><body><ul><li>One<li>Two</ul>", "<table>x<tr><td>y</table>"}},
+		{"HTML with only an image", mixed(htmlPart("<p>Before.</p>"), inlinePDF, htmlPart("<img src=cid:x>"), htmlPart("<p>After.</p>")),
+			"Before.\n\nAfter.", []string{"<p>Before.</p>", "<p>After.</p>"}},
 		{"an invalid byte", mixed(plainPart("Before."), inlinePDF, "Content-Type: text/plain\r\n\r\nAft\xffer.\r\n"), "Before.\n\nAft\uFFFDer.", nil},
 	} {
 		text, docs, hasHTML, err := JoinedBody(tc.raw)
-		if err != nil || text != tc.text || !slices.Equal(docs, tc.docs) || hasHTML != (tc.docs != nil) {
+		if err != nil || text != tc.text || !slices.Equal(docs, tc.docs) || hasHTML != strings.Contains(string(tc.raw), "text/html") {
 			t.Errorf("%s: JoinedBody = %q, %q, %v, %v; want %q, %q", tc.name, text, docs, hasHTML, err, tc.text, tc.docs)
 		}
 	}
 }
 
-// TestJoinedBodyGivesTheFirstText: every other message has the body it always
-// had, the first text and the first HTML.
+// TestJoinedBodyGivesTheFirstText: these messages have the body Body gives,
+// the first text and the first HTML.
 func TestJoinedBodyGivesTheFirstText(t *testing.T) {
 	alternative := multipart("alternative", "a", plainPart("Before."), htmlPart("<p>Before!</p>"))
 	attached := strings.Replace(multipart("mixed", "n", plainPart("Attached.")), "\r\n\r\n",
 		"\r\nContent-Disposition: attachment; filename=\"old\"\r\n\r\n", 1)
 	page := []string{"<p>Before!</p>"}
+	const (
+		damaged  = "Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD!!!!\r\n"
+		omitted  = "Content-Type: text/plain\r\n" + OmittedHeader + ": 9\r\n\r\n\r\n"
+		noHeader = "no header\r\n\r\nAfter.\r\n"
+		openHead = "<html><head><title>T</title><body><p>After!</p></body></html>"
+	)
 	for _, tc := range []struct {
 		name string
 		raw  []byte
@@ -99,6 +108,21 @@ func TestJoinedBodyGivesTheFirstText(t *testing.T) {
 			multipart("mixed", "m", htmlPart("<p>Before!</p>"), inlinePDF, htmlPart("<p>After!</p>")), inlinePhoto)), "Before!", page},
 		{"attached multipart", mixed(plainPart("Before."), inlinePDF, attached), "Before.", nil},
 		{"attached multipart after text", mixed(plainPart("Before."), inlinePDF, plainPart("After."), attached), "Before.", nil},
+		{"HTML without </head> after a file", mixed(htmlPart("<p>Before!</p>"), inlinePDF, htmlPart(openHead)), "Before!", page},
+		{"HTML without </head> between others", mixed(htmlPart("<p>Before!</p>"), inlinePDF, htmlPart(openHead), inlinePhoto, htmlPart("<p>Last!</p>")),
+			"Before!", page},
+		{"HTML without </head> before a file", mixed(htmlPart("<p>Before!</p>"), htmlPart(openHead), inlinePDF, htmlPart("<p>Last!</p>")), "Before!", page},
+		{"first HTML without </head>", mixed(htmlPart(openHead), inlinePDF, htmlPart("<p>Last!</p>")), "", []string{openHead}},
+		{"HTML with text after an open second <head>", mixed(htmlPart("<p>Before!</p>"), inlinePDF, htmlPart("<p>After!</p><head>Last!")),
+			"Before!", page},
+		{"HTML too deep to parse", mixed(htmlPart("<p>Before!</p>"), inlinePDF, htmlPart(strings.Repeat("<div>", 600)+"After!")), "Before!", page},
+		{"a damaged part", mixed(plainPart("Before."), inlinePDF, damaged, plainPart("After.")), "Before.", nil},
+		{"a damaged first HTML part", mixed(plainPart("Before."), inlinePDF, plainPart("After."), strings.Replace(damaged, "plain", "html", 1)), "Before.", nil},
+		{"a part that is not MIME", mixed(plainPart("Before."), inlinePDF, plainPart("After."), noHeader), "Before.", nil},
+		{"a part left out of the display copy", mixed(plainPart("Before."), inlinePDF, omitted, plainPart("After.")), "Before.", nil},
+		{"text of another type", mixed(plainPart("Before."), inlinePDF, part("text/enriched", "", []byte("<bold>Between.</bold>")), plainPart("After.")),
+			"Before.", nil},
+		{"blank HTML among plain", mixed(plainPart("Before."), inlinePDF, htmlPart("<p>&nbsp;</p>"), plainPart("After.")), "Before.", []string{"<p>&nbsp;</p>"}},
 		{"long text", mixed(plainPart("Before."), inlinePDF, plainPart(strings.Repeat("After.\r\n", maxJoined/8+1))), "Before.", nil},
 	} {
 		text, docs, hasHTML, err := JoinedBody(tc.raw)

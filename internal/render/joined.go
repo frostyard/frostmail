@@ -18,14 +18,14 @@ const (
 	// A remote image that the first part shows too is not added by a later one.
 	maxLaterImages = 6 << 20
 	// maxJoinedReply bounds a page of several HTML parts and its text, as
-	// JSON. The rest of a message to the app holds what surrounds them,
-	// such as a signature.
+	// JSON. It leaves 2 MiB of a message to the app for the rest, such as a
+	// signature.
 	maxJoinedReply = api.MaxMessageSize - 2<<20
 )
 
-// partStyle keeps an HTML part shown with others in its place: floats and
-// margins stay inside, and nothing is painted above its top, over the part
-// before it.
+// partStyle is for an HTML part shown with others: display:flow-root contains
+// its floats and stops its margins from collapsing with those around it, and
+// the clip-path cuts off what it would paint above its top.
 const partStyle = "display:flow-root;clip-path:inset(0 -9999px -9999px)"
 
 // sanitizePart is sanitizeHTML for an HTML part shown with others. Its <style>
@@ -43,8 +43,8 @@ func sanitizePart(src string, resolve imageResolver) (string, error) {
 	return `<div style="` + partStyle + `">` + clean + `</div>`, nil
 }
 
-// sanitizeLater is sanitizePart of each of the HTML parts after the first
-// that has text left. No such part is an error.
+// sanitizeLater is sanitizePart of the HTML parts after the first. A part with
+// no text left is an error: it had some, and would vanish from the page.
 func sanitizeLater(docs []string, resolve imageResolver) (string, error) {
 	var page strings.Builder
 	for _, doc := range docs {
@@ -52,12 +52,10 @@ func sanitizeLater(docs []string, resolve imageResolver) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if mimex.HTMLToText(clean) != "" {
-			page.WriteString(clean)
+		if mimex.HTMLToText(clean) == "" {
+			return "", errors.New("render: no text left in the HTML after an inline file")
 		}
-	}
-	if page.Len() == 0 {
-		return "", errors.New("render: no text in the HTML after an inline file")
+		page.WriteString(clean)
 	}
 	return page.String(), nil
 }
@@ -74,8 +72,8 @@ func removeStyles(n *html.Node) {
 	}
 }
 
-// fitsReply reports whether a page of several HTML parts is small enough to
-// send to the app.
+// fitsReply reports whether a page of several HTML parts and its text are
+// within maxJoinedReply.
 func fitsReply(r Rendering) bool {
 	size := 0
 	for _, s := range []string{r.HTML, r.Text} {

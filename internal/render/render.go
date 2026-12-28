@@ -119,7 +119,7 @@ var dataImage = regexp.MustCompile(`^data:image/(png|gif|jpeg|webp);base64,[A-Za
 // Render prepares a raw message. With remote, remote images (not trackers)
 // are fetched into the cache; otherwise they are left out and counted.
 //
-// HTML parts to show together (mimex.JoinedBody) are only shown so when a
+// HTML parts to show together (mimex.JoinedBody) are only shown so when each
 // later one has text left and the result fits in a reply. Else the first is
 // shown alone (mimex.Body). It is rendered before the others are, so that
 // they change nothing in it, and no remote image is asked for twice.

@@ -3,21 +3,28 @@ package mimex
 import (
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/emersion/go-message"
+	"golang.org/x/net/html"
 )
 
-// maxJoined bounds the text parts JoinedBody reads for one body, in bytes.
+// maxJoined is the most bytes of text parts JoinedBody joins.
 const maxJoined = 1 << 20
 
-// JoinedBody is Body, except that it also gives the text after an inline
-// file, such as a PDF or a photo in the middle of a letter. When a
-// multipart/mixed message has such text, no multipart in it, and body text of
-// one kind (all plain or all HTML) of at most maxJoined bytes, text is that
-// of every body part in order, with a blank line between 2, docs holds every
-// HTML part, and hasHTML says which kind it is. A text or HTML file marked
-// inline is not body text when some text comes before it. Any other message,
-// such as one whose first HTML part is empty, gives what Body gives.
+// JoinedBody is Body, except that in some messages it also gives the text
+// after an inline file, such as a PDF or a photo in the middle of a letter.
+// It does so for a multipart/mixed message with no multipart in it, whose text
+// parts are all plain or all HTML, blank ones too, and have at most maxJoined
+// bytes. text is then that of the parts that have any, in the order of the
+// message, with a blank line between 2, and docs holds the first HTML part and
+// the later ones that have text. Which text and HTML files marked inline count
+// as text parts is in docs/design/rendering.md; the others are only in the
+// file list.
+//
+// Any other message gives what Body gives. So does one whose first HTML part
+// is empty, and one with text that would be left out without a trace
+// (laterParts.lost).
 //
 // Each of docs is a document of its own: sanitize them one by one, so that
 // what one leaves open cannot swallow the next.
@@ -33,30 +40,30 @@ func JoinedBody(raw []byte) (text string, docs []string, hasHTML bool, err error
 		}
 		return b.text(), docs, b.hasHTML, nil
 	}
-	isHTML := b.later.html
-	if isHTML {
+	if b.later.html {
 		docs = joined
 	}
 	var texts []string
 	for _, s := range joined {
-		if s = readable(s, isHTML); s != "" {
+		if s = readable(s, b.later.html); s != "" {
 			texts = append(texts, s)
 		}
 	}
-	return strings.Join(texts, "\n\n"), docs, isHTML, nil
+	return strings.Join(texts, "\n\n"), docs, b.hasHTML, nil
 }
 
-// laterParts collects the body text Body leaves out: the text parts after the
-// first of their kind.
+// laterParts collects the text parts after the first of their kind, and what
+// decides whether JoinedBody joins them.
 type laterParts struct {
 	mixed     bool     // the message is a multipart/mixed
 	nested    bool     // a multipart is in it
-	plain     bool     // a plain part is body text, not a file after some text
-	html      bool     // an HTML part is body text, not a file after some text
+	plain     bool     // a plain part counts as body text (bodyParts.visit)
+	html      bool     // an HTML part counts as body text
+	lost      bool     // text would be missing with nothing to show for it
 	file      bool     // an inline file was seen
 	afterFile bool     // one of texts comes after an inline file
-	texts     []string // the parts that have text, as valid UTF-8
-	size      int      // bytes read for texts
+	texts     []string // the later parts that have text, as valid UTF-8
+	size      int      // bytes read by add
 }
 
 // multipart records a multipart container.
@@ -68,15 +75,19 @@ func (l *laterParts) multipart(path []int, mediaType string) {
 	}
 }
 
-// add reads one more text part. A damaged one gives what comes before the
-// fault, and never fails the body.
+// add reads one more text part. One that cannot be read to its end, or whose
+// text HTMLToText does not find, counts as lost.
 func (l *laterParts) add(part *message.Entity, isHTML bool) {
 	if !l.mixed || l.nested || l.size > maxJoined {
 		return
 	}
-	data, _ := io.ReadAll(io.LimitReader(part.Body, int64(maxJoined-l.size)+1))
+	data, err := io.ReadAll(io.LimitReader(part.Body, int64(maxJoined-l.size)+1))
 	l.size += len(data)
 	s := strings.ToValidUTF8(string(data), "\uFFFD")
+	if err != nil && !isDecodingError(err) || part.Header.Get(OmittedHeader) != "" || isHTML && losesText(s) {
+		l.lost = true
+		return
+	}
 	if readable(s, isHTML) == "" {
 		return
 	}
@@ -91,7 +102,7 @@ func (b *bodyParts) joined() []string {
 	if l.html {
 		first = b.html
 	}
-	if !l.mixed || l.nested || !l.afterFile || l.plain && l.html || len(first)+l.size > maxJoined {
+	if !l.mixed || l.nested || l.lost || !l.afterFile || l.plain && l.html || len(first)+l.size > maxJoined {
 		return nil
 	}
 	if strings.TrimSpace(first) == "" {
@@ -100,10 +111,47 @@ func (b *bodyParts) joined() []string {
 		}
 		return l.texts
 	}
-	return append([]string{strings.ToValidUTF8(first, "\uFFFD")}, l.texts...)
+	first = strings.ToValidUTF8(first, "\uFFFD")
+	if l.html && losesText(first) {
+		return nil
+	}
+	return append([]string{first}, l.texts...)
 }
 
-// readable is the text a reader sees of a text part's content.
+// losesText reports whether HTMLToText gives less text than the parsed
+// document has, as for a <head> without its end tag, or whether the document
+// cannot be parsed. Dashes do not count, since HTMLToText adds them to lists.
+func losesText(src string) bool {
+	doc, err := html.Parse(strings.NewReader(src))
+	return err != nil || textSize(doc) > runes(HTMLToText(src))
+}
+
+// textSize is runes of the text in n, without the elements HTMLToText skips.
+func textSize(n *html.Node) int {
+	if n.Type == html.TextNode {
+		return runes(n.Data)
+	}
+	size := 0
+	if n.Type != html.ElementNode || !isSkipped(n.Data) {
+		for c := range n.ChildNodes() {
+			size += textSize(c)
+		}
+	}
+	return size
+}
+
+// runes counts the characters of s that are neither space nor a dash.
+func runes(s string) int {
+	n := 0
+	for _, r := range s {
+		if r != '-' && !unicode.IsSpace(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// readable is the text of a text part's content, "" when it is blank.
 func readable(content string, isHTML bool) string {
 	if isHTML {
 		content = HTMLToText(content)

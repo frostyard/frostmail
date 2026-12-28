@@ -67,6 +67,27 @@ func TestRenderPartsHaveNoStyleSheets(t *testing.T) {
 	}
 }
 
+// A later HTML part whose text would vanish, from the text or from the page,
+// leaves the first part as it is alone, also when another part has text.
+func TestRenderNoPartVanishes(t *testing.T) {
+	first := htmlPart(`<style>p{color:red}</style><p>Before</p>`)
+	alone := renderMixed(t, first)
+	if alone.HTML != "<style>p{color:red}</style><p>Before</p>" || alone.Text != "Before" {
+		t.Fatalf("alone: %q, %q", alone.HTML, alone.Text)
+	}
+	for _, later := range []string{"<html><head><title>T</title><body><p>After</p></body></html>", "<form>After</form>"} {
+		for _, parts := range [][]string{
+			{first, photoPart, htmlPart(later)},
+			{first, photoPart, htmlPart(later), photoPart, htmlPart("<p>Last</p>")},
+			{first, photoPart, htmlPart("<p>Last</p>"), photoPart, htmlPart(later)},
+		} {
+			if got := renderMixed(t, parts...); got.HTML != alone.HTML || got.Text != alone.Text {
+				t.Errorf("%d parts with %q: %q, %q; want %q, %q", len(parts), later, got.HTML, got.Text, alone.HTML, alone.Text)
+			}
+		}
+	}
+}
+
 // A first part the sanitizer leaves nothing of is shown as text, as it is
 // alone, and so is the text after the file.
 func TestRenderFirstPartSanitizedAway(t *testing.T) {
@@ -112,7 +133,7 @@ func TestRenderPartsFitAReply(t *testing.T) {
 }
 
 // An empty first HTML part shows nothing, as it does alone: the part after a
-// file does not take its place, without the limits of a later part.
+// file does not take its place.
 func TestRenderEmptyFirstPart(t *testing.T) {
 	photo := base64.StdEncoding.EncodeToString(make([]byte, 28<<20/10))
 	parts := []string{htmlPart("\r\n")}

@@ -29,28 +29,34 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
 
 ## Design
 
-- **Choosing the body.** The HTML part `mimex.BodyText` would derive text
-  from is rendered. A message
+- **Choosing the body.** The HTML part `mimex.Body` returns is rendered. A message
   without one returns `html: ""` and the app shows `text` itself.
 - **Text after an inline file** (`mimex.JoinedBody`), such as a PDF or a
-  photo in the middle of a letter, is shown and quoted too. This holds for a
-  `multipart/mixed` message with no other multipart in it, whose body text is
-  all plain or all HTML and at most 1 MiB. An inline file is a part marked
-  `inline` that has a file name, or is neither text nor a message. The text
-  parts are then shown in order. A plain-text or HTML file marked `inline`
-  that comes after some text is not body text here: it is only in the file
-  list. One before all text is body text, so an HTML file followed by plain
-  text is 2 kinds. Any other message, such as one whose first HTML part is
-  empty, shows what it shows without this rule.
-  - Each HTML part is sanitized on its own and put in a `<div>` that keeps
-    its floats and margins inside and paints nothing above its top. `<style>`
-    elements are left out of all of them, the first too, because their rules
-    would apply to every part.
+  photo in the middle of a letter, is shown and quoted too in some messages:
+  a `multipart/mixed` with no other multipart in it, whose text parts are all
+  plain or all HTML, blank ones too, and have at most 1 MiB. An inline file is
+  a part marked `inline` that has a file name, or is neither text nor a
+  message. The text parts that have text are then shown in the order of the
+  message. A later part without text, such as one with only an image, is left
+  out.
+  - A plain-text or HTML file marked `inline` counts as a text part when it is
+    the first part of its kind, and the first part of the other kind, if one
+    comes before it, has no text. Otherwise it is only in the file list.
+  - The message shows what it shows without this rule when its first HTML part
+    is empty, or when text would be missing from the joined
+    text: a text part cannot be read to its end or was left out of the
+    display copy, `mimex.HTMLToText` finds less text in an HTML part than its
+    parsed document has (a `<head>` without its end tag), or a part is of
+    another text type, is not a file and is not an invitation.
+  - Each HTML part is sanitized on its own and put in a `<div>` that contains
+    its floats and paints nothing above its top. `<style>` elements are left
+    out of all of them, the first too, because their rules would apply to
+    every part.
   - The later parts have a smaller budget for embedded images
     (`maxLaterImages` in `internal/render/joined.go`).
   - When the sanitizer leaves nothing of the first part, the reader shows the
-    text of all the parts. Otherwise, when no later part has text left after
-    the sanitizer, or the page and its text are over 14 MiB as JSON, the first
+    joined text. Otherwise, when a later part has no text left after the
+    sanitizer, or the page and its text are over 14 MiB as JSON, the first
     part is shown alone, with its `<style>` elements. Both tries together ask
     for each remote image at most once, and for at most 32 images.
 - **Attachments** (`mimex.IsAttachment`, and the same rule in the reader's
