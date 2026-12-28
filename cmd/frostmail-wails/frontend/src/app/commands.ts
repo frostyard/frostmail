@@ -121,21 +121,30 @@ export function junkOf(accountId: number, mailboxes: Mailbox[]): Mailbox | undef
   return mailboxes.find((mb) => mb.accountId === accountId && mb.role === "junk");
 }
 
-/** SpamTarget describes whether the selection leaves junk and its destination. */
+/** SpamTarget describes the menu action and its first available destination. */
 export interface SpamTarget {
   notSpam: boolean;
   to: Mailbox | undefined;
 }
 
-/** spamTarget chooses junk, or the inbox when every loaded row is in junk. */
+function spamPlan(model: ViewModel | null, ids: number[], mailboxes: Mailbox[]) {
+  const rows = selectedSummaries(model, ids).map((row) => ({ row, junk: junkOf(row.accountId, mailboxes) }));
+  const notSpam = rows.length > 0 && rows.every(({ row, junk }) => junk && row.mailboxIds.includes(junk.id));
+  const groups = new Map<Mailbox, number[]>();
+  for (const { row, junk } of rows) {
+    const to = notSpam ? mailboxes.find((mb) => mb.accountId === row.accountId && mb.role === "inbox") : junk;
+    if (!to) continue;
+    const group = groups.get(to);
+    if (group) group.push(row.id);
+    else groups.set(to, [row.id]);
+  }
+  return { notSpam, groups };
+}
+
+/** spamTarget describes the action offered for the selection. */
 export function spamTarget(model: ViewModel | null, ids: number[], mailboxes: Mailbox[]): SpamTarget {
-  const rows = selectedSummaries(model, ids);
-  const first = rows[0];
-  if (!first) return { notSpam: false, to: undefined };
-  const junk = junkOf(first.accountId, mailboxes);
-  const notSpam = junk !== undefined && rows.every((row) => row.mailboxIds.includes(junk.id));
-  const to = notSpam ? mailboxes.find((mb) => mb.accountId === first.accountId && mb.role === "inbox") : junk;
-  return { notSpam, to };
+  const { notSpam, groups } = spamPlan(model, ids, mailboxes);
+  return { notSpam, to: groups.keys().next().value };
 }
 
 /** toggleSpam moves the selection into junk or back into the inbox. */
@@ -146,7 +155,24 @@ export async function toggleSpam(
   source: Source,
   mailboxes: Mailbox[],
 ): Promise<void> {
-  await moveMessages(client, ids, spamTarget(model, ids, mailboxes).to, source, mailboxes);
+  const { groups } = spamPlan(model, ids, mailboxes);
+  const failures: unknown[] = [];
+  // One Undo covers the selection, including successful moves if another account refuses.
+  await undoableMove(
+    client,
+    [...groups.values()].flat(),
+    async () => {
+      for (const [to, group] of groups) {
+        try {
+          await client.message.move(moveParams(group, to, source, mailboxes));
+        } catch (error) {
+          failures.push(error);
+        }
+      }
+    },
+    mailboxes,
+  );
+  if (failures.length > 0) throw new AggregateError(failures, "Some spam moves failed");
 }
 
 /** moveTargets lists the message's account's mailboxes that do not hold it. */
@@ -181,18 +207,6 @@ export function moveParams(ids: number[], to: Mailbox, source: Source, mailboxes
         ? mailboxes.find((mb) => mb.role === source.role && mb.accountId === to.accountId)
         : undefined;
   return from ? { ids, mailboxId: to.id, fromMailboxId: from.id } : { ids, mailboxId: to.id };
-}
-
-/** moveMessages moves messages to a mailbox (see moveParams). */
-export async function moveMessages(
-  client: Client,
-  ids: number[],
-  to: Mailbox | undefined,
-  source: Source,
-  mailboxes: Mailbox[],
-): Promise<void> {
-  if (!to || ids.length === 0) return;
-  await undoableMove(client, ids, () => client.message.move(moveParams(ids, to, source, mailboxes)), mailboxes);
 }
 
 /** getMail asks maild to sync every account now. */

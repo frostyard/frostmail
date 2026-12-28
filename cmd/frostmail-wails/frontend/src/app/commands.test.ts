@@ -1,7 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { useUI } from "../data/stores";
-import type { Mailbox, MailboxRole, MessageSummary } from "../rpc/gen/api";
-import { archiveOf, moveParams, selectedSummaries, sourceHolds } from "./commands";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type Source, useUI } from "../data/stores";
+import type { ViewModel } from "../data/view";
+import type { Client, Mailbox, MailboxRole, MessageMoveParams, MessageSummary } from "../rpc/gen/api";
+import { archiveOf, moveParams, selectedSummaries, sourceHolds, spamTarget, toggleSpam } from "./commands";
+import { undo, useUndo } from "./undo";
 
 function mb(id: number, accountId: number, path: string, role: MailboxRole, label = false): Mailbox {
   return { id, accountId, path, name: path, delimiter: "/", role, total: 0, unread: 0, label };
@@ -76,6 +78,41 @@ function summary(id: number, over: Partial<MessageSummary> = {}): MessageSummary
 
 afterEach(() => {
   useUI.setState({ revealing: null });
+  useUndo.setState({ entries: [] });
+});
+
+describe("spam commands across accounts", () => {
+  const boxes = [...mailboxes, mb(5, 1, "Junk", "junk"), mb(13, 2, "[Gmail]/Spam", "junk")];
+
+  it.each<{ notSpam: boolean; source: Source; from: [number, number]; to: [number, number] }>([
+    { notSpam: false, source: { kind: "allInboxes" }, from: [1, 10], to: [5, 13] },
+    { notSpam: true, source: { kind: "role", role: "junk" }, from: [5, 13], to: [1, 10] },
+  ])("moves to each account's folder with Not Spam = $notSpam", async ({ notSpam, source, from, to }) => {
+    const rows = [summary(101, { mailboxIds: [from[0]] }), summary(201, { accountId: 2, mailboxIds: [from[1]] })];
+    const ids = rows.map(({ id }) => id);
+    const model = { indexOf: (id: number) => ids.indexOf(id), row: (i: number) => rows[i] } as ViewModel;
+    const placements = new Map(rows.map((row) => [row.id, row]));
+    const move = vi.fn(async ({ ids, mailboxId }: MessageMoveParams) => {
+      for (const id of ids) {
+        const row = placements.get(id);
+        if (row) placements.set(id, { ...row, mailboxIds: [mailboxId] });
+      }
+    });
+    const summaries: Client["message"]["summaries"] = async ({ ids }) => ids.flatMap((id) => placements.get(id) ?? []);
+    const client = { message: { move, summaries } } as unknown as Client;
+
+    await toggleSpam(client, model, ids, source, boxes);
+    const forwards = ids.map((id, i) => ({
+      ids: [id],
+      mailboxId: to[i],
+      ...(notSpam && { fromMailboxId: from[i] }),
+    }));
+    expect(move.mock.calls).toEqual(forwards.map((params) => [params]));
+    expect(spamTarget(model, ids, boxes).notSpam).toBe(notSpam);
+    expect(await undo(client)).toBe(true);
+    expect([...placements.values()]).toEqual(rows);
+    expect(await undo(client)).toBe(false);
+  });
 });
 
 describe("sourceHolds", () => {
