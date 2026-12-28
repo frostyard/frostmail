@@ -29,11 +29,11 @@ func (e *noKeyringError) Error() string {
 func KeyringAdvice(err error) string {
 	switch {
 	case errors.Is(err, ErrNoKeyring):
-		advice := "No desktop keyring is available. First, make sure your keyring is running and set up. If you just started it, restart Frostmail."
+		advice := "No desktop keyring is available. First, make sure your keyring is running and set up."
 		if e, ok := errors.AsType[*noKeyringError](err); ok && e.hint != "" {
 			advice += " Alternatively, " + strings.TrimSuffix(e.hint, ".") + "."
 		}
-		return advice
+		return advice + " Then log out of your desktop session and log back in."
 	case errors.Is(err, ErrDismissed):
 		return "The desktop keyring prompt was dismissed. Unlock or set up your keyring."
 	case errors.Is(err, ErrUnavailable):

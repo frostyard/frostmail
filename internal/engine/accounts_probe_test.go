@@ -30,13 +30,16 @@ func TestAccountCreateFailsWhenTheSecretStoreCannotKeepASecret(t *testing.T) {
 	if !errors.As(err, &rpcErr) || rpcErr.Code != api.CodeUnavailable {
 		t.Fatalf("create = %v, want unavailable", err)
 	}
-	for _, want := range []string{"no account was added", "No desktop keyring is available", "make sure your keyring is running and set up", "flatpak override --user --env=FROSTMAIL_SECRETS=file org.frostyard.Frostmail"} {
+	for _, want := range []string{"no account was added", "No desktop keyring is available", "make sure your keyring is running and set up", "Then log out of your desktop session and log back in.", "flatpak override --user --env=FROSTMAIL_SECRETS=file org.frostyard.Frostmail"} {
 		if !strings.Contains(rpcErr.Message, want) {
 			t.Errorf("the error lacks %q: %v", want, err)
 		}
 	}
 	if strings.Contains(rpcErr.Message, "probe/") || strings.Contains(rpcErr.Message, "no-bus") {
 		t.Errorf("the error includes internal details: %v", err)
+	}
+	if strings.Contains(rpcErr.Message, "restart Frostmail") {
+		t.Errorf("reopening the app does not restart Flatpak maild: %v", err)
 	}
 	list, err := c.Account().List(ctx, nil)
 	if err != nil || len(list) != 0 {
