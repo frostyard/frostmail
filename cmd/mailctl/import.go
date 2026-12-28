@@ -16,7 +16,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -36,12 +35,9 @@ const (
 	// aside: UTC, so that the names sort, and one import's files never
 	// hide another's.
 	importStampFormat = "20060102T150405Z"
-	// importStartWait is how long the Flatpak's launcher gets to start maild
-	// again after the import: its own start waits about 10 s for maild.
-	importStartWait = 60 * time.Second
-	// flatpakLauncher is the Flatpak's launcher, whose --start-maild starts
-	// the local daemon without opening a window.
-	flatpakLauncher = "/app/bin/frostmail"
+	// flatpakStartAfterImport is run from the host, outside the import's
+	// sandbox, so the Flatpak portal cannot pass on its filesystem grant.
+	flatpakStartAfterImport = "flatpak run " + config.AppID + " --start-maild"
 )
 
 // newImportCmd builds import: place an export in this build's empty store.
@@ -63,10 +59,12 @@ changes DIR. Apart from stopping maild, it works on files and needs no
 running maild.
 
 DIR holds the secrets in plain text (secrets.json): remove it once the
-accounts sync. In the Flatpak, import starts maild again with the imported
-accounts, through the launcher (/app/bin/frostmail --start-maild), so open
-windows reconnect; elsewhere, open Frostmail to start maild. An import that
-fails after it stopped maild starts it again too.`,
+accounts sync. Import does not start maild. To import a host directory
+into the Flatpak, grant read-only access to its absolute path, then start
+maild with a separate command from the host terminal, without the grant.
+Open Frostmail if it is not already open; existing windows can reconnect.`,
+		Example: `  flatpak run --filesystem="$HOME/frostmail-export:ro" --command=mailctl org.frostyard.Frostmail import "$HOME/frostmail-export"
+  ` + flatpakStartAfterImport,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if clix.DryRun {
@@ -75,81 +73,20 @@ fails after it stopped maild starts it again too.`,
 			if err := config.CheckLocalDesktop(os.Getenv); err != nil {
 				return err
 			}
-			return runImport(cmd.Context(), cmd.OutOrStdout(), opts, args[0], importLockWait, maildStartFor(os.Getenv))
+			return runImport(cmd.Context(), cmd.OutOrStdout(), opts, args[0], importLockWait)
 		},
 	}
 }
 
 // runImport places the export in dir into this store, waiting up to wait for
-// maild to stop and for its data lock. start is how this machine starts maild
-// again after the import, and after a fault that stopped it.
-func runImport(ctx context.Context, w io.Writer, opts *rootOptions, dir string, wait time.Duration, start maildStart) error {
-	return importInto(ctx, w, opts, dir, wait, time.Now(), start)
-}
-
-// startMaildFunc starts maild again after an import stopped it, so that a
-// window that was open reconnects. It is nil where nothing starts maild.
-type startMaildFunc func(ctx context.Context) error
-
-// maildStart says how an import starts the local daemon again.
-type maildStart struct{ start startMaildFunc }
-
-func maildStartFor(getenv func(string) string) maildStart {
-	if !config.InFlatpak(getenv) {
-		return maildStart{}
-	}
-	return maildStart{start: startFlatpakMaild}
-}
-
-// restartMaild starts maild again after an import stopped it, and says on w
-// what happened, so that a window that was open reconnects. It starts
-// nothing where this machine starts no maild.
-func restartMaild(ctx context.Context, w io.Writer, start maildStart) {
-	if start.start == nil {
-		return
-	}
-	// The import's own context may be done: the start has its own timeout.
-	if err := start.start(context.WithoutCancel(ctx)); err != nil {
-		fmt.Fprintln(w, err)
-		fmt.Fprintln(w, "Open Frostmail to start maild again.")
-		return
-	}
-	fmt.Fprintln(w, "maild started again; open windows reconnect.")
-}
-
-// startFlatpakMaild runs the launcher's --start-maild, which starts maild in
-// a new sandbox and waits for it: exit 0 means maild answers. Its last line
-// of output says why when it fails.
-func startFlatpakMaild(parent context.Context) error {
-	ctx, cancel := context.WithTimeout(parent, importStartWait)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, flatpakLauncher, "--start-maild").CombinedOutput()
-	if err == nil {
-		return nil
-	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
-		return fmt.Errorf("%s --start-maild did not finish within %s: %w", flatpakLauncher, importStartWait, err)
-	}
-	if last := lastLine(string(out)); last != "" {
-		return fmt.Errorf("%s --start-maild: %s: %w", flatpakLauncher, last, err)
-	}
-	return fmt.Errorf("%s --start-maild: %w", flatpakLauncher, err)
-}
-
-// lastLine is the last non-empty line of s, or "".
-func lastLine(s string) string {
-	var last string
-	for _, line := range strings.Split(s, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			last = line
-		}
-	}
-	return last
+// maild to stop and for its data lock.
+func runImport(ctx context.Context, w io.Writer, opts *rootOptions, dir string, wait time.Duration) error {
+	return importInto(ctx, w, opts, dir, wait, time.Now())
 }
 
 // importInto is runImport with the clock of the import's stamp, so that a
 // test can name the files an import leaves.
-func importInto(ctx context.Context, w io.Writer, opts *rootOptions, dir string, wait time.Duration, now time.Time, start maildStart) (err error) {
+func importInto(ctx context.Context, w io.Writer, opts *rootOptions, dir string, wait time.Duration, now time.Time) (err error) {
 	paths, err := config.Resolve(os.Getenv)
 	if err != nil {
 		return err
@@ -181,12 +118,18 @@ func importInto(ctx context.Context, w io.Writer, opts *rootOptions, dir string,
 	// 2. No maild runs from here on: it is stopped, and the lock stays held
 	// until the import ends.
 	release, stopped, err := lockStore(ctx, socket, paths.DataDir, wait)
+	inFlatpak := config.InFlatpak(os.Getenv)
+	// Even on failure, never restart maild from the import sandbox: the
+	// portal would pass the export grant on to the new daemon.
+	if inFlatpak && stopped {
+		defer func() {
+			if err != nil {
+				fmt.Fprintln(w, "If maild stopped, start it from the host terminal without the export grant:")
+				fmt.Fprintln(w, "  "+flatpakStartAfterImport)
+			}
+		}()
+	}
 	if err != nil {
-		// The maild that the failed lock stopped runs again here: the fault
-		// path below covers only the errors that come after it.
-		if stopped {
-			restartMaild(ctx, w, start)
-		}
 		return err
 	}
 	released := false
@@ -196,16 +139,7 @@ func importInto(ctx context.Context, w io.Writer, opts *rootOptions, dir string,
 			release()
 		}
 	}
-	// A fault leaves the store as it was. The maild that this import stopped
-	// starts again once the lock is free, so that a window that was open
-	// reconnects: a maild that did not run before stays stopped, and the
-	// start's own fault changes neither the store nor this error.
-	defer func() {
-		unlock()
-		if err != nil && stopped {
-			restartMaild(ctx, w, start)
-		}
-	}()
+	defer unlock()
 
 	// 3. An empty store takes the import: the two must not mix.
 	switch ok, reason, err := store.Pristine(ctx, paths.DB); {
@@ -272,18 +206,11 @@ func importInto(ctx context.Context, w io.Writer, opts *rootOptions, dir string,
 		fmt.Fprintf(w, "  the store's earlier database is now %s\n", asideDB)
 	}
 	fmt.Fprintf(w, "%s holds the secrets in plain text (secrets.json): remove it once the accounts sync.\n", dir)
-	// maild starts on the imported accounts now, where this machine has a
-	// launcher to start it with: an open window reconnects by itself.
-	switch start.start {
-	case nil:
+	if inFlatpak {
+		fmt.Fprintln(w, "Start maild from the host terminal without the export grant; open windows can reconnect:")
+		fmt.Fprintln(w, "  "+flatpakStartAfterImport)
+	} else {
 		fmt.Fprintln(w, "Open Frostmail to start maild with the imported accounts.")
-	default:
-		if err := start.start(ctx); err != nil {
-			fmt.Fprintln(w, err)
-			fmt.Fprintln(w, "Open Frostmail to start maild with the imported accounts.")
-		} else {
-			fmt.Fprintln(w, "maild started with the imported accounts; open windows reconnect.")
-		}
 	}
 	return nil
 }
@@ -293,9 +220,9 @@ func importInto(ctx context.Context, w io.Writer, opts *rootOptions, dir string,
 // stop, and waited for; a lock that another process holds is tried again,
 // with each such maild asked to stop again, until wait has passed in all.
 // stopped says that a maild answered and was asked to stop, so that the
-// caller can start it again: it is set before the ask, because a maild that
-// takes the ask stops even when this wait gives up first. Starting a maild
-// that still runs is harmless: the launcher keeps a maild that answers.
+// caller can tell the user it may need starting again: it is set before the
+// ask, because a maild that takes the ask stops even when this wait gives up
+// first.
 func lockStore(parent context.Context, socket, dataDir string, wait time.Duration) (release func(), stopped bool, err error) {
 	ctx, cancel := context.WithTimeout(parent, wait)
 	defer cancel()

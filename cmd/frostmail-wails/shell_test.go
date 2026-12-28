@@ -72,6 +72,26 @@ func TestShellMethods(t *testing.T) {
 	}
 }
 
+func TestHostImportAvailable(t *testing.T) {
+	for _, tc := range []struct {
+		name, appID, socket string
+		want                bool
+	}{
+		{name: "release with no host files to probe", appID: config.AppID, want: true},
+		{name: "development bundle", appID: config.AppID, socket: "/host/maild.sock"},
+		{name: "host install"},
+		{name: "different Flatpak", appID: "org.other.App"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := map[string]string{"FLATPAK_ID": tc.appID, "FROSTMAIL_SOCKET": tc.socket, "HOME": t.TempDir()}
+			s := Shell{h: &host{getenv: func(name string) string { return env[name] }}}
+			if got := s.HostImportAvailable(); got != tc.want {
+				t.Errorf("HostImportAvailable() = %t, want %t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRoleURL(t *testing.T) {
 	if got, err := (role{}).url(); err != nil || got != "/" {
 		t.Errorf("no role: %q, %v", got, err)

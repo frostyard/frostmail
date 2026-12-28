@@ -344,6 +344,7 @@ methods and an event of their own, local to this machine.
 - `mailctl send` builds and sends a draft from flags and stdin, for tests and
   scripts. If `--wait` times out, delivery is not confirmed; the daemon may
   still be sending. `mailctl outbox dismiss` clears an unconfirmed warning
-  without sending or claiming delivery.
+  without sending or claiming delivery. `--attach` names a path that
+  maild must be able to read; see [Flatpak command line](desktop.md#flatpak-command-line).
 - The test server's Postfix allows 50 MB messages (`message_size_limit`),
   so 25 MB attachments fit after base64.

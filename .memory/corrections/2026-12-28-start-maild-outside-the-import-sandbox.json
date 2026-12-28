@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail Flatpak imports",
+  "correction": "Do not spawn maild from a Flatpak import sandbox. Start it in a separate host invocation without the export directory grant.",
+  "evidence": "The staged Flatpak showed the portal passing the read-only export grant to maild after both successful and refused imports. The import tests now require a separate host start, and the staged check tests the actual daemon sandbox for the source secrets file.",
+  "promoted_to": "docs/adr/0083-drop-the-flatpaks-home-permission.md"
+}

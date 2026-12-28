@@ -93,7 +93,14 @@ func TestExportInTheFlatpakReadsTheUnmovedSecretsFile(t *testing.T) {
 	t.Setenv("FLATPAK_ID", "org.frostyard.Frostmail")
 	t.Setenv("FROSTMAIL_SECRETS", "")
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "no-bus"))
-	out, err := runMailctl(t, "export", f.dir)
+	// The Flatpak rejects temporary storage as an export destination. Use
+	// the worktree rather than t.TempDir, which commonly uses /tmp.
+	parent, err := os.MkdirTemp(".", ".flatpak-export-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(parent) })
+	out, err := runMailctl(t, "export", filepath.Join(parent, "export"))
 	if err != nil {
 		t.Fatalf("export = %v\n%s", err, out)
 	}

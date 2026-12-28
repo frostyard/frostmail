@@ -13,7 +13,11 @@ import (
 const closeToTrayFile = "close-to-tray"
 
 func closeToTrayOn(configFile string) bool {
-	return configFile != "" && fileExists(filepath.Join(filepath.Dir(configFile), closeToTrayFile))
+	if configFile == "" {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(filepath.Dir(configFile), closeToTrayFile))
+	return err == nil
 }
 
 // TrayPreference reports the persisted close-to-tray choice on this desktop.
