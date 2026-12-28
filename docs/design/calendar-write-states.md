@@ -1,9 +1,9 @@
 # Design: write states for contacts, events and tasks
 
 Status: being built, in the order of the [pull requests](#pull-requests)
-below. Of these, only PR 3 (an editor's stale save is refused) is described
-here as the app is now. The rest is the approved target; what the
-app does until then is in [pim.md](pim.md#editing). Rationale:
+below. The parts that are built are called out below. The rest is the
+approved target; what the app does until then is in [pim.md](pim.md#editing).
+Rationale:
 [ADR-0030](../adr/0030-edit-contacts-and-events-as-patches.md) (patches and
 refusals), [ADR-0032](../adr/0032-undo-restores-what-a-change-replaced.md)
 (undo), [ADR-0078](../adr/0078-follow-the-organizers-changes-to-a-meeting.md)
@@ -207,7 +207,7 @@ evidence.
 | PR | Turns on | Still held back | Test |
 | --- | --- | --- | --- |
 | 1 Old invitations | section 8 | Outlook | a removed copy; an Undo-raised copy |
-| 2 Answer kept | 2xx and failed-read rules, for one-request rows | photo, occurrence, answer and move rows: as today until 8, 9 | 403 after a create: one contact; held rows unchanged |
+| 2 Answer kept | Photo-free Outlook contact creates only | All other write rows | 403 after a create: one contact; held rows unchanged |
 | 3 Editor's values | stale save refused | check when sending | same field changed elsewhere |
 | 4 Notice, no buttons | late, failed changes | wake-ups send nothing | maild: deadline to notice, no account event |
 | 5 Server's copy | section 5's one function | rows already queued | edit during a listing; old cursor |
@@ -215,6 +215,15 @@ evidence.
 | 7 Tasks (planned) | sections 1 to 5, 7 | contacts, events | lost create; subtask added during a 401 |
 | 8 Contacts (planned) | the same | events | old row, newer server field; photo gets a 503 |
 | 9 Events (planned) | all, with moves | nothing | A→B→A→C; old move without its create; new or unplaceable exception |
+
+**Answer kept, in part:** For an Outlook contact created without a photo,
+maild commits the successful POST's status, ID, Location and ETag to the
+existing row before reading the contact back. Replay does not send a POST
+again once its answer is kept. A 404 uses the existing safety-copy path.
+If the answer names no usable ID, maild keeps the local copy and does not
+match it by likeness. An absent response is not a kept answer. A 202 uses
+the existing create and read-back handling. The remaining write rows are
+left for later.
 
 ## Operational notes
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail Outlook contact creates",
+  "correction": "A missing contact on read-back after a confirmed create uses the usual removal and safety-copy path, even if an earlier read failed differently.",
+  "evidence": "Review found a contact deleted in Outlook stayed here indefinitely. TestOutlookCreateDeletedElsewhere deletes the server contact before the first read or after a 403 or 500 and checks local removal, one safety copy and one POST.",
+  "promoted_to": "internal/pimsync/contact_answer_test.go"
+}

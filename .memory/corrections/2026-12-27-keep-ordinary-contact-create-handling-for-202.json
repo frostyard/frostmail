@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail Outlook contact create responses",
+  "correction": "Until Outlook contact 202 semantics are known, use the existing create and read-back path rather than rejecting a readable created contact or keeping 202 as a confirmed answer.",
+  "evidence": "Review gave a 202 with the created contact and saw five POSTs instead of one. TestOutlookCreate202UsesOrdinaryReadBack checks that the returned ID links on one POST without recording a confirmed answer.",
+  "promoted_to": "internal/pimsync/contact_answer_test.go"
+}

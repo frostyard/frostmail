@@ -23,6 +23,7 @@ type PIMOp struct {
 	Attempts     int
 	NextTryAt    time.Time
 	LastError    string
+	Answer       string // nonempty after a create was accepted, pending read-back
 }
 
 // QueuePIMOp queues a change, due at op.NextTryAt or now when that is
@@ -50,7 +51,7 @@ func (t *Tx) QueuePIMOp(ctx context.Context, op PIMOp) (int64, error) {
 // first.
 func (d *DB) DuePIMOps(ctx context.Context, accountID int64, now time.Time) ([]PIMOp, error) {
 	rows, err := d.db.QueryContext(ctx, `SELECT id, account_id, collection_id, object_id, kind, href, if_match,
-		payload_json, state, attempts, next_try_at, last_error
+		payload_json, state, attempts, next_try_at, last_error, answer_json
 		FROM pim_ops WHERE account_id = ? AND state = 'queued' AND next_try_at <= ? ORDER BY id`,
 		accountID, FormatTime(now))
 	if err != nil {
@@ -65,7 +66,7 @@ func (d *DB) DuePIMOps(ctx context.Context, accountID int64, now time.Time) ([]P
 			next string
 		)
 		if err := rows.Scan(&op.ID, &op.AccountID, &op.CollectionID, &obj, &op.Kind, &op.Href, &op.IfMatch,
-			&op.Payload, &op.State, &op.Attempts, &next, &op.LastError); err != nil {
+			&op.Payload, &op.State, &op.Attempts, &next, &op.LastError, &op.Answer); err != nil {
 			return nil, fmt.Errorf("due pim ops: %w", err)
 		}
 		if obj.Valid {
@@ -85,6 +86,33 @@ func (t *Tx) DonePIMOp(ctx context.Context, id int64) error {
 		return fmt.Errorf("done pim op: %w", err)
 	}
 	return nil
+}
+
+// SavePIMOpAnswer records a create's response before reading it back.
+// Match the original href too: SQLite can reuse the ID of a discarded row.
+func (t *Tx) SavePIMOpAnswer(ctx context.Context, op PIMOp, answer string) (bool, error) {
+	res, err := t.ExecContext(ctx, `UPDATE pim_ops SET answer_json = ? WHERE id = ? AND href = ?`, answer, op.ID, op.Href)
+	if err != nil {
+		return false, fmt.Errorf("save pim op answer: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n != 0, err
+}
+
+// ClearPIMOpAnswer is for a row rebased to carry only an edit made
+// after the create went out.
+func (t *Tx) ClearPIMOpAnswer(ctx context.Context, id int64) error {
+	_, err := t.ExecContext(ctx, `UPDATE pim_ops SET answer_json = '' WHERE id = ?`, id)
+	return err
+}
+
+// HasAcceptedCreateID reports whether a create with a known server ID
+// is still awaiting its read-back. It is not a local-only object to drop.
+func (t *Tx) HasAcceptedCreateID(ctx context.Context, objectID int64) (bool, error) {
+	var has bool
+	err := t.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pim_ops WHERE object_id = ?
+		AND json_extract(NULLIF(answer_json, ''), '$.id') <> '')`, objectID).Scan(&has)
+	return has, err
 }
 
 // RetryPIMOp counts a failed attempt and waits until next; with next zero

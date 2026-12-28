@@ -145,18 +145,22 @@ func (d *DB) ObjectRemotes(ctx context.Context, collectionID int64) (map[string]
 
 // PendingHrefs returns a set of hrefs with queued or running local operations.
 func (d *DB) PendingHrefs(ctx context.Context, collectionID int64) (map[string]bool, error) {
-	rows, err := d.db.QueryContext(ctx, "SELECT href FROM pim_ops WHERE collection_id = ? AND state IN ('queued', 'running')", collectionID)
+	rows, err := d.db.QueryContext(ctx, `SELECT href, COALESCE(json_extract(NULLIF(answer_json, ''), '$.id'), '')
+		FROM pim_ops WHERE collection_id = ? AND state IN ('queued', 'running')`, collectionID)
 	if err != nil {
 		return nil, fmt.Errorf("pending hrefs: %w", err)
 	}
 	defer rows.Close()
 	out := map[string]bool{}
 	for rows.Next() {
-		var href string
-		if err := rows.Scan(&href); err != nil {
+		var href, acceptedID string
+		if err := rows.Scan(&href, &acceptedID); err != nil {
 			return nil, fmt.Errorf("pending hrefs: %w", err)
 		}
 		out[href] = true
+		if acceptedID != "" {
+			out[acceptedID] = true
+		}
 	}
 	return out, rows.Err()
 }

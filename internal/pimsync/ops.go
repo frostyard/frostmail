@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/davx"
+	"github.com/frostyard/frostmail/internal/graph"
 	"github.com/frostyard/frostmail/internal/providers"
 	"github.com/frostyard/frostmail/internal/store"
 )
@@ -132,7 +134,28 @@ func (p *pass) put(ctx context.Context, c objectServer, kind davx.Kind, col stor
 	if err != nil {
 		return result{}, err
 	}
-	w, err := c.Put(ctx, op.Href, obj.Raw, kind, op.IfMatch)
+	var w davx.Written
+	var handled bool
+	if g, ok := c.(graphObjects); ok && g.contacts() && op.IfMatch == "" {
+		if op.Answer != "" {
+			return result{}, g.resumeContactCreate(ctx, obj)
+		}
+		if next, projectErr := graph.ProjectContact(obj.Raw); projectErr == nil && len(next.Photo) == 0 {
+			handled = true
+			a, postErr := g.c.CreateContactAnswer(ctx, col.Href, next.Fields)
+			switch {
+			case postErr != nil:
+				err = davError(postErr)
+			case a.Status == http.StatusAccepted:
+				w.Href = a.ID // the ordinary put/read-back path
+			default:
+				return result{}, g.keepContactAnswer(ctx, obj, a)
+			}
+		}
+	}
+	if !handled {
+		w, err = c.Put(ctx, op.Href, obj.Raw, kind, op.IfMatch)
+	}
 	if err != nil && col.Kind == api.CollectionKindCalendar && refusal(err) {
 		p.refusal(col.Kind, err)
 		return p.refusedPut(ctx, c, op, err), nil

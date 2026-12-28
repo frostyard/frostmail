@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-27",
+  "scope": "Frostmail Outlook contact listing and deletion",
+  "correction": "A pending accepted ID must not appear as a second contact in a listing or prevent the user from dropping the local copy. After a local drop, the listing must see Outlook's copy again.",
+  "evidence": "Review found Replay-only tests missed both duplicate local objects from the listing and a new delete conflict. TestOutlookCreateKeepsAnswer and TestOutlookCreateCanBeDroppedWhileReadFails exercise whole passes while the item read fails.",
+  "promoted_to": "internal/pimsync/contact_answer_test.go"
+}

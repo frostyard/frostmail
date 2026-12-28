@@ -331,13 +331,15 @@ func repeats(list []string) string {
 type queueRow struct {
 	kind, href, ifMatch, state, next, lastError string
 	attempts                                    int
+	answer, answerID                            string
 }
 
 func (b *bench) rows() []queueRow {
 	b.t.Helper()
 	var out []queueRow
 	err := b.db.Tx(b.t.Context(), func(tx *store.Tx) error {
-		rows, err := tx.QueryContext(b.t.Context(), `SELECT kind, href, if_match, state, next_try_at, last_error, attempts
+		rows, err := tx.QueryContext(b.t.Context(), `SELECT kind, href, if_match, state, next_try_at, last_error, attempts,
+				answer_json, COALESCE(json_extract(NULLIF(answer_json, ''), '$.id'), '')
 			FROM pim_ops ORDER BY id`)
 		if err != nil {
 			return err
@@ -345,7 +347,7 @@ func (b *bench) rows() []queueRow {
 		defer rows.Close()
 		for rows.Next() {
 			var r queueRow
-			if err := rows.Scan(&r.kind, &r.href, &r.ifMatch, &r.state, &r.next, &r.lastError, &r.attempts); err != nil {
+			if err := rows.Scan(&r.kind, &r.href, &r.ifMatch, &r.state, &r.next, &r.lastError, &r.attempts, &r.answer, &r.answerID); err != nil {
 				return err
 			}
 			out = append(out, r)
@@ -385,6 +387,14 @@ func (b *bench) queue() string {
 	var out []string
 	for _, r := range b.rows() {
 		s := r.kind + " " + r.state
+		if r.answer != "" {
+			u := "awaiting read"
+			if r.answerID == "" {
+				u = "not linked"
+			}
+			out = append(out, r.kind+" accepted, "+u)
+			continue
+		}
 		if r.attempts > 0 {
 			s += " after " + strconv.Itoa(r.attempts)
 		}
@@ -811,7 +821,9 @@ func graphWrite(event, contact string, queue func(*bench)) func(*testing.T) *ben
 			case what == "gone" && event != "":
 				e.srv.DeleteEvent("cal-1", "AAMk-single")
 			case what == "gone":
-				e.srv.DeleteContact("contacts", "AAMk-contact")
+				for _, id := range graphContacts(t, e.srv.URL) {
+					e.srv.DeleteContact("contacts", id)
+				}
 			case event != "":
 				old := map[string]string{"other": "Office", "same": "Review"}[what]
 				e.srv.PutEvent("cal-1", strings.ReplaceAll(event, old, "Theirs"))
