@@ -440,9 +440,9 @@ interface AccountFormProps {
 - When `error` is set, a `p` with `role="alert"` (`mt-4 text-[12px]
   leading-4 text-flag-1`) shows it.
 - While `account.create` is pending, a status above the buttons says to
-  respond if the desktop asks to create or unlock a keyring, and where
-  to check if no prompt is visible. The status neither claims a prompt
-  opened nor puts a time limit on the wait.
+  follow the keyring prompt if one appears. If no prompt appears, it says
+  to log out, log in again, and add the account again. The status does not
+  claim a prompt opened or put a time limit on the wait.
 - Buttons (`mt-auto flex justify-end gap-2 pt-5`): in add mode "Cancel"
   (`button type="button"`, secondary, `onCancel`) then "Add Account"; in
   edit mode "Save". The submit button is `type="submit"` (primary style)

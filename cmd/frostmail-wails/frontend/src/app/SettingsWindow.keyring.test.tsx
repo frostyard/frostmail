@@ -73,17 +73,16 @@ describe("adding an account that may need a keyring", () => {
     try {
       await startAdding(user, "new@x.test");
       await submit(user);
-      expect(screen.getByRole("status").textContent).toContain(
-        "If your desktop asks you to create or unlock a keyring, respond to that prompt.",
-      );
-      expect(screen.getByRole("status").textContent).toContain("If no prompt is visible");
+      const status = screen.getByRole("status").textContent;
+      expect(status).toContain("If no prompt appears, log out, log in again, and add the account again.");
+      expect(status).toContain("If a keyring prompt appears, follow it.");
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.queryByRole("button", { name: /new@x\.test/ })).toBeNull();
     } finally {
       await act(async () => finish());
     }
     expect(await screen.findByRole("button", { name: /new@x\.test/ })).toBeTruthy();
-    expect(screen.queryByText(/create or unlock a keyring/)).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
   });
 
   it("shows the secret store's message when no account can be added", async () => {

@@ -657,7 +657,7 @@ export function AccountForm(props: AccountFormProps) {
       {error && <FormAlert text={error} />}
       <p ref={status} role="status" className={creating ? "mt-4 text-[13px] leading-5 text-secondary" : undefined}>
         {creating &&
-          "Waiting for account setup. If your desktop asks you to create or unlock a keyring, respond to that prompt. If no prompt is visible, check your other windows or your desktop’s keyring settings."}
+          "Waiting for account setup. If a keyring prompt appears, follow it. If no prompt appears, log out, log in again, and add the account again."}
       </p>
       <ButtonRow mode={mode} busy={busy} onSubmit={props.onSubmit} onCancel={props.onCancel} />
     </form>
