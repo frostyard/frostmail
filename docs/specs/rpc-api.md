@@ -2418,7 +2418,7 @@ A row of the People list.
 | `organization` | `string` |  |
 | `email` | `string` | The first email address of the person's first contact, or empty. |
 | `hasPhoto` | `bool` |  |
-| `index` | `string` | The letter the person files under in the list: the sort key's first letter, uppercased, or # when it is not a letter. |
+| `index` | `string` | The first letter of the accent-folded sort key (A–Z), or # when it does not start with one. |
 
 ### Type `LabeledValue`
 

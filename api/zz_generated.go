@@ -4242,8 +4242,8 @@ type PersonSummary struct {
 	// The first email address of the person's first contact, or empty.
 	Email    string `json:"email"`
 	HasPhoto bool   `json:"hasPhoto"`
-	// The letter the person files under in the list: the sort key's first letter,
-	// uppercased, or # when it is not a letter.
+	// The first letter of the accent-folded sort key (A–Z), or # when it does
+	// not start with one.
 	Index string `json:"index"`
 }
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Frostmail People RPC mock",
+  "correction": "The People mock must match maild's word prefixes and folded order: ignore Latin accents for matching and filing, keep display names intact, and put the # group after Z.",
+  "evidence": "Review found the mock filed Sofía Álvarez under Á, did not match alvarez, and sorted 42 Club first. The mock people tests reproduce those differences before the fix.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/rpc/mock/people.test.ts"
+}
