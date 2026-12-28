@@ -41,19 +41,20 @@ func fileNames(d *api.Draft) []string {
 
 // TestAFileMarkedInline: a named file marked inline has a paperclip and a
 // size, and goes with a forward and a reopened draft. An image marked inline
-// does not. The text shown is the first one, a text file marked inline too.
+// does not. All the text is shown, that of a text file marked inline too.
 func TestAFileMarkedInline(t *testing.T) {
 	h := newSendHarness(t, 0)
 	ctx := t.Context()
 	for _, tc := range []struct {
 		subject string
 		parts   []string
+		text    string
 		files   []string
 		sizes   map[string]int64
 	}{
-		{"File", []string{textBefore, inlinePDF, inlinePhoto, inlineLogo, textAfter}, []string{"plan.pdf"}, map[string]int64{"2": 9}},
-		{"Text", []string{inlineNotes}, []string{"notes.txt"}, map[string]int64{"1": 7}},
-		{"Images", []string{textBefore, inlinePhoto, inlineLogo, textAfter}, nil, nil},
+		{"File", []string{textBefore, inlinePDF, inlinePhoto, inlineLogo, textAfter}, "Before.\n\nAfter.", []string{"plan.pdf"}, map[string]int64{"2": 9}},
+		{"Text", []string{inlineNotes}, "Before.", []string{"notes.txt"}, map[string]int64{"1": 7}},
+		{"Images", []string{textBefore, inlinePhoto, inlineLogo, textAfter}, "Before.\n\nAfter.", nil, nil},
 	} {
 		raw := inlineMessage(tc.subject, tc.parts...)
 		id := h.deliver("INBOX", raw, tc.subject)
@@ -68,7 +69,7 @@ func TestAFileMarkedInline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Text != "Before." || r.HTML != "" {
+		if r.Text != tc.text || r.HTML != "" {
 			t.Errorf("%s: the reader shows %q, %q", tc.subject, r.Text, r.HTML)
 		}
 		if !maps.Equal(r.AttachmentSizes, tc.sizes) {
@@ -88,6 +89,56 @@ func TestAFileMarkedInline(t *testing.T) {
 		}
 		if got := fileNames(opened); !slices.Equal(got, tc.files) {
 			t.Errorf("%s: files of the reopened draft = %q, want %q", tc.subject, got, tc.files)
+		}
+	}
+}
+
+// TestTextAfterAnInlineFile: the text after a file marked inline is in the
+// reader, a reply, a forward and a reopened draft, for plain text and HTML. A
+// message stored earlier shows it too: the stored bytes are parsed each time.
+func TestTextAfterAnInlineFile(t *testing.T) {
+	h := newSendHarness(t, 0)
+	ctx := t.Context()
+	htmlBefore := "Content-Type: text/html\r\n\r\n<html><body><div><b>Before.<script>x()</script></body></html>"
+	htmlAfter := "Content-Type: text/html\r\n\r\n<html><body><p onclick=x()>After.</p></body></html>"
+	for _, tc := range []struct {
+		subject string
+		parts   []string
+		html    string // the reader's
+		quoted  string // in a reply, a forward and a reopened draft
+	}{
+		{"Plain", []string{textBefore, inlinePDF, textAfter}, "", "<p>Before.<br><br>After.</p>"},
+		{"HTML", []string{htmlBefore, inlinePhoto, htmlAfter},
+			"<div><div><b>Before.</b></div></div><div><p>After.</p></div>",
+			"<div><div><b>Before.</b></div></div><div><p>After.</p></div>"},
+	} {
+		raw := inlineMessage(tc.subject, tc.parts...)
+		id := h.deliver("INBOX", raw, tc.subject)
+		for range 2 { // fetched, then stored
+			r, err := h.c.Message().Render(ctx, &api.MessageRenderParams{ID: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.Text != "Before.\n\nAfter." || r.HTML != tc.html {
+				t.Errorf("%s: the reader shows %q, %q", tc.subject, r.Text, r.HTML)
+			}
+		}
+		for _, kind := range []api.DraftKind{api.DraftKindReply, api.DraftKindForward} {
+			d, err := h.c.Draft().Create(ctx, &api.DraftCreateParams{Kind: kind, SourceID: &id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(d.Content.HTML, tc.quoted) {
+				t.Errorf("%s: %s quotes %q", tc.subject, kind, d.Content.HTML)
+			}
+		}
+		draft := h.deliver("Drafts", raw, tc.subject, imap.FlagDraft)
+		opened, err := h.c.Draft().Open(ctx, &api.DraftOpenParams{MessageID: draft})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(opened.Content.HTML, tc.quoted) {
+			t.Errorf("%s: the reopened draft has %q", tc.subject, opened.Content.HTML)
 		}
 	}
 }

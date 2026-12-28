@@ -2019,7 +2019,7 @@ A message's readable text.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `text` | `string` | The text/plain part, or text derived from the HTML part. |
+| `text` | `string` | The text of the body parts in order: plain text, or text derived from HTML. |
 | `hasHtml` | `bool` | Whether an HTML part exists (rendered from M2 on). |
 
 ### Type `Rendering`

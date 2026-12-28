@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -77,8 +78,8 @@ iVBORw0KGgo=
 			t.Errorf("%s: BodyHTML = %v", name, err)
 			continue
 		}
-		if text != wantText || hasHTML != wantHasHTML || html != wantHTML {
-			t.Errorf("%s: Body = (%q, %q, %v); BodyText = (%q, %v), BodyHTML = (%q)",
+		if text != wantText || hasHTML != wantHasHTML || !slices.Equal(html, wantHTML) {
+			t.Errorf("%s: Body = (%q, %q, %v); BodyText = (%q, %v), BodyHTML = %q",
 				name, text, html, hasHTML, wantText, wantHasHTML, wantHTML)
 		}
 		if want, ok := knownText[name]; ok && text != want {
@@ -103,6 +104,61 @@ func TestBodyParseErrorMatches(t *testing.T) {
 	for name, err := range map[string]error{"Body": bodyErr, "BodyText": textErr, "BodyHTML": htmlErr} {
 		if !errors.Is(err, ErrParse) {
 			t.Errorf("%s = %v, want ErrParse", name, err)
+		}
+	}
+}
+
+// mixed is a multipart/mixed message of parts.
+func mixed(parts ...string) []byte {
+	return []byte("MIME-Version: 1.0\r\n" + multipart("mixed", "m", parts...))
+}
+
+// TestBodyShowsEveryPartOfAMixed: text after a file of a multipart/mixed is
+// part of the body, in order, in the text and in the HTML. A
+// multipart/alternative still gives one form.
+func TestBodyShowsEveryPartOfAMixed(t *testing.T) {
+	plain := func(s string) string { return part("text/plain; charset=utf-8", "quoted-printable", []byte(s)) }
+	rich := func(s string) string { return part("text/html; charset=utf-8", "quoted-printable", []byte(s)) }
+	alternative := func(parts ...string) string { return multipart("alternative", "a", parts...) }
+	pre := func(s string) string { return `<div style="white-space:pre-wrap">` + s + `</div>` }
+	pdf := part("application/pdf", "base64", pdfData, `Content-Disposition: inline; filename="plan.pdf"`)
+	photo := part("image/jpeg", "base64", pngData, `Content-Disposition: inline; filename="photo.jpg"`)
+	for _, tc := range []struct {
+		name    string
+		raw     []byte
+		text    string
+		html    []string
+		hasHTML bool
+	}{
+		{"text around a file", mixed(plain("Before."), pdf, plain("After.")), "Before.\n\nAfter.", nil, false},
+		{"text around photos", mixed(plain("One.\r\n\r\n"), photo, plain("\r\n\r\nTwo."), photo, plain("Three.")),
+			"One.\n\nTwo.\n\nThree.", nil, false},
+		{"blank text around a file", mixed(plain("\r\n"), pdf, plain("After."), pdf, plain(" \r\n")), "After.", nil, false},
+		{"HTML around a file", mixed(rich("<p>Before.</p>"), pdf, rich("<p>After.</p>")),
+			"Before.\n\nAfter.", []string{"<p>Before.</p>", "<p>After.</p>"}, true},
+		{"text, then HTML", mixed(plain("a <b>  c\r\nd"), pdf, rich("<p>After.</p>")),
+			"a <b>  c\nd\n\nAfter.", []string{pre("a &lt;b&gt;  c<br>d"), "<p>After.</p>"}, true},
+		{"text, then blank HTML", mixed(plain("Before."), pdf, rich(" \r\n")), "Before.", nil, true},
+		{"alternative with a mixed inside", []byte(alternative(plain("Before. After."),
+			multipart("mixed", "m", rich("<p>Before.</p>"), pdf, rich("<p>After.</p>")))),
+			"Before. After.", []string{"<p>Before.</p>", "<p>After.</p>"}, true},
+		{"alternative, then a list's footer", mixed(alternative(plain("Hello."), rich("<p>Hello!</p>")), plain("Footer.")),
+			"Hello.\n\nFooter.", []string{"<p>Hello!</p>", pre("Footer.")}, true},
+		{"alternatives around a file", mixed(alternative(plain("Before."), rich("<p>Before!</p>")), pdf,
+			alternative(rich("<p>After!</p>"), plain("After."))),
+			"Before.\n\nAfter.", []string{"<p>Before!</p>", "<p>After!</p>"}, true},
+		{"related gives its first HTML", []byte(multipart("related", "r", rich("<p>Page.</p>"), rich("<p>Frame.</p>"))),
+			"Page.", []string{"<p>Page.</p>"}, true},
+		{"attached and named text is no body", mixed(plain("Before."),
+			part("text/plain", "", noteData, `Content-Disposition: attachment; filename="notes.txt"`),
+			part(`text/html; name="page.html"`, "", noteData), plain("After.")), "Before.\n\nAfter.", nil, false},
+		{"text after a corrupt part", mixed(plain("Before."),
+			"Content-Type: text/plain\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD!!!!\r\n", plain("After.")),
+			"Before.\n\nABC\n\nAfter.", nil, false},
+	} {
+		text, html, hasHTML, err := Body(tc.raw)
+		if err != nil || text != tc.text || !slices.Equal(html, tc.html) || hasHTML != tc.hasHTML {
+			t.Errorf("%s: Body = %q, %q, %v, %v; want %q, %q, %v", tc.name, text, html, hasHTML, err, tc.text, tc.html, tc.hasHTML)
 		}
 	}
 }

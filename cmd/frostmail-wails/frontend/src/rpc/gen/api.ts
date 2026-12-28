@@ -1928,7 +1928,10 @@ export interface Message {
 
 /** A message's readable text. */
 export interface Body {
-  /** The text/plain part, or text derived from the HTML part. */
+  /**
+   * The text of the body parts in order: plain text, or text derived from
+   * HTML.
+   */
   text: string;
   /** Whether an HTML part exists (rendered from M2 on). */
   hasHtml: boolean;

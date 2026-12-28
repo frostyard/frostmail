@@ -118,12 +118,12 @@ var dataImage = regexp.MustCompile(`^data:image/(png|gif|jpeg|webp);base64,[A-Za
 // Render prepares a raw message. With remote, remote images (not trackers)
 // are fetched into the cache; otherwise they are left out and counted.
 func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remote bool) (Rendering, error) {
-	text, src, _, err := mimex.Body(raw)
+	text, docs, _, err := mimex.Body(raw)
 	if err != nil {
 		return Rendering{}, r.parseFailed(err)
 	}
 	out := Rendering{Text: text, AttachmentSizes: attachmentSizes(raw)}
-	if strings.TrimSpace(src) == "" {
+	if len(docs) == 0 {
 		return out, nil
 	}
 	// The image parts are read only for a message that names a cid: URL.
@@ -182,10 +182,20 @@ func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remo
 		}
 		return ""
 	}
-	html, err := sanitizeHTML(src, resolve)
-	if err != nil {
-		return Rendering{}, err
+	// Each document is sanitized on its own, which closes what it leaves
+	// open, and then 2 or more are stacked.
+	var page strings.Builder
+	for _, doc := range docs {
+		clean, err := sanitizeHTML(doc, resolve)
+		if err != nil {
+			return Rendering{}, err
+		}
+		if len(docs) > 1 {
+			clean = "<div>" + clean + "</div>"
+		}
+		page.WriteString(clean)
 	}
+	html := page.String()
 	if inlineErr != nil {
 		return Rendering{}, r.parseFailed(inlineErr)
 	}

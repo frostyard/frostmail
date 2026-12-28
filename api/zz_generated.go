@@ -3336,7 +3336,7 @@ type Message struct {
 
 // Body: A message's readable text.
 type Body struct {
-	// The text/plain part, or text derived from the HTML part.
+	// The text of the body parts in order: plain text, or text derived from HTML.
 	Text string `json:"text"`
 	// Whether an HTML part exists (rendered from M2 on).
 	HasHTML bool `json:"hasHtml"`
