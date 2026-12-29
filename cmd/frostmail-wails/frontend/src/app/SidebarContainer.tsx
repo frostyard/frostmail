@@ -1,6 +1,6 @@
 // The sidebar, fed by the mail store (docs/specs/ui.md, Sidebar).
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { sourceFromKey, sourceKey, useMail, useUI } from "../data/stores";
 import { MailboxSheet, type MailboxSheetMode } from "../features/sidebar/MailboxSheet";
@@ -257,11 +257,12 @@ export function SidebarContainer({ modules = true }: { modules?: boolean }) {
     }
     return out;
   }, [sync]);
+  const panes = useRef<HTMLDivElement>(null);
   const selectedKey = search !== "" && searchScope === "all" ? null : sourceKey(source);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: focus bubbling up from the sidebar's rows marks the pane focused.
     <div className="flex h-full flex-col bg-sidebar" onFocus={() => setFocus("sidebar")}>
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={panes} className="min-h-0 flex-1 overflow-y-auto">
         <Sidebar
           sections={sections}
           selectedKey={selectedKey}
@@ -270,6 +271,10 @@ export function SidebarContainer({ modules = true }: { modules?: boolean }) {
           dragType={DRAG_TYPE}
           canDrop={(key) => /^(mailbox|favorite):\d+$/.test(key)}
           onDrop={onDrop}
+          onPastEnd={() => {
+            const section = panes.current?.querySelector("section");
+            (section?.querySelector<HTMLElement>("li button") ?? section?.querySelector("button"))?.focus();
+          }}
           onAdd={(key) => {
             if (key === "smart") useUI.getState().openSmartSheet({ mode: "new" });
             else {
@@ -288,7 +293,7 @@ export function SidebarContainer({ modules = true }: { modules?: boolean }) {
             if (s) setSource(s);
           }}
         />
-        <FollowUpContainer />
+        <FollowUpContainer onLeave={() => panes.current?.querySelector<HTMLElement>("[role='tree']")?.focus()} />
       </div>
       <div className="max-h-[40%] shrink-0 overflow-y-auto">
         <OutboxSection />

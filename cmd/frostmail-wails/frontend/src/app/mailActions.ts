@@ -3,9 +3,9 @@ import { create } from "zustand";
 import { MESSAGE_BATCH as BATCH, messageSummaries as summaries } from "../data/messageSummaries";
 import { listQuery, type Source, useMail, useUI } from "../data/stores";
 import type { ViewModel } from "../data/view";
-import type { Client, Mailbox, MessageSummary, ViewQuery } from "../rpc/gen/api";
+import type { AwaitingThread, Client, Mailbox, MessageSummary, ViewQuery } from "../rpc/gen/api";
 import { archiveOf, toggleSpam } from "./commands";
-import { rememberMove, type UndoCall, UndoMailError, undo, useUndo } from "./undo";
+import { rememberMove, type UndoCall, UndoMailError, undo, undoableDismissal, useUndo } from "./undo";
 
 export type MailAction = { kind: "archive" | "delete" } | { kind: "move"; to: number };
 
@@ -379,6 +379,42 @@ export async function runSpamAction(
     console.warn("spam move", err);
     useMailAction.setState({ notice: { text: "Could not complete the spam action for the selection.", problems: [] } });
   }
+}
+
+/** The dismissals from Follow Up that maild has not answered yet, and the
+ *  last one it accepted. */
+export const usePendingDismissals = create<{ pending: AwaitingThread[]; accepted: AwaitingThread | null }>(() => ({
+  pending: [],
+  accepted: null,
+}));
+
+/** Take a conversation's newest message out of Follow Up, in turn with the
+ *  other mail actions. */
+export function dismissFollowUp(client: Client, thread: AwaitingThread): Promise<void> {
+  const row = thread.message;
+  usePendingDismissals.setState(({ pending }) => ({ pending: [...pending, thread] }));
+  lastAction = lastAction.then(async () => {
+    let accepted = false;
+    try {
+      const entry = await undoableDismissal(client, row.id);
+      accepted = true;
+      const text = entry ? "Dismissed from Follow Up." : "Already dismissed from Follow Up.";
+      useMailAction.setState({ notice: { text, problems: [], entry } });
+    } catch (err) {
+      console.warn("dismiss follow up", err);
+      useMailAction.setState({
+        notice: {
+          text: "Could not dismiss from Follow Up.",
+          problems: [{ row, reason: "The result could not be verified." }],
+        },
+      });
+    }
+    usePendingDismissals.setState((now) => ({
+      pending: now.pending.filter((other) => other !== thread),
+      accepted: accepted ? thread : now.accepted,
+    }));
+  });
+  return lastAction;
 }
 
 export function undoMailAction(client: Client, entry?: UndoCall[]): Promise<void> {

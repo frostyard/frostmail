@@ -345,6 +345,40 @@ both stay on this computer.
   (to the Trash); without a Trash it stays, marked. Mail that arrived
   before the block stays where it is.
 
+## Follow Up
+
+`thread.awaitingOthers` picks the conversations whose newest message is the
+user's and has no answer. The user can dismiss one: `message.dismissFollowUp
+{ids, dismissed}` stores the message in `dismissed_follow_ups` (migration
+0032) or takes it out again, and emits `message.followUpChanged`. A
+message that is already as asked is left alone: a call that changes nothing
+stores nothing and emits nothing.
+
+- The dismissal is of the message, not of its conversation: the
+  conversation stays out while that message is its newest. When the user
+  sends another one there and nobody answers, it can show again.
+- It is kept by account and Message-ID, so it holds when the message gets a
+  new row, for example after another client moved it. A message without a
+  Message-ID is kept by its row ID.
+- The row ID that was dismissed is kept with it, and dismissing the message
+  again by its new row ID adds none. The app's Undo names the
+  message by that ID, so it works after the message got a new row too.
+- `thread.awaitingOthers` gives the newest message's Message-ID, so that the
+  app knows the message in a new row while its dismissal is pending. A
+  dismissal of a row that is gone before maild handles it is `notFound`:
+  the app says so, and shows the message's new row.
+- It stays on this computer. The message, its conversation and the server
+  do not change, so mail in a read-only account can be dismissed too.
+- It takes no conversation out of `thread.awaitingReply`.
+- Undo is the app's, as for a move
+  ([ADR-0028](../adr/0028-mute-and-block-in-maild-undo-in-the-app.md)): the
+  same call with `dismissed: false`. maild answers with the IDs that a call
+  changed, and the app remembers its dismissal for Undo only when it changed
+  something: a message that another client dismissed first stays dismissed.
+  maild does not keep who dismissed a message: when another client takes the
+  app's dismissal back and dismisses the message again, the app's Undo takes
+  that one back.
+
 ## References
 
 - Rationale: ADRs 0023–0026 and 0028

@@ -3509,6 +3509,13 @@ type MessageMuteParams struct {
 	Muted bool    `json:"muted"`
 }
 
+// MessageDismissFollowUpParams holds the params of message.dismissFollowUp.
+type MessageDismissFollowUpParams struct {
+	// At least one.
+	IDs       []int64 `json:"ids"`
+	Dismissed bool    `json:"dismissed"`
+}
+
 // MessageRemindParams holds the params of message.remind.
 type MessageRemindParams struct {
 	IDs []int64 `json:"ids"`
@@ -3593,6 +3600,14 @@ type MessageService interface {
 	// (ADR-0028): a muted conversation's new mail never notifies. Emits
 	// message.changed for every message of the conversations.
 	Mute(ctx context.Context, p *MessageMuteParams) error
+	// DismissFollowUp implements message.dismissFollowUp. Dismiss messages the
+	// user no longer waits on, or take that back: thread.awaitingOthers leaves a
+	// conversation out while its newest message is a dismissed one. The messages
+	// themselves do not change, and nothing goes to the server. A dismissal can
+	// be taken back by the ID it was made with, also when the message has a new
+	// ID since. The result is the IDs whose dismissal the call changed: it leaves
+	// out those that were already as asked.
+	DismissFollowUp(ctx context.Context, p *MessageDismissFollowUpParams) ([]int64, error)
 	// Remind implements message.remind. Remind Me: at a time, bring messages back
 	// to the top of their account's inbox and notify (ADR-0025). Without at,
 	// clear their reminders. Conflict for a read-only account's messages.
@@ -3725,6 +3740,13 @@ func registerMessage(r *Router, s MessageService) {
 			return nil, err
 		}
 		return nil, s.Mute(ctx, &p)
+	})
+	r.handle("message.dismissFollowUp", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p MessageDismissFollowUpParams
+		if err := decodeParams(raw, &p, []string{"ids", "dismissed"}); err != nil {
+			return nil, err
+		}
+		return s.DismissFollowUp(ctx, &p)
 	})
 	r.handle("message.remind", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p MessageRemindParams
@@ -3882,10 +3904,29 @@ func (x MessageClient) Mute(ctx context.Context, p *MessageMuteParams) error {
 	return x.c.Call(ctx, "message.mute", p, nil)
 }
 
+// DismissFollowUp calls message.dismissFollowUp.
+func (x MessageClient) DismissFollowUp(ctx context.Context, p *MessageDismissFollowUpParams) ([]int64, error) {
+	var r []int64
+	err := x.c.Call(ctx, "message.dismissFollowUp", p, &r)
+	return r, err
+}
+
 // Remind calls message.remind.
 func (x MessageClient) Remind(ctx context.Context, p *MessageRemindParams) error {
 	return x.c.Call(ctx, "message.remind", p, nil)
 }
+
+// MessageFollowUpChanged: Messages of the account were dismissed from
+// follow-up, or that was taken back.
+type MessageFollowUpChanged struct {
+	AccountID int64 `json:"accountId"`
+}
+
+// EventName is the wire name of MessageFollowUpChanged.
+func (MessageFollowUpChanged) EventName() string { return "message.followUpChanged" }
+
+// Durable reports whether MessageFollowUpChanged is kept in the changes log.
+func (MessageFollowUpChanged) Durable() bool { return true }
 
 // MessageRefused: A mail change could not be safely applied or confirmed.
 type MessageRefused struct {
@@ -5919,6 +5960,9 @@ type AwaitingThread struct {
 	AccountID int64 `json:"accountId"`
 	// The thread's newest message.
 	Message MessageSummary `json:"message"`
+	// The newest message's Message-ID without angle brackets, which it keeps when
+	// it gets a new row ID; absent when it has none.
+	MessageID *string `json:"messageId,omitzero"`
 	// The first 10 of the newest message's To and Cc.
 	Recipients []Address `json:"recipients"`
 	// How many addresses its To and Cc hold.
@@ -5977,8 +6021,8 @@ type ThreadService interface {
 	// AwaitingOthers implements thread.awaitingOthers. Conversations waiting on
 	// other people: those whose newest message, chosen as for awaitingReply, is
 	// from one of its account's identities to someone who is none of any
-	// account's identities, not muted, and dated between withinDays and
-	// waitingDays ago.
+	// account's identities, not muted, not dismissed (message.dismissFollowUp),
+	// and dated between withinDays and waitingDays ago.
 	AwaitingOthers(ctx context.Context, p *ThreadAwaitingOthersParams) (*Awaiting, error)
 }
 
@@ -6740,6 +6784,7 @@ var Methods = []string{
 	"message.unsubscribe",
 	"message.redirect",
 	"message.mute",
+	"message.dismissFollowUp",
 	"message.remind",
 	"oauth.setClient",
 	"oauth.getClient",
@@ -6854,6 +6899,12 @@ func DecodeEvent(name string, data jsontext.Value) (Event, error) {
 		return e, nil
 	case "mailbox.changed":
 		var e MailboxChanged
+		if err := json.Unmarshal(data, &e); err != nil {
+			return nil, fmt.Errorf("decode event %s: %w", name, err)
+		}
+		return e, nil
+	case "message.followUpChanged":
+		var e MessageFollowUpChanged
 		if err := json.Unmarshal(data, &e); err != nil {
 			return nil, fmt.Errorf("decode event %s: %w", name, err)
 		}

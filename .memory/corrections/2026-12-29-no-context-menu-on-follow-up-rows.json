@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "Follow Up keyboard",
+  "correction": "The Follow Up rows had a context menu with Dismiss. On the Menu key and Shift+F10 the web view opens an edit menu of its own beside it, whatever the page does with the key, and that menu then took the first Ctrl+Z. The rows have no context menu now: the close button dismisses, by pointer and keyboard.",
+  "evidence": "Review of 02e41d5f (cmd/frostmail-wails/frontend/src/features/followup/FollowUp.tsx), seen again in the live window under Xvfb, where the page already prevented the default of both keydown and contextmenu; FollowUp.test.tsx, 'opens no menu, neither its own nor the message list's', fails without the change",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/FollowUp.test.tsx"
+}

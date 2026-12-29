@@ -5,6 +5,7 @@ import type {
   FlagChanges,
   Mailbox,
   MessageCopyParams,
+  MessageDismissFollowUpParams,
   MessageSetFlagsParams,
   MessageSummary,
 } from "../rpc/gen/api";
@@ -12,11 +13,12 @@ import type {
 /** UNDO_LIMIT is the number of actions the main window remembers. */
 export const UNDO_LIMIT = 20;
 
-/** UndoCall restores a message's earlier mailbox membership or flags. */
+/** UndoCall restores a message's earlier mailbox membership or flags, or its place in Follow Up. */
 export type UndoCall =
   | { method: "move"; params: { ids: number[]; mailboxId: number; fromMailboxId: number } }
   | { method: "copy"; params: MessageCopyParams }
-  | { method: "setFlags"; params: MessageSetFlagsParams };
+  | { method: "setFlags"; params: MessageSetFlagsParams }
+  | { method: "dismissFollowUp"; params: MessageDismissFollowUpParams };
 
 /** useUndo keeps inverse actions in memory, oldest first. */
 export const useUndo = create<{ entries: UndoCall[][] }>(() => ({ entries: [] }));
@@ -155,6 +157,14 @@ export async function undoableFlags(client: Client, ids: number[], changes: Flag
   remember(flagsBack(before, changes));
 }
 
+/** undoableDismissal takes a message out of Follow Up and remembers how to
+ *  bring it back, unless it was dismissed already: that one is not ours to undo. */
+export async function undoableDismissal(client: Client, id: number): Promise<UndoCall[] | undefined> {
+  const changed = await client.message.dismissFollowUp({ ids: [id], dismissed: true });
+  if (!changed.includes(id)) return undefined;
+  return remember([{ method: "dismissFollowUp", params: { ids: [id], dismissed: false } }]);
+}
+
 /** undo removes and performs the newest inverse action, if there is one. */
 export async function undo(client: Client, expected?: UndoCall[]): Promise<boolean> {
   const entry = useUndo.getState().entries.at(-1);
@@ -172,6 +182,9 @@ export async function undo(client: Client, expected?: UndoCall[]): Promise<boole
           break;
         case "setFlags":
           await client.message.setFlags(call.params);
+          break;
+        case "dismissFollowUp":
+          await client.message.dismissFollowUp(call.params);
           break;
       }
     } catch (err) {
