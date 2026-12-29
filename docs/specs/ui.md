@@ -242,11 +242,12 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   selecting a row or changing the source or filter. In a narrow window
   the click closes Mailboxes. A row shows, on hover and while the keyboard
   is on it (always on a touch screen), a 14px `x` button named `Dismiss
-  “<subject>”`; right click (or the Menu key or Shift+F10) on the row opens
-  a menu with Dismiss. Both take the row away and call
+  “<subject>”`. It takes the row away and calls
   `message.dismissFollowUp` for its message
-  ([organize.md](../design/organize.md#follow-up)). Until that call has
-  answered, no refresh brings the message back, under a new row ID either
+  ([organize.md](../design/organize.md#follow-up)). The section has no
+  context menu, and the Menu key and Shift+F10 in it do not open the
+  message list's; in the Linux app the web view's own edit menu still opens
+  on these keys. Until the call has answered, no refresh brings the message back, under a new row ID either
   (by Message-ID; a message without one that gets a new row can come
   back). Then the list is asked for again. When the call failed, the row is
   back at once, from the last list, whether that refresh succeeds or not;

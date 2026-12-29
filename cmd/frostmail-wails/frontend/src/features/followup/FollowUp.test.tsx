@@ -45,7 +45,7 @@ function awaiting(threads: AwaitingThread[], total = threads.length): Awaiting {
 }
 
 function show(threads: AwaitingThread[], total = threads.length) {
-  const actions = { onOpen: vi.fn(), onDismiss: vi.fn(), onContextMenu: vi.fn(), onLeave: vi.fn() };
+  const actions = { onOpen: vi.fn(), onDismiss: vi.fn(), onLeave: vi.fn() };
   const view = render(<FollowUpSection awaiting={awaiting(threads, total)} {...actions} />);
   const rerender = (next: AwaitingThread[]) =>
     view.rerender(<FollowUpSection awaiting={awaiting(next)} {...actions} />);
@@ -60,7 +60,7 @@ function row(text: string): HTMLElement {
 
 describe("FollowUpSection", () => {
   it("renders nothing while the threads load, and when none wait", () => {
-    const none = { onOpen: () => {}, onDismiss: () => {}, onContextMenu: () => {}, onLeave: () => {} };
+    const none = { onOpen: () => {}, onDismiss: () => {}, onLeave: () => {} };
     const { container, rerender } = render(<FollowUpSection awaiting={undefined} {...none} />);
     expect(container.innerHTML).toBe("");
     rerender(<FollowUpSection awaiting={awaiting([])} {...none} />);
@@ -146,18 +146,6 @@ describe("FollowUpSection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss “Offsite plan”" }));
     expect(onDismiss.mock.calls).toEqual([[thread]]);
     expect(onOpen).not.toHaveBeenCalled();
-  });
-
-  it("asks for a row's menu on right click, the Menu key and Shift+F10", () => {
-    const thread = awaitingThread({ threadId: 7, message: summary(7, "Offsite plan") });
-    const { onContextMenu } = show([thread]);
-    fireEvent.contextMenu(row("Offsite plan"), { clientX: 30, clientY: 40 });
-    expect(onContextMenu.mock.calls).toEqual([[thread, 30, 40]]);
-    fireEvent.keyDown(row("Offsite plan"), { key: "ContextMenu" });
-    fireEvent.keyDown(row("Offsite plan"), { key: "F10", shiftKey: true });
-    expect(onContextMenu).toHaveBeenCalledTimes(3);
-    fireEvent.keyDown(row("Offsite plan"), { key: "F10" });
-    expect(onContextMenu).toHaveBeenCalledTimes(3);
   });
 
   it("moves by the arrow keys among the rows and to their Dismiss buttons", () => {

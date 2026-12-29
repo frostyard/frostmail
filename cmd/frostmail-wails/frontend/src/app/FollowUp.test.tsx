@@ -159,15 +159,30 @@ describe("dismissing a Follow Up row", () => {
     expect(screen.queryByText("Dismissed from Follow Up.")).toBeNull();
   });
 
-  it("dismisses from the row's menu, and Ctrl+Z takes it back", async () => {
+  it("dismisses the only row, and Ctrl+Z takes it back", async () => {
     setup([sent(9001, 9001, "Thanks", ANN, 4)]);
-    const section = await screen.findByRole("region", { name: "Follow Up" });
-    fireEvent.contextMenu(within(section).getByText("Thanks"), { clientX: 50, clientY: 50 });
-    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Dismiss" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Dismiss “Thanks”" }));
     await waitFor(() => expect(region()).toBeNull());
     fireEvent.keyDown(window, { key: "z", ctrlKey: true });
     await waitFor(() => expect(region()).not.toBeNull());
     expect(useUndo.getState().entries).toEqual([]);
+  });
+
+  it("opens no menu, neither its own nor the message list's", async () => {
+    setup([sent(9001, 9001, "Thanks", ANN, 4)]);
+    const list = await screen.findByRole("listbox", { name: "Messages" });
+    fireEvent.click((await within(list).findAllByRole("option"))[0] as HTMLElement);
+    await waitFor(() => expect(useUI.getState().selected).toHaveLength(1));
+    const row = within(region() as HTMLElement).getByText("Thanks");
+    fireEvent.contextMenu(row, { clientX: 50, clientY: 50 });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.keyDown(row, { key: "ContextMenu" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+    expect(screen.queryByRole("menu")).toBeNull();
+    // The same key on the list opens the list's.
+    fireEvent.keyDown(list, { key: "ContextMenu" });
+    expect(await screen.findByRole("menu")).toBeTruthy();
   });
 
   it("is reached from the mailboxes by the arrow keys, and Enter dismisses", async () => {

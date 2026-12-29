@@ -36,7 +36,6 @@ export interface FollowUpSectionProps {
   awaiting: Awaiting | undefined;
   onOpen: (thread: AwaitingThread) => void;
   onDismiss: (thread: AwaitingThread) => void;
-  onContextMenu: (thread: AwaitingThread, x: number, y: number) => void;
   /** ArrowUp was pressed on the heading or the first row. */
   onLeave: () => void;
 }
@@ -44,8 +43,14 @@ export interface FollowUpSectionProps {
 /** moveFocus is the section's keyboard: Down on the heading goes to the first
  *  row, Up and Down go from row to row, Up on the heading or the first row
  *  leaves, Right to a row's Dismiss and Left back. Tab goes to the next pane, as
- *  everywhere in the window. */
+ *  everywhere in the window. The section has no menu: its Menu key and
+ *  Shift+F10 stop here, or the window would open the message list's. */
 function moveFocus(event: KeyboardEvent<HTMLElement>, onLeave: () => void) {
+  if (event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) {
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
   const row = (event.target as Element).closest("li");
   const [open, dismiss] = row?.querySelectorAll("button") ?? [];
@@ -69,7 +74,6 @@ function Row({
   thread,
   onOpen,
   onDismiss,
-  onContextMenu,
 }: { thread: AwaitingThread } & Omit<FollowUpSectionProps, "awaiting" | "onLeave">) {
   const row = useRef<HTMLLIElement>(null);
   // A row that goes with the focus in it hands the focus to its neighbor.
@@ -83,21 +87,7 @@ function Row({
   }, []);
   const subject = subjectLabel(thread.message.subject);
   return (
-    <li
-      ref={row}
-      className="group relative"
-      onContextMenu={(event) => {
-        event.preventDefault();
-        onContextMenu(thread, event.clientX, event.clientY);
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const rect = event.currentTarget.getBoundingClientRect();
-        onContextMenu(thread, rect.left, rect.bottom);
-      }}
-    >
+    <li ref={row} className="group relative">
       <button
         type="button"
         onClick={() => onOpen(thread)}
