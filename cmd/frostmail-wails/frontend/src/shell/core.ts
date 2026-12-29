@@ -33,6 +33,7 @@ const COMMANDS = {
   activity_lines: (a: Args) => ["ActivityLines", a.entries, a.accounts, a.mailboxes],
   startup_message: () => ["StartupMessage"],
   host_import_available: () => ["HostImportAvailable"],
+  use_this_computer: () => ["UseThisComputer"],
   window_title: (a: Args) => ["SetWindowTitle", a.title],
   window_menu: () => ["ShowWindowMenu"],
   window_ready: () => ["WindowReady"],

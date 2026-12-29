@@ -177,6 +177,24 @@ func (s *Shell) HostImportAvailable() bool {
 	return s.InFlatpak() && s.h.getenv("FROSTMAIL_SOCKET") == ""
 }
 
+// UseThisComputer leaves a server that app.json still selects, when the user
+// asks for it (ADR-0085): it sets the file aside, then starts the release
+// Flatpak's maild, which the launcher did not start with that selection.
+// Any other maild is the host's to run. Without such a selection it does nothing.
+func (s *Shell) UseThisComputer(ctx context.Context) error {
+	err := config.CheckLocalDesktop(s.h.getenv)
+	if !errors.Is(err, config.ErrServerMode) {
+		return err
+	}
+	if err := config.SetAsideServerSelection(s.h.getenv); err != nil {
+		return err
+	}
+	if !s.HostImportAvailable() {
+		return nil
+	}
+	return s.h.startMaild(ctx)
+}
+
 // SetWindowTitle names the calling window for the desktop's window list:
 // the window draws its own title bar, so the page says what it shows.
 func (s *Shell) SetWindowTitle(ctx context.Context, title string) error {

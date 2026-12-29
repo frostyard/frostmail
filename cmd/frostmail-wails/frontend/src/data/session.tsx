@@ -2,7 +2,7 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 
 import { Client, type Event, PROTOCOL } from "../rpc/gen/api";
-import { StoreTooNewError, type Transport } from "../rpc/transport";
+import { ServerModeError, StoreTooNewError, type Transport } from "../rpc/transport";
 import { type OlderDrafts, watchOlderDrafts } from "./olderDrafts";
 import { useMail, useUI } from "./stores";
 
@@ -78,8 +78,9 @@ export function Session(props: SessionProps) {
     let gone = false;
 
     const attempt = async () => {
-      // Keep the recovery advice visible while checking if maild is back.
-      if (useMail.getState().connection.state !== "store-too-new") {
+      // Keep the recovery advice, and its button, while checking if maild is back.
+      const { state } = useMail.getState().connection;
+      if (state !== "store-too-new" && state !== "server-mode") {
         useMail.setState({ connection: { state: "connecting" } });
       }
       try {
@@ -124,7 +125,9 @@ export function Session(props: SessionProps) {
           connection:
             err instanceof StoreTooNewError
               ? { state: "store-too-new" }
-              : { state: "lost", reason: err instanceof Error ? err.message : String(err) },
+              : err instanceof ServerModeError
+                ? { state: "server-mode" }
+                : { state: "lost", reason: err instanceof Error ? err.message : String(err) },
         });
         retry = setTimeout(attempt, RETRY_MS);
       }

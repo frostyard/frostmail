@@ -93,8 +93,8 @@ spec sections describe the current app.
 - [0072 — Build the desktop app only for Linux](adr/0072-build-the-desktop-app-only-for-linux.md) (Accepted)
 - [0073 — Own the web UI primitives](adr/0073-own-the-web-ui-primitives.md) (Accepted)
 - [0074 — Own the local mail runtime](adr/0074-own-the-local-mail-runtime.md) (Accepted)
-- [0075 — Use only the local mail daemon](adr/0075-use-only-the-local-mail-daemon.md) (Accepted)
-- [0076 — Remove the server build](adr/0076-remove-the-server-build.md) (Accepted)
+- [0075 — Use only the local mail daemon](adr/0075-use-only-the-local-mail-daemon.md) (Accepted; superseded in part by [0085](adr/0085-leave-a-retired-server-from-the-window.md) for how the user leaves the old server selection)
+- [0076 — Remove the server build](adr/0076-remove-the-server-build.md) (Accepted; superseded in part by [0085](adr/0085-leave-a-retired-server-from-the-window.md) for how the user leaves the old server selection)
 - [0077 — Sync outbox handoffs to disk](adr/0077-sync-outbox-handoffs-to-disk.md) (Proposed)
 - [0078 — Follow the organizer's changes to a meeting](adr/0078-follow-the-organizers-changes-to-a-meeting.md) (Proposed)
 - [0079 — Scope mail actions to the conversation in its mailbox](adr/0079-scope-mail-actions-to-the-conversation-in-its-mailbox.md) (Proposed)
@@ -103,6 +103,7 @@ spec sections describe the current app.
 - [0082 — Keep evidence of a removed meeting version](adr/0082-keep-evidence-of-a-removed-meeting-version.md) (Proposed)
 - [0083 — Drop the Flatpak's home permission](adr/0083-drop-the-flatpaks-home-permission.md) (Accepted)
 - [0084 — Take compose file drops through GTK](adr/0084-take-compose-file-drops-through-gtk.md) (Proposed)
+- [0085 — Leave a retired server from the window](adr/0085-leave-a-retired-server-from-the-window.md) (Proposed)
 
 ### Design
 

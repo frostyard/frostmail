@@ -2,13 +2,15 @@
 // The shell never parses a line: JSON-RPC stays in the page.
 import { Stream } from "@wailsio/runtime";
 
-import { asTransport, JsonRpcSession, StoreTooNewError, type Transport } from "../transport";
+import { asTransport, JsonRpcSession, ServerModeError, StoreTooNewError, type Transport } from "../transport";
 
 /** CONNECT_MS bounds the wait for the shell's first word of a connection. */
 export const CONNECT_MS = 20_000;
 
 /** What the shell says first on a stream: the maild it reached, or why not. */
-type Greeting = { ok: true; flatpak: boolean } | { ok: false; error: string; storeTooNew?: boolean };
+type Greeting =
+  | { ok: true; flatpak: boolean }
+  | { ok: false; error: string; storeTooNew?: boolean; serverMode?: boolean };
 
 let flatpak = false;
 let maild: string | undefined;
@@ -53,7 +55,7 @@ export function connectDesktop(): Promise<Transport> {
     const socket = Stream("maild");
     let session: JsonRpcSession | null = null;
     let settled = false;
-    const fail = (reason: string, storeTooNew = false) => {
+    const fail = (reason: string, refusal = new Error(reason)) => {
       clearTimeout(wait);
       if (session) {
         session.close(reason);
@@ -61,7 +63,7 @@ export function connectDesktop(): Promise<Transport> {
       }
       if (settled) return;
       settled = true;
-      reject(storeTooNew ? new StoreTooNewError(reason) : new Error(reason));
+      reject(refusal);
     };
     const wait = setTimeout(() => {
       fail("the app did not answer");
@@ -82,7 +84,10 @@ export function connectDesktop(): Promise<Transport> {
         return;
       }
       if (!greeting.ok) {
-        fail(greeting.error, greeting.storeTooNew);
+        const { error } = greeting;
+        if (greeting.storeTooNew) fail(error, new StoreTooNewError(error));
+        else if (greeting.serverMode) fail(error, new ServerModeError(error));
+        else fail(error);
         socket.close();
         return;
       }

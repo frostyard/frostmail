@@ -34,6 +34,7 @@ vi.mock("@wailsio/runtime", () => ({
   Call: { ByName: vi.fn(async () => null) },
 }));
 
+const { ServerModeError, StoreTooNewError } = await import("../transport");
 const { connectDesktop, CONNECT_MS, filesAsBytes, inFlatpak, maildKey } = await import("./wails");
 
 /** connect opens a connection and answers it with greeting. */
@@ -84,6 +85,17 @@ describe("connectDesktop", () => {
     socket?.frame({ ok: false, error: "connect to maild: no such file" });
     await expect(pending).rejects.toThrow("connect to maild: no such file");
     expect(socket?.closed).toBe(true);
+  });
+
+  it("tells a server selection and a newer store from an absent maild", async () => {
+    for (const [greeting, refusal] of [
+      [{ ok: false, error: "no", serverMode: true }, ServerModeError],
+      [{ ok: false, error: "no", storeTooNew: true }, StoreTooNewError],
+    ] as const) {
+      const pending = connectDesktop();
+      FakeSocket.last?.frame(greeting);
+      await expect(pending).rejects.toBeInstanceOf(refusal);
+    }
   });
 
   it("fails when the stream ends, or the shell says nothing, before a greeting", async () => {

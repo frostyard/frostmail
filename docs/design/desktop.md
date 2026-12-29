@@ -1,8 +1,8 @@
 # Running on the desktop
 
-The desktop now uses only the local Unix socket. A saved server selection
-blocks startup of the mailbox with instructions for switching to local use
-([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md)).
+The desktop now uses only the local Unix socket. See
+([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md),
+[ADR-0085](../adr/0085-leave-a-retired-server-from-the-window.md)).
 
 Living document. How Frostmail runs as the user's daily client before
 M6's release packaging: maild as a user service, the app as a local
@@ -145,8 +145,11 @@ The Flatpak runs its own maild.
   ignores each of the 2 values, says so on its error output, and
   starts the Wails client.
 - **Legacy server selection.** `maild -check-desktop-config` checks `app.json`.
-  If it still selects a server, the launcher opens the window to explain how
-  to opt into local mail, without starting or replacing maild. A malformed
+  If it still selects a server, the launcher opens the window, without
+  starting or replacing maild, and the window offers Use This Computer
+  ([ui.md](../specs/ui.md#first-run-m6)). `Shell.UseThisComputer` then
+ renames the file and, in the release Flatpak only,
+  runs `frostmail --start-maild` (`start.go`). A malformed
   or unreadable file also blocks launcher-side daemon startup; a normal
   launch still opens the window to show the error. A preflight timeout is
   inconclusive, so the launcher can continue. In every case a new Flatpak
@@ -533,7 +536,7 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   A window opens it for its connection to maild. The shell dials the maild
   over the local Unix socket after `conn.Socket` checks the saved settings.
   The greeting reports whether the window is in the Flatpak, or why the
-  connection failed. If the socket is absent or refused and maild's last
+  connection failed, with `serverMode` for a saved server selection. If the socket is absent or refused and maild's last
   start refused a newer mail store, the shell sees its empty marker next
   to the socket and the window shows update or backup restore advice. The
   next maild start clears the marker under the data lock. Every later
@@ -547,7 +550,7 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   methods the page calls by name, which open windows, open a link or an
   attachment after `opener`'s check, save an attachment and make its
   thumbnail, show notifications, read and change
-  the close-to-tray choice, write the activity
+  the close-to-tray choice, leave a saved server selection, write the activity
   entries' lines, and ask GTK for a menu or the window menu.
   `TestShellMethods` holds the page's list and the service's together.
   Every method is any page's to call, so each checks what it is given.
