@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "streams": [
+    {
+      "name": "stable",
+      "directory": "changelog.d",
+      "mode": "stable",
+      "tag_pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "scope": [
+        "api/**",
+        "cmd/**",
+        "internal/**",
+        "packaging/**",
+        "schema/**",
+        "third_party/go-imap/**",
+        "scripts/build-wails-native.sh",
+        "scripts/flatpak-fetch-sources.sh",
+        "scripts/flatpak-sources.sh",
+        "go.mod",
+        "go.sum",
+        "LICENSE",
+        "Makefile"
+      ],
+      "ignore": [
+        "**/*.md",
+        "**/*_test.go",
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/testdata/**",
+        "cmd/frostmail-wails/live_native_linux.go",
+        "cmd/frostmail-wails/frontend/biome.json",
+        "cmd/frostmail-wails/frontend/src/**/fixtures.ts",
+        "cmd/frostmail-wails/frontend/src/rpc/mock/**",
+        "cmd/frostmail-wails/frontend/src/testing/**",
+        "cmd/frostmail-wails/frontend/src/ui/test/**",
+        "internal/davtest/**",
+        "internal/dbustest/**",
+        "internal/graphtest/**",
+        "internal/gtasks/gtaskstest/**",
+        "internal/imapx/imapxtest/**",
+        "internal/jsonrpc/testutil/**",
+        "internal/mailgen/**",
+        "internal/problemstest/**",
+        "internal/rpctest/**",
+        "internal/smtpx/smtpxtest/**",
+        "internal/workflowcheck/**",
+        "packaging/flatpak/smoke-test.sh",
+        "third_party/go-imap/.build.yml",
+        "third_party/go-imap/.github/**",
+        "third_party/go-imap/cmd/**",
+        "third_party/go-imap/imapserver/**"
+      ]
+    }
+  ]
+}

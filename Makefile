@@ -1,6 +1,6 @@
 .PHONY: help build install install-app flatpak-sources uninstall fmt lint lint-version-check gen gen-check test test-fork engine-it e2e mailtest-seed \
 	verify check race ci vulncheck bump svu-version-check app-test app-build app-dev app-run mailtest-up mailtest-reset \
-	tasks accept task task-verify task-finish clean
+	tasks accept task task-verify task-finish clean changelog-advisory changelog-check test-changelog
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
@@ -125,7 +125,22 @@ else
 	go test -race $(RACE_FLAGS) $$pkgs
 endif
 
+# Advisory changelog-fragment findings; never fails the gate.
+changelog-advisory:
+	@if [ -n "$(BASE)" ] && [ -f .github/changelog.json ]; then \
+		node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --advisory || echo "changelog: advisory check failed (non-gating)"; \
+	else echo "changelog: no BASE or no manifest; advisory check skipped"; fi
+
+changelog-check: ## Check fragments against BASE=<ref> (strict locally)
+	@if [ -z "$(BASE)" ]; then echo "changelog-check requires BASE=<ref>"; exit 2; fi
+	node scripts/changelog.mjs check --manifest .github/changelog.json --base "$(BASE)" --head HEAD --event local --strict
+
+test-changelog: ## Run the changelog tool's fixtures
+	node --test scripts/test-changelog.mjs
+
 ci: verify wails-ui-check wails-build wails-test wails-live ## verify plus race tests and the app checks
+	$(MAKE) --no-print-directory changelog-advisory
+	$(MAKE) --no-print-directory test-changelog
 	$(MAKE) --no-print-directory race
 
 vulncheck: ## Report reachable vulnerabilities (govulncheck; needs the network)

@@ -28,10 +28,11 @@ const (
 	releaseCommitRC2   = "2222222222222222222222222222222222222222"
 	releaseCommitLater = "3333333333333333333333333333333333333333"
 	// The names of the steps the cases check.
-	stepCandidateTag = "Check the tag is a candidate's commit"
-	releaseNotesJob  = "release"
-	releaseCheckJob  = "candidate"
-	releaseCheckName = "The tag is a tested candidate's commit"
+	stepCandidateTag  = "Check the tag is a candidate's commit"
+	stepCreateRelease = "Create the release"
+	releaseNotesJob   = "release"
+	releaseCheckJob   = "candidate"
+	releaseCheckName  = "The tag is a tested candidate's commit"
 )
 
 // releaseStubs is the stub of gh: it logs "gh args..." as one line, plays
@@ -422,28 +423,43 @@ func TestReleaseNotesRequireCandidate(t *testing.T) {
 	}
 
 	notes := jobs[releaseNotesJob]
-	if len(jobs) != 2 || !slices.Equal(notes.Needs, []string{releaseCheckJob}) || len(notes.Steps) != 1 {
-		t.Fatalf("want two jobs: candidate gate, then one release step; got %+v", jobs)
+	if len(jobs) != 2 || !slices.Equal(notes.Needs, []string{releaseCheckJob}) || len(notes.Steps) != 4 {
+		t.Fatalf("want a candidate gate followed by checkout, Node, notes selection and publication; got %+v", jobs)
 	}
-	publish := notes.Steps[0]
-	if publish.Uses != "" || strings.Contains(publish.Run, "${{") || publish.Env["COMMIT"] != "${{ needs.candidate.outputs.commit }}" {
-		t.Fatalf("release must run only a script with the checked SHA in its environment: %+v", publish)
+	const checkedCommit = "${{ needs.candidate.outputs.commit }}"
+	checkout, selectNotes, publish := notes.Steps[0], notes.Steps[2], notes.Steps[3]
+	if !strings.HasPrefix(checkout.Uses, "actions/checkout@") || checkout.With["ref"] != checkedCommit ||
+		checkout.With["fetch-depth"] != "0" || checkout.With["persist-credentials"] != "false" {
+		t.Fatalf("notes must use the checked commit and full history without persisting credentials: %+v", checkout)
+	}
+	if selectNotes.ID != "notes" || selectNotes.Env["COMMIT"] != checkedCommit ||
+		selectNotes.Env["GH_TOKEN"] != "" || strings.Contains(selectNotes.Run, "${{") {
+		t.Fatalf("rendering must use the checked commit without the publishing token: %+v", selectNotes)
+	}
+	if publish.label() != stepCreateRelease || publish.Uses != "" || strings.Contains(publish.Run, "${{") ||
+		publish.Env["COMMIT"] != checkedCommit || publish.Env["NOTES_FILE"] != "${{ steps.notes.outputs.file }}" {
+		t.Fatalf("release must use the checked commit and the selected notes file (if any): %+v", publish)
 	}
 }
 
 func TestReleasePublishesOnlyNotesForCheckedCommit(t *testing.T) {
-	step := releaseJobs(t)[releaseNotesJob].Steps[0]
+	steps := releaseJobs(t)[releaseNotesJob].Steps
+	step := steps[len(steps)-1]
 	for _, tc := range []struct {
-		name, sha string
-		ok        bool
+		name, sha, notes string
+		file, ok         bool
 	}{
-		{"candidate", releaseCommitRC1, true}, {"moved", releaseCommitLater, false}, {"absent", "", false},
+		{"written notes", releaseCommitRC1, "## Release notes\n- Written note.\n", true, true},
+		{"no notes file", releaseCommitRC1, "", false, true},
+		{"empty notes file", releaseCommitRC1, "", true, true},
+		{"moved", releaseCommitLater, "Written notes.", true, false},
+		{"absent", "", "", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			calls := filepath.Join(dir, "calls")
 			const stub = `#!/bin/sh
-printf '%s\n' "$*" >> "$CALLS"
+{ printf '%s|' "$@"; printf '\n'; } >> "$CALLS"
 if [ "$1" = api ]; then
  [ -n "$CURRENT" ] || exit 1
  printf '%s\n' "$CURRENT"
@@ -452,9 +468,14 @@ fi
 			if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(stub), 0o700); err != nil {
 				t.Fatal(err)
 			}
+			file := ""
+			if tc.file {
+				file = filepath.Join(dir, "notes with spaces.md")
+				writeFile(t, dir, "notes with spaces.md", tc.notes)
+			}
 			cmd := exec.CommandContext(t.Context(), "bash", "-c", step.Run)
 			cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "CALLS=" + calls, "CURRENT=" + tc.sha,
-				"GH_REPO=" + releaseRepository, "COMMIT=" + releaseCommitRC1, "TAG=" + releaseVersion}
+				"GH_REPO=" + releaseRepository, "COMMIT=" + releaseCommitRC1, "TAG=" + releaseVersion, "NOTES_FILE=" + file}
 			out, code := runScript(t, cmd)
 			if (code == 0) != tc.ok {
 				t.Fatalf("exit=%d: %s", code, out)
@@ -463,9 +484,13 @@ fi
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := "api repos/" + releaseRepository + "/commits/" + releaseVersion + " --jq .sha\n"
+			want := "api|repos/" + releaseRepository + "/commits/" + releaseVersion + "|--jq|.sha|\n"
 			if tc.ok {
-				want += "release create " + releaseVersion + " --verify-tag --generate-notes --title " + releaseVersion + "\n"
+				args := "--generate-notes|"
+				if tc.notes != "" {
+					args = "--notes-file|" + file + "|"
+				}
+				want += "release|create|" + releaseVersion + "|--verify-tag|" + args + "--title|" + releaseVersion + "|\n"
 			}
 			if string(got) != want {
 				t.Fatalf("gh calls: %q; want %q", got, want)
