@@ -2,8 +2,7 @@
 // for tests: the transport an app's own rpctest builds on. The app's
 // rpctest builds its engine and services, lets a test replace any domain
 // (Options.Services, frostmail's form), builds its router, and serves it
-// with Serve; tests then dial the socket, or Pipe a connection served as
-// another caller.
+// with Serve; tests then dial the socket.
 package rpctest
 
 import (

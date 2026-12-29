@@ -31,8 +31,7 @@ func (m messages) Get(ctx context.Context, p *api.MessageGetParams) (*api.Messag
 }
 
 // GetMany implements message.getMany: the details of messages in the order
-// given, skipping a message that no longer exists and one the caller may
-// not read.
+// given, skipping a message that no longer exists.
 func (m messages) GetMany(ctx context.Context, p *api.MessageGetManyParams) ([]api.Message, error) {
 	ds, err := m.DB.GetMessages(ctx, p.IDs)
 	if err != nil {

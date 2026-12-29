@@ -10,9 +10,7 @@ import (
 	"github.com/frostyard/frostmail/internal/activity"
 )
 
-// Activity is the activity domain (ADR-0055) over Options.Activity. Its
-// methods admit the IDL's callers (local and session); agents get
-// methodNotFound from the router.
+// Activity is the activity domain (ADR-0055) over Options.Activity.
 func (s *Server) Activity() api.ActivityService { return activityService{s} }
 
 type activityService struct{ s *Server }

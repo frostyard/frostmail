@@ -64,8 +64,7 @@ func NewServer[C Code](opts ServerOptions) *Server[C] {
 
 // Serve accepts connections on ln until ctx ends, and serves each with
 // ServeConn, in the context conn returns for it (ctx when conn is nil),
-// which carries what the app's handlers know of the connection, such as
-// its caller. It then waits for every connection to end. The listener
+// which carries what the app's handlers know of the connection. It then waits for every connection to end. The listener
 // checks who may connect; Listen checks the private socket peer UID.
 func (s *Server[C]) Serve(ctx context.Context, ln net.Listener, d Dispatcher, conn func(context.Context) context.Context) error {
 	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
