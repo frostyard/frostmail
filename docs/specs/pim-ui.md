@@ -894,6 +894,9 @@ segment fills the list's width and the right segment the pane's.
   close with the module and hold no unsaved typing. Text in New Task that
   was not entered stays only as long as that field does. Opening a task from
   the To-Do bar starts the list afresh, scrolled to that task.
+  Flagged Mail is not kept: its list opens anew on every return. So does a
+  list whose window went between wide and narrow meanwhile, scrolled to its
+  selected task.
 - **Keys** with the list focused: ↑ ↓ Home End move the selection;
   Space toggles the selected task's completion (in Flagged Mail, clears
   the flag); Delete and Backspace delete the selected task (never a

@@ -12,7 +12,6 @@ import { useCalendarFrame } from "./useCalendar";
 
 const noSubscribe = () => () => {};
 const zero = () => 0;
-const emptyFlags = { messages: [] as MessageSummary[], count: 0, ready: false };
 
 function useFlagged(client: Client, active: boolean) {
   const [model, setModel] = useState<ViewModel | null>(null);
@@ -26,26 +25,15 @@ function useFlagged(client: Client, active: boolean) {
     view.ensure(0, 200);
     return () => view.close();
   }, [client, active]);
-  const version = useSyncExternalStore(model?.subscribe ?? noSubscribe, model?.getVersion ?? zero);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the live model mutates in place and notifies with its version
-  const snapshot = useMemo(() => {
-    if (!active || !model) return emptyFlags;
-    const messages: MessageSummary[] = [];
-    const limit = Math.min(200, model.count);
-    for (let i = 0; i < limit; i++) {
+  useSyncExternalStore(model?.subscribe ?? noSubscribe, model?.getVersion ?? zero);
+  const messages: MessageSummary[] = [];
+  if (active && model) {
+    for (let i = 0; i < Math.min(200, model.count); i++) {
       const row = model.row(i);
       if (row) messages.push(row);
     }
-    return { messages, count: model.count, ready: model.ready && messages.length === limit };
-  }, [active, model, version]);
-  // Close the RPC view when it is not needed, not the rows the user was on.
-  // Replace the snapshot once the reopened view has its whole first page set.
-  const [cached, setCached] = useState<typeof emptyFlags | null>(null);
-  if (snapshot.ready && snapshot !== cached) setCached(snapshot);
-  return {
-    ...(snapshot.ready ? snapshot : (cached ?? snapshot)),
-    ready: snapshot.ready,
-  };
+  }
+  return { messages, count: active ? (model?.count ?? 0) : 0 };
 }
 
 function useTaskRecords(client: Client, active: boolean) {
@@ -144,13 +132,10 @@ export function useTasks() {
     showCompleted: ui.tasksShowCompleted,
     ticked,
   });
-  const isFlagged = ui.tasksSource === "flagged";
-  const rows = isFlagged ? flagged.messages : shown;
-  const currentRows = active && (!isFlagged || flagged.ready);
+  const rows = ui.tasksSource === "flagged" ? flagged.messages : shown;
   useEffect(() => {
-    if (currentRows && ui.tasksSelected !== null && !rows.some((row) => row.id === ui.tasksSelected))
-      ui.selectTask(null);
-  }, [currentRows, rows, ui.tasksSelected, ui.selectTask]);
+    if (active && ui.tasksSelected !== null && !rows.some((row) => row.id === ui.tasksSelected)) ui.selectTask(null);
+  }, [active, rows, ui.tasksSelected, ui.selectTask]);
   const writable = (id: number) => {
     const task = tasks.find((task) => task.id === id);
     return task && !task.readOnly && !lists.find((list) => list.id === task.listId)?.readOnly;

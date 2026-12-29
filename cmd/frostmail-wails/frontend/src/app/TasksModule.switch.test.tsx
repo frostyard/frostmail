@@ -8,10 +8,10 @@ import { MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
 import { NARROW } from "./narrow";
 
-async function setup() {
+async function setup(data = mockData({ inbox: 3, now: new Date() })) {
   localStorage.clear();
   useUI.setState(useUI.getInitialState());
-  const mock = new MockTransport(mockData({ inbox: 3, now: new Date() }));
+  const mock = new MockTransport(data);
   const { container } = render(
     <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
       <MainWindow />
@@ -100,12 +100,7 @@ it("saves an edited title when the command palette switches modules", async () =
 });
 
 it("saves a narrow task's notes on a tab, and leaves inactive Tasks unfetched", async () => {
-  vi.stubGlobal("matchMedia", (media: string) => ({
-    matches: media === NARROW,
-    media,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }));
+  stubWidth(true);
   const user = userEvent.setup();
   const { mock, tab, taskCalls } = await setup();
   await user.click(tab("Tasks"));
@@ -161,21 +156,73 @@ it("keeps the scroll position on return, and scrolls to a task the To-Do bar ope
   expect(taskScrolls()).toBe(before + 1);
 });
 
-it("keeps the selected Flagged Mail row while pausing and reopening its view", async () => {
-  const { mock, tab } = await setup();
+it("shows Flagged Mail's fresh rows on return, also when a page of them fails", async () => {
+  const data = mockData({ inbox: 150, now: new Date() });
+  for (const { summary } of data.messages) summary.flags = { ...summary.flags, flagged: true, flagColor: 1 };
+  const { mock, tab } = await setup(data);
   fireEvent.click(tab("Tasks"));
   fireEvent.click(await screen.findByRole("treeitem", { name: /^Flagged Mail/ }));
-  const list = screen.getByRole("listbox", { name: "Flagged Mail" });
-  const row = await waitFor(() => within(list).getAllByRole("option")[0] as HTMLElement);
-  fireEvent.click(row);
+  const rows = () => within(screen.getByRole("listbox", { name: "Flagged Mail" })).queryAllByRole("option");
+  await waitFor(() => expect(rows().length).toBeGreaterThan(100));
+  const first = rows()[0]?.dataset.id;
   fireEvent.click(tab("Mail"));
-  await waitFor(() => expect(mock.calls).toContainEqual(expect.objectContaining({ method: "view.close" })));
-  expect(row.isConnected).toBe(true);
+  await act(() => mock.call("message.setFlags", { ids: [Number(first)], changes: { flagColor: 0 } }));
 
+  const call = mock.call.bind(mock);
+  vi.spyOn(mock, "call").mockImplementation((method, params) =>
+    method === "view.range" && (params as { start: number }).start === 100
+      ? Promise.reject(new Error("one failed page"))
+      : call(method, params),
+  );
   fireEvent.click(tab("Tasks"));
-  await waitFor(() => {
-    const views = mock.calls.filter((call) => call.method === "view.open");
-    expect(views.filter((call) => JSON.stringify(call.params).includes('"flagged":true'))).toHaveLength(2);
+  await waitFor(() => expect(rows()).toHaveLength(100));
+  expect(rows().map((row) => row.dataset.id)).not.toContain(first);
+});
+
+function stubWidth(narrow: boolean) {
+  const listeners = new Set<(event: { matches: boolean }) => void>();
+  vi.stubGlobal("matchMedia", (media: string) => ({
+    get matches() {
+      return media === NARROW && narrow;
+    },
+    media,
+    addEventListener: (_: string, listener: (event: { matches: boolean }) => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: (event: { matches: boolean }) => void) => listeners.delete(listener),
+  }));
+  return (next: boolean) =>
+    act(() => {
+      narrow = next;
+      for (const listener of listeners) listener({ matches: next });
+    });
+}
+
+function watchScrolls() {
+  const seen: (string | undefined)[] = [];
+  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: HTMLElement) {
+    if (!this.closest("[hidden]")) seen.push(this.dataset.id);
   });
-  expect(within(list).getByRole("option", { selected: true })).toBe(row);
+  return seen;
+}
+
+it("scrolls the narrow list to the task End opens over it", async () => {
+  stubWidth(true);
+  const scrolls = watchScrolls();
+  const { tab } = await setup();
+  fireEvent.click(tab("Tasks"));
+  const rows = await within(await screen.findByRole("listbox", { name: "Today" })).findAllByRole("option");
+  fireEvent.keyDown(document.body, { key: "End" });
+  expect(scrolls).toEqual([rows.at(-1)?.dataset.id]);
+});
+
+it("scrolls to the selected task when the window's layout changed in another module", async () => {
+  const resize = stubWidth(false);
+  const scrolls = watchScrolls();
+  const { tab } = await setup();
+  fireEvent.click(tab("Tasks"));
+  const { row } = await selectTask();
+  fireEvent.click(tab("Mail"));
+  resize(true);
+  scrolls.length = 0;
+  fireEvent.click(tab("Tasks"));
+  expect(scrolls).toEqual([row.dataset.id]);
 });
