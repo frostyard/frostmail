@@ -768,8 +768,7 @@ A local store with no account opens on account setup
 - **A saved server selection**
   ([ADR-0085](../adr/0085-leave-a-retired-server-from-the-window.md)).
   While `app.json` selects a server, the window shows a centered section
-  with the heading “Frostmail now keeps mail on this computer”, two
-  sentences on what changed, and the button Use This Computer. It stays
+  with the heading “Frostmail now keeps mail on this computer”, a short text on what changed, and the button Use This Computer. It stays
   while the window tries to connect. The button sets the file aside, and
   in the release Flatpak it also starts maild. In a host install and the
   development bundle it starts nothing: maild is the host's service there. The

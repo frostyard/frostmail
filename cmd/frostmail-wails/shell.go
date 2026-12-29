@@ -180,8 +180,7 @@ func (s *Shell) HostImportAvailable() bool {
 // UseThisComputer leaves a server that app.json still selects, when the user
 // asks for it (ADR-0085): it sets the file aside, then starts the release
 // Flatpak's maild, which the launcher did not start with that selection.
-// The page's next attempt to connect reaches it. Any other maild is the
-// host's to run. Without such a selection it does nothing.
+// Any other maild is the host's to run. Without such a selection it does nothing.
 func (s *Shell) UseThisComputer(ctx context.Context) error {
 	err := config.CheckLocalDesktop(s.h.getenv)
 	if !errors.Is(err, config.ErrServerMode) {
