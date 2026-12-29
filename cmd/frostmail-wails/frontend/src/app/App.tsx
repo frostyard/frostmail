@@ -2,7 +2,7 @@
 // window's draft, an event editor, the reminders, or the settings window
 // (docs/design/desktop.md).
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type Connect, Session } from "../data/session";
 import { useMail } from "../data/stores";
 import { isDesktop } from "../shell/core";
@@ -45,20 +45,6 @@ function useHash() {
   return hash;
 }
 
-/** LEFT_DRAFT and LEFT_EVENT fill a window that the app left its maild with. */
-const LEFT_DRAFT = "This draft is on the maild you left.";
-const LEFT_EVENT = "This event is on the maild you left.";
-
-/** LeftMaild fills a compose or event window whose draft or event belongs to
- *  a different maild. */
-function LeftMaild(props: { text: string }) {
-  return (
-    <div data-drag-region className="flex h-full items-center justify-center bg-window text-empty text-secondary">
-      <span>{props.text}</span>
-    </div>
-  );
-}
-
 /** App connects to maild with connect and shows the main window, a compose window's draft, an event editor, reminders, or settings. */
 export function App(props: { connect: Connect }) {
   useHash();
@@ -73,26 +59,8 @@ export function App(props: { connect: Connect }) {
   useEffect(() => {
     if (isDesktop()) void getCurrentWindow().show();
   }, []);
-  // A compose window's draft and an event window's event belong to the maild
-  // they opened on: on another maild their ids name other data, so the window
-  // closes instead of loading them there.
-  const ownMaild = target !== null || event !== null;
-  const leave = useCallback((): false => {
-    if (isDesktop()) {
-      getCurrentWindow()
-        .close()
-        .catch((err: unknown) => console.warn("close the window", err));
-    }
-    return false;
-  }, []);
   return (
-    <Session
-      connect={props.connect}
-      fallback={settings ? <SettingsWindow offline /> : <Connecting />}
-      onOtherMaild={ownMaild ? leave : undefined}
-      owner={ownMaild ? window.__frostmailMaild : undefined}
-      left={<LeftMaild text={target !== null ? LEFT_DRAFT : LEFT_EVENT} />}
-    >
+    <Session connect={props.connect} fallback={settings ? <SettingsWindow offline /> : <Connecting />}>
       {target !== null ? (
         <ComposeWindow draftId={target.draftId} fresh={target.fresh} touched={touched} />
       ) : event !== null ? (

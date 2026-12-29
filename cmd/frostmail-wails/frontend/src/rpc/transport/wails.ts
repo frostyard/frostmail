@@ -13,16 +13,6 @@ type Greeting =
   | { ok: false; error: string; storeTooNew?: boolean; serverMode?: boolean };
 
 let flatpak = false;
-let maild: string | undefined;
-
-/** maildKey is the key of the maild this window's last connection reached
- *  (rpc/transport.ts): "local". It is undefined before any
- *  connection. An opener passes it with a draft or an event, so that window
- *  compares every connection, the first one too, with the maild that owns
- *  what it shows. */
-export function maildKey(): string | undefined {
-  return maild;
-}
 
 /** inFlatpak reports whether the app runs in its Flatpak (ADR-0046, Files in
  * the sandbox): its maild then cannot read the paths the window sees. */
@@ -99,10 +89,7 @@ export function connectDesktop(): Promise<Transport> {
         return Promise.resolve();
       });
       session = opened;
-      const transport = asTransport(opened);
-      maild = "local";
-      transport.maild = maild;
-      resolve(transport);
+      resolve(asTransport(opened));
     };
     socket.onclose = (event: CloseEvent) => fail(event.reason || "maild closed the connection");
     socket.onerror = () => fail("the connection to maild failed");

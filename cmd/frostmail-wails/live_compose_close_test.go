@@ -124,7 +124,7 @@ func openLiveReply(t *testing.T, id int64) application.Window {
 		}
 	})
 	defer off()
-	if err := live.host.openCompose(id, true, nil); err != nil {
+	if err := live.host.openCompose(id, true); err != nil {
 		t.Fatal(err)
 	}
 	w, ok := live.host.window(name)

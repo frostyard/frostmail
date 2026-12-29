@@ -5,7 +5,6 @@
 // initialization script.
 
 import { addDays, instantAt, zoned } from "../lib/calendarDates";
-import { maildKey } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 
 /** EditorTarget is what an event editor window edits: a stored event (one
@@ -76,13 +75,10 @@ export function windowLabel(target: EditorTarget, now = Date.now()): string {
 export async function openEvent(target: EditorTarget, title = ""): Promise<void> {
   const label = windowLabel(target);
   if (isDesktop()) {
-    // The editor compares every connection with the maild that owns the
-    // event, so it closes rather than edit the id on another one.
     await invoke("open_event", {
       label,
       target,
       title: title || (target.kind === "new" ? "New Event" : "Event"),
-      maild: maildKey() ?? null,
     });
     return;
   }

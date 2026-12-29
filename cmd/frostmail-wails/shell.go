@@ -98,13 +98,13 @@ func (s *Shell) NotifyMail(accountID int64, notes []Note) error {
 }
 
 // OpenCompose opens a draft in its compose window.
-func (s *Shell) OpenCompose(draftID int64, fresh bool, maild *string) error {
-	return s.h.openCompose(draftID, fresh, maild)
+func (s *Shell) OpenCompose(draftID int64, fresh bool) error {
+	return s.h.openCompose(draftID, fresh)
 }
 
 // OpenEvent opens an event in its editor window.
-func (s *Shell) OpenEvent(label string, target json.RawMessage, title string, maild *string) error {
-	return s.h.openEvent(label, target, title, maild)
+func (s *Shell) OpenEvent(label string, target json.RawMessage, title string) error {
+	return s.h.openEvent(label, target, title)
 }
 
 // OpenSettings opens the settings window, on the pane named.

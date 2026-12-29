@@ -21,11 +21,6 @@ export interface Transport {
   onClose(handler: (reason: string) => void): () => void;
   /** Where a mail part loads from, when the transport serves one. */
   blobURL?(hash: string, ext: string): string;
-  /**
-   * A key that names the maild this transport reaches, when it can tell:
-   * "local" for the desktop app’s Unix socket.
-   */
-  maild?: string;
 }
 
 /** asTransport is the local session with maild's events (gen/api.ts). */

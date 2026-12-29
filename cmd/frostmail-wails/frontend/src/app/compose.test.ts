@@ -1,5 +1,3 @@
-// A compose window learns which maild owns its draft, so it never opens that
-// id on another one.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Client, type Draft, type DraftCreateParams, ErrorCode } from "../rpc/gen/api";
@@ -7,7 +5,6 @@ import { RPCError } from "../rpc/transport";
 
 const env = vi.hoisted(() => ({
   invoke: vi.fn(async () => null),
-  maild: "local" as string | undefined,
   tauri: true,
 }));
 
@@ -16,13 +13,11 @@ vi.mock("../shell/core", async (importOriginal) => ({
   invoke: env.invoke,
   isDesktop: () => env.tauri,
 }));
-vi.mock("../rpc/transport/wails", () => ({ maildKey: () => env.maild }));
 
 const { openCompose, startDraft } = await import("./compose");
 
 beforeEach(() => {
   env.tauri = true;
-  env.maild = "local";
   env.invoke.mockClear();
 });
 
@@ -38,7 +33,7 @@ describe("startDraft", () => {
       [{ kind: "reply", sourceId: 12, quote: "selected text" }],
       [{ kind: "reply", sourceId: 12 }],
     ]);
-    expect(env.invoke).toHaveBeenCalledWith("open_compose", { draftId: 7, fresh: true, maild: "local" });
+    expect(env.invoke).toHaveBeenCalledWith("open_compose", { draftId: 7, fresh: true });
   });
 
   it("does not retry other errors", async () => {
@@ -70,14 +65,8 @@ describe("startDraft", () => {
 });
 
 describe("openCompose", () => {
-  it("passes the key of the maild that owns the draft", async () => {
-    await openCompose(7, true);
-    expect(env.invoke).toHaveBeenCalledWith("open_compose", { draftId: 7, fresh: true, maild: "local" });
-  });
-
-  it("passes no key before any connection", async () => {
-    env.maild = undefined;
+  it("opens the draft in its window", async () => {
     await openCompose(7);
-    expect(env.invoke).toHaveBeenCalledWith("open_compose", { draftId: 7, fresh: false, maild: null });
+    expect(env.invoke).toHaveBeenCalledWith("open_compose", { draftId: 7, fresh: false });
   });
 });

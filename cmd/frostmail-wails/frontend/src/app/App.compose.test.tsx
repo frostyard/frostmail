@@ -14,14 +14,12 @@ afterEach(() => {
   document.title = "";
 });
 
-it("keeps an edited fresh reply when App reconnects to the same maild and then closes", async () => {
+it("keeps an edited fresh reply when App reconnects and then closes", async () => {
   const user = userEvent.setup();
   // Two connections, one backing mail store: only the first wire drops.
   const maild = new MockTransport(mockData({ inbox: 1 }));
-  maild.maild = "local";
   let disconnect: ((reason: string) => void) | undefined;
   const first: Transport = {
-    maild: maild.maild,
     call: maild.call.bind(maild),
     onEvent: maild.onEvent.bind(maild),
     onClose: (handler) => {
@@ -36,7 +34,6 @@ it("keeps an edited fresh reply when App reconnects to the same maild and then c
   const draft = await client.draft.create({ kind: "reply", sourceId: 1 });
   vi.stubGlobal("__frostmailCompose", draft.id);
   vi.stubGlobal("__frostmailComposeFresh", true);
-  vi.stubGlobal("__frostmailMaild", "local");
   const close = vi.spyOn(window, "close").mockImplementation(() => {});
   render(<App connect={connect} />);
 

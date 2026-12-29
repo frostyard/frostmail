@@ -1,4 +1,4 @@
-// The desktop app hands a remote maild's announcements to its own notifier
+// The desktop app hands maild's announcements to its own notifier
 // (docs/design/desktop.md, Notifications).
 
 import { describe, expect, it, vi } from "vitest";

@@ -35,7 +35,7 @@ vi.mock("@wailsio/runtime", () => ({
 }));
 
 const { ServerModeError, StoreTooNewError } = await import("../transport");
-const { connectDesktop, CONNECT_MS, filesAsBytes, inFlatpak, maildKey } = await import("./wails");
+const { connectDesktop, CONNECT_MS, filesAsBytes, inFlatpak } = await import("./wails");
 
 /** connect opens a connection and answers it with greeting. */
 async function connect(greeting: unknown) {
@@ -71,12 +71,6 @@ describe("connectDesktop", () => {
     await connect(LOCAL);
     expect(inFlatpak()).toBe(false);
     expect(filesAsBytes()).toBe(false);
-  });
-
-  it("names the local maild it reaches", async () => {
-    const local = await connect(LOCAL);
-    expect(local.transport.maild).toBe("local");
-    expect(maildKey()).toBe("local");
   });
 
   it("fails with the shell's reason when no maild answers", async () => {

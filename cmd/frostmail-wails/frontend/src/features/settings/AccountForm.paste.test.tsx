@@ -1,6 +1,6 @@
 // Finishing a sign-in with the address of the page the browser could not
 // open (ADR-0043): an edit pane shows the field while this window's
-// sign-in waits, unless the desktop app is on its own maild.
+// sign-in waits, except in the desktop app.
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,7 +47,7 @@ beforeEach(() => {
 });
 
 describe("finishing a sign-in with a pasted address", () => {
-  it("shows the field while a remote client's sign-in waits, and sends the address", async () => {
+  it("shows the field while a browser preview's sign-in waits, and sends the address", async () => {
     const props = form();
     expect(
       screen.getByText(
@@ -69,7 +69,7 @@ describe("finishing a sign-in with a pasted address", () => {
     expect(field.value).toBe(address);
   });
 
-  it("stays away on the desktop app on its own maild", () => {
+  it("stays away in the desktop app", () => {
     env.paste = false;
     form();
     expect(screen.queryByText(/copy that page's address/)).toBeNull();
