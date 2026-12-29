@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-29",
+  "scope": "Frostmail Tasks detail fields",
+  "correction": "Save a focused task text field when the pane removes it without blurring it. Escape in Title still discards the pending title; Escape in Notes closes the pane and saves the notes.",
+  "evidence": "Review found that Escape cleared the selected task and removed its focused Notes without a blur. The navigation regressions observe the same lost edit on layout replacement and a click without focus transfer.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/TasksModule.navigation.test.tsx"
+}

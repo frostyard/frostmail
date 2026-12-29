@@ -1,8 +1,7 @@
 // Editable task details and the flagged message's actions.
 import { Lock, X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useState } from "react";
+import { type FocusEvent, type ReactNode, type Ref, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { displayName, formatHeaderDate } from "../../lib/format";
-import { commandFor } from "../../lib/keymap";
 import { type TaskDrafts, type TaskField, useTaskDrafts } from "../../lib/taskDrafts";
 import type { MessageSummary, Task } from "../../rpc/gen/api";
 
@@ -115,27 +114,47 @@ function Refused({ task, field, drafts }: DraftProps & { field: TaskField }) {
   );
 }
 
-// useLeave gives up a field's unsaved typing when the field closes.
-function useLeave(id: number, field: TaskField, drafts: TaskDrafts) {
-  useEffect(() => () => drafts.leave(id, field), [id, field, drafts]);
-}
-
-// Removing a focused field need not fire blur. Commit before the shortcut
-// bubbles to the window and switches modules.
-function blurForModuleShortcut(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
-  const command = commandFor(event.nativeEvent, true);
-  if (command === "allInboxes" || command === "showCalendar" || command === "showPeople") event.currentTarget.blur();
+// A field can be removed while focused (for example, Notes on Escape or
+// either field on a layout change). Save as on blur, before removal, without
+// depending on the browser to dispatch a blur event for the old element.
+function useCommitOnLeave<T extends HTMLInputElement | HTMLTextAreaElement>(
+  id: number,
+  field: TaskField,
+  drafts: TaskDrafts,
+  commit: (input: T) => void,
+) {
+  const focused = useRef<T | null>(null);
+  const commitFocused = useEffectEvent(() => {
+    const input = focused.current;
+    if (input && input.ownerDocument.activeElement === input) commit(input);
+  });
+  useLayoutEffect(
+    () => () => {
+      commitFocused();
+      drafts.leave(id, field);
+    },
+    [id, field, drafts],
+  );
+  return {
+    onFocus: (event: FocusEvent<T>) => {
+      focused.current = event.currentTarget;
+    },
+    onBlur: (event: FocusEvent<T>) => {
+      focused.current = null;
+      commit(event.currentTarget);
+    },
+  };
 }
 
 function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps, "titleRef">) {
   const draft = drafts.get(task.id, "title");
-  useLeave(task.id, "title", drafts);
   const commit = (input: HTMLInputElement) => {
     if (input.readOnly) return;
     const title = input.value.trim();
     if (title === "") input.value = drafts.reset(task, "title");
     else drafts.commit(task, "title", title);
   };
+  const focus = useCommitOnLeave(task.id, "title", drafts, commit);
   return (
     <>
       <input
@@ -145,7 +164,7 @@ function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps,
         value={draft?.text ?? task.title}
         className="w-full rounded-md border border-transparent bg-transparent text-[17px] font-semibold leading-[22px] hover:border-separator focus:border-separator"
         onChange={(event) => drafts.type(task, "title", event.currentTarget.value)}
-        onBlur={(event) => commit(event.currentTarget)}
+        {...focus}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -155,7 +174,7 @@ function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps,
             event.stopPropagation();
             event.currentTarget.value = drafts.reset(task, "title");
             event.currentTarget.blur();
-          } else blurForModuleShortcut(event);
+          }
         }}
       />
       <Refused task={task} field="title" drafts={drafts} />
@@ -165,7 +184,9 @@ function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps,
 
 function DraftNotes({ task, drafts }: DraftProps) {
   const draft = drafts.get(task.id, "notes");
-  useLeave(task.id, "notes", drafts);
+  const focus = useCommitOnLeave(task.id, "notes", drafts, (input: HTMLTextAreaElement) => {
+    if (!input.readOnly) drafts.commit(task, "notes", input.value);
+  });
   return (
     <>
       <textarea
@@ -174,10 +195,7 @@ function DraftNotes({ task, drafts }: DraftProps) {
         value={draft?.text ?? task.notes}
         className="min-h-[120px] w-full rounded-md border border-separator bg-transparent p-2 text-[13px] leading-[18px]"
         onChange={(event) => drafts.type(task, "notes", event.currentTarget.value)}
-        onKeyDown={blurForModuleShortcut}
-        onBlur={(event) => {
-          if (!event.currentTarget.readOnly) drafts.commit(task, "notes", event.currentTarget.value);
-        }}
+        {...focus}
       />
       <Refused task={task} field="notes" drafts={drafts} />
     </>
