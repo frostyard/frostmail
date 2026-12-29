@@ -240,9 +240,7 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   the selection. From a pinned message that the list has not loaded, the
   arrow keys go to the first row. The user can also leave the pin by
   selecting a row or changing the source or filter. In a narrow window
-  the click closes Mailboxes. A row shows, on hover and while the keyboard
-  is on it (always on a touch screen), a 14px `x` button named `Dismiss
-  “<subject>”`. It takes the row away and calls
+  the click closes Mailboxes. The Dismiss button takes the row away and calls
   `message.dismissFollowUp` for its message
   ([organize.md](../design/organize.md#follow-up)). The section has no
   context menu, and the Menu key and Shift+F10 in it do not open the
