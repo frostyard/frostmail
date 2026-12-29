@@ -69,7 +69,7 @@ export function tasksCommand(command: Command, data: TasksData, handle: TasksHan
 }
 
 interface TasksModuleProps {
-  /** The window shows Tasks. False while the panel only keeps the list's place. */
+  /** The current module is Tasks. */
   active: boolean;
   data: TasksData;
   resizeSidebar: (delta: number) => void;
@@ -148,8 +148,7 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
     ui.selectTask(other.id);
     ui.openTaskLists(false);
   };
-  // The fields close with the module: what they save, and what they give up,
-  // is decided as the user leaves, and no draft waits in a hidden field.
+  // The task pane closes with the module.
   const taskPane = active && (
     <TaskPane
       task={task}

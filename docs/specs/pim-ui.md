@@ -888,15 +888,8 @@ segment fills the list's width and the right segment the pane's.
   (a task's ID, or a message's in Flagged Mail; first none),
   `tasksFocus` (first `list`) and `tasksShowCompleted` (first false).
   Window state, not persisted.
-- **Switching modules:** the list pane stays mounted after the first
-  visit, hidden and inert while another module shows, so returning shows
-  the same source, selection and scroll position. The task pane's fields
-  close with the module and hold no unsaved typing. Text in New Task that
-  was not entered stays only as long as that field does. Opening a task from
-  the To-Do bar starts the list afresh, scrolled to that task.
-
-  A list whose window went between wide and narrow meanwhile opens anew,
-  scrolled to its selected task.
+- **Switching modules:** the task list can keep its scroll position when
+  the user switches to another module and back.
 - **Keys** with the list focused: ↑ ↓ Home End move the selection;
   Space toggles the selected task's completion (in Flagged Mail, clears
   the flag); Delete and Backspace delete the selected task (never a

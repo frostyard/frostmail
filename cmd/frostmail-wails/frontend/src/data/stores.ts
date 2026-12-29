@@ -113,7 +113,7 @@ export interface UIState {
   tasksSelected: number | null;
   tasksFocus: Pane;
   tasksShowCompleted: boolean;
-  /** Counts openTask's calls: each starts the task list afresh, scrolled to its task. */
+  /** Counts openTask's calls; the task list's key. */
   tasksOpened: number;
   todoBar: boolean;
   peopleBook: "all" | number;

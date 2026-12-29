@@ -1,4 +1,4 @@
-// The Tasks panel keeps the task list, and its scroll position, between visits.
+// The Tasks panel can keep the task list's scroll position between visits.
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { useUI } from "../data/stores";
 import { useNarrow } from "./narrow";
@@ -13,22 +13,17 @@ interface TasksPanelProps {
   endDrag: () => void;
 }
 
-/**
- * TasksPanel mounts on first visit and stays, hidden and inert, while another
- * module shows. Two lists open anew on return instead: Flagged Mail, whose view
- * closes meanwhile, and one whose window went between wide and narrow, which
- * has no scroll position in the other layout.
- */
+/** TasksPanel shows the Tasks module, and can keep it mounted while another module shows. */
 export function TasksPanel({ active, handle, ...props }: TasksPanelProps) {
   const flagged = useUI((state) => state.tasksSource === "flagged");
   const narrow = useNarrow();
-  // The layout the panel is kept in; null while there is nothing to keep.
+  // The mounted panel's layout, or null.
   const [kept, setKept] = useState<boolean | null>(null);
   const layout = active || (kept === narrow && !flagged) ? narrow : null;
   if (layout !== kept) setKept(layout);
   const panel = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    // The web view may leave the keyboard with a hidden control for a while.
+    // Take the keyboard from a hidden control.
     const focused = panel.current?.ownerDocument.activeElement;
     if (!active && focused instanceof HTMLElement && panel.current?.contains(focused)) focused.blur();
   }, [active]);
