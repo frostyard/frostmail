@@ -1,7 +1,8 @@
 // Editable task details and the flagged message's actions.
 import { Lock, X } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useState } from "react";
 import { displayName, formatHeaderDate } from "../../lib/format";
+import { commandFor } from "../../lib/keymap";
 import { type TaskDrafts, type TaskField, useTaskDrafts } from "../../lib/taskDrafts";
 import type { MessageSummary, Task } from "../../rpc/gen/api";
 
@@ -119,6 +120,13 @@ function useLeave(id: number, field: TaskField, drafts: TaskDrafts) {
   useEffect(() => () => drafts.leave(id, field), [id, field, drafts]);
 }
 
+// Removing a focused field need not fire blur. Commit before the shortcut
+// bubbles to the window and switches modules.
+function blurForModuleShortcut(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+  const command = commandFor(event.nativeEvent, true);
+  if (command === "allInboxes" || command === "showCalendar" || command === "showPeople") event.currentTarget.blur();
+}
+
 function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps, "titleRef">) {
   const draft = drafts.get(task.id, "title");
   useLeave(task.id, "title", drafts);
@@ -147,7 +155,7 @@ function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps,
             event.stopPropagation();
             event.currentTarget.value = drafts.reset(task, "title");
             event.currentTarget.blur();
-          }
+          } else blurForModuleShortcut(event);
         }}
       />
       <Refused task={task} field="title" drafts={drafts} />
@@ -166,6 +174,7 @@ function DraftNotes({ task, drafts }: DraftProps) {
         value={draft?.text ?? task.notes}
         className="min-h-[120px] w-full rounded-md border border-separator bg-transparent p-2 text-[13px] leading-[18px]"
         onChange={(event) => drafts.type(task, "notes", event.currentTarget.value)}
+        onKeyDown={blurForModuleShortcut}
         onBlur={(event) => {
           if (!event.currentTarget.readOnly) drafts.commit(task, "notes", event.currentTarget.value);
         }}
