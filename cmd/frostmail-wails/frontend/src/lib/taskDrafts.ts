@@ -58,6 +58,14 @@ export class TaskDrafts {
     return FIELDS.some((field) => this.get(id, field)?.error !== undefined);
   }
 
+  /** hasUnsaved reports edits not yet written, including refused changes. */
+  hasUnsaved(): boolean {
+    for (const draft of this.drafts.values()) {
+      if (draft.text !== draft.shown || draft.sent !== undefined || draft.error !== undefined) return true;
+    }
+    return false;
+  }
+
   /** type takes what the user typed in a field of the task shown. */
   type(task: Task, field: TaskField, text: string): void {
     const draft = this.get(task.id, field) ?? { text: task[field], shown: task[field] };

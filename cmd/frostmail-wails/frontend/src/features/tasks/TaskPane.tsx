@@ -18,6 +18,8 @@ export interface TaskPaneProps {
   now: Date;
   /** The Title field, which the container focuses for Enter. */
   titleRef?: Ref<HTMLInputElement>;
+  /** The container checks the existing field before a notification switches modules. */
+  newSubtaskRef?: Ref<HTMLInputElement>;
   /** What the user typed over the tasks' fields; it saves them. */
   drafts: TaskDrafts;
   /** Adds a subtask of the task; offered for a task that can have one. */
@@ -42,7 +44,13 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
  * Escape clears. The title stays until the subtask is made: a creation that
  * fails keeps it, and says why under the field.
  */
-function NewSubtask({ onAdd }: { onAdd: (title: string) => Promise<void> | void }) {
+function NewSubtask({
+  inputRef,
+  onAdd,
+}: {
+  inputRef?: Ref<HTMLInputElement>;
+  onAdd: (title: string) => Promise<void> | void;
+}) {
   const [title, setTitle] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
@@ -62,6 +70,7 @@ function NewSubtask({ onAdd }: { onAdd: (title: string) => Promise<void> | void 
   return (
     <div className="mb-4">
       <input
+        ref={inputRef}
         aria-label="New Subtask"
         aria-invalid={error !== ""}
         placeholder="New Subtask"
@@ -304,7 +313,7 @@ export function TaskPane(props: TaskPaneProps) {
       </dl>
       <Refused task={task} field="due" drafts={drafts} />
       {onNewSubtask && !task.readOnly && task.parentId === undefined && (
-        <NewSubtask key={task.id} onAdd={(title) => onNewSubtask(task.id, title)} />
+        <NewSubtask key={task.id} inputRef={props.newSubtaskRef} onAdd={(title) => onNewSubtask(task.id, title)} />
       )}
       <h3 className="mb-2 text-[12px] leading-4 text-secondary">Notes</h3>
       <DraftNotes key={`notes ${task.id}`} task={task} drafts={drafts} />

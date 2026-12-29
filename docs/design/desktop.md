@@ -382,8 +382,8 @@ desktop icon.
     offered only when the account has its mailbox, and does nothing
     without it.
   - Only maild's D-Bus notifications have the buttons. Clicking a one-message
-    fallback notice opens that message. Clicking a grouped fallback notice
-    only brings the main window forward.
+    fallback notice acts like `--open-message` (see [One app instance](#one-app-instance)).
+    Clicking a grouped fallback notice only brings the main window forward.
 - In the Flatpak, `frostmail --background` names
   `/app/libexec/frostmail-open` in its maild's `FROSTMAIL_APP` (unless the
   user set one), so a click runs `flatpak-spawn --latest-version frostmail
@@ -500,8 +500,10 @@ window, and exits. The client reads `--open-message` and `--reply-message`
 from them (`cmd/frostmail-wails/host.go`). `--open-message
 <id>` shows the window, selects the message's inbox (or All Inboxes)
 and the message, and focuses the window; with no running app it starts on
-that message. `--reply-message <id>`, a notification's Reply, starts a
-reply to the message in the compose dialog instead. It waits for a
+that message. In a running window it switches to Mail only if the current
+module has no unfinished edit or pending question and no editor window is
+open. `--reply-message <id>`, a notification's Reply, starts a reply to the
+message in the compose dialog instead. It waits for a
 connection too, but only until its `draft.create` is sent: that call makes
 a draft each time, and one that ends with the connection may have made it,
 so the app never sends it again. A Reply lost that way starts nothing; the
@@ -665,7 +667,8 @@ window's place on the screen is not kept: a Wayland compositor tells no
 window where it is.
 
 A launch can ask the main window for a message: `--open-message <id>`
-shows it, and `--reply-message <id>`, which the Reply of maild's own
+selects it, switching to Mail when the current module is idle and no
+editor window is open. `--reply-message <id>`, which the Reply of maild's own
 notification runs, shows it and starts a reply. The first launch's
 request waits for the main window, which takes it once
 (`Shell.StartupMessage`); a later launch's reaches the running app

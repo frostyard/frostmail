@@ -55,13 +55,18 @@ interface Request {
   id: number;
   /** Start a reply to the message once it shows. */
   reply: boolean;
+  switchToMail: boolean;
 }
 
 /** What the shell says of a launch: a message's id, or the id with whether to reply. */
 type Launch = number | { message: number; reply?: boolean };
 let pending: Request | null = null;
-let current: Client | null = null;
-let inFlight: { client: Client; req: Request } | null = null;
+interface Connection {
+  client: Client;
+  canSwitchToMail: () => boolean;
+}
+let current: Connection | null = null;
+let inFlight: { connection: Connection; req: Request } | null = null;
 let listening = false;
 
 /** lostConnection tells a lost connection to maild from maild's own refusal. */
@@ -71,15 +76,24 @@ function lostConnection(err: unknown): boolean {
 }
 
 function deliver(): void {
-  const client = current;
+  const connection = current;
   const req = pending;
-  if (client === null || req === null) return;
-  if (inFlight?.client === client && inFlight.req === req) return;
-  const mine = { client, req };
+  if (connection === null || req === null) return;
+  const { client, canSwitchToMail } = connection;
+  if (inFlight?.connection === connection && inFlight.req === req) return;
+  const mine = { connection, req };
   inFlight = mine;
   lookup(client, req.id)
-    .then((t) => {
+    .then(async (t) => {
       if (pending !== req) return; // replaced, or delivered by another client
+      if (t && req.switchToMail && canSwitchToMail()) {
+        // The desktop owns its editor windows. If it cannot answer, keep
+        // the active module and reveal the message as before.
+        const editorOpen = await invoke<boolean>("editor_open").catch(() => true);
+        if (pending !== req || current !== connection) return;
+        // The user may have started an edit while the shell was answering.
+        if (editorOpen === false && canSwitchToMail()) useUI.getState().setModule("mail");
+      }
       if (t) apply(t);
       pending = null;
       if (t && req.reply) {
@@ -96,10 +110,11 @@ function deliver(): void {
     });
 }
 
-function request(launch: Launch): void {
+function request(launch: Launch, later: boolean): void {
   const id = typeof launch === "number" ? launch : launch.message;
   if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return;
-  pending = { id, reply: typeof launch !== "number" && launch.reply === true };
+  const reply = typeof launch !== "number" && launch.reply === true;
+  pending = { id, reply, switchToMail: later && !reply };
   deliver();
 }
 
@@ -107,18 +122,19 @@ function startListening(): void {
   if (listening) return;
   listening = true;
   void invoke<Launch | null>("startup_message").then((launch) => {
-    if (launch !== null) request(launch);
+    if (launch !== null) request(launch, false);
   });
-  void listen<Launch>("open-message", (e) => request(e.payload));
+  void listen<Launch>("open-message", (e) => request(e.payload, true));
 }
 
 /** watchOpenRequests shows the launch's message and every later one in this client's window; it returns the cleanup. */
-export function watchOpenRequests(client: Client): () => void {
+export function watchOpenRequests(client: Client, canSwitchToMail = () => false): () => void {
   if (!isDesktop()) return () => {};
   startListening();
-  current = client;
+  const connection = { client, canSwitchToMail };
+  current = connection;
   deliver();
   return () => {
-    if (current === client) current = null;
+    if (current === connection) current = null;
   };
 }

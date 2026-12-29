@@ -156,6 +156,40 @@ describe("watchOpenRequests", () => {
     expect(env.openResponse.mock.calls).toEqual([[c, "reply", 6]]);
   });
 
+  it("does not switch modules for startup or Reply, even when the module is idle", async () => {
+    env.startup = 4;
+    env.invoke.mockImplementation(async (name) => (name === "startup_message" ? env.startup : false));
+    useUIRef.getState().setModule("people");
+    const c = fake(found);
+    mod.watchOpenRequests(c, () => true);
+    await flush();
+    expect(useUIRef.getState()).toMatchObject({ module: "people", anchor: 4 });
+    emit({ message: 5, reply: true });
+    await flush();
+    expect(useUIRef.getState()).toMatchObject({ module: "people", anchor: 5 });
+    expect(env.openResponse).toHaveBeenCalledWith(c, "reply", 5);
+    expect(env.invoke).not.toHaveBeenCalledWith("editor_open");
+  });
+
+  it("checks for new edits again after waiting for the desktop", async () => {
+    let answer = (_open: boolean) => {};
+    const editors = new Promise<boolean>((resolve) => {
+      answer = resolve;
+    });
+    env.invoke.mockImplementation(async (name) => (name === "editor_open" ? editors : null));
+    useUIRef.getState().setModule("tasks");
+    let idle = true;
+    mod.watchOpenRequests(fake(found), () => idle);
+    await flush();
+    emit(7);
+    await flush();
+    expect(env.invoke).toHaveBeenCalledWith("editor_open");
+    idle = false;
+    answer(false);
+    await flush();
+    expect(useUIRef.getState()).toMatchObject({ module: "tasks", anchor: 7 });
+  });
+
   it("starts no reply to a message maild does not have, and takes no id that is not one", async () => {
     const none = fake(async () => []);
     mod.watchOpenRequests(none);

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -105,6 +106,18 @@ func (s *Shell) OpenCompose(draftID int64, fresh bool) error {
 // OpenEvent opens an event in its editor window.
 func (s *Shell) OpenEvent(label string, target json.RawMessage, title string) error {
 	return s.h.openEvent(label, target, title)
+}
+
+// EditorOpen reports whether any compose or event editor window is open.
+func (s *Shell) EditorOpen() bool {
+	s.h.mu.Lock()
+	defer s.h.mu.Unlock()
+	for name := range s.h.open {
+		if strings.HasPrefix(name, "compose-") || eventLabel(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // OpenSettings opens the settings window, on the pane named.
