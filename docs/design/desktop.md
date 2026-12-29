@@ -1,7 +1,6 @@
 # Running on the desktop
 
-The desktop now uses only the local Unix socket. A saved server selection
-blocks the mailbox until the user chooses this computer in the window
+The desktop now uses only the local Unix socket. See
 ([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md),
 [ADR-0085](../adr/0085-leave-a-retired-server-from-the-window.md)).
 
