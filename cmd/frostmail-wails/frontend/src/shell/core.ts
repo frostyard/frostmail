@@ -27,6 +27,7 @@ const COMMANDS = {
   notify_mail: (a: Args) => ["NotifyMail", a.accountId, a.notes],
   open_compose: (a: Args) => ["OpenCompose", a.draftId, a.fresh],
   open_event: (a: Args) => ["OpenEvent", a.label, a.target, a.title],
+  editor_open: () => ["EditorOpen"],
   open_settings: (a: Args) => ["OpenSettings", a.pane ?? null],
   open_reminders: () => ["OpenReminders"],
   open_activity: () => ["OpenActivity"],

@@ -910,10 +910,9 @@ segment fills the list's width and the right segment the pane's.
 - **Selection** follows the ID across refetches; when it is gone the
   pane is empty. Changing the source clears it.
 - **From elsewhere:** the To-Do bar's tasks open in Tasks with their list
-  and the task selected; Open Message shows the message in Mail as a
-  notification's does (`revealMessage`), which also drops a list filter
-  that would hide it and keeps the selection on the message while the
-  list has not loaded its row.
+  and the task selected; Open Message switches to Mail and selects the
+  message (`revealMessage`), dropping any list filter that would hide it
+  and keeping it selected while its row loads.
 
 ## Items that may not be saved
 

@@ -143,6 +143,27 @@ func TestEventLabel(t *testing.T) {
 	}
 }
 
+func TestEditorOpen(t *testing.T) {
+	h := newHost(nil, nil)
+	s := Shell{h: h}
+	for _, name := range []string{mainWindow, settingsWindow, remindersWindow, activityWindow} {
+		h.open[name] = nil // only the registry's names are needed
+	}
+	if s.EditorOpen() {
+		t.Fatal("regular windows are not editors")
+	}
+	for _, name := range []string{"event-2", "event-new-3", "compose-1"} {
+		h.open[name] = nil
+		if !s.EditorOpen() {
+			t.Errorf("did not find the editor %s", name)
+		}
+		delete(h.open, name)
+	}
+	if s.EditorOpen() {
+		t.Fatal("no editor remains open")
+	}
+}
+
 func TestSettingsPane(t *testing.T) {
 	for _, pane := range settingsPanes {
 		if got, err := settingsPane(pane); err != nil || got != pane {

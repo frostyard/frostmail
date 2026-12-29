@@ -50,22 +50,50 @@ export function NotifySheet({ notice, onSend, onCancel }: NotifySheetProps) {
   );
 }
 
+type Ask = (notice: InviteNotice) => Promise<boolean>;
+
 /** useNotify shows a sheet and resolves its question with the user's choice. */
 export function useNotify() {
   const [pending, setPending] = useState<{
     notice: InviteNotice;
     resolve: (send: boolean) => void;
   } | null>(null);
-  const ask = useCallback(
-    (notice: InviteNotice) => new Promise<boolean>((resolve) => setPending({ notice, resolve })),
-    [],
+  const asking = useRef(false);
+  const checking = useRef(0);
+  const ask = useCallback<Ask>((notice) => {
+    asking.current = true;
+    return new Promise<boolean>((resolve) => setPending({ notice, resolve }));
+  }, []);
+  // A calendar action can already need the window before the daemon says
+  // whether it needs a question. Once it asks, the sheet owns that guard.
+  const track = useCallback(
+    async <T,>(run: (ask: Ask) => Promise<T>) => {
+      checking.current++;
+      let checkingThis = true;
+      const done = () => {
+        if (checkingThis) checking.current--;
+        checkingThis = false;
+      };
+      try {
+        return await run((notice) => {
+          const answer = ask(notice);
+          done();
+          return answer;
+        });
+      } finally {
+        done();
+      }
+    },
+    [ask],
   );
+  const isBusy = useCallback(() => asking.current || checking.current > 0, []);
   const answer = (send: boolean) => {
     pending?.resolve(send);
+    asking.current = false;
     setPending(null);
   };
   const sheet = pending ? (
     <NotifySheet notice={pending.notice} onSend={() => answer(true)} onCancel={() => answer(false)} />
   ) : null;
-  return { ask, sheet };
+  return { ask, sheet, track, isBusy };
 }

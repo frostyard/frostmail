@@ -20,6 +20,7 @@ export interface TasksHandle {
   focus: (pane: Pane) => void;
   focusNewTask: () => void;
   focusTitle: () => void;
+  hasUnsaved: () => boolean;
 }
 
 /** tasksCommand handles task navigation and writes. */
@@ -87,6 +88,7 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
   const list = useRef<HTMLElement>(null);
   const reader = useRef<HTMLElement>(null);
   const newTask = useRef<HTMLInputElement>(null);
+  const newSubtask = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLInputElement>(null);
   useImperativeHandle(
     ref,
@@ -98,8 +100,9 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       },
       focusNewTask: () => newTask.current?.focus(),
       focusTitle: () => title.current?.focus(),
+      hasUnsaved: () => !!(newTask.current?.value || newSubtask.current?.value || data.drafts.hasUnsaved()),
     }),
-    [],
+    [data.drafts],
   );
   const focus = (pane: Pane) => ({
     onFocus: () => ui.setTasksFocus(pane),
@@ -158,6 +161,7 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       locale={data.locale}
       now={data.now}
       titleRef={title}
+      newSubtaskRef={newSubtask}
       drafts={drafts}
       onNewSubtask={data.createSubtask}
       onDelete={data.remove}

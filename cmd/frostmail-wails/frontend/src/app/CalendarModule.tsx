@@ -37,6 +37,7 @@ export interface CalendarHandle {
   scroll: (hours: number) => void;
   edit: () => boolean;
   remove: () => boolean;
+  hasPendingChange: () => boolean;
 }
 
 function useMonthLines(view: RefObject<HTMLElement | null>, month: boolean) {
@@ -58,7 +59,8 @@ function useMonthLines(view: RefObject<HTMLElement | null>, month: boolean) {
 
 function useCalendarDrag(data: CalendarData) {
   const client = useClient();
-  const { ask, sheet } = useNotify();
+  const { track, isBusy, sheet } = useNotify();
+  const scopeOpen = useRef(false);
   const [changing, setChanging] = useState<{ event: CalendarEvent; fields: EventFields } | null>(null);
   const writable = new Set(
     data.sections.flatMap((section) =>
@@ -66,7 +68,9 @@ function useCalendarDrag(data: CalendarData) {
     ),
   );
   const update = (params: CalendarUpdateParams) => {
-    void withNotify((notify) => client.calendar.update({ ...params, ...(notify ? { notify } : {}) }), ask)
+    void track((ask) =>
+      withNotify((notify) => client.calendar.update({ ...params, ...(notify ? { notify } : {}) }), ask),
+    )
       .then((result) => {
         if (result !== null) rememberRestore({ module: "calendar", restoreId: result.restoreId });
       })
@@ -74,19 +78,23 @@ function useCalendarDrag(data: CalendarData) {
   };
   const drop = (occurrence: Occurrence, fieldsIn: (zone: string) => EventFields) => {
     if (!canMove(occurrence, writable)) return;
-    void client.calendar
-      .event({
-        id: occurrence.eventId,
-        ...(occurrence.recurrenceId ? { recurrenceId: occurrence.recurrenceId } : {}),
-      })
-      .then((event) => {
-        const fields = fieldsIn(event.timeZone || data.timeZone);
-        if (event.recurring && event.recurrenceId) setChanging({ event, fields });
-        else update({ id: event.id, fields });
-      })
-      .catch((err: unknown) => console.warn("move event", err));
+    void track(() =>
+      client.calendar
+        .event({
+          id: occurrence.eventId,
+          ...(occurrence.recurrenceId ? { recurrenceId: occurrence.recurrenceId } : {}),
+        })
+        .then((event) => {
+          const fields = fieldsIn(event.timeZone || data.timeZone);
+          if (event.recurring && event.recurrenceId) {
+            scopeOpen.current = true;
+            setChanging({ event, fields });
+          } else update({ id: event.id, fields });
+        }),
+    ).catch((err: unknown) => console.warn("move event", err));
   };
   return {
+    hasPendingChange: () => isBusy() || scopeOpen.current,
     notifySheet: sheet,
     canMove: (occurrence: Occurrence) => canMove(occurrence, writable),
     onMove: (occurrence: Occurrence, range: Range) => {
@@ -116,9 +124,13 @@ function useCalendarDrag(data: CalendarData) {
         first={changing.event.first ?? false}
         onChoose={(scope) => {
           update({ id: changing.event.id, recurrenceId: changing.event.recurrenceId, scope, fields: changing.fields });
+          scopeOpen.current = false;
           setChanging(null);
         }}
-        onCancel={() => setChanging(null)}
+        onCancel={() => {
+          scopeOpen.current = false;
+          setChanging(null);
+        }}
       />
     ),
   };
@@ -127,18 +139,21 @@ function useCalendarDrag(data: CalendarData) {
 function CalendarView({
   data,
   elementRef,
+  pendingRef,
   narrow = false,
   onOpen,
 }: {
   data: CalendarData;
   elementRef: RefObject<HTMLElement | null>;
+  pendingRef: RefObject<(() => boolean) | null>;
   /** A narrow window shows the selected day alone, whatever the view. */
   narrow?: boolean;
   /** Opens the selected occurrence in the event editor. */
   onOpen?: () => void;
 }) {
   const ui = useUI();
-  const { scopeSheet, notifySheet, onMove, onDraw, ...drag } = useCalendarDrag(data);
+  const { hasPendingChange, scopeSheet, notifySheet, onMove, onDraw, ...drag } = useCalendarDrag(data);
+  useImperativeHandle(pendingRef, () => hasPendingChange);
   const view = narrow ? "day" : ui.calendarView;
   const lines = useMonthLines(elementRef, view === "month");
   const range = viewRange(view, data.date, data.weekStart);
@@ -208,7 +223,8 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
   const ui = useUI();
   const narrow = useNarrow();
   const client = useClient();
-  const { ask, sheet } = useNotify();
+  const { track, isBusy, sheet } = useNotify();
+  const viewPending = useRef<(() => boolean) | null>(null);
   const sidebar = useRef<HTMLFieldSetElement>(null);
   const view = useRef<HTMLElement>(null);
   const reader = useRef<HTMLElement>(null);
@@ -275,7 +291,9 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
     return true;
   };
   const deleteEvent = (params: CalendarDeleteParams) => {
-    void withNotify((notify) => client.calendar.delete({ ...params, ...(notify ? { notify } : {}) }), ask)
+    void track((ask) =>
+      withNotify((notify) => client.calendar.delete({ ...params, ...(notify ? { notify } : {}) }), ask),
+    )
       .then((result) => {
         if (result === null) return;
         rememberRestore({ module: "calendar", restoreId: result.restoreId });
@@ -301,6 +319,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
     },
     edit,
     remove,
+    hasPendingChange: () => isBusy() || viewPending.current?.() === true || deleting !== null,
   }));
   const sidebarList = (
     <CalendarSidebar
@@ -382,7 +401,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
             onKeyDown={() => ui.setCalendarFocus("list")}
             className="min-h-0 flex-1 outline-none"
           >
-            <CalendarView data={data} elementRef={view} narrow />
+            <CalendarView data={data} elementRef={view} pendingRef={viewPending} narrow />
           </section>
         </div>
         {pane === "calendars" && (
@@ -447,7 +466,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
         onKeyDown={() => ui.setCalendarFocus("list")}
         className="h-full min-w-0 flex-1 outline-none"
       >
-        <CalendarView data={data} elementRef={view} onOpen={edit} />
+        <CalendarView data={data} elementRef={view} pendingRef={viewPending} onOpen={edit} />
       </section>
       <section
         ref={reader}

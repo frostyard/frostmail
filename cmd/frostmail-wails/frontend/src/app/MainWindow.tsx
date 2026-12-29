@@ -18,7 +18,7 @@ import { flagLabel } from "../lib/flags";
 import { type Command, commandFor } from "../lib/keymap";
 import { vipGroups } from "../lib/mailboxTree";
 import { panePercent } from "../lib/panes";
-import type { Client, InviteNotice } from "../rpc/gen/api";
+import type { Client } from "../rpc/gen/api";
 import { printPage } from "../shell/print";
 import { Splitter } from "../ui/Splitter";
 import { activityAvailable, openActivity } from "./activity";
@@ -68,7 +68,7 @@ function inTextField(target: EventTarget | null): boolean {
 }
 
 interface WindowHandles {
-  ask: (notice: InviteNotice) => Promise<boolean>;
+  undoCalendar: () => void;
   list: RefObject<ListHandle | null>;
   reader: RefObject<ReaderHandle | null>;
   people: RefObject<PeopleHandle | null>;
@@ -202,12 +202,12 @@ function newCalendarEvent(data: CalendarData) {
   );
 }
 
-function calendarCommand(command: Command, client: Client, frame: CalendarData, handles: WindowHandles): boolean {
+function calendarCommand(command: Command, frame: CalendarData, handles: WindowHandles): boolean {
   const ui = useUI.getState();
   const date = ui.calendarDate || frame.today;
   switch (command) {
     case "undo":
-      void undoPim(client, "calendar", handles.ask).catch((err: unknown) => console.warn("undo calendar", err));
+      handles.undoCalendar();
       break;
     case "compose":
       if (!canCreateEvent(frame)) return false;
@@ -338,7 +338,7 @@ function runCommand(
   )
     return moduleCommand(command, client, people);
   if (ui.module === "tasks") return tasksCommand(command, tasks, handles.tasks.current);
-  if (ui.module === "calendar") return calendarCommand(command, client, calendar, handles);
+  if (ui.module === "calendar") return calendarCommand(command, calendar, handles);
   return mailCommand(command, client, model, handles, quote);
 }
 
@@ -348,9 +348,26 @@ function useWindowEvents(
   people: PeopleData,
   calendar: CalendarData,
   tasks: TasksData,
+  calendarUndoPending: () => boolean,
 ) {
   const client = useClient();
-  useEffect(() => watchOpenRequests(client), [client]);
+  const { calendar: calendarHandle, tasks: taskHandle } = handles;
+  useEffect(
+    () =>
+      watchOpenRequests(client, () => {
+        const ui = useUI.getState();
+        return (
+          ui.module !== "mail" &&
+          !(ui.module === "people" && ui.peopleEditing !== null) &&
+          // A modal sheet already owns the window's keys, even if the
+          // notification took focus away from the sheet's controls.
+          !document.querySelector('[aria-modal="true"]') &&
+          !(ui.module === "calendar" && (calendarUndoPending() || calendarHandle.current?.hasPendingChange())) &&
+          !(ui.module === "tasks" && taskHandle.current?.hasUnsaved())
+        );
+      }),
+    [client, calendarHandle, taskHandle, calendarUndoPending],
+  );
   useEffect(() => watchAnnouncements(client), [client]);
   useEffect(() => watchReminders(client), [client]);
   useEffect(() => watchRestores(), []);
@@ -682,7 +699,7 @@ function ComposeOpeningFeedback() {
 /** MainWindow lays out the active module and owns Mail's view and People's data. */
 export function MainWindow() {
   const client = useClient();
-  const { ask, sheet } = useNotify();
+  const { track: trackUndo, isBusy: undoPending, sheet } = useNotify();
   const module = useUI((state) => state.module);
   const people = usePeople();
   const calendar = useCalendar();
@@ -690,7 +707,11 @@ export function MainWindow() {
   const model = useMailModel(client);
   useEffect(() => watchDraftSelection(client, model), [client, model]);
   const handles: WindowHandles = {
-    ask,
+    undoCalendar: () => {
+      void trackUndo((ask) => undoPim(client, "calendar", ask)).catch((err: unknown) =>
+        console.warn("undo calendar", err),
+      );
+    },
     list: useRef<ListHandle>(null),
     reader: useRef<ReaderHandle>(null),
     people: useRef<PeopleHandle>(null),
@@ -711,7 +732,7 @@ export function MainWindow() {
   // settings window on Accounts itself, once.
   const firstRun = useMail((state) => state.accounts).length === 0;
   useOpenSettingsOnFirstRun(firstRun);
-  useWindowEvents(handles, model, people, calendar, tasks);
+  useWindowEvents(handles, model, people, calendar, tasks, undoPending);
   return (
     <div className="flex h-full flex-col">
       <ToolbarContainer
