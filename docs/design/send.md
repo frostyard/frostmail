@@ -331,8 +331,6 @@ methods and an event of their own, local to this machine.
   an unknown id `notFound`, a name or text out of bounds and the 201st
   snippet `invalidParams`. Every change emits the durable
   `snippet.changed`.
-- The methods keep the IDL's default callers (`local`, `session`):
-  agents do not get them.
 - `mailctl` has no snippet commands, as it has none for VIPs or smart
   mailboxes.
 - A snippet is not a signature: it goes in at the cursor, and a draft's

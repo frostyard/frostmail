@@ -73,9 +73,9 @@
       "why": "auth: OAuth sign-in, token refresh and SASL"
     },
     {
-      "glob": "api/scope.go",
+      "glob": "internal/jsonrpc/listen*.go",
       "level": "L1",
-      "why": "auth: RPC scope parsing and tests"
+      "why": "auth: private RPC socket permissions and peer UID checks"
     },
     {
       "glob": "internal/store/migrations/**",

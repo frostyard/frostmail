@@ -47,7 +47,6 @@ methods:
       - {name: id, type: int}
       - {name: path, type: string, doc: "An absolute path the user chose."}
     errors: [notFound, invalidParams]
-    callers: [local]
   - name: dismiss
     doc: Dismiss one kept copy. A waiting change's change goes on.
     params:

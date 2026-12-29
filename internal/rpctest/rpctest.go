@@ -6,7 +6,6 @@ package rpctest
 import (
 	"context"
 	"log/slog"
-	"net"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -90,14 +89,12 @@ type Server struct {
 	Sync    *mailsync.Manager // nil unless Options.Sync was set
 	PIM     *pimsync.Manager  // nil unless Options.PIM was set
 	RPC     *rpcserver.Server
-	Router  *api.Router
 	Parts   *render.PartsCache
 	OAuth   *oauth.Manager
 	// Activity is the server's activity hub (ADR-0055), shared by sync,
 	// PIM, OAuth and the engine as in maild.
 	Activity *activity.Hub
 
-	ctx     context.Context
 	stop    func()
 	stopped chan struct{} // closed when Serve has returned
 }
@@ -210,8 +207,6 @@ func StartWith(t testing.TB, o Options) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.Router = router
-	srv.ctx = ctx
 	go views.Run(ctx)
 	if srv.Sync != nil {
 		if err := srv.Sync.Start(ctx); err != nil {
@@ -257,21 +252,6 @@ func StartWith(t testing.TB, o Options) *Server {
 // sync stops, the socket closes and the database is closed. The test's
 // cleanup does the same; Stop is for restarting on the same DataDir.
 func (s *Server) Stop() { s.stop() }
-
-// DialAs serves a connection as caller, and completes rpc.hello on it; the client closes when the test
-// ends.
-func (s *Server) DialAs(t testing.TB, caller api.Caller) (*api.Client, *api.Hello) {
-	t.Helper()
-	server, client := net.Pipe()
-	go s.RPC.ServeConn(s.ctx, server, s.Router, caller)
-	c := api.NewClient(client)
-	t.Cleanup(func() { _ = c.Close() })
-	h, err := c.RPC().Hello(t.Context(), &api.RPCHelloParams{Protocol: api.Protocol, Client: "rpctest"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c, h
-}
 
 // Dial connects and completes rpc.hello; the client closes when the test ends.
 func (s *Server) Dial(t testing.TB) *api.Client {

@@ -76,7 +76,6 @@ caps responses at 64 KB, and never sends the password anywhere.
   listener then closes. A sign-in finishes once, by whichever way comes
   first; an unknown, finished or expired `state` is `invalidParams` and
   the user starts the sign-in again. maild logs no code and no address.
-  Only `local` and `session` callers may use the method, never an agent.
   The clients show a field while a sign-in waits
   ([settings-ui.md](../specs/settings-ui.md)); `mailctl account
   finish-signin URL` does the same.

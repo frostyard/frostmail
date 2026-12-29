@@ -187,40 +187,6 @@ func TestAttended(t *testing.T) {
 	_ = cli
 }
 
-func TestSessionCallers(t *testing.T) {
-	srv := rpctest.Start(t)
-	c, h := srv.DialAs(t, api.Caller{Kind: api.CallerKindSession, Login: "e2e@example.com", NodeName: "e2e", Session: "0123456789abcdef"})
-	if h.Caller == nil || *h.Caller != api.CallerKindSession {
-		t.Fatalf("hello caller = %v, want session", h.Caller)
-	}
-	if h.Login == nil || *h.Login != "e2e@example.com" || h.NodeName == nil || *h.NodeName != "e2e" || h.DisplayName != nil {
-		t.Fatalf("hello = %+v, want the session's login and node, and no display name", h)
-	}
-	ctx := t.Context()
-	if err := c.RPC().Ping(ctx, &api.RPCPingParams{}); err != nil {
-		t.Fatalf("rpc.ping: %v", err)
-	}
-	if _, err := c.Mailbox().List(ctx, &api.MailboxListParams{}); err != nil {
-		t.Fatalf("mailbox.list as a session: %v", err)
-	}
-	// Methods that name files on maild's machine are local only, and answer
-	// as a method that does not exist.
-	for method, params := range map[string]any{
-		"draft.attach": map[string]any{"id": 1, "path": "/etc/passwd"},
-		"message.save": map[string]any{"id": 1, "path": "/tmp/x.eml"},
-		"kept.save":    map[string]any{"id": 1, "path": "/tmp/x.ics"},
-	} {
-		if err := c.Call(ctx, method, params, nil); !errors.Is(err, api.ErrMethodNotFound) {
-			t.Errorf("%s as a session = %v, want methodNotFound", method, err)
-		}
-	}
-
-	local := srv.Dial(t)
-	if err := local.Call(ctx, "draft.attach", map[string]any{"id": 1, "path": "/nonexistent"}, nil); errors.Is(err, api.ErrMethodNotFound) {
-		t.Errorf("draft.attach as local = %v, want it admitted", err)
-	}
-}
-
 // lockedBuffer is a log's output that a test reads while the server writes.
 type lockedBuffer struct {
 	mu  sync.Mutex

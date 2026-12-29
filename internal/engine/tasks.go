@@ -31,7 +31,7 @@ const localPrefix = "local-"
 func (t tasksService) List(ctx context.Context, p *api.TasksListParams) ([]api.Task, error) {
 	var f store.TaskFilter
 	if p.ListID != nil {
-		col, err := t.admitCollection(ctx, *p.ListID, api.CollectionKindTasklist, "task list")
+		col, err := t.taskList(ctx, *p.ListID)
 		if err != nil {
 			return nil, err
 		}
@@ -51,19 +51,15 @@ func (t tasksService) List(ctx context.Context, p *api.TasksListParams) ([]api.T
 		return nil, err
 	}
 	out := make([]api.Task, 0, len(rows))
-	for _, r := range scopedFunc(ctx, rows, func(r store.TaskRow) int64 { return r.AccountID }) {
+	for _, r := range rows {
 		out = append(out, t.task(ctx, r))
 	}
 	return out, nil
 }
 
-// Get returns one task; another account's is notFound to an agent whose
-// scope does not reach it.
+// Get returns one task.
 func (t tasksService) Get(ctx context.Context, p *api.TasksGetParams) (*api.Task, error) {
 	row, err := t.DB.Task(ctx, p.ID)
-	if err == nil && !admits(ctx, row.AccountID) {
-		err = store.ErrNotFound
-	}
 	if err != nil {
 		return nil, apiError(err, fmt.Sprintf("task %d", p.ID))
 	}
@@ -91,12 +87,21 @@ func validDate(s string) bool {
 	return err == nil && d.Format(time.DateOnly) == s
 }
 
+// taskList returns a collection only if it is a task list.
+func (t tasksService) taskList(ctx context.Context, id int64) (store.Collection, error) {
+	col, err := t.DB.GetCollection(ctx, id)
+	if err != nil || col.Kind != api.CollectionKindTasklist {
+		return store.Collection{}, api.NotFound("task list %d does not exist", id)
+	}
+	return col, nil
+}
+
 // writableList returns a task list Frostmail can change, one of an
 // account that is not read-only, and whether it is Google's.
 func (t tasksService) writableList(ctx context.Context, id int64) (store.Collection, bool, error) {
-	col, err := t.DB.GetCollection(ctx, id)
-	if err != nil || col.Kind != api.CollectionKindTasklist {
-		return col, false, api.NotFound("task list %d does not exist", id)
+	col, err := t.taskList(ctx, id)
+	if err != nil {
+		return col, false, err
 	}
 	acct, err := t.DB.GetAccount(ctx, col.AccountID)
 	if err != nil {
@@ -109,8 +114,7 @@ func (t tasksService) writableList(ctx context.Context, id int64) (store.Collect
 }
 
 // defaultList is the default list of the first account with tasks on, else
-// its first list; for an agent, of the first such account its scope
-// reaches.
+// its first list.
 func (t tasksService) defaultList(ctx context.Context) (int64, error) {
 	rows, err := t.DB.Collections(ctx, store.CollectionFilter{Kind: api.CollectionKindTasklist})
 	if err != nil {
@@ -126,7 +130,7 @@ func (t tasksService) defaultList(ctx context.Context) (int64, error) {
 	}
 	var first int64
 	for _, c := range rows {
-		if !on[c.AccountID] || !c.Enabled || !admits(ctx, c.AccountID) {
+		if !on[c.AccountID] || !c.Enabled {
 			continue
 		}
 		if c.IsDefault {
@@ -150,9 +154,6 @@ func (t tasksService) Create(ctx context.Context, p *api.TasksCreateParams) (*ap
 	listID := int64(0)
 	if p.ListID != nil {
 		listID = *p.ListID
-		if _, err := t.admitCollection(ctx, listID, api.CollectionKindTasklist, "task list"); err != nil {
-			return nil, err
-		}
 	} else if listID, err = t.defaultList(ctx); err != nil {
 		return nil, err
 	}
@@ -162,9 +163,7 @@ func (t tasksService) Create(ctx context.Context, p *api.TasksCreateParams) (*ap
 	}
 	var parent store.TaskRow
 	if p.ParentID != nil {
-		if parent, err = t.DB.Task(ctx, *p.ParentID); err == nil && !admits(ctx, parent.AccountID) {
-			err = store.ErrNotFound
-		}
+		parent, err = t.DB.Task(ctx, *p.ParentID)
 		if err != nil {
 			return nil, apiError(err, "the parent task")
 		}
@@ -310,9 +309,6 @@ type taskUpdate struct {
 // prepareUpdate reads the task and patches it, for writeUpdate to store.
 func (t tasksService) prepareUpdate(ctx context.Context, p *api.TasksUpdateParams) (*taskUpdate, error) {
 	row, err := t.DB.Task(ctx, p.ID)
-	if err == nil && !admits(ctx, row.AccountID) {
-		err = store.ErrNotFound
-	}
 	if err != nil {
 		return nil, apiError(err, "the task")
 	}

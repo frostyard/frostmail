@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/frostyard/frostmail/api"
@@ -31,11 +30,11 @@ func chunk(id int64, name string, size, offset int64, data []byte, upload *strin
 		Data: base64.StdEncoding.EncodeToString(data), UploadID: upload}
 }
 
-// TestAttachDataInChunks: a browser's file arrives in chunks and becomes the
+// TestAttachDataInChunks: a file arrives in chunks and becomes the
 // draft's attachment, as draft.attach makes one from a path.
 func TestAttachDataInChunks(t *testing.T) {
 	srv := rpctest.Start(t)
-	c, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindSession, Login: "e2e@example.com", NodeName: "e2e"})
+	c := srv.Dial(t)
 	d := newDraft(t, c)
 	ctx := t.Context()
 	file := append([]byte("%PDF-1.4\n"), bytes.Repeat([]byte("x"), 3*engine.MaxUploadChunk/2)...)
@@ -131,19 +130,5 @@ func TestAttachDataBelongsToItsConnection(t *testing.T) {
 	got, err := other.Draft().Get(ctx, &api.DraftGetParams{ID: d.ID})
 	if err != nil || len(got.Attachments) != 0 {
 		t.Errorf("draft = %+v, %v; want no attachment from an unfinished upload", got, err)
-	}
-}
-
-func TestAgentsCannotUpload(t *testing.T) {
-	srv := rpctest.Start(t)
-	d := newDraft(t, srv.Dial(t))
-	s, err := api.ParseScope("account=*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindAgent, Token: "claude", Scope: s})
-	_, err = a.Draft().AttachData(t.Context(), chunk(d.ID, "a.txt", 1, 0, []byte("a"), nil))
-	if !errors.Is(err, api.ErrMethodNotFound) || !strings.Contains(err.Error(), "does not exist") {
-		t.Errorf("draft.attachData as an agent = %v, want methodNotFound", err)
 	}
 }

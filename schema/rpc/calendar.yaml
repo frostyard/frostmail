@@ -172,7 +172,6 @@ methods:
       - {name: calendarIds, type: "[]int", optional: true, doc: "Only these calendars."}
     result: "[]Occurrence"
     errors: [invalidParams, notFound]
-    callers: [local, session, agent]
   - name: search
     doc: >-
       The occurrences of the events that hold every word of query, in start
@@ -190,7 +189,6 @@ methods:
       - {name: limit, type: int, optional: true, doc: "At most this many, 1 to 500. Default: 100."}
     result: "[]Occurrence"
     errors: [invalidParams]
-    callers: [local, session]
   - name: event
     doc: An event, or one occurrence of a series.
     params:
@@ -198,7 +196,6 @@ methods:
       - {name: recurrenceId, type: string, optional: true}
     result: CalendarEvent
     errors: [notFound]
-    callers: [local, session, agent]
   - name: invitation
     doc: The invitation in a message's text/calendar part.
     params:

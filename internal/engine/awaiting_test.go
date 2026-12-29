@@ -251,14 +251,6 @@ func TestAwaitingReply(t *testing.T) {
 		slices.Contains(subjects(d), "Kept") {
 		t.Errorf("withinDays 2 = %q, %v; want Ann's left out, exactly 2 days old", subjects(d), err)
 	}
-
-	// An agent's scope narrows it to its accounts.
-	agent, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindAgent, Token: "t", Scope: api.Scope{Accounts: []int64{accts["a"]}}})
-	if d, err := agent.Thread().AwaitingReply(ctx, &api.ThreadAwaitingReplyParams{Limit: new(int64(25))}); err != nil ||
-		slices.Contains(subjects(d), "In the other account") || slices.Contains(subjects(d), "In Gmail's INBOX label") ||
-		d.Total != int64(len(want)-2) {
-		t.Errorf("awaitingReply under account=%d = %q, %v; want the other accounts' left out", accts["a"], subjects(d), err)
-	}
 }
 
 var noReplyLocals = []string{"noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster"}

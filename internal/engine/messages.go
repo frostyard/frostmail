@@ -23,9 +23,6 @@ type messages struct{ Deps }
 
 func (m messages) Get(ctx context.Context, p *api.MessageGetParams) (*api.Message, error) {
 	d, err := m.DB.GetMessage(ctx, p.ID)
-	if err == nil && !admits(ctx, d.AccountID) {
-		err = store.ErrNotFound
-	}
 	if err != nil {
 		return nil, apiError(err, fmt.Sprintf("message %d", p.ID))
 	}
@@ -34,8 +31,7 @@ func (m messages) Get(ctx context.Context, p *api.MessageGetParams) (*api.Messag
 }
 
 // GetMany implements message.getMany: the details of messages in the order
-// given, skipping a message that no longer exists and one the caller may
-// not read.
+// given, skipping a message that no longer exists.
 func (m messages) GetMany(ctx context.Context, p *api.MessageGetManyParams) ([]api.Message, error) {
 	ds, err := m.DB.GetMessages(ctx, p.IDs)
 	if err != nil {
@@ -43,9 +39,6 @@ func (m messages) GetMany(ctx context.Context, p *api.MessageGetManyParams) ([]a
 	}
 	out := make([]api.Message, 0, len(ds))
 	for _, d := range ds {
-		if !admits(ctx, d.AccountID) {
-			continue
-		}
 		out = append(out, toAPIMessage(d))
 	}
 	return out, nil
@@ -73,9 +66,6 @@ func toAPIMessage(d store.MessageDetail) api.Message {
 }
 
 func (m messages) Body(ctx context.Context, p *api.MessageBodyParams) (*api.Body, error) {
-	if err := m.admitMessage(ctx, p.ID); err != nil {
-		return nil, err
-	}
 	raw, err := m.display(ctx, p.ID)
 	if err != nil {
 		return nil, err
@@ -254,7 +244,7 @@ func (m messages) Summaries(ctx context.Context, p *api.MessageSummariesParams) 
 	for _, s := range sums {
 		out = append(out, s.API())
 	}
-	return scoped(ctx, out), nil
+	return out, nil
 }
 
 // ByMessageID implements message.byMessageId: stable Message-ID lookup
@@ -282,7 +272,7 @@ func (m messages) ByMessageID(ctx context.Context, p *api.MessageByMessageIDPara
 	}
 	best := -1
 	for i, c := range copies {
-		if admits(ctx, c.AccountID) && (best < 0 || rank(c) < rank(copies[best])) {
+		if best < 0 || rank(c) < rank(copies[best]) {
 			best = i
 		}
 	}
@@ -301,9 +291,6 @@ func (m messages) ByMessageID(ctx context.Context, p *api.MessageByMessageIDPara
 }
 
 func (m messages) SetFlags(ctx context.Context, p *api.MessageSetFlagsParams) error {
-	if err := m.admitMessages(ctx, p.IDs); err != nil {
-		return err
-	}
 	if m.Sync == nil {
 		return api.Unavailable("sync is not running")
 	}
@@ -320,17 +307,6 @@ func (m messages) SetFlags(ctx context.Context, p *api.MessageSetFlagsParams) er
 }
 
 func (m messages) Move(ctx context.Context, p *api.MessageMoveParams) error {
-	if err := m.admitMessages(ctx, p.IDs); err != nil {
-		return err
-	}
-	if err := m.admitMailbox(ctx, p.MailboxID); err != nil {
-		return err
-	}
-	if p.FromMailboxID != nil {
-		if err := m.admitMailbox(ctx, *p.FromMailboxID); err != nil {
-			return err
-		}
-	}
 	if m.Sync == nil {
 		return api.Unavailable("sync is not running")
 	}

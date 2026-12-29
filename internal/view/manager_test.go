@@ -25,7 +25,7 @@ func TestManagerFilter(t *testing.T) {
 	m := NewManager(db, slog.Default())
 	owner := &filterConn{done: make(chan struct{})}
 	t.Cleanup(func() { close(owner.done) })
-	f := store.ViewFilter{Role: "inbox", Threads: true, Accounts: []int64{1}}
+	f := store.ViewFilter{Role: "inbox", Threads: true, AccountID: 1}
 	id, _, err := m.Open(t.Context(), owner, f)
 	if err != nil {
 		t.Fatal(err)

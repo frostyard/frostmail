@@ -391,7 +391,8 @@ var governedPaths = []string{
 	"internal/desktop/conn/socket.go",
 	"internal/config/appconfig.go",
 	"internal/secrets/sealed.go",
-	"api/scope.go",
+	"internal/jsonrpc/listen.go",
+	"internal/jsonrpc/listen_linux.go",
 }
 
 // TestRiskPaths guards row B6 of frostyard/core

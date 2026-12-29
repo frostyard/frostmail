@@ -58,8 +58,6 @@ methods:
       - {name: quote, type: string, optional: true, doc: "Reply and replyall: the plain text the user selected in the source, quoted instead of the whole message. Empty or only white space quotes the whole message; with another kind, invalidParams."}
     result: Draft
     errors: [notFound, invalidParams]
-    callers: [local, session, agent]
-    scope: write
   - name: open
     doc: Turn a message in a Drafts mailbox into a draft, or return the draft it already is.
     params:
@@ -72,8 +70,6 @@ methods:
       - {name: id, type: int}
     result: Draft
     errors: [notFound]
-    callers: [local, session, agent]
-    scope: write
   - name: image
     doc: >-
       Name an existing cached image referenced by an img src in the saved
@@ -85,14 +81,11 @@ methods:
       - {name: path, type: string}
     result: PartFile
     errors: [notFound, invalidParams, unavailable]
-    callers: [local, session]
   - name: list
     doc: Drafts, most recently changed first.
     params:
       - {name: accountId, type: int, optional: true}
     result: "[]Draft"
-    callers: [local, session, agent]
-    scope: write
   - name: unsaved
     doc: >-
       The drafts no stored message holds yet (none of the account's has
@@ -116,8 +109,6 @@ methods:
       - {name: content, type: DraftContent}
     result: Draft
     errors: [notFound, invalidParams]
-    callers: [local, session, agent]
-    scope: write
   - name: attach
     doc: Attach a local file; maild copies it, so later changes to the file do not matter.
     params:
@@ -125,7 +116,6 @@ methods:
       - {name: path, type: string, doc: "An absolute path on this machine."}
     result: DraftAttachment
     errors: [notFound, invalidParams]
-    callers: [local]
   - name: attachData
     doc: >-
       Attach a file by its bytes, for a client that cannot name a path on
@@ -157,8 +147,6 @@ methods:
     params:
       - {name: id, type: int}
     errors: [notFound]
-    callers: [local, session, agent]
-    scope: write
   - name: send
     doc: >-
       Queue a draft for sending after the undo delay, or at sendAt (Send
@@ -170,8 +158,6 @@ methods:
       - {name: sendAt, type: time, optional: true, doc: "Send Later: a time past the undo delay queues the message scheduled, with this time as its Date; an earlier one sends it after the undo delay."}
     result: OutboxItem
     errors: [notFound, invalidParams, conflict]
-    callers: [local, session, agent]
-    scope: send
 events:
   - name: changed
     doc: A draft was created, changed or deleted.

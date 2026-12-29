@@ -25,8 +25,6 @@ Generated from [schema/rpc](../../schema/rpc). Framing, connection setup and eve
 
 Mail accounts and their server settings. Credentials are write-only over RPC; account.setPassword stores one and no method returns it.
 
-Callers: `local`, `session`.
-
 ### `account.list`
 
 All accounts, oldest first.
@@ -34,7 +32,6 @@ All accounts, oldest first.
 No params.
 
 Result: `[]Account`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `account.get`
 
@@ -187,7 +184,6 @@ Address books, calendars and task lists, by account, then by the server's order.
 | `kind` | `CollectionKind` (optional) |  |
 
 Result: `[]Collection`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `account.setCollection`
 
@@ -403,8 +399,6 @@ What a collection holds.
 
 What maild does in the background, for a client's console (ADR-0055): typed entries that hold only numbers, times and enums, never text, so no subject, body, address, credential or server message can travel in one. maild keeps the newest 2,000 in memory; they are not stored or replayed.
 
-Callers: `local`, `session`.
-
 ### `activity.recent`
 
 The newest entries, oldest first.
@@ -578,8 +572,6 @@ The IMAP response codes maild tells apart (RFC 5530); other is any other code.
 
 Addresses seen in stored and sent mail, for completing recipients.
 
-Callers: `local`, `session`.
-
 ### `address.suggest`
 
 Addresses whose address, or any word of whose name, starts with prefix (case-insensitively), most used first.
@@ -594,8 +586,6 @@ Result: `[]Address`.
 ## block
 
 Blocked senders (ADR-0028): their mail never notifies, and is marked as blocked or moved to the Trash as it arrives (the blockAction setting).
-
-Callers: `local`, `session`.
 
 ### `block.list`
 
@@ -647,8 +637,6 @@ One blocked address.
 
 Events from the accounts' calendars, their occurrences, invitations and reminders (docs/design/pim.md, ADR-0018, ADR-0019), and their edits (ADR-0030 to ADR-0033, ADR-0035).
 
-Callers: `local`, `session`.
-
 ### `calendar.range`
 
 The occurrences that overlap the days from to to, in start order, from enabled calendars of accounts with the calendar service on.
@@ -662,7 +650,6 @@ The occurrences that overlap the days from to to, in start order, from enabled c
 
 Result: `[]Occurrence`.
 Errors: `invalidParams`, `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `calendar.search`
 
@@ -689,7 +676,6 @@ An event, or one occurrence of a series.
 
 Result: `CalendarEvent`.
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `calendar.invitation`
 
@@ -1059,8 +1045,6 @@ What a change to an occurrence of a series changes (ADR-0031).
 
 Drafts: messages being written. maild stores a draft at once on every update and keeps a copy in the account's Drafts mailbox; draft.send hands it to the outbox (docs/design/send.md).
 
-Callers: `local`, `session`.
-
 ### `draft.create`
 
 Start a draft: a new message in the account (or the first account), or a reply, reply-all or forward of a message.
@@ -1075,8 +1059,6 @@ Start a draft: a new message in the account (or the first account), or a reply, 
 
 Result: `Draft`.
 Errors: `notFound`, `invalidParams`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `draft.open`
 
@@ -1099,8 +1081,6 @@ One draft.
 
 Result: `Draft`.
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `draft.image`
 
@@ -1123,8 +1103,6 @@ Drafts, most recently changed first.
 | `accountId` | `int` (optional) |  |
 
 Result: `[]Draft`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `draft.unsaved`
 
@@ -1155,8 +1133,6 @@ Replace a draft's content; maild stores it at once and updates the server copy l
 
 Result: `Draft`.
 Errors: `notFound`, `invalidParams`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `draft.attach`
 
@@ -1169,7 +1145,6 @@ Attach a local file; maild copies it, so later changes to the file do not matter
 
 Result: `DraftAttachment`.
 Errors: `notFound`, `invalidParams`.
-Callers of this method: `local`.
 
 ### `draft.attachData`
 
@@ -1209,8 +1184,6 @@ Discard a draft, and its server copy.
 
 Result: none (`null`).
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `draft.send`
 
@@ -1223,8 +1196,6 @@ Queue a draft for sending after the undo delay, or at sendAt (Send Later). Fails
 
 Result: `OutboxItem`.
 Errors: `notFound`, `invalidParams`, `conflict`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `send`.
 
 ### Event `draft.changed` (durable)
 
@@ -1300,8 +1271,6 @@ How a new draft starts.
 
 Change notifications. After events.subscribe, the server sends JSON-RPC notifications with method "event" on the same connection. Durable events carry a sequence number and are kept in the changes log, so a client that reconnects can resume from the last sequence number it saw.
 
-Callers: `local`, `session`.
-
 ### `events.subscribe`
 
 Start receiving events on this connection. Durable events after sinceSeq are replayed before live events.
@@ -1324,8 +1293,6 @@ The state of a new subscription.
 ## identity
 
 The addresses an account sends as, with their signatures.
-
-Callers: `local`, `session`.
 
 ### `identity.list`
 
@@ -1393,8 +1360,6 @@ One From address of an account.
 
 Notices of changes to events, contacts and tasks that maild could not confirm were saved, or that have waited long (docs/design/pim.md, Kept copies). One of a change that failed stays until the user dismisses it or its account is removed; one of a waiting change goes when the change ends.
 
-Callers: `local`, `session`.
-
 ### `kept.list`
 
 Every kept copy, oldest first.
@@ -1414,7 +1379,6 @@ Write a copy to path, replacing a file there: a contact as a vCard (.vcf), an ev
 
 Result: none (`null`).
 Errors: `notFound`, `invalidParams`.
-Callers of this method: `local`.
 
 ### `kept.dismiss`
 
@@ -1477,8 +1441,6 @@ What the change does to its item.
 
 Mailboxes (IMAP folders, and Gmail labels shown as folders).
 
-Callers: `local`, `session`.
-
 ### `mailbox.list`
 
 Mailboxes ordered by account, role, then path.
@@ -1488,7 +1450,6 @@ Mailboxes ordered by account, role, then path.
 | `accountId` | `int` (optional) | Limit to one account. Omit for all accounts. |
 
 Result: `[]Mailbox`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `mailbox.create`
 
@@ -1619,8 +1580,6 @@ What a mailbox is for, from SPECIAL-USE attributes or name heuristics.
 
 Messages. An ID is local and stays the same while the message exists, including across moves the server reports with COPYUID.
 
-Callers: `local`, `session`.
-
 ### `message.get`
 
 One message's headers and structure.
@@ -1631,7 +1590,6 @@ One message's headers and structure.
 
 Result: `Message`.
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `message.body`
 
@@ -1643,7 +1601,6 @@ A message's text, fetching the message from the server first if it is not stored
 
 Result: `Body`.
 Errors: `notFound`, `unavailable`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `message.summaries`
 
@@ -1654,18 +1611,16 @@ Summaries of messages in the order given; IDs that no longer exist are skipped.
 | `ids` | `[]int` |  |
 
 Result: `[]MessageSummary`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `message.getMany`
 
-The headers and structure of messages, as message.get gives them, in the order given; IDs that no longer exist, or that the caller may not read, are skipped.
+The headers and structure of messages, as message.get gives them, in the order given; IDs that no longer exist are skipped.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `ids` | `[]int` |  |
 
 Result: `[]Message`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `message.byMessageId`
 
@@ -1726,8 +1681,6 @@ Change flags locally at once and on the server when it can be reached.
 
 Result: none (`null`).
 Errors: `notFound`, `invalidParams`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `message.move`
 
@@ -1741,8 +1694,6 @@ Move messages to another mailbox of the same account.
 
 Result: none (`null`).
 Errors: `notFound`, `invalidParams`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `message.copy`
 
@@ -1792,7 +1743,6 @@ Save As: write the message as the server holds it (an .eml file) to path, replac
 
 Result: none (`null`).
 Errors: `notFound`, `invalidParams`, `unavailable`.
-Callers of this method: `local`.
 
 ### `message.unsubscribeInfo`
 
@@ -1864,8 +1814,6 @@ Remind Me: at a time, bring messages back to the top of their account's inbox an
 
 Result: none (`null`).
 Errors: `notFound`, `invalidParams`, `conflict`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### Event `message.followUpChanged` (durable)
 
@@ -2112,8 +2060,6 @@ The current profile's remote-image choice for one exact sender address.
 
 The OAuth clients maild signs in with. Microsoft's is built in (ADR-0039); for Google, until Frostmail ships a verified client (M6), the user registers their own (docs/design/accounts.md). The client secret is write-only.
 
-Callers: `local`, `session`.
-
 ### `oauth.setClient`
 
 Store the client maild signs in to a provider with, replacing any previous one.
@@ -2160,8 +2106,6 @@ An OAuth identity provider maild knows the endpoints of.
 ## outbox
 
 Messages on their way out (docs/design/send.md, Outbox).
-
-Callers: `local`, `session`.
 
 ### `outbox.list`
 
@@ -2263,8 +2207,6 @@ Where a message is on its way out.
 
 Contacts from the accounts' address books, joined into people by email address across address books and accounts (docs/design/pim.md), and their edits (ADR-0030, ADR-0032).
 
-Callers: `local`, `session`.
-
 ### `people.list`
 
 People sorted by name. With query, those whose name, organization or email address has a word starting with it, case-insensitively.
@@ -2276,7 +2218,6 @@ People sorted by name. With query, those whose name, organization or email addre
 
 Result: `[]PersonSummary`.
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `people.get`
 
@@ -2288,7 +2229,6 @@ One person with their contacts.
 
 Result: `Person`.
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `people.card`
 
@@ -2572,8 +2512,6 @@ What the app shows for an email address in mail.
 
 Connection setup. A client calls rpc.hello first on every connection; the server answers any other method with notReady until hello succeeds.
 
-Callers: `local`, `session`, `agent`.
-
 ### `rpc.hello`
 
 Negotiate the protocol major version. Changes within a major version are additive only.
@@ -2601,37 +2539,29 @@ Stop maild as SIGTERM does: it answers, finishes the work in hand, releases the 
 No params.
 
 Result: none (`null`).
-Callers of this method: `local`.
 
 ### Type `Hello`
 
-Server identity, the negotiated protocol, and who the connection serves.
+Server identity, the negotiated protocol, and the local socket identity.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `protocol` | `int` | Protocol major version the server speaks. |
 | `server` | `string` | Server name and version, for logs. |
 | `caller` | `CallerKind` (optional) | The connection's caller; absent from a maild older than callers, which serves local only. |
-| `login` | `string` (optional) | Reserved; not returned by the local daemon. |
-| `nodeName` | `string` (optional) | Reserved; not returned by the local daemon. |
-| `displayName` | `string` (optional) | Reserved; not returned by the local daemon. |
 | `build` | `string` (optional) | The Flatpak build this maild runs from: the app-commit of its instance, which differs for every build, even of one version. Absent outside the Flatpak (ADR-0046). |
 
 ### Enum `CallerKind`
 
-The local daemon serves only the local caller. The other values are reserved.
+Identifies maild’s local socket in rpc.hello.
 
 | Value | Meaning |
 | --- | --- |
 | `local` | maild's private socket: mailctl, and the app on the same machine. |
-| `session` | Reserved (former browser caller). |
-| `agent` | Reserved (former agent caller). |
 
 ## rule
 
 Rules that act on new inbox mail in maild, before it notifies, and on chosen messages with apply (ADR-0024, docs/design/organize.md).
-
-Callers: `local`, `session`.
 
 ### `rule.list`
 
@@ -2763,8 +2693,6 @@ What a rule does to a message that meets its conditions.
 
 Preferences maild keeps for every account, so they hold with the app closed and look the same from mailctl (ADR-0026, docs/design/organize.md).
 
-Callers: `local`, `session`.
-
 ### `settings.get`
 
 The current preferences.
@@ -2847,8 +2775,6 @@ How large the desktop app draws its text (docs/specs/ui.md, Tokens).
 ## smart
 
 Smart mailboxes: saved conditions listed as a mailbox, across accounts (ADR-0023, docs/design/organize.md).
-
-Callers: `local`, `session`.
 
 ### `smart.list`
 
@@ -2949,8 +2875,6 @@ One smart mailbox.
 
 Snippets: named pieces of text the user inserts in compose, a list preference kept by maild (docs/design/send.md, Snippets).
 
-Callers: `local`, `session`.
-
 ### `snippet.list`
 
 Every snippet, by name without case, then by id.
@@ -3018,8 +2942,6 @@ One snippet.
 ## sync
 
 Account synchronization state and control.
-
-Callers: `local`, `session`.
 
 ### `sync.status`
 
@@ -3094,8 +3016,6 @@ What an account's sync is doing.
 
 Tasks from Google Tasks and from CalDAV task lists (docs/design/pim.md). Flagged mail, which the Tasks module and the To-Do bar show beside them, comes from view.open with flagged set.
 
-Callers: `local`, `session`.
-
 ### `tasks.list`
 
 Tasks of enabled lists of accounts with the tasks service on, list by list in collection order; within a list, by the server's position, each parent followed by its subtasks.
@@ -3108,7 +3028,6 @@ Tasks of enabled lists of accounts with the tasks service on, list by list in co
 
 Result: `[]Task`.
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `tasks.get`
 
@@ -3120,7 +3039,6 @@ One task.
 
 Result: `Task`.
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `tasks.create`
 
@@ -3136,8 +3054,6 @@ Add a task at the top of its list, and write it to the server.
 
 Result: `Task`.
 Errors: `invalidParams`, `notFound`, `conflict`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `tasks.update`
 
@@ -3154,8 +3070,6 @@ Change a task; omitted fields keep their values.
 
 Result: `Task`.
 Errors: `invalidParams`, `notFound`, `conflict`.
-Callers of this method: `local`, `session`, `agent`.
-An agent's scope must grant `write`.
 
 ### `tasks.delete`
 
@@ -3209,8 +3123,6 @@ What an editor showed for the fields a tasks.update sets.
 
 Conversations, built by maild from message references (Gmail threads on Gmail).
 
-Callers: `local`, `session`.
-
 ### `thread.messages`
 
 The messages of a thread in every mailbox, oldest first, without messages deleted locally.
@@ -3221,7 +3133,6 @@ The messages of a thread in every mailbox, oldest first, without messages delete
 
 Result: `[]MessageSummary`.
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `thread.awaitingReply`
 
@@ -3235,7 +3146,6 @@ Conversations waiting on the user: those whose newest message, leaving out draft
 
 Result: `Awaiting`.
 Errors: `invalidParams`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `thread.awaitingOthers`
 
@@ -3249,7 +3159,6 @@ Conversations waiting on other people: those whose newest message, chosen as for
 
 Result: `Awaiting`.
 Errors: `invalidParams`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### Type `AwaitingThread`
 
@@ -3279,8 +3188,6 @@ Conversations waiting on a reply, those with a VIP first, then the newest first.
 
 Live message lists. A view belongs to the connection that opened it, sends its deltas only there, and closes with it.
 
-Callers: `local`, `session`.
-
 ### `view.open`
 
 Open a view; deltas follow on this connection without events.subscribe.
@@ -3291,7 +3198,6 @@ Open a view; deltas follow on this connection without events.subscribe.
 
 Result: `ViewInfo`.
 Errors: `invalidParams`, `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `view.count`
 
@@ -3317,7 +3223,6 @@ The rows from start up to, not including, end; end is capped at the view's count
 
 Result: `[]MessageSummary`.
 Errors: `notFound`, `invalidParams`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### `view.close`
 
@@ -3329,7 +3234,6 @@ Close a view.
 
 Result: none (`null`).
 Errors: `notFound`.
-Callers of this method: `local`, `session`, `agent`.
 
 ### Event `view.delta` (transient)
 
@@ -3510,8 +3414,6 @@ How a condition compares; which fields take which ops is in docs/design/organize
 ## vip
 
 VIP senders: addresses whose mail gets a star, a mailbox of its own, and can be the only mail that notifies (docs/design/organize.md).
-
-Callers: `local`, `session`.
 
 ### `vip.list`
 

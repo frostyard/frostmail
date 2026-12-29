@@ -88,9 +88,4 @@ func TestUnsavedDrafts(t *testing.T) {
 	if err != nil || len(one) != 1 || one[0].ID != kept || one[0].AccountID != a.ID {
 		t.Errorf("draft.unsaved of account %d = %+v, %v; want Kept alone", a.ID, one, err)
 	}
-	// An agent cannot call it: the Drafts list is the app's.
-	agent, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindAgent, Token: "t", Scope: api.Scope{All: true, Write: true}})
-	if _, err := agent.Draft().Unsaved(ctx, &api.DraftUnsavedParams{}); err == nil {
-		t.Error("draft.unsaved answered an agent")
-	}
 }

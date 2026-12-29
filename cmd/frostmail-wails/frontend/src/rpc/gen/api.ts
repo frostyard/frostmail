@@ -2187,8 +2187,7 @@ export interface MessageClient {
   summaries(params: MessageSummariesParams): Promise<MessageSummary[]>;
   /**
    * The headers and structure of messages, as message.get gives them, in the
-   * order given; IDs that no longer exist, or that the caller may not read,
-   * are skipped.
+   * order given; IDs that no longer exist are skipped.
    */
   getMany(params: MessageGetManyParams): Promise<Message[]>;
   /**
@@ -2815,14 +2814,11 @@ function peopleClient(t: Transport): PeopleClient {
 
 // ---- rpc ----
 
-/**
- * The local daemon serves only the local caller. The other values are
- * reserved.
- */
-export type CallerKind = "local" | "session" | "agent";
-export const CallerKindValues: readonly CallerKind[] = ["local", "session", "agent"];
+/** Identifies maild’s local socket in rpc.hello. */
+export type CallerKind = "local";
+export const CallerKindValues: readonly CallerKind[] = ["local"];
 
-/** Server identity, the negotiated protocol, and who the connection serves. */
+/** Server identity, the negotiated protocol, and the local socket identity. */
 export interface Hello {
   /** Protocol major version the server speaks. */
   protocol: number;
@@ -2833,12 +2829,6 @@ export interface Hello {
    * serves local only.
    */
   caller?: CallerKind;
-  /** Reserved; not returned by the local daemon. */
-  login?: string;
-  /** Reserved; not returned by the local daemon. */
-  nodeName?: string;
-  /** Reserved; not returned by the local daemon. */
-  displayName?: string;
   /**
    * The Flatpak build this maild runs from: the app-commit of its instance,
    * which differs for every build, even of one version. Absent outside the

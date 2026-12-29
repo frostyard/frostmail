@@ -10,8 +10,6 @@ import (
 // NewestFilter selects threads by their newest message for the waiting
 // queries (thread.awaitingReply and thread.awaitingOthers; ADR-0042).
 type NewestFilter struct {
-	// Accounts, when not nil, keeps their threads only.
-	Accounts []int64
 	// After and Until bound the newest message's date: after the one, at
 	// or before the other.
 	After, Until time.Time
@@ -42,31 +40,19 @@ const eligibleMessage = `m.thread_id IS NOT NULL AND m.deleted = 0 AND m.draft =
 // dated within f's bounds, that message, newest first. A message's date is
 // its Date header, else its arrival time, as its summary's.
 func (d *DB) NewestMessages(ctx context.Context, f NewestFilter) ([]NewestMessage, error) {
-	where := eligibleMessage + ` AND COALESCE(m.date_hdr, m.internal_date) > ?`
-	args := []any{FormatTime(f.After)}
-	if f.Accounts != nil {
-		if len(f.Accounts) == 0 {
-			return []NewestMessage{}, nil
-		}
-		where += ` AND m.account_id IN (` + inPlace(len(f.Accounts)) + `)`
-		for _, a := range f.Accounts {
-			args = append(args, a)
-		}
-	}
-	args = append(args, FormatTime(f.Until))
 	// A message dated at or before After cannot be its thread's newest
 	// when a later one is in the window, so the window bounds the scan.
 	rows, err := d.db.QueryContext(ctx, `WITH ranked AS (
  SELECT m.id, COALESCE(m.date_hdr, m.internal_date) AS d,
   ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY COALESCE(m.date_hdr, m.internal_date) DESC, m.id DESC) AS rn
- FROM messages m WHERE `+where+`)
+ FROM messages m WHERE `+eligibleMessage+` AND COALESCE(m.date_hdr, m.internal_date) > ?)
 SELECT m.id, m.account_id, m.thread_id, m.msgid_hdr, r.d, m.from_name, m.from_addr, m.to_json, m.cc_json,
  m.list_id, m.list_unsubscribe, m.answered, t.muted,
  EXISTS (SELECT 1 FROM message_mailbox mm JOIN mailboxes mb ON mb.id = mm.mailbox_id
   WHERE mm.message_id = m.id AND mb.role = 'inbox'),
  `+followUpDismissed+`
 FROM ranked r JOIN messages m ON m.id = r.id JOIN threads t ON t.id = m.thread_id
-WHERE r.rn = 1 AND r.d <= ? ORDER BY r.d DESC, m.id DESC`, args...)
+WHERE r.rn = 1 AND r.d <= ? ORDER BY r.d DESC, m.id DESC`, FormatTime(f.After), FormatTime(f.Until))
 	if err != nil {
 		return nil, fmt.Errorf("newest messages: %w", err)
 	}

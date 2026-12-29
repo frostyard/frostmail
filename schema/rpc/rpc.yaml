@@ -1,26 +1,20 @@
 domain: rpc
 protocol: 1
-callers: [local, session, agent]
 doc: >-
   Connection setup. A client calls rpc.hello first on every connection; the
   server answers any other method with notReady until hello succeeds.
 enums:
   - name: CallerKind
-    doc: The local daemon serves only the local caller. The other values are reserved.
+    doc: Identifies maild’s local socket in rpc.hello.
     values:
       - {name: local, doc: "maild's private socket: mailctl, and the app on the same machine."}
-      - {name: session, doc: "Reserved (former browser caller)."}
-      - {name: agent, doc: "Reserved (former agent caller)."}
 types:
   - name: Hello
-    doc: Server identity, the negotiated protocol, and who the connection serves.
+    doc: Server identity, the negotiated protocol, and the local socket identity.
     fields:
       - {name: protocol, type: int, doc: "Protocol major version the server speaks."}
       - {name: server, type: string, doc: "Server name and version, for logs."}
       - {name: caller, type: CallerKind, optional: true, doc: "The connection's caller; absent from a maild older than callers, which serves local only."}
-      - {name: login, type: string, optional: true, doc: "Reserved; not returned by the local daemon."}
-      - {name: nodeName, type: string, optional: true, doc: "Reserved; not returned by the local daemon."}
-      - {name: displayName, type: string, optional: true, doc: "Reserved; not returned by the local daemon."}
       - {name: build, type: string, optional: true, doc: "The Flatpak build this maild runs from: the app-commit of its instance, which differs for every build, even of one version. Absent outside the Flatpak (ADR-0046)."}
 methods:
   - name: hello
@@ -33,7 +27,6 @@ methods:
   - name: ping
     doc: Confirm the connection is still live without changing anything.
   - name: shutdown
-    callers: [local]
     doc: >-
       Stop maild as SIGTERM does: it answers, finishes the work in hand, releases the data directory's lock and exits 0.
       The Flatpak launcher calls it to replace an older build (ADR-0046).
