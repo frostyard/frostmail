@@ -1,2 +1,2 @@
 ### Fixed
-- Edits to a task’s title or notes are kept when you leave the field using the keyboard.
+- Switching away with a keyboard shortcut no longer loses what you typed in a task’s title or notes.

@@ -1,2 +1,2 @@
 ### Changed
-- Tasks remembers the list and task you were looking at when you switch to Mail or another part of Frostmail.
+- Tasks keeps your place in the list when you switch to another part of Frostmail and back.

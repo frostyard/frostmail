@@ -1,2 +1,2 @@
 ### Fixed
-- Activity reports what mail rules actually changed, not just how many messages matched a rule.
+- Activity reports how many messages mail rules actually acted on, not just how many matched.
