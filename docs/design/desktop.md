@@ -149,7 +149,7 @@ The Flatpak runs its own maild.
   If it still selects a server, the launcher opens the window, without
   starting or replacing maild, and the window offers Use This Computer
   ([ui.md](../specs/ui.md#first-run-m6)). `Shell.UseThisComputer` then
-  renames the file to `app.json.server` and, in the release Flatpak only,
+ renames the file and, in the release Flatpak only,
   runs `frostmail --start-maild` (`start.go`). A malformed
   or unreadable file also blocks launcher-side daemon startup; a normal
   launch still opens the window to show the error. A preflight timeout is
