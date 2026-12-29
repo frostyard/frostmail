@@ -1928,7 +1928,11 @@ export interface Message {
 
 /** A message's readable text. */
 export interface Body {
-  /** The text/plain part, or text derived from the HTML part. */
+  /**
+   * The text/plain part, or text derived from the HTML part. In some messages
+   * the text after an inline file follows (docs/design/rendering.md). An HTML
+   * list item with only an image counts as text: its line is a dash.
+   */
   text: string;
   /** Whether an HTML part exists (rendered from M2 on). */
   hasHtml: boolean;
@@ -1941,7 +1945,10 @@ export interface Rendering {
    * message. Parts and loaded remote images are mailpart://localhost/ URLs.
    */
   html: string;
-  /** The readable text, as message.body returns it. */
+  /**
+   * The readable text. It can differ from message.body's when html leaves out
+   * the text after an inline file.
+   */
   text: string;
   /** Remote resources left out: not requested, or requested and failed. */
   remote: number;

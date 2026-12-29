@@ -36,9 +36,10 @@ const MaxEmbeddedBytes = 16 << 20
 // sanitizer admits in data: URLs.
 var embeddable = map[string]string{"png": "image/png", "gif": "image/gif", "jpg": "image/jpeg", "webp": "image/webp"}
 
-// embedder turns cached images into data: URLs within MaxEmbeddedBytes.
+// embedder turns cached images into data: URLs within limit bytes of images.
 type embedder struct {
 	parts *PartsCache
+	limit int
 	used  int
 }
 
@@ -55,8 +56,8 @@ func (e *embedder) url(rel string) string {
 		return PartURL + rel
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, int64(MaxEmbeddedBytes-e.used)+1))
-	if err != nil || e.used+len(data) > MaxEmbeddedBytes {
+	data, err := io.ReadAll(io.LimitReader(f, int64(e.limit-e.used)+1))
+	if err != nil || e.used+len(data) > e.limit {
 		return PartURL + rel
 	}
 	e.used += len(data)
@@ -117,13 +118,39 @@ var dataImage = regexp.MustCompile(`^data:image/(png|gif|jpeg|webp);base64,[A-Za
 
 // Render prepares a raw message. With remote, remote images (not trackers)
 // are fetched into the cache; otherwise they are left out and counted.
+//
+// HTML parts to show together (mimex.JoinedBody) are only shown so when each
+// later one has text left and the result fits in a reply. Else the first is
+// shown alone (mimex.Body). It is rendered before the others are, so that
+// they change nothing in it, and no remote image is asked for twice.
 func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remote bool) (Rendering, error) {
-	text, src, _, err := mimex.Body(raw)
+	text, docs, _, err := mimex.JoinedBody(raw)
 	if err != nil {
 		return Rendering{}, r.parseFailed(err)
 	}
+	fetched := map[string]string{}
+	if len(docs) < 2 {
+		return r.render(ctx, messageID, raw, text, docs, remote, fetched)
+	}
+	firstText, first, _, err := mimex.Body(raw)
+	if err != nil {
+		return Rendering{}, r.parseFailed(err)
+	}
+	alone, err := r.render(ctx, messageID, raw, firstText, []string{first}, remote, fetched)
+	if err != nil {
+		return Rendering{}, err
+	}
+	if all, err := r.render(ctx, messageID, raw, text, docs, remote, fetched); err == nil && fitsReply(all) {
+		return all, nil
+	}
+	return alone, nil
+}
+
+// render prepares the body text and the HTML documents docs of a message.
+// fetched is what fetchAll keeps between 2 calls for one message.
+func (r *Renderer) render(ctx context.Context, messageID int64, raw []byte, text string, docs []string, remote bool, fetched map[string]string) (Rendering, error) {
 	out := Rendering{Text: text, AttachmentSizes: attachmentSizes(raw)}
-	if strings.TrimSpace(src) == "" {
+	if len(docs) == 0 {
 		return out, nil
 	}
 	// The image parts are read only for a message that names a cid: URL.
@@ -138,7 +165,7 @@ func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remo
 	}
 	var pending []string
 	index := map[string]int{}
-	embed := &embedder{parts: r.Parts}
+	embed := &embedder{parts: r.Parts, limit: MaxEmbeddedBytes}
 	resolve := func(ref string, tracker bool) string {
 		ref = strings.TrimSpace(ref)
 		lower := strings.ToLower(ref)
@@ -182,16 +209,39 @@ func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remo
 		}
 		return ""
 	}
-	html, err := sanitizeHTML(src, resolve)
+	sanitize := sanitizeHTML
+	if len(docs) > 1 {
+		sanitize = sanitizePart
+	}
+	html, err := sanitize(docs[0], resolve)
 	if err != nil {
 		return Rendering{}, err
+	}
+	firstPending := len(pending) // the remote images of docs[0]
+	if len(docs) > 1 {
+		if html == "" {
+			return out, nil // the app shows the text, which has every part's
+		}
+		embed.limit = maxLaterImages
+		later, err := sanitizeLater(docs[1:], resolve)
+		if err != nil {
+			return Rendering{}, err
+		}
+		html += later
 	}
 	if inlineErr != nil {
 		return Rendering{}, r.parseFailed(inlineErr)
 	}
+	if len(docs) > 1 && !fitsReply(Rendering{HTML: html, Text: text}) {
+		return Rendering{}, errors.New("render: too big before its remote images")
+	}
 	if len(pending) > 0 {
-		paths := r.fetchAll(ctx, pending)
+		paths := r.fetchAll(ctx, pending, fetched)
+		embed.limit = MaxEmbeddedBytes
 		for i, p := range paths {
+			if i >= firstPending {
+				embed.limit = maxLaterImages
+			}
 			target := ""
 			if p != "" {
 				target = embed.url(p)
@@ -212,8 +262,10 @@ func pendingToken(nonce string, i int) string {
 }
 
 // fetchAll fetches urls with fetchWorkers workers; paths[i] is "" on failure
-// and for URLs past MaxImagesPerMail.
-func (r *Renderer) fetchAll(ctx context.Context, urls []string) []string {
+// and for URLs past MaxImagesPerMail. fetched holds the path of every URL
+// asked for so far, "" on failure: they count towards MaxImagesPerMail and are
+// not asked for again.
+func (r *Renderer) fetchAll(ctx context.Context, urls []string, fetched map[string]string) []string {
 	paths := make([]string, len(urls))
 	work := make(chan int)
 	var wg sync.WaitGroup
@@ -226,11 +278,21 @@ func (r *Renderer) fetchAll(ctx context.Context, urls []string) []string {
 			}
 		})
 	}
-	for i := range min(len(urls), MaxImagesPerMail) {
-		work <- i
+	var asked []int
+	for i, u := range urls {
+		if _, ok := fetched[u]; !ok && len(fetched)+len(asked) < MaxImagesPerMail {
+			asked = append(asked, i)
+			work <- i
+		}
 	}
 	close(work)
 	wg.Wait()
+	for _, i := range asked {
+		fetched[urls[i]] = paths[i]
+	}
+	for i, u := range urls {
+		paths[i] = fetched[u]
+	}
 	return paths
 }
 

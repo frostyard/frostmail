@@ -110,13 +110,13 @@ types:
   - name: Body
     doc: A message's readable text.
     fields:
-      - {name: text, type: string, doc: "The text/plain part, or text derived from the HTML part."}
+      - {name: text, type: string, doc: "The text/plain part, or text derived from the HTML part. In some messages the text after an inline file follows (docs/design/rendering.md). An HTML list item with only an image counts as text: its line is a dash."}
       - {name: hasHtml, type: bool, doc: "Whether an HTML part exists (rendered from M2 on)."}
   - name: Rendering
     doc: A message prepared for the reader.
     fields:
       - {name: html, type: string, doc: "Sanitized HTML for the sandboxed reader frame, or empty for a text-only message. Parts and loaded remote images are mailpart://localhost/ URLs."}
-      - {name: text, type: string, doc: "The readable text, as message.body returns it."}
+      - {name: text, type: string, doc: "The readable text. It can differ from message.body's when html leaves out the text after an inline file."}
       - {name: remote, type: int, doc: "Remote resources left out: not requested, or requested and failed."}
       - {name: trackers, type: int, doc: "Tracking images removed; they are never loaded."}
       - {name: attachmentSizes, type: "map[string]int", optional: true, doc: "Decoded attachment sizes in bytes by part path. A part left out of the display copy or not readable has no entry."}

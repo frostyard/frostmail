@@ -14,41 +14,56 @@ import (
 
 // Body returns a raw RFC 5322 message's readable body in one parse of its
 // MIME tree: its text, the HTML part that text may come from, and whether the
-// message carries HTML. BodyText and BodyHTML are its halves.
+// message carries HTML.
 func Body(raw []byte) (text, html string, hasHTML bool, err error) {
+	parts, err := readBodyParts(raw)
+	if err != nil {
+		return "", "", false, err
+	}
+	return parts.text(), parts.html, parts.hasHTML, nil
+}
+
+// readBodyParts walks a raw message's MIME tree for its body.
+func readBodyParts(raw []byte) (*bodyParts, error) {
 	root, err := message.Read(bytes.NewReader(raw))
 	if err != nil && !isDecodingError(err) {
-		return "", "", false, parseFailed(fmt.Errorf("mimex: read message: %w", err))
+		return nil, parseFailed(fmt.Errorf("mimex: read message: %w", err))
 	}
 	if root == nil {
-		return "", "", false, parseFailed(errors.New("mimex: read message: no entity"))
+		return nil, parseFailed(errors.New("mimex: read message: no entity"))
 	}
 
 	var parts bodyParts
-	if err := root.Walk(parts.visit); err != nil && !parts.visited {
-		return "", "", false, parseFailed(err)
+	if err := root.Walk(parts.visit); err != nil {
+		if !parts.visited {
+			return nil, parseFailed(err)
+		}
+		parts.later.lost = true // the parts after the fault were not visited
 	}
-
-	text = parts.plain
-	if strings.TrimSpace(text) == "" {
-		text = HTMLToText(parts.html)
-	}
-	return tidyLines(text), parts.html, parts.hasHTML, nil
+	return &parts, nil
 }
 
-// BodyText returns the readable text of a raw RFC 5322 message and whether
-// the message carries an HTML part. The text is the first text/plain part
-// when it is not blank, and otherwise text made from the first text/html
-// part. Attachments and forwarded messages are never the body.
+// text is the first text/plain part when it is not blank, and otherwise text
+// made from the first text/html part.
+func (b *bodyParts) text() string {
+	if strings.TrimSpace(b.plain) == "" {
+		return tidyLines(HTMLToText(b.html))
+	}
+	return tidyLines(b.plain)
+}
+
+// BodyText returns the text JoinedBody gives for a raw RFC 5322 message, and
+// whether the message carries an HTML part. Attachments and forwarded
+// messages are never the body.
 func BodyText(raw []byte) (string, bool, error) {
-	text, _, hasHTML, err := Body(raw)
+	text, _, hasHTML, err := JoinedBody(raw)
 	if err != nil {
 		return "", false, err
 	}
 	return text, hasHTML, nil
 }
 
-// BodyHTML returns the HTML part BodyText would derive text from: the first
+// BodyHTML returns the HTML part Body would derive text from: the first
 // text/html part that is not an attachment or a forwarded message, decoded
 // to UTF-8, or "" when the message has none.
 func BodyHTML(raw []byte) (string, error) {
@@ -57,29 +72,40 @@ func BodyHTML(raw []byte) (string, error) {
 }
 
 // bodyParts accumulates the first text/plain and the first text/html part
-// found while walking a message's MIME tree.
+// found while walking a message's MIME tree, and in later what JoinedBody
+// needs besides.
 type bodyParts struct {
 	plain    string
 	html     string
 	hasPlain bool
 	hasHTML  bool
 	visited  bool
+	later    laterParts
 }
 
 // visit records one walked part. Parts go-message could not decode are
 // skipped, except that an unknown charset still yields the bytes as read.
-func (b *bodyParts) visit(_ []int, part *message.Entity, walkErr error) error {
+func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error {
 	if part == nil || (walkErr != nil && !isDecodingError(walkErr)) {
 		return nil
 	}
 	b.visited = true
 	mediaType, params, _ := part.Header.ContentType()
+	if strings.HasPrefix(mediaType, "multipart/") {
+		b.later.multipart(path, mediaType)
+	}
+	inlineFile := isInlineFile(mediaType, params, &part.Header)
+	b.later.file = b.later.file || inlineFile
 	if notBodyText(mediaType, params, &part.Header) {
 		return nil
 	}
 	switch mediaType {
 	case "text/plain":
 		if b.hasPlain {
+			if !inlineFile { // such a file is in the file list
+				b.later.plain = true
+				b.later.add(part, false)
+			}
 			return nil
 		}
 		text, err := readBody(part)
@@ -87,8 +113,13 @@ func (b *bodyParts) visit(_ []int, part *message.Entity, walkErr error) error {
 			return err
 		}
 		b.plain, b.hasPlain = text, true
+		b.later.plain = !inlineFile || readable(b.html, true) == ""
 	case "text/html":
 		if b.hasHTML {
+			if !inlineFile { // such a file is in the file list
+				b.later.html = true
+				b.later.add(part, true)
+			}
 			return nil
 		}
 		text, err := readBody(part)
@@ -96,6 +127,12 @@ func (b *bodyParts) visit(_ []int, part *message.Entity, walkErr error) error {
 			return err
 		}
 		b.html, b.hasHTML = text, true
+		b.later.html = !inlineFile || readable(b.plain, false) == ""
+	default:
+		// Text that Body never gives. The reader shows an invitation as a card.
+		if strings.HasPrefix(mediaType, "text/") && mediaType != "text/calendar" && !inlineFile {
+			b.later.lost = true
+		}
 	}
 	return nil
 }

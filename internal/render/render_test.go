@@ -205,7 +205,7 @@ func TestEmbedderBudget(t *testing.T) {
 	if err := cache.Write("r/b.avif", small); err != nil {
 		t.Fatal(err)
 	}
-	e := &embedder{parts: cache, used: MaxEmbeddedBytes - len(small)}
+	e := &embedder{parts: cache, limit: MaxEmbeddedBytes, used: MaxEmbeddedBytes - len(small)}
 	if got := e.url("r/a.png"); !strings.HasPrefix(got, "data:image/png;base64,") {
 		t.Errorf("an image that fits = %q", got)
 	}

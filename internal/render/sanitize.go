@@ -59,6 +59,11 @@ func sanitizeHTML(src string, resolve imageResolver) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return sanitizeTree(doc, resolve)
+}
+
+// sanitizeTree is sanitizeHTML of a parsed document.
+func sanitizeTree(doc *html.Node, resolve imageResolver) (string, error) {
 	out := &html.Node{Type: html.DocumentNode}
 	target := out
 	if body := findElement(doc, atom.Body); body != nil {
