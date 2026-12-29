@@ -19,12 +19,10 @@ const maxJoined = 1 << 20
 // bytes. text is then that of the parts that have any, in the order of the
 // message, with a blank line between 2, and docs holds the first HTML part and
 // the later ones that have text. Which text and HTML files marked inline count
-// as text parts is in docs/design/rendering.md; the others are only in the
-// file list.
+// as text parts is in docs/design/rendering.md.
 //
 // Any other message gives what Body gives. So does one whose first HTML part
-// is empty, and one with text that would be left out without a trace
-// (laterParts.lost).
+// is empty, and one that sets laterParts.lost.
 //
 // Each of docs is a document of its own: sanitize them one by one, so that
 // what one leaves open cannot swallow the next.
@@ -88,6 +86,8 @@ func (l *laterParts) add(part *message.Entity, isHTML bool) {
 		l.lost = true
 		return
 	}
+	// Known limit: a list item with only an image counts as text, since
+	// HTMLToText writes a dash for it.
 	if readable(s, isHTML) == "" {
 		return
 	}

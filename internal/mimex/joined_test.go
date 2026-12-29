@@ -57,6 +57,9 @@ func TestJoinedBody(t *testing.T) {
 			[]string{"<html><head><title>T</title><style>p{}</style></head><body><ul><li>One<li>Two</ul>", "<table>x<tr><td>y</table>"}},
 		{"HTML with only an image", mixed(htmlPart("<p>Before.</p>"), inlinePDF, htmlPart("<img src=cid:x>"), htmlPart("<p>After.</p>")),
 			"Before.\n\nAfter.", []string{"<p>Before.</p>", "<p>After.</p>"}},
+		// A known limit: the dash of the list item counts as text.
+		{"HTML with only an image in a list", mixed(htmlPart("<p>Before.</p>"), inlinePDF, htmlPart("<ul><li><img src=cid:x></li></ul>")),
+			"Before.\n\n-", []string{"<p>Before.</p>", "<ul><li><img src=cid:x></li></ul>"}},
 		{"an invalid byte", mixed(plainPart("Before."), inlinePDF, "Content-Type: text/plain\r\n\r\nAft\xffer.\r\n"), "Before.\n\nAft\uFFFDer.", nil},
 	} {
 		text, docs, hasHTML, err := JoinedBody(tc.raw)

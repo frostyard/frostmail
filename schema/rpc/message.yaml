@@ -110,7 +110,7 @@ types:
   - name: Body
     doc: A message's readable text.
     fields:
-      - {name: text, type: string, doc: "The text/plain part, or text derived from the HTML part. In some messages the text after an inline file follows (docs/design/rendering.md)."}
+      - {name: text, type: string, doc: "The text/plain part, or text derived from the HTML part. In some messages the text after an inline file follows (docs/design/rendering.md). An HTML list item with only an image counts as text: its line is a dash."}
       - {name: hasHtml, type: bool, doc: "Whether an HTML part exists (rendered from M2 on)."}
   - name: Rendering
     doc: A message prepared for the reader.

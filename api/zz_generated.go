@@ -3337,7 +3337,8 @@ type Message struct {
 // Body: A message's readable text.
 type Body struct {
 	// The text/plain part, or text derived from the HTML part. In some messages
-	// the text after an inline file follows (docs/design/rendering.md).
+	// the text after an inline file follows (docs/design/rendering.md). An HTML
+	// list item with only an image counts as text: its line is a dash.
 	Text string `json:"text"`
 	// Whether an HTML part exists (rendered from M2 on).
 	HasHTML bool `json:"hasHtml"`

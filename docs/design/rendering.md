@@ -39,14 +39,18 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   message. The text parts that have text are then shown in the order of the
   message. A later part without text, such as one with only an image, is left
   out.
+  - Known limit: a list item with only an image counts as text, because
+    `mimex.HTMLToText` writes a dash for each list item. A later part with
+    only such a list is therefore not left out, and the plain text has a `-`
+    for it.
   - A plain-text or HTML file marked `inline` counts as a text part when it is
     the first part of its kind, and the first part of the other kind, if one
-    comes before it, has no text. Otherwise it is only in the file list.
+    comes before it, has no text.
   - The message shows what it shows without this rule when its first HTML part
     is empty, or when text would be missing from the joined
-    text: a text part cannot be read to its end or was left out of the
-    display copy, `mimex.HTMLToText` finds less text in an HTML part than its
-    parsed document has (a `<head>` without its end tag), or a part is of
+    text: a text part cannot be read to its end, a later one was left out of
+    the display copy, `mimex.HTMLToText` finds less text in an HTML part than
+    its parsed document has (a `<head>` without its end tag), or a part is of
     another text type, is not a file and is not an invitation.
   - Each HTML part is sanitized on its own and put in a `<div>` that contains
     its floats and paints nothing above its top. `<style>` elements are left

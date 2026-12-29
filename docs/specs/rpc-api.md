@@ -2019,7 +2019,7 @@ A message's readable text.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `text` | `string` | The text/plain part, or text derived from the HTML part. In some messages the text after an inline file follows (docs/design/rendering.md). |
+| `text` | `string` | The text/plain part, or text derived from the HTML part. In some messages the text after an inline file follows (docs/design/rendering.md). An HTML list item with only an image counts as text: its line is a dash. |
 | `hasHtml` | `bool` | Whether an HTML part exists (rendered from M2 on). |
 
 ### Type `Rendering`
