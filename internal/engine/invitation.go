@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/frostyard/frostmail/api"
@@ -32,36 +33,54 @@ func (c calendarService) Invitation(ctx context.Context, p *api.CalendarInvitati
 	}
 	main := pimsync.EventRow(msg.Main())
 	main.AccountID = accountID
-	stored, err := c.DB.EventsByUID(ctx, accountID, main.UID)
-	if err != nil {
-		return nil, err
-	}
 	account, err := c.DB.GetAccount(ctx, accountID)
 	if err != nil {
 		return nil, err
 	}
-	if msg.Method == itip.MethodPublish && len(stored) == 0 {
-		// calendar.addFromMessage can put a published event in a calendar
-		// of another account: the card finds that copy too.
-		if stored, err = c.publishedCopies(ctx, main.UID); err != nil {
-			return nil, err
-		}
-	}
-	out := invitationAPI(msg.Method, main, emails, stored, account.ReadOnly)
-	if msg.Method == itip.MethodRequest && out.EventID == nil {
-		out.Outdated, err = c.DB.HasNewerRemovedEvent(ctx, accountID, main)
-		if err != nil {
-			return nil, err
-		}
-		out.CanRespond = out.CanRespond && !out.Outdated
-	}
-	if out.CanAdd, err = c.canAdd(ctx, msg.Method, account, stored); err != nil {
+	match, err := c.matchInvitation(ctx, accountID, msg.Method, main)
+	if err != nil {
 		return nil, err
 	}
-	if err := c.invitationOccurrences(ctx, &out, stored); err != nil {
+	out := invitationAPI(msg.Method, main, emails, match, account.ReadOnly)
+	if out.CanAdd, err = c.canAdd(ctx, msg.Method, account, match.copies); err != nil {
+		return nil, err
+	}
+	if err := c.invitationOccurrences(ctx, &out, match.copies); err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// invitationMatch is the calendar context used by both the card and a
+// response to the message. Only the matching occurrence governs freshness;
+// the other rows with the UID are context for adding and showing the event.
+type invitationMatch struct {
+	copies   []store.EventRow
+	copy     *store.EventRow
+	outdated bool
+}
+
+func (c calendarService) matchInvitation(ctx context.Context, accountID int64, method string, event store.EventRow) (invitationMatch, error) {
+	copies, err := c.DB.EventsByUID(ctx, accountID, event.UID)
+	if err != nil {
+		return invitationMatch{}, err
+	}
+	if method == itip.MethodPublish && len(copies) == 0 {
+		// addFromMessage can put a published event in another account.
+		copies, err = c.publishedCopies(ctx, event.UID)
+		if err != nil {
+			return invitationMatch{}, err
+		}
+	}
+	match := invitationMatch{copies: copies}
+	if i := slices.IndexFunc(copies, func(e store.EventRow) bool { return e.RecurrenceID == event.RecurrenceID }); i >= 0 {
+		match.copy = &copies[i]
+		match.outdated = match.copy.Sequence > event.Sequence
+	} else if method == itip.MethodRequest {
+		// A live match takes precedence over evidence of a synced removal.
+		match.outdated, err = c.DB.HasNewerRemovedEvent(ctx, accountID, event)
+	}
+	return match, err
 }
 
 // publishedCopies are the events with uid in the calendars of every
@@ -101,20 +120,15 @@ func (c calendarService) readInvitation(ctx context.Context, id int64, emails []
 	return msg, nil
 }
 
-func invitationAPI(method string, main store.EventRow, emails []string, stored []store.EventRow, readOnly bool) api.Invitation {
+func invitationAPI(method string, main store.EventRow, emails []string, match invitationMatch, readOnly bool) api.Invitation {
 	out := api.Invitation{Method: api.ITIPMethod(method), Event: calendarEventAPI(main, emails),
-		Answer: eventAnswer(main.PartStat), Conflicts: []api.Occurrence{}, Adjacent: []api.Occurrence{}}
-	for _, e := range stored {
-		if e.RecurrenceID != main.RecurrenceID {
-			continue
-		}
+		Answer: eventAnswer(main.PartStat), Outdated: match.outdated, Conflicts: []api.Occurrence{}, Adjacent: []api.Occurrence{}}
+	if e := match.copy; e != nil {
 		out.EventID = &e.ID
-		out.Outdated = e.Sequence > main.Sequence
 		if e.PartStat != "" {
 			out.Answer = eventAnswer(e.PartStat)
 		}
 		readOnly = readOnly || e.ReadOnly
-		break
 	}
 	out.From = out.Event.Organizer
 	if method == itip.MethodReply {

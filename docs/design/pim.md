@@ -374,8 +374,12 @@ query flagged messages alongside tasks, and completing one clears the flag.
   `text/calendar`, else an `.ics` attachment), reads its `METHOD` and
   events, and writes answers: the iTIP `REPLY` (RFC 5546) and the patch of
   the user's `ATTENDEE` lines in a stored copy (ADR-0018).
-- `calendar.invitation {messageId}` resolves the message's `UID` against
-  the account's events (ADR-0022) and returns the card: the event as the
+- For an invitation request, the card and `calendar.respond {messageId, …}`
+  look for the same copy: the first stored event in the message's account
+  with its `UID` and exact `RECURRENCE-ID` (empty for the master or a
+  nonrecurring event). A live match sets freshness by `SEQUENCE`; without
+  one, the lookup checks for a later version removed by sync.
+- `calendar.invitation {messageId}` returns the card: the event as the
   message has it, the stored copy's ID, the user's answer (the stored
   copy's when there is one), whether the user can answer (a request to
   them, not older than the stored copy or a known later version removed by
