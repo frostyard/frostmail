@@ -41,6 +41,8 @@ export interface SidebarProps {
   /** Sync state by account ID; missing means idle. */
   sync: Record<number, SyncIndicator>;
   onSelect: (key: string) => void;
+  /** ArrowDown was pressed on the last row: what follows the tree can take the focus. */
+  onPastEnd?: () => void;
   onAdd?: (sectionKey: string) => void;
   onContextMenu?: (key: string, x: number, y: number) => void;
   canDrop?: (key: string) => boolean;
@@ -201,7 +203,8 @@ export function Sidebar(props: SidebarProps) {
     else target = keys[keys.length - 1];
     event.preventDefault();
     event.stopPropagation();
-    if (target !== undefined && target !== props.selectedKey) props.onSelect(target);
+    if (target === undefined && event.key === "ArrowDown") props.onPastEnd?.();
+    else if (target !== undefined && target !== props.selectedKey) props.onSelect(target);
   };
 
   return (

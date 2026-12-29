@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Follow Up keyboard",
+  "correction": "The Follow Up section took the Down key on its heading and did nothing with it: from the mailboxes the keyboard reached the collapsed heading and opened it, but could not go on to the rows. Down on the heading now goes to the first row.",
+  "evidence": "Review of 635631fc (cmd/frostmail-wails/frontend/src/features/followup/FollowUp.tsx:52), in the live window; FollowUp.test.tsx, 'is walked by the arrow keys when it was collapsed: to the heading, open, down and back', fails without the fix",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/FollowUp.test.tsx"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Follow Up dismissals",
+  "correction": "Follow Up dropped a dismissed row from the list it held and needed a refresh to show it again. When maild refused the dismissal and that refresh failed, the row stayed hidden. The app now keeps the last list whole, hides pending rows from it when it shows them, and takes a row out only when maild accepts.",
+  "evidence": "Review of 081c33b3, finding 2 (cmd/frostmail-wails/frontend/src/app/useFollowUp.ts:62); FollowUp.test.tsx, 'shows the row again when maild refuses, also while no refresh succeeds', fails without the fix",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/FollowUp.test.tsx"
+}

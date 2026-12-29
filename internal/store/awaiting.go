@@ -21,6 +21,7 @@ type NewestFilter struct {
 // read of it.
 type NewestMessage struct {
 	MessageID, AccountID, ThreadID int64
+	MsgIDHdr                       string // its Message-ID; "" when it has none
 	Date                           time.Time
 	From                           Address
 	To, Cc                         []Address
@@ -28,6 +29,7 @@ type NewestMessage struct {
 	Answered                       bool
 	Muted                          bool // its thread is muted (ADR-0028)
 	InInbox                        bool // it is in a mailbox with the inbox role
+	FollowUpDismissed              bool // the user no longer waits for an answer to it
 }
 
 // eligibleMessage is a message the waiting queries count: not a draft,
@@ -58,10 +60,11 @@ func (d *DB) NewestMessages(ctx context.Context, f NewestFilter) ([]NewestMessag
  SELECT m.id, COALESCE(m.date_hdr, m.internal_date) AS d,
   ROW_NUMBER() OVER (PARTITION BY m.thread_id ORDER BY COALESCE(m.date_hdr, m.internal_date) DESC, m.id DESC) AS rn
  FROM messages m WHERE `+where+`)
-SELECT m.id, m.account_id, m.thread_id, r.d, m.from_name, m.from_addr, m.to_json, m.cc_json,
+SELECT m.id, m.account_id, m.thread_id, m.msgid_hdr, r.d, m.from_name, m.from_addr, m.to_json, m.cc_json,
  m.list_id, m.list_unsubscribe, m.answered, t.muted,
  EXISTS (SELECT 1 FROM message_mailbox mm JOIN mailboxes mb ON mb.id = mm.mailbox_id
-  WHERE mm.message_id = m.id AND mb.role = 'inbox')
+  WHERE mm.message_id = m.id AND mb.role = 'inbox'),
+ `+followUpDismissed+`
 FROM ranked r JOIN messages m ON m.id = r.id JOIN threads t ON t.id = m.thread_id
 WHERE r.rn = 1 AND r.d <= ? ORDER BY r.d DESC, m.id DESC`, args...)
 	if err != nil {
@@ -72,8 +75,8 @@ WHERE r.rn = 1 AND r.d <= ? ORDER BY r.d DESC, m.id DESC`, args...)
 	for rows.Next() {
 		var n NewestMessage
 		var date, to, cc string
-		if err := rows.Scan(&n.MessageID, &n.AccountID, &n.ThreadID, &date, &n.From.Name, &n.From.Addr, &to, &cc,
-			&n.ListID, &n.ListUnsubscribe, &n.Answered, &n.Muted, &n.InInbox); err != nil {
+		if err := rows.Scan(&n.MessageID, &n.AccountID, &n.ThreadID, &n.MsgIDHdr, &date, &n.From.Name, &n.From.Addr, &to, &cc,
+			&n.ListID, &n.ListUnsubscribe, &n.Answered, &n.Muted, &n.InInbox, &n.FollowUpDismissed); err != nil {
 			return nil, fmt.Errorf("newest message: %w", err)
 		}
 		if n.Date, err = ParseTime(date); err != nil {

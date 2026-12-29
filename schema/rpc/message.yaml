@@ -300,6 +300,20 @@ methods:
       - {name: ids, type: "[]int", doc: "At least one."}
       - {name: muted, type: bool}
     errors: [notFound, invalidParams]
+  - name: dismissFollowUp
+    doc: >-
+      Dismiss messages the user no longer waits on, or take that back:
+      thread.awaitingOthers leaves a conversation out while its newest
+      message is a dismissed one. The messages themselves do not change,
+      and nothing goes to the server. A dismissal can be taken back by the
+      ID it was made with, also when the message has a new ID since. The
+      result is the IDs whose dismissal the call changed: it leaves out
+      those that were already as asked.
+    params:
+      - {name: ids, type: "[]int", doc: "At least one."}
+      - {name: dismissed, type: bool}
+    result: "[]int"
+    errors: [notFound, invalidParams]
   - name: remind
     doc: >-
       Remind Me: at a time, bring messages back to the top of their
@@ -312,6 +326,11 @@ methods:
     callers: [local, session, agent]
     scope: write
 events:
+  - name: followUpChanged
+    doc: Messages of the account were dismissed from follow-up, or that was taken back.
+    durable: true
+    fields:
+      - {name: accountId, type: int}
   - name: refused
     doc: A mail change could not be safely applied or confirmed.
     durable: true

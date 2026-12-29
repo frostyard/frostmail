@@ -2114,11 +2114,26 @@ export interface MessageMuteParams {
   muted: boolean;
 }
 
+/** Params of message.dismissFollowUp. */
+export interface MessageDismissFollowUpParams {
+  /** At least one. */
+  ids: number[];
+  dismissed: boolean;
+}
+
 /** Params of message.remind. */
 export interface MessageRemindParams {
   ids: number[];
   /** In the future. */
   at?: string /* RFC 3339 */;
+}
+
+/**
+ * Messages of the account were dismissed from follow-up, or that was taken
+ * back.
+ */
+export interface MessageFollowUpChanged {
+  accountId: number;
 }
 
 /** A mail change could not be safely applied or confirmed. */
@@ -2252,6 +2267,16 @@ export interface MessageClient {
    */
   mute(params: MessageMuteParams): Promise<void>;
   /**
+   * Dismiss messages the user no longer waits on, or take that back:
+   * thread.awaitingOthers leaves a conversation out while its newest message
+   * is a dismissed one. The messages themselves do not change, and nothing
+   * goes to the server. A dismissal can be taken back by the ID it was made
+   * with, also when the message has a new ID since. The result is the IDs
+   * whose dismissal the call changed: it leaves out those that were already
+   * as asked.
+   */
+  dismissFollowUp(params: MessageDismissFollowUpParams): Promise<number[]>;
+  /**
    * Remind Me: at a time, bring messages back to the top of their account's
    * inbox and notify (ADR-0025). Without at, clear their reminders. Conflict
    * for a read-only account's messages.
@@ -2279,6 +2304,7 @@ function messageClient(t: Transport): MessageClient {
     unsubscribe: (params) => t.call<UnsubscribeResult>("message.unsubscribe", params),
     redirect: (params) => t.call<OutboxItem>("message.redirect", params),
     mute: (params) => t.call<null>("message.mute", params).then(() => undefined),
+    dismissFollowUp: (params) => t.call<number[]>("message.dismissFollowUp", params),
     remind: (params) => t.call<null>("message.remind", params).then(() => undefined),
   };
 }
@@ -3413,6 +3439,11 @@ export interface AwaitingThread {
   accountId: number;
   /** The thread's newest message. */
   message: MessageSummary;
+  /**
+   * The newest message's Message-ID without angle brackets, which it keeps
+   * when it gets a new row ID; absent when it has none.
+   */
+  messageId?: string;
   /** The first 10 of the newest message's To and Cc. */
   recipients: Address[];
   /** How many addresses its To and Cc hold. */
@@ -3479,8 +3510,9 @@ export interface ThreadClient {
   /**
    * Conversations waiting on other people: those whose newest message, chosen
    * as for awaitingReply, is from one of its account's identities to someone
-   * who is none of any account's identities, not muted, and dated between
-   * withinDays and waitingDays ago.
+   * who is none of any account's identities, not muted, not dismissed
+   * (message.dismissFollowUp), and dated between withinDays and waitingDays
+   * ago.
    */
   awaitingOthers(params?: ThreadAwaitingOthersParams): Promise<Awaiting>;
 }
@@ -3771,6 +3803,7 @@ export type Event =
   | { event: "draft.changed"; seq?: number; data: DraftChanged }
   | { event: "kept.changed"; seq?: number; data: KeptChanged }
   | { event: "mailbox.changed"; seq?: number; data: MailboxChanged }
+  | { event: "message.followUpChanged"; seq?: number; data: MessageFollowUpChanged }
   | { event: "message.refused"; seq?: number; data: MessageRefused }
   | { event: "message.announced"; seq?: number; data: MessageAnnounced }
   | { event: "message.changed"; seq?: number; data: MessageChanged }
@@ -3871,6 +3904,7 @@ export const METHODS = [
   "message.unsubscribe",
   "message.redirect",
   "message.mute",
+  "message.dismissFollowUp",
   "message.remind",
   "oauth.setClient",
   "oauth.getClient",

@@ -46,6 +46,8 @@ import { MockTasks, type MockTasksData } from "./tasks";
 /** MockMessage is a stored message: its summary plus what the reader shows. */
 export interface MockMessage {
   summary: MessageSummary;
+  /** Its Message-ID; absent for a message without one. */
+  messageId?: string;
   to: Address[];
   cc: Address[];
   parts: Part[];
@@ -59,6 +61,13 @@ export interface MockMessage {
   unsubscribe?: Omit<Unsubscribe, "done">;
   /** The provider's sender check; absent when it said nothing (ADR-0050). */
   senderCheck?: SenderCheck;
+}
+
+/** sameMail is whether two rows are one message to maild's dismissals: by
+ *  account and Message-ID, or by row ID without one. */
+function sameMail(a: MockMessage, b: MockMessage): boolean {
+  if (!a.messageId) return a.summary.id === b.summary.id;
+  return a.summary.accountId === b.summary.accountId && a.messageId === b.messageId;
 }
 
 /** MockMailbox is a mailbox without counts; the mock computes them. */
@@ -118,6 +127,8 @@ export class MockTransport implements Transport {
   kept: KeptCopy[];
   /** Lists unsubscribed from, by name. */
   private readonly unsubscribed = new Set<string>();
+  /** The messages dismissed from Follow Up, by the row ID they had. */
+  private readonly dismissed = new Map<number, MockMessage>();
   private readonly remoteImagePolicies = new Map<string, RemoteImagePolicy>();
   /** One-click requests fail while this is set, as a sender's server can. */
   oneClickFails = false;
@@ -530,6 +541,8 @@ export class MockTransport implements Transport {
       case "message.mute":
         this.mute(ids(p.ids), p.muted === true);
         return null;
+      case "message.dismissFollowUp":
+        return this.dismissFollowUp(ids(p.ids), p.dismissed === true);
       case "thread.messages":
         return this.thread(num(p.id));
       case "thread.awaitingOthers":
@@ -653,8 +666,9 @@ export class MockTransport implements Transport {
 
   /** awaitingOthers answers maild's thread.awaitingOthers: the threads whose
    *  newest message is from an address of its own account to someone who is
-   *  none of any account's addresses, not muted, dated between withinDays and
-   *  waitingDays ago, those with a VIP first, then the newest first. */
+   *  none of any account's addresses, not muted, not dismissed, dated between
+   *  withinDays and waitingDays ago, those with a VIP first, then the newest
+   *  first. */
   private awaitingOthers(p: Params): Awaiting {
     const { limit, waiting, within } = awaitingRange(p);
     const day = 86_400_000;
@@ -684,7 +698,7 @@ export class MockTransport implements Transport {
       if (age < waiting * day || age >= within * day) continue;
       if (!senderOf(s.accountId).has(lower(s.from.address))) continue;
       if (!recipients.some((a) => !anyone.has(lower(a.address)))) continue;
-      if (s.muted === true) continue;
+      if (s.muted === true || this.isDismissed(m)) continue;
       const vip = recipients.some((a) => this.organize.isVip(a.address));
       picked.push({
         vip,
@@ -693,6 +707,7 @@ export class MockTransport implements Transport {
           threadId: s.threadId,
           accountId: s.accountId,
           message: s,
+          ...(m.messageId ? { messageId: m.messageId } : {}),
           recipients: recipients.slice(0, 10),
           recipientCount: recipients.length,
           vip,
@@ -934,6 +949,29 @@ export class MockTransport implements Transport {
       else delete summary.muted;
       m.summary = summary;
     });
+  }
+
+  /** dismissFollowUp keeps, or takes back, that nobody waits for an answer to
+   *  messages, as maild's message.dismissFollowUp; it changes none of them.
+   *  It holds for every row with the message's Message-ID, and can be taken
+   *  back when its row is gone. It returns the IDs it changed, and
+   *  writes and emits for these alone. */
+  private dismissFollowUp(list: number[], dismissed: boolean): number[] {
+    if (list.length === 0) throw new RPCError(ErrorCode.invalidParams, "dismissFollowUp needs at least one message");
+    const named = list.map((id) => (dismissed ? undefined : this.dismissed.get(id)) ?? this.find(id));
+    const pending = named.map((m) => this.isDismissed(m) !== dismissed);
+    const changed = named.filter((_, i) => pending[i]);
+    for (const m of changed) {
+      if (dismissed) this.dismissed.set(m.summary.id, m);
+      else for (const [id, other] of this.dismissed) if (sameMail(m, other)) this.dismissed.delete(id);
+    }
+    for (const accountId of new Set(changed.map((m) => m.summary.accountId)))
+      this.emit({ event: "message.followUpChanged", data: { accountId } });
+    return list.filter((_, i) => pending[i]);
+  }
+
+  private isDismissed(m: MockMessage): boolean {
+    return [...this.dismissed.values()].some((other) => sameMail(m, other));
   }
 
   /** applyRules runs the enabled rules on messages, as maild's rule.apply:

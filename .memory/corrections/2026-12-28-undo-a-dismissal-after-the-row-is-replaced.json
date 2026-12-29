@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-28",
+  "scope": "Follow Up dismissals",
+  "correction": "Undo of a Follow Up dismissal names the message by the row ID it had when it was dismissed. After another client moved the message and sync gave it a new row, maild answered notFound and the message stayed dismissed. maild now keeps the dismissed row ID with the dismissal and takes it back by that ID too.",
+  "evidence": "Review of 789d268b, finding 1 (cmd/frostmail-wails/frontend/src/app/undo.ts:163); TestDismissedFollowUps fails without the fix: taking a dismissal back by the row that is gone: not found",
+  "promoted_to": "internal/store/followup_test.go"
+}
