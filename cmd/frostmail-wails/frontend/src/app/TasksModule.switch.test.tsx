@@ -156,6 +156,32 @@ it("keeps the scroll position on return, and scrolls to a task the To-Do bar ope
   expect(taskScrolls()).toBe(before + 1);
 });
 
+it("reads the To-Do bar's events once on return to Mail", async () => {
+  const { mock, tab } = await setup();
+  act(() => useUI.setState({ todoBar: true }));
+  fireEvent.click(tab("Tasks"));
+  await screen.findByRole("listbox", { name: "Today" });
+
+  // No two looks at the clock agree.
+  let looks = 0;
+  vi.stubGlobal(
+    "Date",
+    new Proxy(Date, {
+      construct: (date, args) => Reflect.construct(date, args.length > 0 ? args : [date.now() + ++looks]),
+    }),
+  );
+  // The small month and the upcoming events; a read after these fails.
+  let reads = 0;
+  const call = mock.call.bind(mock);
+  vi.spyOn(mock, "call").mockImplementation((method, params) =>
+    method === "calendar.range" && ++reads > 2 ? Promise.reject(new Error("a repeated read")) : call(method, params),
+  );
+  fireEvent.click(tab("Mail"));
+  const upcoming = await screen.findByRole("region", { name: "Upcoming" });
+  expect(await within(upcoming).findAllByRole("button")).not.toHaveLength(0);
+  expect(reads).toBe(2);
+});
+
 it("shows Flagged Mail's fresh rows on return, also when a page of them fails", async () => {
   const data = mockData({ inbox: 150, now: new Date() });
   for (const { summary } of data.messages) summary.flags = { ...summary.flags, flagged: true, flagColor: 1 };
