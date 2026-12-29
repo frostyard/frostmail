@@ -1,9 +1,6 @@
 package main
 
-import (
-	"slices"
-	"strings"
-)
+import "strings"
 
 // genMarkdown renders docs/specs/rpc-api.md, the reference for every method,
 // type and event. The wire rules live in docs/specs/rpc-protocol.md.
@@ -30,8 +27,6 @@ func genMarkdown(s *Schema) []byte {
 			w.line("%s", oneLine(f.Doc))
 			w.line("")
 		}
-		w.line("Callers: `%s`.", strings.Join(f.Callers, "`, `"))
-		w.line("")
 		for _, m := range f.Methods {
 			w.line("### `%s`", wireMethod(f.Domain, m.Name))
 			w.line("")
@@ -52,12 +47,6 @@ func genMarkdown(s *Schema) []byte {
 			w.line("Result: %s.", res)
 			if len(m.Errors) > 0 {
 				w.line("Errors: `%s`.", strings.Join(m.Errors, "`, `"))
-			}
-			if !slices.Equal(m.Callers, f.Callers) {
-				w.line("Callers of this method: `%s`.", strings.Join(m.Callers, "`, `"))
-			}
-			if m.Scope != "" {
-				w.line("An agent's scope must grant `%s`.", m.Scope)
 			}
 			w.line("")
 		}

@@ -25,7 +25,6 @@ methods:
       - {name: id, type: int}
     result: "[]MessageSummary"
     errors: [notFound]
-    callers: [local, session, agent]
   - name: awaitingReply
     doc: >-
       Conversations waiting on the user: those whose newest message, leaving out drafts and
@@ -39,7 +38,6 @@ methods:
       - {name: withinDays, type: int, optional: true, doc: "Less than this many days old, 1 to 90; default 30."}
     result: Awaiting
     errors: [invalidParams]
-    callers: [local, session, agent]
   - name: awaitingOthers
     doc: >-
       Conversations waiting on other people: those whose newest message,
@@ -52,4 +50,3 @@ methods:
       - {name: withinDays, type: int, optional: true, doc: "Less than this many days old, 1 to 90; default 30."}
     result: Awaiting
     errors: [invalidParams]
-    callers: [local, session, agent]

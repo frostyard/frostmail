@@ -28,9 +28,6 @@ func (t threads) Messages(ctx context.Context, p *api.ThreadMessagesParams) ([]a
 	for _, s := range sums {
 		out = append(out, s.API())
 	}
-	if out = scoped(ctx, out); len(out) == 0 && len(sums) > 0 {
-		return nil, api.NotFound("thread %d does not exist", p.ID)
-	}
 	return out, nil
 }
 
@@ -145,10 +142,10 @@ func noReplySender(addr string) bool {
 }
 
 // awaiting answers the threads whose newest message waits on the user
-// (reply) or on others, in the request's scope.
+// (reply) or on others.
 func (t threads) awaiting(ctx context.Context, r awaitingRange, reply bool) (*api.Awaiting, error) {
 	now := t.DB.Now()
-	rows, err := t.DB.NewestMessages(ctx, store.NewestFilter{Accounts: scopeAccounts(ctx),
+	rows, err := t.DB.NewestMessages(ctx, store.NewestFilter{
 		After: now.Add(-time.Duration(r.within) * day), Until: now.Add(-time.Duration(r.waiting) * day)})
 	if err != nil {
 		return nil, err

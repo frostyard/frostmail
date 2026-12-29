@@ -134,7 +134,6 @@ methods:
   - name: list
     doc: All accounts, oldest first.
     result: "[]Account"
-    callers: [local, session, agent]
   - name: get
     doc: One account.
     params:
@@ -210,7 +209,6 @@ methods:
       - {name: url, type: string, doc: "The address the provider sent the browser to, with its query."}
     result: Account
     errors: [invalidParams, unavailable]
-    callers: [local, session]
   - name: verify
     doc: Compare the stored mail with the server, changing nothing on either side.
     params:
@@ -243,7 +241,6 @@ methods:
       - {name: accountId, type: int, optional: true}
       - {name: kind, type: CollectionKind, optional: true}
     result: "[]Collection"
-    callers: [local, session, agent]
   - name: setCollection
     doc: >-
       Show or hide a collection, or make it the default of its kind for its

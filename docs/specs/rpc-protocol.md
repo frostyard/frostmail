@@ -19,7 +19,7 @@ generated [rpc-api.md](rpc-api.md). Rationale: [ADR-0007](../adr/0007-rpc-contra
   one makes a second maild exit.
 - A second maild on the same data directory also exits, whatever its
   socket: maild holds an exclusive lock on `<data dir>/maild.lock` (Linux).
-  `rpc.shutdown` (local callers only) stops maild: it answers, and then
+  `rpc.shutdown` stops maild: it answers, and then
   stops as on SIGTERM; `mailctl shutdown` calls it and waits until the
   socket no longer answers. `rpc.hello`'s optional `build` names the
   Flatpak build that maild runs from.
@@ -53,6 +53,7 @@ answers `internal` (-32603); the connection and maild keep serving.
    every other method returns `notReady` (1004). A different protocol major
    version returns `protocolMismatch` (1003). Requests are handled in order
    until hello succeeds, so a client may pipeline hello and its next call.
+   The response reports `caller: "local"`; the client cannot select a caller.
 2. After hello, requests run concurrently, up to 32 per connection; reading
    pauses while 32 are in flight.
 

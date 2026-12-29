@@ -148,10 +148,6 @@ func TestOlderDraftCopies(t *testing.T) {
 	h.edit(id, "<p>third</p>")
 	h.want("the next edit", fresh)
 
-	agent, _ := h.srv.DialAs(t, api.Caller{Kind: api.CallerKindAgent, Token: "t", Scope: api.Scope{All: true, Write: true}})
-	if _, err := agent.Draft().OlderCopies(t.Context(), &api.DraftOlderCopiesParams{}); err == nil {
-		t.Error("draft.olderCopies answered an agent")
-	}
 	if err := h.c.Draft().Delete(t.Context(), &api.DraftDeleteParams{ID: id}); err != nil {
 		t.Fatal(err)
 	}

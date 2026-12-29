@@ -30,7 +30,7 @@ func TestThreadUnread(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, map[int64]int64{1: 1}) {
 		t.Fatalf("all mail: %v, %v", got, err)
 	}
-	got, err = d.ThreadUnread(ctx, ViewFilter{Accounts: []int64{2}}, ids)
+	got, err = d.ThreadUnread(ctx, ViewFilter{AccountID: 2}, ids)
 	if err != nil || !reflect.DeepEqual(got, map[int64]int64{1: 0, 6: 0, 4: 0}) {
 		t.Fatalf("other account: %v, %v", got, err)
 	}

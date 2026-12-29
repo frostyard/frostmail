@@ -34,32 +34,3 @@ func (c rpcConn) Notify(ev Event) error {
 	}
 	return c.Conn.Notify(EventMethod, env)
 }
-
-// Caller describes the identity carried by a request. The desktop daemon
-// serves local callers on its Unix socket.
-type Caller struct {
-	Kind        CallerKind
-	Login       string
-	NodeName    string
-	DisplayName string
-	Session     string
-	Token       string
-	Scope       Scope
-}
-
-type callerKey struct{}
-
-// WithCaller returns ctx carrying c; the RPC server sets it for every
-// request on a connection that is not local.
-func WithCaller(ctx context.Context, c Caller) context.Context {
-	return context.WithValue(ctx, callerKey{}, c)
-}
-
-// CallerFrom returns the caller a request arrived for: a local caller when
-// none was set.
-func CallerFrom(ctx context.Context) Caller {
-	if c, ok := ctx.Value(callerKey{}).(Caller); ok {
-		return c
-	}
-	return Caller{Kind: CallerKindLocal}
-}

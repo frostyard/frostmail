@@ -244,7 +244,7 @@ mentions an attachment has one.
 
 - **When:** Send (the button or Ctrl+Enter), a Send Later choice, and the
   Send Later time sheet's OK, before `draft.send`. Not Redirect, which has
-  no text of the user's, and not `mailctl` or agents.
+  no text of the user's, and not `mailctl`.
 - **Attached** means at least one attachment chip (a forward's
   attachments and Forward as Attachment's `.eml` count) or at least one image in the body outside every
   `blockquote` (an image the user pasted; a quoted message's images do
@@ -317,7 +317,7 @@ Named pieces of text kept by maild
 - On the desktop, Wails takes file drops through GTK in both installs.
   The compose editor root is a Wails drop target, and only the window
   that receives the drop attaches its files. Outside the Flatpak, a drop
-  attaches by path (`draft.attach`); the browser build uses DOM file drops.
+  attaches by path (`draft.attach`).
 - A link or text dragged into the body is the page's: the editor inserts
   it. A dragged link offers `text/uri-list` as a file does, so the shell
   reads the list during the drag, and GTK takes the drop only when every

@@ -144,29 +144,24 @@ methods:
       - {name: id, type: int}
     result: Message
     errors: [notFound]
-    callers: [local, session, agent]
   - name: body
     doc: A message's text, fetching the message from the server first if it is not stored locally.
     params:
       - {name: id, type: int}
     result: Body
     errors: [notFound, unavailable]
-    callers: [local, session, agent]
   - name: summaries
     doc: Summaries of messages in the order given; IDs that no longer exist are skipped.
     params:
       - {name: ids, type: "[]int"}
     result: "[]MessageSummary"
-    callers: [local, session, agent]
   - name: getMany
     doc: >-
       The headers and structure of messages, as message.get gives them, in
-      the order given; IDs that no longer exist, or that the caller may not
-      read, are skipped.
+      the order given; IDs that no longer exist are skipped.
     params:
       - {name: ids, type: "[]int"}
     result: "[]Message"
-    callers: [local, session, agent]
   - name: byMessageId
     doc: >-
       The message a Message-ID names: among the stored
@@ -207,8 +202,6 @@ methods:
       - {name: ids, type: "[]int"}
       - {name: changes, type: FlagChanges}
     errors: [notFound, invalidParams]
-    callers: [local, session, agent]
-    scope: write
   - name: move
     doc: Move messages to another mailbox of the same account.
     params:
@@ -216,8 +209,6 @@ methods:
       - {name: mailboxId, type: int}
       - {name: fromMailboxId, type: int, optional: true, doc: "The mailbox the messages leave, where a message can be in several (Gmail labels): moving out of a label removes that label only. Omit for the mailbox that holds them; for Gmail that is INBOX when they are in it."}
     errors: [notFound, invalidParams]
-    callers: [local, session, agent]
-    scope: write
   - name: copy
     doc: >-
       Copy messages to another mailbox of their account. On Gmail the copy is
@@ -259,7 +250,6 @@ methods:
       - {name: id, type: int}
       - {name: path, type: string, doc: "An absolute path the user chose."}
     errors: [notFound, invalidParams, unavailable]
-    callers: [local]
   - name: unsubscribeInfo
     doc: >-
       How a list message can be left, from its stored headers (the body is
@@ -309,8 +299,6 @@ methods:
       - {name: ids, type: "[]int"}
       - {name: at, type: time, optional: true, doc: "In the future."}
     errors: [notFound, invalidParams, conflict]
-    callers: [local, session, agent]
-    scope: write
 events:
   - name: refused
     doc: A mail change could not be safely applied or confirmed.

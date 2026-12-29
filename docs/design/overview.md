@@ -35,7 +35,7 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
 - **api** is the contract ([ADR-0007](../adr/0007-rpc-contract.md)): generated
   types, services, router and client over the JSON-RPC
   runtime in `internal/jsonrpc` ([ADR-0074](../adr/0074-own-the-local-mail-runtime.md)).
-- **rpcserver** serves `rpc.hello`, events and each connection's caller on
+- **rpcserver** serves `rpc.hello` and events on
   the local runtime, which frames messages, rejects calls before
   `rpc.hello`, runs requests concurrently (up to 32 per connection), answers
   `internal` to a panic or an oversized reply, and delivers events after the

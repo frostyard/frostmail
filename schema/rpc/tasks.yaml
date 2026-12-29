@@ -37,14 +37,12 @@ methods:
       - {name: dueBefore, type: string, optional: true, doc: "Only tasks due before this day, YYYY-MM-DD, as the To-Do bar asks."}
     result: "[]Task"
     errors: [notFound]
-    callers: [local, session, agent]
   - name: get
     doc: One task.
     params:
       - {name: id, type: int}
     result: Task
     errors: [notFound]
-    callers: [local, session, agent]
   - name: create
     doc: Add a task at the top of its list, and write it to the server.
     params:
@@ -55,8 +53,6 @@ methods:
       - {name: parentId, type: int, optional: true}
     result: Task
     errors: [invalidParams, notFound, conflict]
-    callers: [local, session, agent]
-    scope: write
   - name: update
     doc: Change a task; omitted fields keep their values.
     params:
@@ -68,8 +64,6 @@ methods:
       - {name: shown, type: TaskShown, optional: true, doc: "What the editor showed for the fields it sets, as tasks.list gave them. When one differs from the task here, nothing is saved (conflict; ADR-0081)."}
     result: Task
     errors: [invalidParams, notFound, conflict]
-    callers: [local, session, agent]
-    scope: write
   - name: delete
     doc: Delete a task and its subtasks.
     params:

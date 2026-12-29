@@ -3528,8 +3528,8 @@ type MessageService interface {
 	// given; IDs that no longer exist are skipped.
 	Summaries(ctx context.Context, p *MessageSummariesParams) ([]MessageSummary, error)
 	// GetMany implements message.getMany. The headers and structure of messages,
-	// as message.get gives them, in the order given; IDs that no longer exist, or
-	// that the caller may not read, are skipped.
+	// as message.get gives them, in the order given; IDs that no longer exist are
+	// skipped.
 	GetMany(ctx context.Context, p *MessageGetManyParams) ([]Message, error)
 	// ByMessageID implements message.byMessageId. The message a Message-ID names:
 	// among the stored messages with that Message-ID, one in an inbox, else one
@@ -4739,30 +4739,25 @@ func (PeopleRefused) Durable() bool { return false }
 
 // ---- rpc ----
 
-// CallerKind: The local daemon serves only the local caller. The other values
-// are reserved.
+// CallerKind: Identifies maild’s local socket in rpc.hello.
 type CallerKind string
 
 const (
 	// maild's private socket: mailctl, and the app on the same machine.
 	CallerKindLocal CallerKind = "local"
-	// Reserved (former browser caller).
-	CallerKindSession CallerKind = "session"
-	// Reserved (former agent caller).
-	CallerKindAgent CallerKind = "agent"
 )
 
 // Valid reports whether v is one of the declared values.
 func (v CallerKind) Valid() bool {
 	switch v {
-	case CallerKindLocal, CallerKindSession, CallerKindAgent:
+	case CallerKindLocal:
 		return true
 	}
 	return false
 }
 
-// Hello: Server identity, the negotiated protocol, and who the connection
-// serves.
+// Hello: Server identity, the negotiated protocol, and the local socket
+// identity.
 type Hello struct {
 	// Protocol major version the server speaks.
 	Protocol int64 `json:"protocol"`
@@ -4771,12 +4766,6 @@ type Hello struct {
 	// The connection's caller; absent from a maild older than callers, which
 	// serves local only.
 	Caller *CallerKind `json:"caller,omitzero"`
-	// Reserved; not returned by the local daemon.
-	Login *string `json:"login,omitzero"`
-	// Reserved; not returned by the local daemon.
-	NodeName *string `json:"nodeName,omitzero"`
-	// Reserved; not returned by the local daemon.
-	DisplayName *string `json:"displayName,omitzero"`
 	// The Flatpak build this maild runs from: the app-commit of its instance,
 	// which differs for every build, even of one version. Absent outside the
 	// Flatpak (ADR-0046).
@@ -6666,165 +6655,6 @@ func (s Services) register(r *Router) error {
 	}
 	registerVip(r, s.Vip)
 	return nil
-}
-
-// methodCallers is the caller kinds each method admits (schema/rpc callers).
-var methodCallers = map[string][]CallerKind{
-	"account.list":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"account.get":                  {CallerKindLocal, CallerKindSession},
-	"account.create":               {CallerKindLocal, CallerKindSession},
-	"account.update":               {CallerKindLocal, CallerKindSession},
-	"account.delete":               {CallerKindLocal, CallerKindSession},
-	"account.setPassword":          {CallerKindLocal, CallerKindSession},
-	"account.discover":             {CallerKindLocal, CallerKindSession},
-	"account.authorize":            {CallerKindLocal, CallerKindSession},
-	"account.finishSignIn":         {CallerKindLocal, CallerKindSession},
-	"account.verify":               {CallerKindLocal, CallerKindSession},
-	"account.services":             {CallerKindLocal, CallerKindSession},
-	"account.setService":           {CallerKindLocal, CallerKindSession},
-	"account.collections":          {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"account.setCollection":        {CallerKindLocal, CallerKindSession},
-	"activity.recent":              {CallerKindLocal, CallerKindSession},
-	"activity.subscribe":           {CallerKindLocal, CallerKindSession},
-	"activity.unsubscribe":         {CallerKindLocal, CallerKindSession},
-	"address.suggest":              {CallerKindLocal, CallerKindSession},
-	"block.list":                   {CallerKindLocal, CallerKindSession},
-	"block.add":                    {CallerKindLocal, CallerKindSession},
-	"block.remove":                 {CallerKindLocal, CallerKindSession},
-	"calendar.range":               {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"calendar.search":              {CallerKindLocal, CallerKindSession},
-	"calendar.event":               {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"calendar.invitation":          {CallerKindLocal, CallerKindSession},
-	"calendar.respond":             {CallerKindLocal, CallerKindSession},
-	"calendar.addFromMessage":      {CallerKindLocal, CallerKindSession},
-	"calendar.reminders":           {CallerKindLocal, CallerKindSession},
-	"calendar.snooze":              {CallerKindLocal, CallerKindSession},
-	"calendar.dismiss":             {CallerKindLocal, CallerKindSession},
-	"calendar.create":              {CallerKindLocal, CallerKindSession},
-	"calendar.update":              {CallerKindLocal, CallerKindSession},
-	"calendar.delete":              {CallerKindLocal, CallerKindSession},
-	"calendar.restore":             {CallerKindLocal, CallerKindSession},
-	"draft.create":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"draft.open":                   {CallerKindLocal, CallerKindSession},
-	"draft.get":                    {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"draft.image":                  {CallerKindLocal, CallerKindSession},
-	"draft.list":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"draft.unsaved":                {CallerKindLocal, CallerKindSession},
-	"draft.olderCopies":            {CallerKindLocal, CallerKindSession},
-	"draft.update":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"draft.attach":                 {CallerKindLocal},
-	"draft.attachData":             {CallerKindLocal, CallerKindSession},
-	"draft.detach":                 {CallerKindLocal, CallerKindSession},
-	"draft.delete":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"draft.send":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"events.subscribe":             {CallerKindLocal, CallerKindSession},
-	"identity.list":                {CallerKindLocal, CallerKindSession},
-	"identity.update":              {CallerKindLocal, CallerKindSession},
-	"identity.create":              {CallerKindLocal, CallerKindSession},
-	"identity.delete":              {CallerKindLocal, CallerKindSession},
-	"kept.list":                    {CallerKindLocal, CallerKindSession},
-	"kept.save":                    {CallerKindLocal},
-	"kept.dismiss":                 {CallerKindLocal, CallerKindSession},
-	"mailbox.list":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"mailbox.create":               {CallerKindLocal, CallerKindSession},
-	"mailbox.rename":               {CallerKindLocal, CallerKindSession},
-	"mailbox.move":                 {CallerKindLocal, CallerKindSession},
-	"mailbox.delete":               {CallerKindLocal, CallerKindSession},
-	"mailbox.setRole":              {CallerKindLocal, CallerKindSession},
-	"mailbox.erase":                {CallerKindLocal, CallerKindSession},
-	"mailbox.markRead":             {CallerKindLocal, CallerKindSession},
-	"message.get":                  {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"message.body":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"message.summaries":            {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"message.getMany":              {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"message.byMessageId":          {CallerKindLocal, CallerKindSession},
-	"message.render":               {CallerKindLocal, CallerKindSession},
-	"message.setRemoteImagePolicy": {CallerKindLocal, CallerKindSession},
-	"message.part":                 {CallerKindLocal, CallerKindSession},
-	"message.setFlags":             {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"message.move":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"message.copy":                 {CallerKindLocal, CallerKindSession},
-	"message.delete":               {CallerKindLocal, CallerKindSession},
-	"message.source":               {CallerKindLocal, CallerKindSession},
-	"message.save":                 {CallerKindLocal},
-	"message.unsubscribeInfo":      {CallerKindLocal, CallerKindSession},
-	"message.unsubscribe":          {CallerKindLocal, CallerKindSession},
-	"message.redirect":             {CallerKindLocal, CallerKindSession},
-	"message.mute":                 {CallerKindLocal, CallerKindSession},
-	"message.remind":               {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"oauth.setClient":              {CallerKindLocal, CallerKindSession},
-	"oauth.getClient":              {CallerKindLocal, CallerKindSession},
-	"outbox.list":                  {CallerKindLocal, CallerKindSession},
-	"outbox.cancel":                {CallerKindLocal, CallerKindSession},
-	"outbox.retry":                 {CallerKindLocal, CallerKindSession},
-	"outbox.dismiss":               {CallerKindLocal, CallerKindSession},
-	"outbox.reschedule":            {CallerKindLocal, CallerKindSession},
-	"people.list":                  {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"people.get":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"people.card":                  {CallerKindLocal, CallerKindSession},
-	"people.photo":                 {CallerKindLocal, CallerKindSession},
-	"people.contactPhoto":          {CallerKindLocal, CallerKindSession},
-	"people.senders":               {CallerKindLocal, CallerKindSession},
-	"people.add":                   {CallerKindLocal, CallerKindSession},
-	"people.create":                {CallerKindLocal, CallerKindSession},
-	"people.update":                {CallerKindLocal, CallerKindSession},
-	"people.delete":                {CallerKindLocal, CallerKindSession},
-	"people.setPhoto":              {CallerKindLocal, CallerKindSession},
-	"people.restore":               {CallerKindLocal, CallerKindSession},
-	"rpc.hello":                    {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"rpc.ping":                     {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"rpc.shutdown":                 {CallerKindLocal},
-	"rule.list":                    {CallerKindLocal, CallerKindSession},
-	"rule.create":                  {CallerKindLocal, CallerKindSession},
-	"rule.update":                  {CallerKindLocal, CallerKindSession},
-	"rule.delete":                  {CallerKindLocal, CallerKindSession},
-	"rule.move":                    {CallerKindLocal, CallerKindSession},
-	"rule.apply":                   {CallerKindLocal, CallerKindSession},
-	"settings.get":                 {CallerKindLocal, CallerKindSession},
-	"settings.set":                 {CallerKindLocal, CallerKindSession},
-	"smart.list":                   {CallerKindLocal, CallerKindSession},
-	"smart.create":                 {CallerKindLocal, CallerKindSession},
-	"smart.update":                 {CallerKindLocal, CallerKindSession},
-	"smart.fromSearch":             {CallerKindLocal, CallerKindSession},
-	"smart.delete":                 {CallerKindLocal, CallerKindSession},
-	"smart.move":                   {CallerKindLocal, CallerKindSession},
-	"snippet.list":                 {CallerKindLocal, CallerKindSession},
-	"snippet.create":               {CallerKindLocal, CallerKindSession},
-	"snippet.update":               {CallerKindLocal, CallerKindSession},
-	"snippet.delete":               {CallerKindLocal, CallerKindSession},
-	"sync.status":                  {CallerKindLocal, CallerKindSession},
-	"sync.now":                     {CallerKindLocal, CallerKindSession},
-	"sync.pim":                     {CallerKindLocal, CallerKindSession},
-	"tasks.list":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"tasks.get":                    {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"tasks.create":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"tasks.update":                 {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"tasks.delete":                 {CallerKindLocal, CallerKindSession},
-	"thread.messages":              {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"thread.awaitingReply":         {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"thread.awaitingOthers":        {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"view.open":                    {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"view.count":                   {CallerKindLocal, CallerKindSession},
-	"view.range":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"view.close":                   {CallerKindLocal, CallerKindSession, CallerKindAgent},
-	"vip.list":                     {CallerKindLocal, CallerKindSession},
-	"vip.add":                      {CallerKindLocal, CallerKindSession},
-	"vip.remove":                   {CallerKindLocal, CallerKindSession},
-}
-
-// methodNeeds is what each method needs of an agent's scope beyond reading (schema/rpc scope).
-var methodNeeds = map[string]ScopeNeed{
-	"draft.create":     NeedWrite,
-	"draft.get":        NeedWrite,
-	"draft.list":       NeedWrite,
-	"draft.update":     NeedWrite,
-	"draft.delete":     NeedWrite,
-	"draft.send":       NeedSend,
-	"message.setFlags": NeedWrite,
-	"message.move":     NeedWrite,
-	"message.remind":   NeedWrite,
-	"tasks.create":     NeedWrite,
-	"tasks.update":     NeedWrite,
 }
 
 // Methods is every method's wire name, in schema order.

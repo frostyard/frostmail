@@ -67,24 +67,3 @@ func TestActivityRecentAndLiveEntries(t *testing.T) {
 		t.Errorf("activity.subscribe after unsubscribe = %v", err)
 	}
 }
-
-// Agents get no activity: the IDL leaves the domain to local and session
-// callers (ADR-0055).
-func TestAgentsGetNoActivity(t *testing.T) {
-	srv := rpctest.Start(t)
-	s, err := api.ParseScope("account=*;write;send")
-	if err != nil {
-		t.Fatal(err)
-	}
-	agent, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindAgent, Token: "claude", Scope: s})
-	if _, err := agent.Activity().Recent(t.Context(), &api.ActivityRecentParams{}); !errors.Is(err, api.ErrMethodNotFound) {
-		t.Errorf("activity.recent as an agent = %v, want methodNotFound", err)
-	}
-	if _, err := agent.Activity().Subscribe(t.Context(), &api.ActivitySubscribeParams{}); !errors.Is(err, api.ErrMethodNotFound) {
-		t.Errorf("activity.subscribe as an agent = %v, want methodNotFound", err)
-	}
-	session, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindSession, Login: "ann@example.com"})
-	if _, err := session.Activity().Recent(t.Context(), &api.ActivityRecentParams{}); err != nil {
-		t.Errorf("activity.recent with the session caller kind = %v", err)
-	}
-}

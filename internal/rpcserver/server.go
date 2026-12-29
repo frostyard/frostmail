@@ -1,5 +1,5 @@
 // Package rpcserver serves maild’s API: rpc.hello, events.subscribe, a
-// caller per connection and whether the app attends. The runtime does the
+// subscription state and whether the app attends. The runtime does the
 // framing, the gating on rpc.hello, concurrent dispatch, panics and
 // oversized replies.
 package rpcserver
@@ -68,20 +68,9 @@ var (
 )
 
 // Serve accepts connections until ctx ends, then waits for them to finish.
-// Each serves a local caller.
+// The private listener checks the peer before any requests are served.
 func (s *Server) Serve(ctx context.Context, ln net.Listener, r *api.Router) error {
-	return s.rpc.Serve(ctx, ln, r, func(ctx context.Context) context.Context {
-		return withState(ctx, api.Caller{Kind: api.CallerKindLocal})
-	})
-}
-
-// ServeConn serves one connection the caller has already authenticated, as
-// caller, until it ends or ctx does. This is used by in-process tests.
-func (s *Server) ServeConn(ctx context.Context, nc net.Conn, r *api.Router, caller api.Caller) {
-	if caller.Kind == "" {
-		caller.Kind = api.CallerKindLocal
-	}
-	s.rpc.ServeConn(withState(ctx, caller), nc, r)
+	return s.rpc.Serve(ctx, ln, r, withState)
 }
 
 // state is a connection's own.
@@ -95,8 +84,8 @@ type state struct {
 
 type stateKey struct{}
 
-func withState(ctx context.Context, caller api.Caller) context.Context {
-	return context.WithValue(api.WithCaller(ctx, caller), stateKey{}, &state{})
+func withState(ctx context.Context) context.Context {
+	return context.WithValue(ctx, stateKey{}, &state{})
 }
 
 // Hello implements rpc.hello.
@@ -104,23 +93,14 @@ func (s *Server) Hello(ctx context.Context, p *api.RPCHelloParams) (*api.Hello, 
 	if p.Protocol != api.Protocol {
 		return nil, api.ProtocolMismatch("maild speaks protocol %d, not %d", api.Protocol, p.Protocol)
 	}
-	caller := api.CallerFrom(ctx)
 	if c, st := jsonrpc.ConnFrom(ctx), stateFrom(ctx); c != nil && st != nil {
 		st.mu.Lock()
 		st.app = strings.HasPrefix(p.Client, AppClient)
 		st.mu.Unlock()
 		c.SetReady(p.Client)
-		s.opts.Logger.Debug("client connected", "client", p.Client, "caller", caller.Kind)
+		s.opts.Logger.Debug("client connected", "client", p.Client)
 	}
-	h := &api.Hello{Protocol: api.Protocol, Server: s.opts.Name}
-	h.Caller = &caller.Kind
-	h.Build = optional(s.opts.Build)
-	if caller.Kind == api.CallerKindSession {
-		h.Login = optional(caller.Login)
-		h.NodeName = optional(caller.NodeName)
-		h.DisplayName = optional(caller.DisplayName)
-	}
-	return h, nil
+	return &api.Hello{Protocol: api.Protocol, Server: s.opts.Name, Caller: new(api.CallerKindLocal), Build: optional(s.opts.Build)}, nil
 }
 
 func stateFrom(ctx context.Context) *state {
@@ -145,7 +125,7 @@ func (s *Server) Shutdown(ctx context.Context, _ *api.RPCShutdownParams) error {
 	if s.opts.Shutdown == nil {
 		return api.Unavailable("this server cannot be stopped by a call")
 	}
-	s.opts.Logger.Info("rpc.shutdown: stopping", "caller", api.CallerFrom(ctx).Kind)
+	s.opts.Logger.Info("rpc.shutdown: stopping")
 	jsonrpc.AfterReply(ctx, s.opts.Shutdown)
 	return nil
 }

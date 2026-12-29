@@ -60,29 +60,19 @@ func TestPeopleListAccents(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	scoped, _ := srv.DialAs(t, api.Caller{Kind: api.CallerKindAgent, Token: "t", Scope: api.Scope{Accounts: []int64{account.ID}}})
-	for _, tc := range []struct {
-		name   string
-		client *api.Client
+	for _, query := range []struct {
+		text string
+		want []api.PersonSummary
 	}{
-		{"desktop", client}, {"scoped", scoped},
+		{"", []api.PersonSummary{alvarez, avila, west, numeric, greek}},
+		{"alvarez", []api.PersonSummary{alvarez}},
+		{"A\u0301LVAREZ sofi", []api.PersonSummary{alvarez}},
+		{"avila", []api.PersonSummary{avila}},
+		{"alvarez missing", nil},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			for _, query := range []struct {
-				text string
-				want []api.PersonSummary
-			}{
-				{"", []api.PersonSummary{alvarez, avila, west, numeric, greek}},
-				{"alvarez", []api.PersonSummary{alvarez}},
-				{"A\u0301LVAREZ sofi", []api.PersonSummary{alvarez}},
-				{"avila", []api.PersonSummary{avila}},
-				{"alvarez missing", nil},
-			} {
-				got, err := tc.client.People().List(ctx, &api.PeopleListParams{Query: &query.text})
-				if err != nil || !slices.Equal(got, query.want) {
-					t.Errorf("people.list %q = %+v, %v; want %+v", query.text, got, err, query.want)
-				}
-			}
-		})
+		got, err := client.People().List(ctx, &api.PeopleListParams{Query: &query.text})
+		if err != nil || !slices.Equal(got, query.want) {
+			t.Errorf("people.list %q = %+v, %v; want %+v", query.text, got, err, query.want)
+		}
 	}
 }
