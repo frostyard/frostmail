@@ -9,6 +9,7 @@ import { Client, type Contact } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
+import { NARROW } from "./narrow";
 
 const picked = { contentType: "image/jpeg", data: "bWluZQ==" };
 vi.mock("../lib/photo", async (original) => ({
@@ -102,6 +103,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -113,6 +115,32 @@ describe("a stale contact save", () => {
     done();
     await refused();
     expect(field("Company").value).toBe("Mine");
+    expect((await contact())?.organization).toBe("Elsewhere");
+  });
+
+  it("keeps the refused draft and its original values when the window changes width", async () => {
+    const matchMedia = window.matchMedia.bind(window);
+    const query = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal("matchMedia", (media: string) => (media === NARROW ? query : matchMedia(media)));
+    const resize = (narrow: boolean) => {
+      query.matches = narrow;
+      act(() => query.dispatchEvent(new Event("change")));
+      expect(Boolean(pane().closest('[data-narrow-pane="person"]'))).toBe(narrow);
+    };
+
+    const { other, contact, elsewhere } = await edit();
+    type("Company", "Mine");
+    await elsewhere(() => other.people.update({ id: 201, fields: { organization: "Elsewhere" } }));
+    done();
+    await refused();
+
+    for (const narrow of [true, false]) {
+      resize(narrow);
+      expect(field("Company").value).toBe("Mine");
+      expect(within(pane()).getByRole("alert").textContent).toContain("changed nothing");
+    }
+    done();
+    await refused();
     expect((await contact())?.organization).toBe("Elsewhere");
   });
 

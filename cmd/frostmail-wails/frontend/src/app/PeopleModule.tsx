@@ -432,70 +432,62 @@ export const PeopleModule = forwardRef<PeopleHandle, PeopleModuleProps>(function
     }),
     [],
   );
-  if (narrow) {
-    // One pane at a time (docs/specs/ui.md, Narrow windows): the address
-    // books or the person over the list, which stays mounted, and inert,
-    // under them.
-    const pane = peoplePane(ui.booksOpen, ui.peopleSelected, ui.peopleEditing);
-    return (
-      <div className="relative flex min-h-0 flex-1 flex-col" data-narrow-pane={pane}>
-        <div ref={list} inert={pane !== "people"} className="min-h-0 flex-1">
-          <PeopleList people={props.data.people} />
-        </div>
-        {pane === "books" && (
-          <div className="absolute inset-0 z-10">
-            <PeopleSidebarPane elementRef={sidebar} data={props.data} />
-          </div>
-        )}
-        {pane === "person" && (
-          <section
-            ref={reader}
-            aria-label="Contact details"
-            tabIndex={-1}
-            onFocus={() => ui.setPeopleFocus("reader")}
-            className="absolute inset-0 z-10 bg-window outline-none"
-          >
-            <PeopleDetail data={props.data} />
-          </section>
-        )}
-      </div>
-    );
-  }
+  const pane = narrow ? peoplePane(ui.booksOpen, ui.peopleSelected, ui.peopleEditing) : undefined;
   return (
-    <div className="flex min-h-0 flex-1">
-      {ui.sidebarVisible && (
+    <div className={narrow ? "relative flex min-h-0 flex-1 flex-col" : "flex min-h-0 flex-1"} data-narrow-pane={pane}>
+      {narrow ? (
+        // The address books or the person cover the list, which stays mounted
+        // and inert under them (docs/specs/ui.md, Narrow windows).
         <>
-          <PeopleSidebarPane elementRef={sidebar} data={props.data} />
+          <div ref={list} inert={pane !== "people"} className="min-h-0 flex-1">
+            <PeopleList people={props.data.people} />
+          </div>
+          {pane === "books" && (
+            <div className="absolute inset-0 z-10">
+              <PeopleSidebarPane elementRef={sidebar} data={props.data} />
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {ui.sidebarVisible && (
+            <>
+              <PeopleSidebarPane elementRef={sidebar} data={props.data} />
+              <Splitter
+                orientation="vertical"
+                label="Resize sidebar"
+                value={panePercent(ui.sidebarWidth)}
+                onStart={props.endDrag}
+                onMove={props.resizeSidebar}
+                onEnd={props.endDrag}
+              />
+            </>
+          )}
+          <div ref={list} inert={ui.peopleEditing !== null} className="h-full shrink-0" style={{ width: ui.listWidth }}>
+            <PeopleList people={props.data.people} />
+          </div>
           <Splitter
             orientation="vertical"
-            label="Resize sidebar"
-            value={panePercent(ui.sidebarWidth)}
+            label="Resize contacts list"
+            value={panePercent(ui.listWidth)}
             onStart={props.endDrag}
-            onMove={props.resizeSidebar}
+            onMove={props.resizeList}
             onEnd={props.endDrag}
           />
         </>
       )}
-      <div ref={list} inert={ui.peopleEditing !== null} className="h-full shrink-0" style={{ width: ui.listWidth }}>
-        <PeopleList people={props.data.people} />
-      </div>
-      <Splitter
-        orientation="vertical"
-        label="Resize contacts list"
-        value={panePercent(ui.listWidth)}
-        onStart={props.endDrag}
-        onMove={props.resizeList}
-        onEnd={props.endDrag}
-      />
-      <section
-        ref={reader}
-        aria-label="Contact details"
-        tabIndex={-1}
-        onFocus={() => ui.setPeopleFocus("reader")}
-        className="h-full min-w-0 flex-1 outline-none"
-      >
-        <PeopleDetail data={props.data} />
-      </section>
+      {/* Keep the editor and its shown values mounted across the width breakpoint. */}
+      {(!narrow || pane === "person") && (
+        <section
+          ref={reader}
+          aria-label="Contact details"
+          tabIndex={-1}
+          onFocus={() => ui.setPeopleFocus("reader")}
+          className={narrow ? "absolute inset-0 z-10 bg-window outline-none" : "h-full min-w-0 flex-1 outline-none"}
+        >
+          <PeopleDetail data={props.data} />
+        </section>
+      )}
     </div>
   );
 });
