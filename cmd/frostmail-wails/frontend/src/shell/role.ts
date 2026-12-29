@@ -1,8 +1,8 @@
 // What this window is, from its URL: the shell opens every window on the
 // app's one page and says in the query, as one JSON value, which draft,
-// event or pane the window shows and which maild owns it (windows.go's
-// role). The rest of the app reads the globals this sets, as it did when a
-// shell's script set them, so the role is applied before anything renders.
+// event or pane the window shows (windows.go's role). The rest of the app
+// reads the globals this sets, as it did when a shell's script set them, so
+// the role is applied before anything renders.
 
 interface Role {
   compose?: number;
@@ -12,7 +12,6 @@ interface Role {
   pane?: string;
   reminders?: boolean;
   activity?: boolean;
-  maild?: string;
 }
 
 /** parseRole reads a window's role from its query; an unreadable one is no role. */
@@ -42,5 +41,4 @@ export function applyRole(search: string = window.location.search): void {
   }
   if (role.reminders === true) w.__frostmailReminders = true;
   if (role.activity === true) w.__frostmailActivity = true;
-  if (typeof role.maild === "string") w.__frostmailMaild = role.maild;
 }

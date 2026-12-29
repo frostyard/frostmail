@@ -3,12 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { instantAt } from "../lib/calendarDates";
 import { editorTarget, newEventAt, openEvent, windowLabel } from "./openEvent";
 
-// The editor window learns which maild owns its event, so it never edits that
-// id on another one; a browser passes no key (docs/specs/settings-ui.md,
-// store identity check).
 const env = vi.hoisted(() => ({
   invoke: vi.fn(async () => null),
-  maild: "local" as string | undefined,
   tauri: false,
 }));
 
@@ -17,13 +13,11 @@ vi.mock("../shell/core", async (importOriginal) => ({
   invoke: env.invoke,
   isDesktop: () => env.tauri,
 }));
-vi.mock("../rpc/transport/wails", () => ({ maildKey: () => env.maild }));
 
 afterEach(() => {
   window.location.hash = "";
   delete window.__frostmailEvent;
   env.tauri = false;
-  env.maild = "local";
   env.invoke.mockClear();
   vi.restoreAllMocks();
 });
@@ -77,16 +71,14 @@ describe("openEvent", () => {
     expect(windowLabel({ kind: "edit", id: 305, recurrenceId: "2026-10-12" })).toBe("event-305-2026-10-12");
   });
 
-  it("passes the key of the maild that owns the event", async () => {
+  it("opens the event in its window", async () => {
     env.tauri = true;
-    env.maild = "lodge:https://x";
     const target = { kind: "edit" as const, id: 302, recurrenceId: "" };
     await openEvent(target, "Design review");
     expect(env.invoke).toHaveBeenCalledWith("open_event", {
       label: "event-302",
       target,
       title: "Design review",
-      maild: "lodge:https://x",
     });
   });
 

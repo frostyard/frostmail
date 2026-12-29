@@ -5,7 +5,6 @@
 import { create } from "zustand";
 import { type Client, type DraftCreateParams, type DraftKind, ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
-import { maildKey } from "../rpc/transport/wails";
 import { invoke, isDesktop } from "../shell/core";
 
 declare global {
@@ -14,9 +13,6 @@ declare global {
     __frostmailCompose?: number;
     /** True when the draft was created for this window. */
     __frostmailComposeFresh?: boolean;
-    /** The key of the maild that owns this window's draft, from the opener
-     *  (rpc/transport.ts): the window compares every connection with it. */
-    __frostmailMaild?: string;
   }
 }
 
@@ -39,9 +35,7 @@ export function composeTarget(): ComposeTarget | null {
 /** openCompose shows a draft in its compose window, focusing it when it is already open. */
 export async function openCompose(draftId: number, fresh = false): Promise<void> {
   if (isDesktop()) {
-    // The window compares every connection with the maild that owns the
-    // draft, so it closes rather than open the id on another one.
-    await invoke("open_compose", { draftId, fresh, maild: maildKey() ?? null });
+    await invoke("open_compose", { draftId, fresh });
     return;
   }
   window.open(`${window.location.pathname}#/compose/${draftId}${fresh ? "?fresh" : ""}`, `compose-${draftId}`);

@@ -80,7 +80,7 @@ the desktop platform.
   that parses nothing), `shell.go` (`Shell`, the only methods a page may
   call), `windows.go` (windows and their roles), `assets.go` (the app's CSP
   and the parts cache), `parts.go` (GTK's save dialog and thumbnails),
-  `host.go` (tray, launcher count, notifications and maild changes),
+  `host.go` (tray, launcher count and notifications),
   `dropped_files.go` (the Flatpak's reads of dropped files),
   `chrome.go` and `native_linux.go` (navigation policy, spelling, which
   drags are file drops, frame and GTK menus), and `sink.go` (the no-forward web view proxy, ADR-0071).

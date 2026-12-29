@@ -576,7 +576,7 @@ The main window, each compose window (`compose-<draft>`), each event
 editor (`event-<id>`), Settings, the reminders and Activity are GTK
 windows that load the same page. The shell says in the page's query which window it
 is, as 1 JSON value (`windows.go`, `role`; `frontend/src/shell/role.ts`):
-the draft, the event, the pane, and the key of the maild that owns it.
+the draft, the event or the pane.
 The first module the page loads reads it. A window starts hidden and
 shows when its page has rendered, or after 1.5 s. Settings closes with
 the main window; the others outlive it, and the app ends with its last

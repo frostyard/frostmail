@@ -20,10 +20,9 @@ import (
 	"github.com/frostyard/frostmail/internal/desktop/trayhost"
 )
 
-// host is the app behind its windows: which maild they reach, the
-// connections they hold, the windows that are open, the tray, the launcher's
-// count and the notifications. The page reaches it only through Shell's
-// methods and the "maild" stream.
+// host is the app behind its windows: the connections they hold, the windows
+// that are open, the tray, the launcher's count and the notifications. The
+// page reaches it only through Shell's methods and the "maild" stream.
 type host struct {
 	getenv     func(string) string
 	socketLost func(error)

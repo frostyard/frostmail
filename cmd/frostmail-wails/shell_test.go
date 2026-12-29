@@ -97,10 +97,14 @@ func TestRoleURL(t *testing.T) {
 		t.Errorf("no role: %q, %v", got, err)
 	}
 	draft := int64(7)
-	// A connection key can hold a quote or a script tag; it is a query
-	// value, so neither reaches the page as markup or script.
-	key := `lodge:https://lodge.ts.net</script>"onload=x`
-	got, err := role{Compose: &draft, Fresh: true, Maild: &key}.url()
+	// An event can hold a quote or a script tag; it is a query value, so
+	// neither reaches the page as markup or script.
+	start := `</script>"onload=x`
+	event, err := json.Marshal(map[string]string{"start": start})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := role{Compose: &draft, Fresh: true, Event: event}.url()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,14 +116,16 @@ func TestRoleURL(t *testing.T) {
 		t.Fatalf("%q: %v", got, err)
 	}
 	var back struct {
-		Compose int64  `json:"compose"`
-		Fresh   bool   `json:"fresh"`
-		Maild   string `json:"maild"`
+		Compose int64 `json:"compose"`
+		Fresh   bool  `json:"fresh"`
+		Event   struct {
+			Start string `json:"start"`
+		} `json:"event"`
 	}
 	if err := json.Unmarshal([]byte(u.Query().Get("role")), &back); err != nil {
 		t.Fatal(err)
 	}
-	if back.Compose != 7 || !back.Fresh || back.Maild != key {
+	if back.Compose != 7 || !back.Fresh || back.Event.Start != start {
 		t.Errorf("the role came back as %+v", back)
 	}
 }

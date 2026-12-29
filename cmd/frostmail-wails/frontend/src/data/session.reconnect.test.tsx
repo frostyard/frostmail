@@ -1,7 +1,4 @@
-// A window whose reconnect reaches another maild forgets the old maild's ids
-// (frostmail#186): it opens nothing,
-// and marks nothing read, by an id that only the old maild had. A reconnect to
-// the same maild keeps them.
+// A window that reconnects to maild keeps its selection (frostmail#186).
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -13,7 +10,6 @@ import type { Transport } from "../rpc/transport";
 import { useUI } from "./stores";
 
 const NOW = new Date("2026-10-07T12:00:00Z");
-const LODGE = "https://lodge.example.ts.net";
 
 beforeEach(() => {
   localStorage.clear();
@@ -21,11 +17,9 @@ beforeEach(() => {
   useUI.setState(useUI.getInitialState());
 });
 
-/** maild is a mock of one maild, under the key its transport carries. */
-function maild(key: string): MockTransport {
-  const mock = new MockTransport(mockData({ inbox: 3, now: NOW }));
-  mock.maild = key;
-  return mock;
+/** maild is a mock of maild; each has the same mail. */
+function maild(): MockTransport {
+  return new MockTransport(mockData({ inbox: 3, now: NOW }));
 }
 
 /** connect answers each transport in turn, then the last one again. */
@@ -69,35 +63,10 @@ async function unseenRow(mock: MockTransport): Promise<number> {
   throw new Error("the list shows no unseen message");
 }
 
-describe("a window that changes maild", () => {
-  it("forgets the message ids of the maild it left", async () => {
-    const a = maild("local");
-    const b = maild(`lodge:${LODGE}`);
-    render(<App connect={connect(a, b)} />);
-
-    const id = await unseenRow(a);
-    // Positive control: in this setup the reader marks the message read.
-    act(() => useUI.getState().select([id]));
-    await waitFor(() => expect(setFlags(a)).toContainEqual({ ids: [id], changes: { seen: true } }));
-
-    // The id means an unseen message on B too, so a kept selection would
-    // mark it read there.
-    const same = maild(`lodge:${LODGE}`);
-    const [summary] = await same.call<MessageSummary[]>("message.summaries", { ids: [id] });
-    expect(summary?.flags.seen).toBe(false);
-
-    a.close("switch");
-    await served(b);
-    // The reader has nothing to open on B.
-    const reader = await screen.findByRole("region", { name: "Message" });
-    await waitFor(() => expect(reader.textContent).toContain("No Message Selected"));
-    expect(useUI.getState().selected).toEqual([]);
-    expect(setFlags(b)).toEqual([]);
-  });
-
-  it("keeps them when it reconnects to the same maild", async () => {
-    const a = maild("local");
-    const c = maild("local");
+describe("a window that reconnects", () => {
+  it("keeps the selected message", async () => {
+    const a = maild();
+    const c = maild();
     render(<App connect={connect(a, c)} />);
 
     const id = await unseenRow(a);
@@ -107,7 +76,7 @@ describe("a window that changes maild", () => {
     a.close("network drop");
     await served(c);
     await waitFor(() => expect(useUI.getState().selected).toEqual([id]));
-    // The reader runs on C with the same message, as it should: same maild.
+    // The reader runs on C with the same message.
     await waitFor(() => expect(setFlags(c)).toContainEqual({ ids: [id], changes: { seen: true } }));
   });
 });

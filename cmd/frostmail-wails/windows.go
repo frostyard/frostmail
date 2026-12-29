@@ -40,9 +40,7 @@ const (
 const showAfter = 1500 * time.Millisecond
 
 // role is what a window's page learns of itself from its URL
-// (frontend/src/shell/role.ts): which draft, event or pane it shows, and the
-// key of the maild that owns it, so the window compares every connection
-// with it and closes if a later connection reports a different key.
+// (frontend/src/shell/role.ts): which draft, event or pane it shows.
 type role struct {
 	Compose   *int64          `json:"compose,omitzero"`
 	Fresh     bool            `json:"fresh,omitzero"`
@@ -51,12 +49,11 @@ type role struct {
 	Pane      string          `json:"pane,omitzero"`
 	Reminders bool            `json:"reminders,omitzero"`
 	Activity  bool            `json:"activity,omitzero"`
-	Maild     *string         `json:"maild,omitzero"`
 }
 
 // url is the app's page with the role in its query, as one JSON value: the
-// page reads it before it renders. The maild key is only
-// ever a query value here, never script.
+// page reads it before it renders. The role is only ever a query value here,
+// never script.
 func (r role) url() (string, error) {
 	b, err := json.Marshal(r)
 	if err != nil {
@@ -287,7 +284,7 @@ func (h *host) openMain() {
 // it is discarded when its window closes untouched. GTK receives file drops
 // even in the Flatpak, where WebKitGTK does not expose dropped files; a
 // dragged link or text stays the page's (native_linux.go, fm_on_drag).
-func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
+func (h *host) openCompose(draft int64, fresh bool) error {
 	if draft <= 0 {
 		return fmt.Errorf("%d is not a draft", draft)
 	}
@@ -295,7 +292,7 @@ func (h *host) openCompose(draft int64, fresh bool, maild *string) error {
 		name: fmt.Sprintf("compose-%d", draft), title: "New Message",
 		width: 720, height: 560, minW: 480, minH: 360,
 		fileDrop: true,
-		role:     role{Compose: &draft, Fresh: fresh, Maild: maild},
+		role:     role{Compose: &draft, Fresh: fresh},
 	})
 	return err
 }
@@ -317,7 +314,7 @@ func eventLabel(label string) bool {
 
 // openEvent opens an event in its editor window (docs/specs/pim-ui.md,
 // Event editor window), or raises the window that already shows it.
-func (h *host) openEvent(label string, target json.RawMessage, title string, maild *string) error {
+func (h *host) openEvent(label string, target json.RawMessage, title string) error {
 	if !eventLabel(label) {
 		return fmt.Errorf("%s is not an event window", label)
 	}
@@ -329,14 +326,14 @@ func (h *host) openEvent(label string, target json.RawMessage, title string, mai
 	}
 	_, err := h.openWindow(spec{
 		name: label, title: title, width: 480, height: 600, minW: 420, minH: 480,
-		role: role{Event: target, Maild: maild},
+		role: role{Event: target},
 	})
 	return err
 }
 
 // settingsPanes are the settings window's panes
 // (docs/specs/settings-ui.md, Layout), the only ones openSettings takes.
-var settingsPanes = []string{"general", "accounts", "signatures", "snippets", "rules", "signin", "server"}
+var settingsPanes = []string{"general", "accounts", "signatures", "snippets", "rules", "signin"}
 
 // settingsPane is the pane an opener names, when it is one of the window's
 // own, so that a value from a page never reaches another page as anything
