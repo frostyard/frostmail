@@ -17,7 +17,7 @@ account, and the owner asked for one.
 While `app.json` selects a server, the window says that Frostmail keeps mail
 on this computer now, and offers the button Use This Computer. Nothing
 changes before the user presses it. The press renames `app.json` to
-`app.json.server` beside it (`app.json.server-2` when that exists), with its
+`app.json.server` beside it, with its
 bytes unchanged, and replaces no file. In the release Flatpak the shell then
 runs the launcher's `--start-maild`; elsewhere maild is the host's service,
 and the button does not start it. The window connects once maild answers: a

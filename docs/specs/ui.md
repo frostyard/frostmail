@@ -772,8 +772,7 @@ A local store with no account opens on account setup
   sentences on what changed, and the button Use This Computer. It stays
   while the window tries to connect. The button sets the file aside, and
   in the release Flatpak it also starts maild. In a host install and the
-  development bundle it starts nothing: maild is the host's service there,
-  and while that is stopped the window shows the reconnecting text. The
+  development bundle it starts nothing: maild is the host's service there. The
   window connects once maild answers. A failure to set the file aside
   shows below the button, which works again.
 - Once maild answers and lists no accounts, the main window keeps its
