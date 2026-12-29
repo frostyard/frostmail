@@ -69,6 +69,8 @@ export function tasksCommand(command: Command, data: TasksData, handle: TasksHan
 }
 
 interface TasksModuleProps {
+  /** The current module is Tasks. */
+  active: boolean;
   data: TasksData;
   resizeSidebar: (delta: number) => void;
   endDrag: () => void;
@@ -76,7 +78,7 @@ interface TasksModuleProps {
 
 /** TasksModule connects the sidebar, list and task pane. */
 export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function TasksModule(
-  { data, resizeSidebar, endDrag },
+  { active, data, resizeSidebar, endDrag },
   ref,
 ) {
   const ui = useUI();
@@ -119,6 +121,7 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
   );
   const taskList = (
     <TaskList
+      key={ui.tasksOpened}
       title={data.title}
       lines={taskLines(data.shown, typeof ui.tasksSource === "number" ? undefined : names)}
       messages={flagged ? data.messages : null}
@@ -145,7 +148,8 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
     ui.selectTask(other.id);
     ui.openTaskLists(false);
   };
-  const taskPane = (
+  // The task pane closes with the module.
+  const taskPane = active && (
     <TaskPane
       task={task}
       message={message}
@@ -229,14 +233,16 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
             <div className="min-h-0 flex-1 overflow-y-auto">{sidebarList}</div>
             <ModuleBar modules={["mail", "calendar", "people", "tasks"]} current={ui.module} onSelect={ui.setModule} />
           </fieldset>
-          <Splitter
-            orientation="vertical"
-            label="Resize sidebar"
-            value={panePercent(ui.sidebarWidth)}
-            onStart={endDrag}
-            onMove={resizeSidebar}
-            onEnd={endDrag}
-          />
+          {active && (
+            <Splitter
+              orientation="vertical"
+              label="Resize sidebar"
+              value={panePercent(ui.sidebarWidth)}
+              onStart={endDrag}
+              onMove={resizeSidebar}
+              onEnd={endDrag}
+            />
+          )}
         </>
       )}
       <section

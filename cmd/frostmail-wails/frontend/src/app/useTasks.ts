@@ -103,7 +103,7 @@ export function useTasks() {
   const client = useClient();
   const ui = useUI();
   const active = ui.module === "tasks" || (ui.module === "mail" && ui.todoBar);
-  const frame = useCalendarFrame();
+  const frame = useCalendarFrame(active);
   const records = useTaskRecords(client, active);
   const { tasks, collections, setTasks, refresh, generation } = records;
   const accounts = useMail((state) => state.accounts);

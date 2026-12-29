@@ -46,7 +46,8 @@ import { openReminders, watchOccurrenceRequests, watchReminders } from "./remind
 import { SidebarContainer } from "./SidebarContainer";
 import { SmartSheetContainer } from "./SmartSheetContainer";
 import { openSettings } from "./settings";
-import { type TasksHandle, TasksModule, tasksCommand } from "./TasksModule";
+import { type TasksHandle, tasksCommand } from "./TasksModule";
+import { TasksPanel } from "./TasksPanel";
 import { ToDoBarContainer } from "./ToDoBarContainer";
 import { ToolbarContainer, useListQuery } from "./ToolbarContainer";
 import { type CalendarData, useCalendar } from "./useCalendar";
@@ -729,13 +730,12 @@ export function MainWindow() {
       ) : (
         <>
           {module === "mail" && (!narrowToolbar || narrowToolbar.pane === "list") && <MailScope />}
+          <TasksPanel active={module === "tasks"} handle={handles.tasks} data={tasks} {...widths} />
           {module === "people" ? (
             <PeopleModule ref={handles.people} data={people} {...widths} />
-          ) : module === "tasks" ? (
-            <TasksModule ref={handles.tasks} data={tasks} {...widths} />
           ) : module === "calendar" ? (
             <CalendarModule ref={handles.calendar} data={calendar} {...widths} />
-          ) : narrow ? (
+          ) : module !== "mail" ? null : narrow ? (
             <NarrowMailPanes handles={handles} model={model} />
           ) : (
             <MailPanes tasks={tasks} handles={handles} model={model} widths={widths} />

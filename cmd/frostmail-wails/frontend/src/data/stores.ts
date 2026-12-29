@@ -113,6 +113,8 @@ export interface UIState {
   tasksSelected: number | null;
   tasksFocus: Pane;
   tasksShowCompleted: boolean;
+  /** Counts openTask's calls; the task list's key. */
+  tasksOpened: number;
   todoBar: boolean;
   peopleBook: "all" | number;
   peopleSelected: number | null;
@@ -177,6 +179,8 @@ export interface UIActions {
   setModule: (module: Module) => void;
   setTasksSource: (source: TasksSource) => void;
   selectTask: (id: number | null) => void;
+  /** Shows a task from elsewhere, in its list. */
+  openTask: (listId: number, id: number) => void;
   setTasksFocus: (pane: Pane) => void;
   toggleShowCompleted: () => void;
   toggleTodoBar: () => void;
@@ -230,6 +234,7 @@ const initialUI: UIState = {
   tasksSelected: null,
   tasksFocus: "list",
   tasksShowCompleted: false,
+  tasksOpened: 0,
   todoBar: false,
   peopleBook: "all",
   peopleSelected: null,
@@ -311,6 +316,15 @@ export const useUI = create<UIState & UIActions>()(
       setModule: (module) => set((s) => (module === s.module ? s : { module, calendarSelectionCheck: null })),
       setTasksSource: (tasksSource) => set({ tasksSource, tasksSelected: null, taskListsOpen: false }),
       selectTask: (tasksSelected) => set({ tasksSelected }),
+      openTask: (tasksSource, tasksSelected) =>
+        set((s) => ({
+          module: "tasks",
+          calendarSelectionCheck: null,
+          tasksSource,
+          tasksSelected,
+          taskListsOpen: false,
+          tasksOpened: s.tasksOpened + 1,
+        })),
       setTasksFocus: (tasksFocus) => set({ tasksFocus }),
       toggleShowCompleted: () => set((s) => ({ tasksShowCompleted: !s.tasksShowCompleted })),
       toggleTodoBar: () => set((s) => ({ todoBar: !s.todoBar })),

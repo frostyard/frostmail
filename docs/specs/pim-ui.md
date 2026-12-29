@@ -858,8 +858,6 @@ in Mail.app's panes, with Outlook's keys.
   saved.` and **Show My Change** stand above the pane (in a narrow window,
   above whichever pane shows) until the draft is discarded, whatever the
   task's value is by then. Refused drafts are kept until the app closes.
-- Switching to another module commits the task's edited title and notes
-  after the fields take their last input. Returning keeps the selection.
 - **Delete Task:** a text button 13/16 `--flag-1` at the bottom; it
   deletes the task and its subtasks at once, as Reminders does.
 - **Read-only:** the fields are read-only, the date input disabled, no
@@ -888,6 +886,8 @@ segment fills the list's width and the right segment the pane's.
   (a task's ID, or a message's in Flagged Mail; first none),
   `tasksFocus` (first `list`) and `tasksShowCompleted` (first false).
   Window state, not persisted.
+- **Switching modules:** the task list can keep its scroll position when
+  the user switches to another module and back.
 - **Keys** with the list focused: ↑ ↓ Home End move the selection;
   Space toggles the selected task's completion (in Flagged Mail, clears
   the flag); Delete and Backspace delete the selected task (never a

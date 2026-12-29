@@ -1,5 +1,5 @@
 // Calendar data with debounced refreshes and cancellation of stale answers.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { useMail, useUI } from "../data/stores";
 import type { CalendarSection } from "../features/calendar/CalendarSidebar";
@@ -8,13 +8,21 @@ import { busyDates } from "../lib/eventLayout";
 import type { CalendarEvent, Client, Collection, Event, Occurrence } from "../rpc/gen/api";
 
 /** useCalendarFrame supplies the local calendar date, locale and minute clock. */
-export function useCalendarFrame() {
+export function useCalendarFrame(active = true) {
   const selected = useUI((state) => state.calendarDate);
   const [now, setNow] = useState(() => new Date());
+  const paused = useRef(false);
   useEffect(() => {
+    if (!active) {
+      paused.current = true;
+      return;
+    }
+    // Only a paused clock is behind; a new time makes the To-Do bar read its events again.
+    if (paused.current) setNow(new Date());
+    paused.current = false;
     const timer = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [active]);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const locale = appLocale(navigator.language);
   const current = today(timeZone, now);
