@@ -1,6 +1,6 @@
 // The reader's invitation card (docs/specs/pim-ui.md, Invitation card).
 import { TriangleAlert } from "lucide-react";
-import { dateText, timeRange } from "../../lib/eventText";
+import { dateText, givenOn, timeRange } from "../../lib/eventText";
 import type { Invitation, Part, PartStat } from "../../rpc/gen/api";
 
 /** Answer is what the card's buttons send. */
@@ -73,7 +73,7 @@ export function InvitationCard({
     .join(" · ");
   const status = inv.outdated
     ? "This invitation is out of date."
-    : answerWords(inv.answer)
+    : answerWords(inv.answer) && inv.answer !== inv.answered?.answer
       ? `You ${answerWords(inv.answer)}`
       : inv.method === "publish" && inv.eventId !== undefined
         ? "This event is in your calendar."
@@ -105,6 +105,9 @@ export function InvitationCard({
           </div>
         )}
         {adjacent && <p className="text-[12px]/[16px] text-tertiary">{adjacent}</p>}
+        {inv.answered && (
+          <p className="text-[12px]/[16px] text-secondary">{`You ${answerWords(inv.answered.answer)} on ${givenOn(inv.answered.at, timeZone, locale)}`}</p>
+        )}
         <div className="mt-2 flex items-center justify-between gap-2">
           {inv.canRespond ? (
             // biome-ignore lint/a11y/useSemanticElements: the invitation contract specifies a div answer group.

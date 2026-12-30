@@ -893,6 +893,15 @@ An event in full; for an occurrence of a series, that occurrence's times.
 | `alarms` | `[]int` | Reminders shown, as minutes before the start (negative: after). |
 | `readOnly` | `bool` |  |
 
+### Type `InvitationAnswered`
+
+An answer the user gave from an invitation's message, as something that happened.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `answer` | `PartStat` | accepted, declined or tentative. |
+| `at` | `time` | When the user gave it. |
+
 ### Type `Invitation`
 
 An iTIP message in mail, matched against the stored events (ADR-0019).
@@ -904,6 +913,7 @@ An iTIP message in mail, matched against the stored events (ADR-0019).
 | `eventId` | `int` (optional) | The stored event with the message's UID, when there is one. |
 | `from` | `Attendee` (optional) | Request and cancel: the organizer. Reply: the attendee who answered. |
 | `answer` | `PartStat` (optional) | The user's current answer to the stored event or, before it is stored, to the message. |
+| `answered` | `InvitationAnswered` (optional) | The last answer the user gave from this very message, unless its reply was undone. Not the current state: a later change can have overtaken it. |
 | `canRespond` | `bool` | A request the user is invited to, not outdated, in an account that can write. |
 | `canAdd` | `bool` | A published event that no calendar of any account holds, in an account with a calendar that can be written: calendar.addFromMessage can add it. |
 | `outdated` | `bool` | A stored copy has a higher SEQUENCE, or removal history marks the request outdated. |

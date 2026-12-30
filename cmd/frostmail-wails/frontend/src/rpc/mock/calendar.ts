@@ -9,6 +9,7 @@ import {
   ErrorCode,
   type Event,
   type Invitation,
+  type InvitationAnswered,
   type Occurrence,
   type Reminder,
 } from "../gen/api";
@@ -66,6 +67,8 @@ export interface MockInvitation {
    *  nobody: eventId is unused, and the calendars hold the event once
    *  calendar.addFromMessage added it, by its UID. */
   published?: CalendarEvent;
+  /** The last answer given from the message. */
+  answered?: InvitationAnswered;
 }
 
 /** MockCalendarData is the events the mock serves; their calendars are
@@ -225,6 +228,7 @@ export class MockCalendar {
         adjacent: [],
       };
     const eventId = this.invitationEvent(messageId);
+    const answered = this.data.invitations?.find((inv) => inv.messageId === messageId)?.answered;
     const event = this.event(eventId, "");
     const day = event.allDay ? event.startDate : event.start.slice(0, 10);
     const others = this.data.events
@@ -245,6 +249,7 @@ export class MockCalendar {
       eventId,
       ...(event.organizer ? { from: event.organizer } : {}),
       ...(event.answer === undefined ? {} : { answer: event.answer }),
+      ...(answered ? { answered } : {}),
       canRespond: !event.readOnly,
       canAdd: false,
       outdated: false,
@@ -266,6 +271,11 @@ export class MockCalendar {
     const id = p.messageId === undefined ? Number(p.eventId) : this.invitationEvent(Number(p.messageId));
     const mock = this.data.events.find((e) => e.event.id === id);
     if (!mock) throw new RPCError(ErrorCode.notFound, "event does not exist");
+    // As maild: the mail keeps the time of the answer it tells of already.
+    const mail = this.data.invitations?.find((inv) => inv.messageId === p.messageId);
+    if (mail && (mock.event.answer !== answer || mail.answered?.answer !== answer)) {
+      mail.answered = { answer, at: this.data.now };
+    }
     mock.event.answer = answer;
     for (const attendee of mock.event.attendees) if (attendee.isUser) attendee.answer = answer;
     this.emit({ event: "calendar.changed", data: { accountId: mock.event.accountId } });

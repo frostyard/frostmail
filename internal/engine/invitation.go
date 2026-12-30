@@ -42,6 +42,11 @@ func (c calendarService) Invitation(ctx context.Context, p *api.CalendarInvitati
 		return nil, err
 	}
 	out := invitationAPI(msg.Method, main, emails, match, account.ReadOnly)
+	if a, ok, err := c.DB.MailAnswer(ctx, p.MessageID); err != nil {
+		return nil, err
+	} else if ok {
+		out.Answered = &api.InvitationAnswered{Answer: api.PartStat(a.Answer), At: a.At}
+	}
 	if out.CanAdd, err = c.canAdd(ctx, msg.Method, account, match.copies); err != nil {
 		return nil, err
 	}

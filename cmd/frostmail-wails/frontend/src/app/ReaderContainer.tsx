@@ -892,7 +892,8 @@ function useInvitation(messageId: number, active: boolean) {
     refresh.current = soon;
     load();
     const off = client.transport.onEvent((event) => {
-      if (event.event === "calendar.changed") soon();
+      // Undo Send can take back an answer without a calendar change.
+      if (event.event === "calendar.changed" || (event.event === "outbox.changed" && event.data.deleted)) soon();
     });
     return () => {
       stopped = true;

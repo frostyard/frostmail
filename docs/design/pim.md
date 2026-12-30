@@ -385,7 +385,7 @@ query flagged messages alongside tasks, and completing one clears the flag.
   them, not older than the stored copy or a known later version removed by
   sync, with neither the account nor the stored copy's calendar read-only),
   the busy occurrences it overlaps and the ones just before and after it
-  that day.
+  that day; and the answer the user gave from this mail, when they did.
 - `calendar.respond {messageId | eventId, answer, recurrenceId?,
   comment?}`:
   - **A stored copy** (the event, or the message's `UID` in a calendar)
@@ -426,6 +426,17 @@ query flagged messages alongside tasks, and completing one clears the flag.
     unconfirmed ones, for the same account, meeting, occurrence, organizer
     and attendee. A submission already in progress can finish, but if its
     result would put it back in the Outbox, it is removed instead.
+  - **The mail tells of its answer:** an answer by `messageId` is kept with
+    its time in `mail_answers`, in the transaction that stores or queues it,
+    and `calendar.invitation` returns the last one as `answered`. It is
+    history, not the current state, which is `answer`. It belongs to the
+    message's row: no other copy or mail of the meeting shows it, a move by
+    Frostmail keeps it, and it goes when the row does (the message is
+    deleted, another client moves it on plain IMAP, or the server renumbers
+    the mailbox). An answer whose reply was undone is left out, unless the
+    same answer was given from the mail before it. A repeat that sends
+    nothing keeps the first time. An answer to another occurrence than the
+    mail shows, and one given from the calendar, are not kept.
   - One occurrence of a series is answered only when the series has a
     VEVENT for it (an override); otherwise `invalidParams`.
   - Read-only accounts and calendars, cancellations and replies are

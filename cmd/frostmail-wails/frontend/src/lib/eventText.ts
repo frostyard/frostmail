@@ -152,6 +152,17 @@ export function dateText(
   }).format(new Date(e.allDay ? e.startDate : e.start));
 }
 
+/** givenOn names the day an answer was given, with its year when that is not now's. */
+export function givenOn(at: string, timeZone: string, locale: string, now = new Date()): string {
+  const sameYear = zoned(at, timeZone).date.slice(0, 4) === zoned(now, timeZone).date.slice(0, 4);
+  return new Intl.DateTimeFormat(locale, {
+    timeZone,
+    month: "long",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  }).format(new Date(at));
+}
+
 /** answerText names an invitation answer. */
 export function answerText(answer: PartStat): string {
   const labels: Record<PartStat, string> = {

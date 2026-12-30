@@ -1512,6 +1512,15 @@ type CalendarEvent struct {
 	ReadOnly bool    `json:"readOnly"`
 }
 
+// InvitationAnswered: An answer the user gave from an invitation's message,
+// as something that happened.
+type InvitationAnswered struct {
+	// accepted, declined or tentative.
+	Answer PartStat `json:"answer"`
+	// When the user gave it.
+	At time.Time `json:"at"`
+}
+
 // Invitation: An iTIP message in mail, matched against the stored events
 // (ADR-0019).
 type Invitation struct {
@@ -1525,6 +1534,9 @@ type Invitation struct {
 	// The user's current answer to the stored event or, before it is stored, to
 	// the message.
 	Answer *PartStat `json:"answer,omitzero"`
+	// The last answer the user gave from this very message, unless its reply was
+	// undone. Not the current state: a later change can have overtaken it.
+	Answered *InvitationAnswered `json:"answered,omitzero"`
 	// A request the user is invited to, not outdated, in an account that can
 	// write.
 	CanRespond bool `json:"canRespond"`

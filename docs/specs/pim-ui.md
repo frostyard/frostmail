@@ -1083,13 +1083,20 @@ The reader shows an invitation as a card above the message's body
     with " and the conflicts' summaries joined by ", "; left out when
     there are none. **Adjacent** 12/16 `--text-tertiary`: "Before: <summary>"
     and "After: <summary>" joined by " · "; left out when there are none.
+  - **Given answer** 12/16 `--text-secondary`, on its own line above the
+    answers, when the user answered from this mail (`answered`): "You
+    accepted on December 29", "You declined on …" or "You said maybe on …",
+    the day in the app's zone, with the year when it is not this year's. It
+    tells what happened and stays when the current answer (the pressed
+    button) is another one, and on an outdated invitation.
   - **Answers** when `canRespond`: a `group` named "Answer" of three text
     buttons, 28 high, 10px padding: Accept, Maybe, Decline; the current
     answer's has `aria-pressed="true"` and `--accent` with
     `--accent-contrast`, the others `--bg-window` with a 1px `--separator`
     border. Otherwise one line 12/16 `--text-secondary`: "This invitation
     is out of date." when outdated, else the user's answer ("You
-    accepted", "You declined", "You said maybe"), else nothing.
+    accepted", "You declined", "You said maybe") unless the given answer
+    says the same, else nothing.
   - **Add to Calendar** in the answers' place when `canAdd` (a published
     event no calendar holds;
     [ADR-0059](../adr/0059-add-a-published-event-from-mail-as-the-users-own.md)):
@@ -1107,7 +1114,8 @@ The reader shows an invitation as a card above the message's body
 - **Answering** calls `calendar.respond` with the message's ID and the
   answer; the buttons are disabled until it answers, then the card asks
   `calendar.invitation` again. A `calendar.changed` event refreshes it
-  too. When maild mails the reply, the outbox's undo toast offers to stop
+  too, and so does an `outbox.changed` event of a removed message (Undo
+  Send). When maild mails the reply, the outbox's undo toast offers to stop
   it.
 
 ## Rules
