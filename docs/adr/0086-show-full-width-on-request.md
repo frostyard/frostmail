@@ -17,7 +17,8 @@ when it detects text cut off by an overflow clip at the page edge. The
 reader does not offer it at Default or Smaller. Turning it on gives the
 existing sandboxed frame a wider viewport, in a sideways-scrolling
 container. It does not change the text size, the mail's CSS or the frame's
-permissions. Turning it off returns to the reader's width.
+permissions. Turning it off returns to the reader's width, as does
+a change in the width of the reader pane.
 
 ## Consequences
 

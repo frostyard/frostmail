@@ -5,7 +5,7 @@
 // window, which the app shell opens in the system browser without creating
 // one (ADR-0036): WebKit runs no event listener, not even the parent's,
 // inside a frame sandboxed without scripts.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toPageParts } from "../../lib/partURL";
 import { zoomStyle } from "../../lib/textSize";
 import { clippedWidth } from "./clippedWidth";
@@ -20,6 +20,8 @@ export interface MessageFrameProps {
   onOpenLink: (url: string) => void;
   /** How much larger than usual the page draws, in the desktop app (lib/textSize.ts); 1 by default. */
   scale?: number;
+  /** The outer reader scroller, whose width is independent of its scrollbars. */
+  readerPane?: RefObject<HTMLElement | null>;
 }
 
 const OPENABLE = new Set(["http:", "https:", "mailto:"]);
@@ -60,7 +62,7 @@ export function linkTarget(target: EventTarget | null): string | null {
 }
 
 /** MessageFrame shows sanitized HTML in a sandboxed, content-sized frame. */
-export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: MessageFrameProps) {
+export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1, readerPane }: MessageFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
@@ -75,13 +77,35 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
   const layout = useRef({ scale, fullWidth });
   layout.current = { scale, fullWidth };
 
+  const leaveFullWidth = useCallback(() => {
+    if (scroll.current) scroll.current.scrollLeft = 0;
+    // Reopen the same srcdoc at the current reader width, carrying over no height.
+    setExpanded(undefined);
+    setHeight(0);
+    setFrameVersion((version) => version + 1);
+  }, []);
+
   useLayoutEffect(() => {
     if (!fullWidth) return;
     // Measure once after widening, from the normal height. Measuring again
     // after applying that result could chase viewport-relative overflow.
     const height = frame.current?.contentDocument?.documentElement.scrollHeight;
     setExpanded((current) => (current ? { ...current, height } : current));
-  }, [fullWidth]);
+
+    const pane = readerPane?.current;
+    if (!pane) return;
+    // Watch the pane's border box, not the iframe or the scrollport:
+    // showing a scrollbar or changing only the height should not close the mode.
+    const width = pane.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      if (pane.getBoundingClientRect().width !== width) {
+        observer.disconnect();
+        leaveFullWidth();
+      }
+    });
+    observer.observe(pane, { box: "border-box" });
+    return () => observer.disconnect();
+  }, [fullWidth, readerPane, leaveFullWidth]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: frameVersion replaces the iframe this effect observes.
   useEffect(() => {
@@ -152,16 +176,8 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
           aria-pressed={fullWidth > 0}
           className="mx-5 mt-2 rounded border border-separator bg-window px-2 py-0.5 text-reader-meta text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-focus aria-pressed:bg-accent aria-pressed:text-accent-contrast print:hidden"
           onClick={() => {
-            if (wide) {
-              if (scroll.current) scroll.current.scrollLeft = 0;
-              // Open the same srcdoc at the current reader width, with no
-              // height carried over from before or during Full width.
-              setExpanded(undefined);
-              setHeight(0);
-              setFrameVersion((version) => version + 1);
-            } else {
-              setExpanded({ doc, width: offerWidth });
-            }
+            if (wide) leaveFullWidth();
+            else setExpanded({ doc, width: offerWidth });
           }}
           onKeyDown={(event) => {
             // Space pages the reader at window level. Here it clicks the button.

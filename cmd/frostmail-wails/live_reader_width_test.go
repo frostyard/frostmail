@@ -43,6 +43,11 @@ const clippedReceipt = receiptTable + bottomOverflow
 const responsiveReceipt = `<style>html,body{width:400px} .receipt{width:calc(100vw / 1.3 - 40px)!important}</style>` +
 	receiptTable + `<div id="receipt-footer" style="position:absolute;top:40vw;left:20px">End of receipt</div>`
 
+// Widening this receipt adds enough content to make the pane scroll, without
+// changing its outer width.
+const scrollingReceipt = `<style>@media(min-width:760px){.long{height:1000px}}</style>` +
+	receiptTable + `<div class="long"></div><p id="receipt-footer">End of receipt</p>`
+
 const widthFrame = `const f=document.querySelector('iframe[title="Message"]'), d=f?.contentDocument;
  const button=[...document.querySelectorAll('section[aria-label="Message"] button')].find(b=>b.textContent==='Full width');`
 const widthGeometry = `
@@ -55,7 +60,7 @@ const widthGeometry = `
 
 func TestReaderFullWidth(t *testing.T) {
 	ready(t)
-	mail, ids := seedReaderWidth(t, clippedNotice, normalWidthMail, bottomOverflow, clippedReceipt, responsiveReceipt)
+	mail, ids := seedReaderWidth(t, clippedNotice, normalWidthMail, bottomOverflow, clippedReceipt, responsiveReceipt, scrollingReceipt)
 	wid := strings.Fields(xdotool(t, "search", "--sync", "--onlyvisible", "--name", "^Frostmail$"))[0]
 	xdotool(t, "windowactivate", "--sync", wid)
 	const list = `const list=document.querySelector('[aria-label="Resize message list"]').previousElementSibling;`
@@ -185,37 +190,43 @@ func TestReaderFullWidth(t *testing.T) {
 	if _, err := fmt.Sscanf(geometry, "WINDOW=%d\nX=%d\nY=%d\nWIDTH=%d\nHEIGHT=%d", &id, &x, &y, &windowWidth, &windowHeight); err != nil {
 		t.Fatalf("read window geometry %q: %v", geometry, err)
 	}
-	for _, tc := range []struct {
-		name  string
-		delta int
-	}{{"widen the window before turning off", 50}, {"narrow the window before turning off", -50}} {
-		t.Run(tc.name, func(t *testing.T) {
-			resize := func(delta int) {
-				xdotool(t, "windowsize", wid, fmt.Sprint(windowWidth+delta), fmt.Sprint(windowHeight))
-				waitFor(t, "the resized reader column", func() bool {
-					return ask(t, widthFrame+fmt.Sprintf(`return f?.parentElement.clientWidth===%d;`, 650+delta)) == "true"
-				})
-			}
-			defer resize(0)
-			open(t, 1, "#normal", 1.3)
-			open(t, 4, "#receipt-footer", 1.3)
-			waitFor(t, "the responsive receipt's Full width offer", func() bool {
-				return ask(t, widthFrame+`return f.clientWidth===650 && button?.getAttribute('aria-pressed')==='false';`) == "true"
-			})
-			ask(t, widthFrame+`button.click();`)
-			waitFor(t, "the responsive receipt in Full width", func() bool {
-				return ask(t, widthFrame+`return f.clientWidth>650 && button?.getAttribute('aria-pressed')==='true';`) == "true"
-			})
-			resize(tc.delta)
-			readerWidth := fmt.Sprint(650 + tc.delta)
-			ask(t, widthFrame+`button.click();`)
-			waitFor(t, "the measured receipt at the resized reader width", func() bool {
-				return ask(t, widthFrame+`return f.clientWidth===`+readerWidth+` && !f.style.minWidth && f.clientHeight>40 && !!d?.getElementById('receipt-footer');`) == "true"
-			})
-			const footer = `const node=d.getElementById('receipt-footer'), range=d.createRange();
+	startWide := func(t *testing.T, fixture int) {
+		t.Helper()
+		open(t, 1, "#normal", 1.3)
+		open(t, fixture, "#receipt-footer", 1.3)
+		waitFor(t, "the receipt's Full width offer", func() bool {
+			return ask(t, widthFrame+`return f.clientWidth===650 && button?.getAttribute('aria-pressed')==='false';`) == "true"
+		})
+		ask(t, widthFrame+`window.widthReceipt=d; button.click();`)
+		t.Cleanup(func() { ask(t, `delete window.widthReceipt;`) })
+		waitFor(t, "the receipt in Full width", func() bool {
+			return ask(t, widthFrame+`return d===window.widthReceipt && f.clientWidth>650 && button?.getAttribute('aria-pressed')==='true';`) == "true"
+		})
+	}
+	const footer = `const node=d.getElementById('receipt-footer'), range=d.createRange();
      range.selectNodeContents(node);
      const r=range.getBoundingClientRect();
      const visible=d.elementFromPoint(r.left+1,r.bottom-1)===node;`
+	for _, tc := range []struct {
+		name  string
+		delta int
+	}{{"widen the window", 50}, {"narrow the window", -50}} {
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				xdotool(t, "windowsize", wid, fmt.Sprint(windowWidth), fmt.Sprint(windowHeight))
+				waitFor(t, "the restored reader width", func() bool {
+					return ask(t, widthFrame+`return f.closest('section[aria-label="Message"]').offsetWidth===650;`) == "true"
+				})
+			}()
+			startWide(t, 4)
+			xdotool(t, "windowsize", wid, fmt.Sprint(windowWidth+tc.delta), fmt.Sprint(windowHeight))
+			readerWidth := fmt.Sprint(650 + tc.delta)
+			waitFor(t, "the resized reader column", func() bool {
+				return ask(t, widthFrame+`return f.parentElement.clientWidth===`+readerWidth+`;`) == "true"
+			})
+			waitFor(t, "the receipt to reopen in the resized reader with Full width offered again", func() bool {
+				return ask(t, widthFrame+`return d!==window.widthReceipt && f.clientWidth===`+readerWidth+` && !f.style.minWidth && f.clientHeight>40 && !!d?.getElementById('receipt-footer') && button?.getAttribute('aria-pressed')==='false';`) == "true"
+			})
 			collapsed := ask(t, settled+widthFrame+footer+`return [f.clientHeight, visible];`)
 			open(t, 1, "#normal", 1.3)
 			open(t, 4, "#receipt-footer", 1.3)
@@ -226,6 +237,54 @@ func TestReaderFullWidth(t *testing.T) {
 			}
 		})
 	}
+	t.Run("scrollbar and height only", func(t *testing.T) {
+		// Force a space-taking scrollbar, rather than relying on the desktop's
+		// overlay setting. It changes client width but not the pane's width.
+		ask(t, `const style=document.createElement('style'); style.id='width-test-scrollbar';
+            style.textContent='section[aria-label="Message"]::-webkit-scrollbar{width:12px}'; document.head.append(style);`)
+		t.Cleanup(func() { ask(t, `document.getElementById('width-test-scrollbar').remove();`) })
+		defer xdotool(t, "windowsize", wid, fmt.Sprint(windowWidth), fmt.Sprint(windowHeight))
+		const pane = `const pane=f.closest('section[aria-label="Message"]');`
+		open(t, 5, "#receipt-footer", 1.3)
+		noBar := ask(t, settled+widthFrame+pane+`return [pane.offsetWidth,pane.clientWidth,pane.scrollHeight-pane.clientHeight,f.clientHeight];`)
+		if !strings.HasPrefix(noBar, "[650,650,0,") {
+			t.Fatalf("short receipt should not need a scrollbar: %s", noBar)
+		}
+		startWide(t, 5)
+		const stillWide = `return d===window.widthReceipt && button?.getAttribute('aria-pressed')==='true' &&
+            pane.offsetWidth===650 && pane.clientWidth===638 && pane.scrollHeight>pane.clientHeight;`
+		if got := ask(t, settled+widthFrame+pane+stillWide); got != "true" {
+			t.Fatalf("Full width should stay on after the scrollbar appears: %s", got)
+		}
+		oldHeight := ask(t, widthFrame+pane+`return pane.clientHeight;`)
+		xdotool(t, "windowsize", wid, fmt.Sprint(windowWidth), fmt.Sprint(windowHeight-100))
+		waitFor(t, "the shorter reader", func() bool {
+			return ask(t, widthFrame+pane+`return pane.clientHeight<`+oldHeight+`;`) == "true"
+		})
+		if got := ask(t, settled+widthFrame+pane+stillWide); got != "true" {
+			t.Errorf("a height-only resize should leave the same frame in Full width: %s", got)
+		}
+	})
+	t.Run("hide the sidebar", func(t *testing.T) {
+		startWide(t, 4)
+		const sidebar = `document.querySelector('[aria-label="Resize sidebar"]')`
+		defer func() {
+			if ask(t, `return !!`+sidebar) == "false" {
+				xdotool(t, "key", "ctrl+alt+s")
+				waitFor(t, "the restored sidebar", func() bool { return ask(t, `return !!`+sidebar) == "true" })
+			}
+		}()
+		xdotool(t, "key", "ctrl+alt+s")
+		waitFor(t, "the wider reader with the sidebar hidden", func() bool {
+			return ask(t, widthFrame+`return !`+sidebar+` && f.parentElement.clientWidth>650;`) == "true"
+		})
+		waitFor(t, "the receipt to reopen at reader width after hiding the sidebar", func() bool {
+			return ask(t, widthFrame+`return d!==window.widthReceipt && f.clientWidth===f.parentElement.clientWidth && !f.style.minWidth && f.clientHeight>40 && !!d?.getElementById('receipt-footer');`) == "true"
+		})
+		if got := ask(t, settled+widthFrame+footer+`return visible && button?.getAttribute('aria-pressed')!=='true';`); got != "true" {
+			t.Errorf("hiding the sidebar should turn Full width off and show the footer: %s", got)
+		}
+	})
 }
 
 func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {
@@ -245,7 +304,7 @@ func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {
 	var blobs []string
 	var headers []store.MessageHeader
 	for i, body := range bodies {
-		subject := []string{"Direct debit notice", "Ordinary message", "Bottom overflow", "Clipped receipt", "Responsive receipt"}[i]
+		subject := []string{"Direct debit notice", "Ordinary message", "Bottom overflow", "Clipped receipt", "Responsive receipt", "Scrolling receipt"}[i]
 		blob, err := srv.Blobs.Put(ctx, strings.NewReader("From: Notices <notices@mailtest.test>\r\nSubject: "+subject+"\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"+body))
 		if err != nil {
 			t.Fatal(err)

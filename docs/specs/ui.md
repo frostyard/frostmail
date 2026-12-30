@@ -686,8 +686,11 @@ message list when it receives keyboard focus. Cached mail remains usable.
   opens at the reader's width. Turning the toggle
   on gives that body more room, without shrinking the text, and allows
   sideways scrolling. Turning it off restores the reader's width and
-  resets sideways scroll. The choice is local to the open body and is not
-  saved. Tab from the reader pane reaches the toggle; Space or Enter
+  resets sideways scroll. Widening or narrowing the reader pane also turns
+  it off; a height-only change does not. Turning it off can return the reader
+  to the top and clear Find highlights until the next Find move. The choice
+  is local to the open body and is not saved. Tab from the reader pane
+  reaches the toggle; Space or Enter
   changes its pressed state. While on, Tab reaches the named scroll region
   and Left or Right pans it. The toggle does not print.
 - **Attachments:** below the body, wrapping chips 32 high (`--bg-banner`,

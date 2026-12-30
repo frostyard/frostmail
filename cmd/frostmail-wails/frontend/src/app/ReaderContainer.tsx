@@ -3,6 +3,7 @@
 import {
   forwardRef,
   type MouseEvent as ReactMouseEvent,
+  type RefObject,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -177,6 +178,7 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
             key={readerKey}
             id={readerId}
             readerKey={readerKey}
+            readerPane={scroller}
             hidden={id === undefined}
             onAddress={openContact}
             moreRequest={moreRequest}
@@ -204,12 +206,14 @@ function markOpened(client: Client, rows: MessageSummary[], readOnlyKey: string)
 function Conversation({
   id,
   readerKey,
+  readerPane,
   hidden,
   onAddress,
   moreRequest,
 }: {
   id: number;
   readerKey: number;
+  readerPane: RefObject<HTMLElement | null>;
   hidden: boolean;
   onAddress: MessageHeaderProps["onAddress"];
   moreRequest: MoreRequest | null;
@@ -410,6 +414,7 @@ function Conversation({
         {open ? (
           <ConversationMessage
             summary={s}
+            readerPane={readerPane}
             onAddress={onAddress}
             moreRequest={moreRequest}
             moreFrom={moreFrom.current.get(s.id)}
@@ -446,6 +451,7 @@ function Conversation({
 
 function ConversationMessage({
   summary,
+  readerPane,
   onAddress,
   moreRequest,
   moreFrom,
@@ -453,6 +459,7 @@ function ConversationMessage({
   onCollapse,
 }: {
   summary: MessageSummary;
+  readerPane: RefObject<HTMLElement | null>;
   onAddress: MessageHeaderProps["onAddress"];
   moreRequest: MoreRequest | null;
   /** The More Actions count after which this message replays requests; the current count when absent. */
@@ -789,7 +796,13 @@ function ConversationMessage({
       {error && <p className="px-5 py-4 text-reader-meta text-secondary">{error}</p>}
       {rendering &&
         (rendering.html !== "" ? (
-          <MessageFrame html={rendering.html} onOpenLink={openLink} quoteSource={summary.id} scale={scale} />
+          <MessageFrame
+            html={rendering.html}
+            onOpenLink={openLink}
+            quoteSource={summary.id}
+            scale={scale}
+            readerPane={readerPane}
+          />
         ) : (
           <div data-quote-source={summary.id}>
             <div className="text-scale">

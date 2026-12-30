@@ -1,2 +1,2 @@
 ### Fixed
-- At Larger and Largest text sizes, use **Full width** to scroll sideways in a message whose right edge is cut off, then turn it off to return to the reader's width.
+- At Larger and Largest text sizes, **Full width** is offered when the reader detects text cut off at the page edge.
