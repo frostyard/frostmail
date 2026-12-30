@@ -209,7 +209,10 @@ export class ViewModel {
       this.evict();
       this.notify();
     } catch {
-      if (gen === this.generation) this.loading.delete(p);
+      if (!this.closed && gen === this.generation) {
+        this.loading.delete(p);
+        this.notify();
+      }
     }
   }
 

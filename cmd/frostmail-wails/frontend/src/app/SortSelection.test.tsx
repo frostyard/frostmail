@@ -31,13 +31,23 @@ async function setup(unread = false) {
   const data = mockData({ inbox: 150, now: new Date("2026-10-08T12:00:00Z") });
   const inbox = data.messages.filter((m) => m.summary.mailboxIds.includes(FIXTURE.inbox));
   data.messages = inbox;
+  const swaps = new Map([
+    [2, 147],
+    [147, 2],
+    [3, 146],
+    [146, 3],
+    [50, 149],
+    [149, 50],
+  ]);
   for (const [index, { summary }] of inbox.entries()) {
     const n = index + 1;
     summary.subject = `Message ${String(n).padStart(3, "0")}`;
-    summary.date = new Date(Date.UTC(2026, 9, 7, 0, n === 50 ? 149 : n === 149 ? 50 : n)).toISOString();
+    summary.date = new Date(Date.UTC(2026, 9, 7, 0, swaps.get(n) ?? n)).toISOString();
     summary.threadId = summary.id;
     summary.threadCount = 1;
     summary.flags.seen = !unread;
+    summary.flags.flagged = false;
+    summary.flags.flagColor = 0;
   }
   const mock = new MockTransport(data);
   const connect = () => Promise.resolve(mock);
@@ -57,8 +67,9 @@ async function setup(unread = false) {
     fireEvent.click(option);
     await reader().findByRole("article", { name: option.querySelector(".text-list-subject")?.textContent ?? "" });
   };
-  const trash = () => inbox.filter((m) => mock.message(m.summary.id)?.summary.mailboxIds.includes(FIXTURE.trash));
-  return { mock, connect, open, trash };
+  const filed = (mailbox: number) =>
+    inbox.filter((m) => mock.message(m.summary.id)?.summary.mailboxIds.includes(mailbox));
+  return { mock, connect, open, filed, trash: () => filed(FIXTURE.trash) };
 }
 
 async function sortBySubject() {
@@ -71,7 +82,127 @@ function expectClosed() {
   expect(within(list()).queryAllByRole("option", { selected: true })).toHaveLength(0);
 }
 
+const selectedRows = () => within(list()).queryAllByRole("option", { selected: true });
+const selectedSubjects = () => selectedRows().map((r) => r.querySelector(".text-list-subject")?.textContent);
+const writes = (mock: MockTransport) =>
+  mock.calls.filter((c) => ["message.delete", "message.move", "message.setFlags"].includes(c.method));
+const press = (key: string, mods?: { ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean }) =>
+  fireEvent.keyDown(list(), { key, ...mods });
+
+async function pressMailActions() {
+  await act(async () => {
+    press("Delete");
+    press("u", { ctrlKey: true, shiftKey: true });
+    press("l", { ctrlKey: true, shiftKey: true });
+    press("a", { ctrlKey: true, altKey: true });
+    press("j", { ctrlKey: true, shiftKey: true });
+  });
+}
+
+async function selectMany(...numbers: number[]) {
+  for (const n of numbers) fireEvent.click(await row(n), { ctrlKey: true });
+  expect(selectedSubjects()).toHaveLength(numbers.length);
+  expect(reader().getByText(`${numbers.length} Messages Selected`)).toBeDefined();
+}
+
 describe("selection after sorting", () => {
+  it.each([false, true])("drops all unloaded rows (Unread: %s) without moving another message", async (unread) => {
+    const { mock, open, trash } = await setup(unread);
+    expect(useUI.getState().conversations).toBe(true);
+    await selectMany(150, 148);
+    expect(selectedSubjects()).toEqual(["Message 150", "Message 148"]);
+    mock.calls.length = 0;
+    const first = await sortBySubject();
+    // Exercise the original bug before asserting on the reader or toolbar.
+    await act(async () => press("Delete"));
+    expect(trash().map((m) => m.summary.subject)).toEqual([]);
+    expectClosed();
+    const toolbar = within(screen.getByRole("toolbar", { name: "Toolbar" }));
+    for (const name of ["Delete", "Mark as Read", "Flag", "Archive"]) {
+      const button = toolbar.getByRole<HTMLButtonElement>("button", { name });
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+    }
+    await pressMailActions();
+    expect(writes(mock)).toEqual([]);
+
+    await open(first);
+    press("Delete");
+    await waitFor(() => expect(trash().map((m) => m.summary.subject)).toEqual(["Message 001"]));
+  });
+
+  it.each([false, true])("keeps and acts on exactly the surviving rows (Unread: %s)", async (unread) => {
+    const { mock, trash } = await setup(unread);
+    expect(useUI.getState().conversations).toBe(true);
+    await selectMany(150, 2, 3, 148);
+    await sortBySubject();
+    expect(selectedSubjects()).toEqual(["Message 002", "Message 003"]);
+    expect(reader().getByText("2 Messages Selected")).toBeDefined();
+    const ids = selectedRows().map((r) => Number(r.dataset.messageId));
+    expect(useUI.getState().selected).toEqual(ids);
+    expect(ids).toContain(useUI.getState().anchor);
+    mock.calls.length = 0;
+    await act(async () => press("l", { ctrlKey: true, shiftKey: true }));
+    await act(async () => press("u", { ctrlKey: true, shiftKey: true }));
+    expect(writes(mock).map((c) => c.params)).toEqual([
+      { ids, changes: { flagColor: 1 } },
+      { ids, changes: { seen: unread } },
+    ]);
+    press("Delete");
+    await waitFor(() => expect(trash().map((m) => m.summary.subject)).toEqual(["Message 002", "Message 003"]));
+  });
+
+  it.each([
+    ["Archive", "a", { ctrlKey: true, altKey: true }, FIXTURE.archive],
+    ["Spam", "j", { ctrlKey: true, shiftKey: true }, FIXTURE.junk],
+  ] as const)("%s moves only the rows that survive the sort under Unread", async (_action, key, mods, mailbox) => {
+    const { filed } = await setup(true);
+    await selectMany(150, 2, 3, 148);
+    await sortBySubject();
+    expect(selectedSubjects()).toEqual(["Message 002", "Message 003"]);
+    press(key, mods);
+    await waitFor(() => expect(filed(mailbox).map((m) => m.summary.subject)).toEqual(["Message 002", "Message 003"]));
+  });
+
+  it.each(["view.open", "view.range"])("closes the reader even if the sorted %s fails", async (failedMethod) => {
+    const { mock, open } = await setup();
+    await open();
+    const call = mock.call.bind(mock);
+    vi.spyOn(mock, "call").mockImplementation(<T,>(method: string, params: unknown) => {
+      if (method === failedMethod) return Promise.reject(new Error("could not load sorted messages"));
+      return call<T>(method, params);
+    });
+    choose("Subject");
+    await waitFor(expectClosed);
+    await pressMailActions();
+    expect(writes(mock)).toEqual([]);
+  });
+
+  it("does not act on a superseded selection while waiting for sorted rows", async () => {
+    const { mock } = await setup(true);
+    await selectMany(150, 148);
+    const range = mock.call.bind(mock);
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const gated = vi.spyOn(mock, "call").mockImplementation(async <T,>(method: string, params: unknown) => {
+      if (method === "view.range") await held;
+      return range<T>(method, params);
+    });
+    try {
+      mock.calls.length = 0;
+      choose("Subject");
+      await waitFor(() => expect(gated.mock.calls.some(([method]) => method === "view.range")).toBe(true));
+      await pressMailActions();
+      expect(writes(mock)).toEqual([]);
+    } finally {
+      release();
+    }
+    await row(1);
+    expectClosed();
+  });
+
   it("Delete does not move an unrelated message after sorting 150 messages", async () => {
     const { open, trash } = await setup();
     await open();

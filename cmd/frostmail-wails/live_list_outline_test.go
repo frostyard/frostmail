@@ -249,6 +249,15 @@ func TestMessageListOutlineFollowsChoice(t *testing.T) {
 }
 
 func TestSortClosesUnloadedMessageBeforeDelete(t *testing.T) {
+	testSortBeforeDelete(t, false)
+}
+
+func TestSortClearsUnloadedMultiSelectionBeforeDelete(t *testing.T) {
+	testSortBeforeDelete(t, true)
+}
+
+func testSortBeforeDelete(t *testing.T, multiple bool) {
+	t.Helper()
 	ready(t)
 	srv := rpctest.StartWith(t, rpctest.Options{Sync: &mailsync.Config{
 		PollInterval: time.Hour, IdleMax: time.Hour, NoPrefetch: true,
@@ -300,7 +309,7 @@ func TestSortClosesUnloadedMessageBeforeDelete(t *testing.T) {
 	wantFirst("Message 150")
 	wid := strings.Fields(xdotool(t, "search", "--sync", "--onlyvisible", "--name", "^Frostmail$"))[0]
 	xdotool(t, "windowactivate", "--sync", wid)
-	click := func(expression string) {
+	clickRow := func(expression string, extend bool) {
 		t.Helper()
 		point := ask(t, dom+`const r=(`+expression+`).getBoundingClientRect();
 			return [Math.round(r.left+20), Math.round(r.top+12)]`)
@@ -308,22 +317,60 @@ func TestSortClosesUnloadedMessageBeforeDelete(t *testing.T) {
 		if _, err := fmt.Sscanf(point, "[%d,%d]", &x, &y); err != nil {
 			t.Fatalf("click %s at %s: %v", expression, point, err)
 		}
-		xdotool(t, "mousemove", "--window", wid, strconv.Itoa(x), strconv.Itoa(y), "click", "1")
+		args := []string{"mousemove", "--window", wid, strconv.Itoa(x), strconv.Itoa(y)}
+		if extend {
+			args = append(args, "keydown", "ctrl", "click", "1", "keyup", "ctrl")
+		} else {
+			args = append(args, "click", "1")
+		}
+		xdotool(t, args...)
 	}
+	click := func(expression string) { clickRow(expression, false) }
 	reader := func() string {
 		return ask(t, dom+`return [rows.filter(r=>r.ariaSelected==='true').map(subject),
 			document.querySelector('section[aria-label="Message"] article')?.ariaLabel ?? null]`)
 	}
 	click(`rows[0]`)
 	waitFor(t, "Message 150 selected and open", func() bool { return reader() == `[["Message 150"],"Message 150"]` })
+	if multiple {
+		clickRow(`rows.find(row=>subject(row)==='Message 148')`, true)
+		waitFor(t, "only Messages 150 and 148 selected", func() bool { return reader() == `[["Message 150","Message 148"],null]` })
+	}
+	trash := func() []string {
+		t.Helper()
+		role := api.MailboxRoleTrash
+		v, err := mail.View().Open(ctx, &api.ViewOpenParams{Query: api.ViewQuery{Role: &role}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = mail.View().Close(ctx, &api.ViewCloseParams{ID: v.ID}) }()
+		if v.Count == 0 {
+			return nil
+		}
+		rows, err := mail.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, End: v.Count})
+		if err != nil {
+			t.Fatal(err)
+		}
+		subjects := make([]string, 0, len(rows))
+		for _, row := range rows {
+			subjects = append(subjects, row.Subject)
+		}
+		return subjects
+	}
+	if before := trash(); len(before) != 0 {
+		t.Fatalf("initial Trash = %v, want empty", before)
+	}
 	chooseSort := liveListSorter(t, click)
 	chooseSort("Home", "Down", "Down", "Down", "Return") // Subject, ascending.
 	wantFirst("Message 001")
-	waitFor(t, "the list to take Delete after sort", func() bool {
-		return ask(t, dom+`return document.activeElement===list`) == "true"
-	})
+	if !multiple {
+		waitFor(t, "the list to take Delete after sort", func() bool {
+			return ask(t, dom+`return document.activeElement===list`) == "true"
+		})
+	}
 	beforeDelete := reader()
 	xdotool(t, "key", "Delete")
+	afterKey := trash()
 
 	// Ask to delete another row deliberately. Mail actions run in order, so
 	// seeing this one in Trash also checks the earlier key did not move 001.
@@ -332,22 +379,13 @@ func TestSortClosesUnloadedMessageBeforeDelete(t *testing.T) {
 	xdotool(t, "key", "Delete")
 	var subjects []string
 	waitFor(t, "explicitly chosen Message 002 in Trash", func() bool {
-		role := api.MailboxRoleTrash
-		v, err := mail.View().Open(ctx, &api.ViewOpenParams{Query: api.ViewQuery{Role: &role}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = mail.View().Close(ctx, &api.ViewCloseParams{ID: v.ID}) }()
-		rows, err := mail.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, End: 3})
-		if err != nil {
-			t.Fatal(err)
-		}
-		subjects = subjects[:0]
-		for _, row := range rows {
-			subjects = append(subjects, row.Subject)
-		}
+		subjects = trash()
 		return slices.Contains(subjects, "Message 002")
 	})
+	t.Logf("Trash: 0 before sort; %d after first Delete; %d after explicit Delete: %v", len(afterKey), len(subjects), subjects)
+	if len(afterKey) != 0 {
+		t.Errorf("Trash after sorting and pressing Delete = %v, want empty", afterKey)
+	}
 	chooseSort("Home", "Return") // Restore Date for the next live test.
 	wantFirst("Message 150")
 	if !slices.Equal(subjects, []string{"Message 002"}) {
