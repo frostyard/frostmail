@@ -37,6 +37,10 @@ if [[ ! -x build/frostmail-wails ]]; then
 	echo "build/frostmail-wails is missing; run make wails-build" >&2
 	exit 1
 fi
+if [[ ! -d build/wails-licenses/go || ! -d build/wails-licenses/npm ]]; then
+	echo "build/wails-licenses is missing Go or npm licences; run make wails-build" >&2
+	exit 1
+fi
 if ! flatpak info --user org.gnome.Platform//$runtime_version >/dev/null 2>&1 &&
 	! flatpak info --system org.gnome.Platform//$runtime_version >/dev/null 2>&1; then
 	echo "install the runtime first: flatpak --user install flathub org.gnome.Platform//$runtime_version" >&2
@@ -47,6 +51,8 @@ rm -rf "$out"
 mkdir -p "$out"
 flatpak build-init "$out/app" "$app" org.gnome.Sdk org.gnome.Platform "$runtime_version"
 install -Dm755 build/frostmail-wails "$out/app/files/bin/frostmail"
+mkdir -p "$out/app/files/share/licenses/$app"
+cp -R build/wails-licenses/. "$out/app/files/share/licenses/$app/"
 install -Dm644 "packaging/flatpak/$app.desktop" "$out/app/files/share/applications/$app.desktop"
 for size in 32 128; do
 	install -Dm644 "packaging/icons/${size}x${size}.png" \

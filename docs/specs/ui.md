@@ -132,15 +132,17 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     Flag), Mark (read/unread toggle), Move (menu of the account's mailboxes),
     Reply, Reply All and Forward (on the selection); New Message sits over
     the list.
-    Then To-Do Bar, the search field (220 wide, 28 high, rounded 6), Settings
-    (`Settings`, Ctrl+,) and the window controls (minimize,
+    Then To-Do Bar, the search field (normally 220 wide, 28 high, rounded 6),
+    Settings (`Settings`, Ctrl+,) and the window controls (minimize,
     maximize/restore, close). `WindowButtons` follows GTK's decoration
     layout. The buttons are 28 × 28 targets with 16px icons in
     `--text-secondary`, 4px apart. The segment keeps 8px padding at both
     ends.
-    The » button is named "More Toolbar Items" and appears only while an
-    action is in the menu. The menu follows toolbar order, with Flag and
-    Move as submenus. On the Linux desktop it opens the native GTK menu.
+    In a narrow window the search field shrinks, and message actions that
+    do not fit move into the » menu. The button is named "More Toolbar Items"
+    and appears only while an action is in the menu. The menu follows toolbar
+    order, with Flag and Move as submenus. On the Linux desktop it opens the
+    native GTK menu.
     If the reader segment needs more room, the sidebar and list toolbar
     segments give up width without changing the panes below. This leaves
     room for the menu button, search, To-Do Bar, Settings and window controls

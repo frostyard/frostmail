@@ -18,6 +18,7 @@ Flatpak does not use it (see below).
 - `make install` builds release binaries and installs maild and mailctl
   in `~/.local/bin`, `packaging/systemd/maild.service` in
   `~/.config/systemd/user/`, then enables and restarts the service.
+  Their licence texts are installed in `~/.local/share/licenses/frostmail-cli/`.
   `make uninstall` reverses it and leaves the data.
 - `make install-app` builds the app, the Wails client (`make wails-build`,
   in the nsl machine), and runs `packaging/flatpak/install.sh`: the binary,
@@ -72,6 +73,18 @@ and its build holds it no longer.
   `make flatpak-sources` writes it; CI fails when it is stale. Go itself is Go's own tarball, pinned by checksum, as Flathub's
   golang extension can lag `go.mod`; `GOTOOLCHAIN=local` makes a mismatch
   fail the build.
+- **Licence texts.** The release and development Flatpaks put them in
+  `/app/share/licenses/org.frostyard.Frostmail/`. The Go collector copies
+  root licence and notice files for modules recorded in the built binaries
+  (including local replacements) and for the Go toolchain. The UI collector
+  identifies npm packages from Vite's JavaScript chunk modules and reported
+  asset origins, plus Tailwind's CSS banner, and stages their texts with the
+  UI artifact. CSS-only imports need not be reported as asset origins.
+  A module or package the collectors identify must supply a licence text;
+  an SPDX identifier alone does not count. The `@wailsio/runtime` tarball
+  omits its licence, so the build uses the upstream release's text for that
+  exact version.
+  The Flatpak build needs no new downloads.
 - **Sandbox.** `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`,
   `--device=dri`, `--share=network`,
   `--talk-name=org.freedesktop.Notifications`,
