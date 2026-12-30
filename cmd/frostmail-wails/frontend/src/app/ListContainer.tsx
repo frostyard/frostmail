@@ -181,6 +181,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
     const reminderChoices = useMemo(() => (menu ? remindChoices(new Date(), timeZone) : []), [menu, timeZone]);
     const [now, setNow] = useState(() => new Date());
     const lastIndex = useRef(0);
+    const settledOrder = useRef<string>(undefined);
     const count = model?.count ?? 0;
     // An empty filtered list names the source it narrows, so a flagged
     // message elsewhere does not look lost; a search spans more than the
@@ -266,15 +267,28 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
     // biome-ignore lint/correctness/useExhaustiveDependencies: version and revealing re-run this after every view change.
     useEffect(() => {
       // A notification may already have cleared this rendered selection.
-      if (!model || selected.length === 0 || useUI.getState().selected !== selected) return;
+      if (!model || useUI.getState().selected !== selected) return;
+      const order = `${model.query.sort ?? "date"}:${model.query.ascending ?? false}`;
+      const reordered = settledOrder.current !== undefined && settledOrder.current !== order;
       const found = selected.map((id) => model.indexOf(id)).filter((i) => i >= 0);
+      const pinned = revealing !== null && selected.includes(revealing.id);
+      const missingAfterSort = reordered && selected.length === 1 && found.length === 0 && !pinned;
+      // A sort opens a new view. Give its requested rows time to arrive,
+      // but never open a different message just because it took this index.
+      if (missingAfterSort && model.loadingRows) return;
+      settledOrder.current = order;
+      if (missingAfterSort) {
+        select([], null);
+        return;
+      }
+      if (selected.length === 0) return;
       if (found.length > 0) {
         lastIndex.current = Math.min(...found);
         if (selected.length === 1 && revealing === null) model.watchSelection(selected[0]);
         return;
       }
       // A revealed message stays selected while the list has not loaded its row.
-      if (revealing !== null && selected.includes(revealing.id)) return;
+      if (pinned) return;
       const id = selected.length === 1 ? selected[0] : undefined;
       const replacement = id === undefined ? undefined : model.replacementFor(id);
       // The old representative can vanish before the reply's summary arrives.

@@ -64,6 +64,11 @@ export class ViewModel {
     return this.total;
   }
 
+  /** True while the view is fetching requested pages. */
+  get loadingRows(): boolean {
+    return this.loading.size > 0;
+  }
+
   /** row returns the row at index i if it is loaded. */
   row(i: number): MessageSummary | undefined {
     return this.rows.get(i);

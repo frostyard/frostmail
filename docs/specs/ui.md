@@ -411,9 +411,16 @@ message list when it receives keyboard focus. Cached mail remains usable.
   the outline follows the list's next selection, if any. Choosing a sort
   field or direction from the list returns focus to the list when it has
   one selected message, so the outline follows that row in its new order
-  when it is in view. Shift+Up and Shift+Down still extend the selection;
-  multiple selected rows use the same selection colors, without opening a
-  single message. When maild reports that any selected message was expunged,
+  when it is in view. After a sort field or direction changes, a message
+  opened from the list stays selected and open if its row is loaded in the
+  new order. If its row is no longer among the loaded rows, the reader closes and
+  nothing is selected. Delete, Mark as Read/Unread and Flag, including
+  their shortcuts, do nothing until a message is selected. This also
+  applies with the Unread filter and after switching Conversations on or
+  off. A reply being written stays open in its compose window.
+  Shift+Up and Shift+Down still extend the selection; multiple selected
+  rows use the same selection colors, without opening a single message.
+  When maild reports that any selected message was expunged,
   including a revealed message outside the list, the window clears the
   selection. It does not open or mark other mail read.
 - **Dates:** today, the short time ("9:41 AM" in the locale); yesterday,
