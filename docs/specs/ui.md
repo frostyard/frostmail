@@ -1147,8 +1147,11 @@ desktop window has a larger minimum width.
   arrow key to choose a button again, Tab to leave the group, or Escape to
   return to the reader (the visible pane in the one-pane layout). The native
   GTK menus, including » and Move, keep their own keys. A menu choice is
-  ignored if the selection changed while it was open. Mail list shortcuts
-  do not act on keys pressed on the message actions or in a menu.
+  ignored if the selection changed while it was open. Shortcuts that act on
+  the list or its selection, such as Ctrl+A, Delete, and Ctrl+Alt+A (Archive),
+  do not run from a focused toolbar button, the actions group, or a menu.
+  Window shortcuts still work from the toolbar and the actions group,
+  including Ctrl+Z for the action just taken.
 
 ### Times (M5)
 
@@ -1268,10 +1271,10 @@ hold, since maild has finished that request.
 | Ctrl+A | select all | list |
 | Space / Shift+Space | page the reader down / up | list, reader |
 | Delete, Backspace | delete selection | list |
-| Ctrl+Alt+A | archive selection | anywhere |
-| Ctrl+Shift+U | toggle read | anywhere with a selection |
-| Ctrl+Shift+L | toggle flag (red when setting) | anywhere with a selection |
-| Ctrl+Shift+J | mark as spam, or not spam in the junk mailbox | anywhere with a selection |
+| Ctrl+Alt+A | archive selection | with a selection (see below) |
+| Ctrl+Shift+U | toggle read | with a selection (see below) |
+| Ctrl+Shift+L | toggle flag (red when setting) | with a selection (see below) |
+| Ctrl+Shift+J | mark as spam, or not spam in the junk mailbox | with a selection (see below) |
 | Ctrl+Alt+F | focus the search field | anywhere |
 | Ctrl+F | [find in the message](#find-in-the-message); with no message shown, focus the search field | anywhere |
 | Enter / Shift+Enter | next / previous match | the find bar |
@@ -1284,17 +1287,22 @@ hold, since maild has finished that request.
 | Space / Enter | activate the focused button once on release | message actions |
 | Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | anywhere but a text field |
-| Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | Ctrl+R: not in a text field |
-| Ctrl+Shift+F | forward the selection | anywhere |
+| Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | see below; Ctrl+R: not in a text field |
+| Ctrl+Shift+F | forward the selection | with a selection (see below) |
 | Ctrl+, | open the settings window ([settings-ui.md](settings-ui.md)) | anywhere |
 | Ctrl+Shift+P | the [command palette](#command-palette) | anywhere |
 | Ctrl+K | the command palette (native app; plan 0015, shared rule 1) | anywhere but a text editor |
 | Ctrl+J | show or hide Activity (native app) | anywhere |
 | Ctrl+Z | undo the newest move, delete, flag change or dismissal from Follow Up (M5) | anywhere but a text field |
-| Ctrl+Shift+E | Redirect… the selection's last message (M5) | anywhere with a selection, writable account |
-| Ctrl+P | print the message shown (M5) | anywhere with one message selected |
-| Ctrl+Alt+U | Raw Source… of the message selected (M5) | anywhere with one message selected |
-| Ctrl+Shift+H | show or hide all headers of the message selected (M5) | anywhere with one message selected |
+| Ctrl+Shift+E | Redirect… the selection's last message (M5) | writable account with a selection (see below) |
+| Ctrl+P | print the message shown (M5) | with one message selected (see below) |
+| Ctrl+Alt+U | Raw Source… of the message selected (M5) | with one message selected (see below) |
+| Ctrl+Shift+H | show or hide all headers of the message selected (M5) | with one message selected (see below) |
+
+List and selection shortcuts are suspended while focus is on a toolbar
+button, the message actions group, or a menu. Window shortcuts such as
+Search, the command palette, module switching and Undo still work from
+toolbar focus. An open native GTK menu has the keyboard.
 
 A press with AltGr is the press of the character it writes, and never a
 Ctrl+Alt binding. The map binds Ctrl+Alt with letters and digits even

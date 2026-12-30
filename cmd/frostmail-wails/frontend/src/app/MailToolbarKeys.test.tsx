@@ -5,10 +5,12 @@ import { useUI } from "../data/stores";
 import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
+import { useUndo } from "./undo";
 
 beforeEach(() => {
   localStorage.clear();
   useUI.setState(useUI.getInitialState());
+  useUndo.setState(useUndo.getInitialState());
 });
 
 async function setup() {
@@ -27,7 +29,7 @@ async function setup() {
   const button = (name: string) => toolbar.getByRole<HTMLButtonElement>("button", { name });
   const writes = () => mock.calls.filter((c) => c.method === "message.move" || c.method === "message.delete");
   const trashed = (id: number) => mock.message(id)?.summary.mailboxIds.includes(FIXTURE.trash);
-  return { ids, button, writes, trashed, list };
+  return { ids, button, writes, trashed, list, mock };
 }
 
 const activate = (target: HTMLElement, key: string) => {
@@ -85,6 +87,30 @@ describe("Mail toolbar keyboard scope", () => {
     expect(trashed(ids[0])).toBe(true);
     expect(trashed(ids[1])).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole("group", { name: "Message Actions" }));
+  });
+
+  it("undoes pointer Delete with Ctrl+Z while focus is parked on the actions group", async () => {
+    const { ids, button, trashed, mock } = await setup();
+    const trash = button("Delete");
+    trash.focus();
+    fireEvent.click(trash);
+    await waitFor(() => expect(useUndo.getState().entries).toHaveLength(1));
+    expect(trashed(ids[0])).toBe(true);
+    const actions = screen.getByRole("group", { name: "Message Actions" });
+    expect(document.activeElement).toBe(actions);
+    fireEvent.keyDown(actions, { key: "z", ctrlKey: true });
+    await waitFor(() => expect(mock.message(ids[0])?.summary.mailboxIds).toEqual([FIXTURE.inbox]));
+    expect(mock.message(ids[1])?.summary.mailboxIds).toEqual([FIXTURE.inbox]);
+  });
+
+  it("focuses search with Ctrl+Alt+F from the focused Get Mail button", async () => {
+    await setup();
+    const getMail = screen.getByRole("button", { name: "Get Mail" });
+    getMail.focus();
+    fireEvent.click(getMail);
+    expect(document.activeElement).toBe(getMail);
+    fireEvent.keyDown(getMail, { key: "f", ctrlKey: true, altKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search" }));
   });
 
   it("discards a Move menu answer after the selection has changed", async () => {

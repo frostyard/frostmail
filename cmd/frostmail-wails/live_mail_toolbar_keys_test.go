@@ -136,7 +136,7 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 			window.toolbarPageKeys.push(e.key);
 		}, {capture:true, signal: controller.signal});`)
 	defer func() {
-		xdotool(t, "keyup", "space", "Return")
+		xdotool(t, "keyup", "space", "Return", "Delete")
 		ask(t, `window.toolbarKeysProbe.abort(); delete window.toolbarKeysProbe; delete window.toolbarRepeat; delete window.toolbarPageKeys;`)
 	}()
 	hold := func(xKey, domKey string) {
@@ -145,6 +145,13 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 		xdotool(t, "keydown", xKey)
 		waitFor(t, "autorepeat of "+xKey, func() bool { return ask(t, `return window.toolbarRepeat`) == strconv.Quote(domKey) })
 	}
+	const getMail = `document.querySelector('[role="toolbar"] button[aria-label="Get Mail"]')`
+	click(getMail)
+	wantFocus(getMail)
+	press("ctrl+alt+f")
+	wantFocus(`document.querySelector('input[aria-label="Search"]')`)
+	t.Log("Ctrl+Alt+F moved focus from the clicked Get Mail button to Search")
+
 	const reader = `document.querySelector('section[aria-label="Message"]')`
 	click("rows[0]")
 	first := openID()
@@ -215,6 +222,23 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 	moved(fourth, 11, "trash")
 	press("space", "Return", "space", "Return")
 	counts("pointer Delete, then fresh Space and Enter", 11, 2, 1)
+	next := openID()
+	hold("Delete", "Delete")
+	xdotool(t, "keyup", "Delete")
+	press("ctrl+alt+a")
+	if got := openID(); got != next {
+		t.Fatalf("Delete or Archive from the actions group changed the selection from %d to %d", next, got)
+	}
+	counts("held Delete and Ctrl+Alt+A after pointer Delete", 11, 2, 1)
+	waitFor(t, "Undo for the pointer Delete", func() bool {
+		return ask(t, `return [...document.querySelectorAll('button')].some(b => b.textContent === 'Undo')`) == "true"
+	})
+	wantFocus("box")
+	press("ctrl+z")
+	waitFor(t, "Ctrl+Z to restore the pointer-deleted message", func() bool {
+		return slices.Contains(ids("inbox"), fourth) && !slices.Contains(ids("trash"), fourth)
+	})
+	counts("Ctrl+Z from the actions group", 12, 1, 1)
 
 	w.SetSize(mainMinWidth, mainMinHeight)
 	waitFor(t, "overflow button", func() bool { return ask(t, dom+`return !!button('More Toolbar Items')`) == "true" })
@@ -224,9 +248,11 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 	waitFor(t, "native overflow menu", func() bool { return liveMenuOpen(w) })
 	ask(t, `window.toolbarPageKeys = [];`)
 	press("ctrl+a", "Delete", "Escape")
-	waitFor(t, "native overflow menu to close", func() bool { return !liveMenuOpen(w) })
+	waitFor(t, "native overflow menu to close", func() bool {
+		return !liveMenuOpen(w) && ask(t, dom+`return button('More Toolbar Items').ariaExpanded`) == `"false"`
+	})
 	if got := ask(t, `return window.toolbarPageKeys`); got != "[]" {
 		t.Fatalf("native overflow menu leaked keys to the page: %s", got)
 	}
-	counts("Ctrl+A, Delete and Escape in overflow", 11, 2, 1)
+	counts("Ctrl+A, Delete and Escape in overflow", 12, 1, 1)
 }

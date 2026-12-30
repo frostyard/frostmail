@@ -142,6 +142,34 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
   }
 }
 
+// A toolbar control or menu does not lend its keys to the last Mail pane
+// or the current selection. Undo isn't selection-based: it uses history.
+const MAIL_PANE_COMMANDS: ReadonlySet<Command> = new Set([
+  "previous",
+  "next",
+  "extendPrevious",
+  "extendNext",
+  "first",
+  "last",
+  "selectAll",
+  "pageDown",
+  "pageUp",
+  "delete",
+  "open",
+  "contextMenu",
+  "archive",
+  "junk",
+  "toggleRead",
+  "toggleFlag",
+  "reply",
+  "replyAll",
+  "forward",
+  "redirect",
+  "print",
+  "rawSource",
+  "allHeaders",
+]);
+
 function mailCommand(
   command: Command,
   client: Client,
@@ -425,20 +453,22 @@ function useWindowEvents(
       );
       if (!command) return;
       if (ui.module === "mail" && event.target instanceof Element) {
-        if (event.target.closest('[role="menu"]')) return;
-        if (handles.messageActions.current?.contains(event.target) && command === "escape") {
+        const inMenu = event.target.closest('[role="menu"]') !== null;
+        const inActions = handles.messageActions.current?.contains(event.target);
+        // The page menu already handled its own navigation and activation.
+        if (inMenu && event.defaultPrevented) return;
+        if (inActions && command === "escape") {
           focusMailPane(handles, isNarrow() ? visibleMailPane() : "reader");
           event.preventDefault();
           return;
         }
-        // Buttons own activation. Only Tab enters Mail's pane traversal;
-        // Ctrl+A, Delete and the other list shortcuts stay with the list.
         if (
-          event.target.closest("button")?.closest('[role="toolbar"][aria-label="Toolbar"]') &&
-          command !== "nextPane" &&
-          command !== "previousPane"
-        )
+          MAIL_PANE_COMMANDS.has(command) &&
+          (inMenu || inActions || event.target.closest("button")?.closest('[role="toolbar"][aria-label="Toolbar"]'))
+        ) {
+          event.preventDefault();
           return;
+        }
       }
       if (event.repeat && ui.module === "mail" && command === "delete") return;
       if (ui.module === "people" && ui.peopleEditing !== null) {

@@ -640,12 +640,19 @@ function useMessageControls(selection: ToolbarSelection, onCommand: ToolbarProps
     onKeyDown: (event) => {
       const { target, currentTarget, key } = event;
       if (!(target instanceof HTMLElement) || !currentTarget.contains(target)) return;
-      if (!menu && (key === "Tab" || key === "Escape")) return; // MainWindow changes panes.
+      const arrow =
+        (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey;
+      // This group owns its arrows and activation, not window shortcuts.
+      // Tab and Escape leave the group unless its menu is still open.
+      if (!arrow && key !== "Enter" && key !== " " && !(menu && (key === "Tab" || key === "Escape"))) return;
       event.stopPropagation();
       event.preventDefault();
       if (menu) return;
-      if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") {
-        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (arrow) {
         const buttons = messageActionButtons(currentTarget);
         const index = target instanceof HTMLButtonElement ? buttons.indexOf(target) : -1;
         const forward = key === "ArrowRight" || key === "ArrowDown";
@@ -653,7 +660,6 @@ function useMessageControls(selection: ToolbarSelection, onCommand: ToolbarProps
         buttons[(next + buttons.length) % buttons.length]?.focus();
         return;
       }
-      if (key !== "Enter" && key !== " ") return;
       if (!event.repeat) {
         press.current =
           activationKey(event) && target instanceof HTMLButtonElement && !target.disabled
