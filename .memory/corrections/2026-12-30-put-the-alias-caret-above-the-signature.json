@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Frostmail compose From picker",
+  "correction": "When an alias replaces the untouched starter body, reset the body caret to the first paragraph without stealing focus from From.",
+  "evidence": "Review of c714f5bd found that replacing the body in place left the caret after the signature. The alias test saw position 9 instead of 1 before the fix.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/ComposeWindow.from.test.tsx"
+}

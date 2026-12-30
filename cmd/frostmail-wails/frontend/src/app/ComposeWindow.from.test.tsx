@@ -260,7 +260,8 @@ describe("changing From to another account", () => {
     await started.promise;
     await user.selectOptions(from(), String(aliasId));
     expect(body().textContent).toBe("Work");
-    insertLetter();
+    expect(body().editor.state.selection.from).toBe(1);
+    act(() => expect(body().editor.commands.insertContent("x")).toBe(true));
     release.resolve();
     await waitFor(async () => {
       const saved = await client.draft.get({ id: draft.id });

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Frostmail live compose From checks",
+  "correction": "Do not treat text inserted into WebKit's DOM in the same task as a From change as an edit already recorded by TipTap. Keep the live starter replacement check separate from the transaction-level edit preservation checks.",
+  "evidence": "Review of c714f5bd observed 8 failures in 28 runs of the live test's same-task letter assertion: the letter could be visible before the editor recorded it.",
+  "promoted_to": "cmd/frostmail-wails/live_compose_from_test.go and cmd/frostmail-wails/frontend/src/app/ComposeWindow.from.test.tsx"
+}

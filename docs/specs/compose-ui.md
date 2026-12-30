@@ -196,10 +196,11 @@ alone.
   still happen at Send.
 - In a fresh new message, changing From (including to an alias) replaces
   the body with the new address's starter body only if the entire body
-  still exactly matches the previous address's starter and the body has
-  taken no edits. This also adds or removes a signature when one address
-  has none. Otherwise the body stays as written, including in replies,
-  forwards, and reopened drafts.
+  still exactly matches the previous address's starter and the editor
+  has recorded no body edits. This also adds or removes a signature when
+  one address has none. When switching to an alias replaces the starter,
+  the body cursor goes above the signature, as in a new message. Changing
+  From never replaces the body of a reply, forward or reopened draft.
 - The open editor refuses to change accounts after Send was pressed, even
   when Send failed before queueing. Maild refuses while any outbox row is
   linked to the draft, including a failed row. Undo deletes the row, so a

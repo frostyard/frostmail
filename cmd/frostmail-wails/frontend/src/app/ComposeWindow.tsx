@@ -450,7 +450,10 @@ function Composer(props: {
     if (!identity) return;
     if (identity.accountId === initial.accountId) {
       const html = replacementBody(identity);
-      if (html !== undefined && editor?.commands.setContent(toEditorHTML(html), { emitUpdate: false })) {
+      if (
+        html !== undefined &&
+        editor?.chain().setContent(toEditorHTML(html), { emitUpdate: false }).setTextSelection(1).run()
+      ) {
         change({ identityId, html });
       } else change({ identityId });
       return;

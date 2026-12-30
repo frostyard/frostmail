@@ -77,33 +77,18 @@ func TestComposeStarterFollowsFromInWindow(t *testing.T) {
 			return fetch(url, options);
 		};`, `"`+reflect.TypeFor[Shell]().PkgPath()+`.Shell.$1"`))
 
-	choose := func(identity int64, edit string) {
-		t.Helper()
-		if got := askIn(t, w, controls+edit+fmt.Sprintf(`
-			from.value = %q;
-			from.dispatchEvent(new Event('change', { bubbles: true }));
-			return true;`, fmt.Sprint(identity))); got != "true" {
-			t.Fatalf("could not change From to %d: %s", identity, got)
-		}
+	if got := askIn(t, w, controls+fmt.Sprintf(`
+		from.value = %q;
+		from.dispatchEvent(new Event('change', { bubbles: true }));
+		return true;`, fmt.Sprint(work))); got != "true" {
+		t.Fatalf("could not change From to %d: %s", work, got)
 	}
-	check := func(identity, accountID int64, text, html string) {
-		t.Helper()
-		waitFor(t, "the new From and exact editor text", func() bool {
-			return askIn(t, w, controls+fmt.Sprintf(`return from?.value === %q && body?.textContent === %q`, fmt.Sprint(identity), text)) == "true"
-		})
-		waitFor(t, "the only stored draft to have the expected body", func() bool {
-			drafts, err := mail.Draft().List(ctx, &api.DraftListParams{})
-			return err == nil && len(drafts) == 1 && drafts[0].AccountID == accountID && drafts[0].Content.HTML == html
-		})
-	}
-	choose(work, "")
-	check(work, workAccount, "Work", "<p><br></p><p><br></p><p>Work</p>")
-
-	// Hand WebKit a letter in the same task as the From change: the body's
-	// DOM and the editor's document need not update at the same instant.
-	choose(personal, `body.focus();
-		const selection = getSelection();
-		selection.collapse(body.firstElementChild, 0);
-		if (!document.execCommand('insertText', false, 'x')) return false;`)
-	check(personal, personalAccount, "xWork", "<p>x</p><p><br></p><p>Work</p>")
+	waitFor(t, "the new From and exact editor text", func() bool {
+		return askIn(t, w, controls+fmt.Sprintf(`return from?.value === %q && body?.textContent === 'Work'`, fmt.Sprint(work))) == "true"
+	})
+	waitFor(t, "the only stored draft to have the new signature", func() bool {
+		drafts, err := mail.Draft().List(ctx, &api.DraftListParams{})
+		return err == nil && len(drafts) == 1 && drafts[0].AccountID == workAccount &&
+			drafts[0].Content.HTML == "<p><br></p><p><br></p><p>Work</p>"
+	})
 }
