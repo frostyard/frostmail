@@ -17,7 +17,7 @@ func (s *Session) FetchIdentity(ctx context.Context, uids []uint32) ([]store.Mes
 		return nil, nil
 	}
 	var msgs []*imapclient.FetchMessageBuffer
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		msgs, err = s.c.Fetch(uidSet(uids), &imap.FetchOptions{
 			UID: true, Envelope: true, RFC822Size: true, InternalDate: true, GmailMsgID: s.Caps.Gmail,

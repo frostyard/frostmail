@@ -71,6 +71,11 @@ type DialOptions struct {
 
 // Dial connects, secures the connection as opts.TLS says, and logs in.
 func Dial(ctx context.Context, opts DialOptions) (*imapclient.Client, error) {
+	c, _, err := dial(ctx, opts)
+	return c, err
+}
+
+func dial(ctx context.Context, opts DialOptions) (*imapclient.Client, *responseConn, error) {
 	timeout := opts.Timeout
 	if timeout == 0 {
 		timeout = 30 * time.Second
@@ -106,11 +111,11 @@ func Dial(ctx context.Context, opts DialOptions) (*imapclient.Client, error) {
 	case api.TLSModeStartTLS, api.TLSModeInsecure:
 		conn, err = d.DialContext(ctx, "tcp", addr)
 	default:
-		return nil, fmt.Errorf("imap %s: unknown TLS mode %q", addr, opts.TLS)
+		return nil, nil, fmt.Errorf("imap %s: unknown TLS mode %q", addr, opts.TLS)
 	}
 	if err != nil {
 		closeTrace(opts.Trace)
-		return nil, fmt.Errorf("imap %s: %w", addr, err)
+		return nil, nil, fmt.Errorf("imap %s: %w", addr, err)
 	}
 	switch {
 	case opts.Trace == nil:
@@ -119,6 +124,8 @@ func Dial(ctx context.Context, opts DialOptions) (*imapclient.Client, error) {
 	default:
 		conn = &traceConn{Conn: conn, t: newTrace(opts.Trace)}
 	}
+	wire := &responseConn{Conn: conn}
+	conn = wire
 	// Bound the greeting, STARTTLS and LOGIN by the context deadline.
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stop()
@@ -128,7 +135,7 @@ func Dial(ctx context.Context, opts DialOptions) (*imapclient.Client, error) {
 		c, err = imapclient.NewStartTLS(conn, copts)
 		if err != nil {
 			_ = conn.Close()
-			return nil, fmt.Errorf("imap %s: starttls: %w", addr, err)
+			return nil, nil, fmt.Errorf("imap %s: starttls: %w", addr, err)
 		}
 	} else {
 		c = imapclient.New(conn, copts)
@@ -138,17 +145,17 @@ func Dial(ctx context.Context, opts DialOptions) (*imapclient.Client, error) {
 		var imapErr *imap.Error
 		if errors.As(err, &imapErr) && imapErr.Type == imap.StatusResponseTypeNo {
 			if unavailable(imapErr) {
-				return nil, fmt.Errorf("imap %s: login: %w: %w", addr, ErrUnavailable, err)
+				return nil, nil, fmt.Errorf("imap %s: login: %w: %w", addr, ErrUnavailable, err)
 			}
-			return nil, fmt.Errorf("imap %s: login: %w: %w", addr, ErrAuth, err)
+			return nil, nil, fmt.Errorf("imap %s: login: %w: %w", addr, ErrAuth, err)
 		}
-		return nil, fmt.Errorf("imap %s: login: %w", addr, err)
+		return nil, nil, fmt.Errorf("imap %s: login: %w", addr, err)
 	}
 	if !stop() {
 		_ = c.Close()
-		return nil, fmt.Errorf("imap %s: %w", addr, ctx.Err())
+		return nil, nil, fmt.Errorf("imap %s: %w", addr, ctx.Err())
 	}
-	return c, nil
+	return c, wire, nil
 }
 
 // unavailable reports whether a refused login is the server's trouble, not

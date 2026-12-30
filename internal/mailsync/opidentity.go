@@ -269,8 +269,14 @@ func (a *actor) replayStores(ctx context.Context, cmd conn, at []flagsAt, messag
 	done := map[int64]bool{}
 	var missed []int64 // mailboxes whose optimistic change must be refetched
 	reason := errUnprovenTarget
+	readCtx := ctx
 	for _, id := range slices.Sorted(maps.Keys(groups)) {
-		sent, err := a.sendTo(ctx, cmd, id, groups[id], send)
+		sent, err := a.sendTo(readCtx, cmd, id, groups[id], func(uids []uint32) error {
+			// A later mailbox's proof must not time out and repeat a
+			// write already attempted for this op, even after a refusal.
+			readCtx = imapx.WithReadSilence(ctx, 0)
+			return send(uids)
+		})
 		if err != nil && !refusedByServer(err) {
 			return err
 		}

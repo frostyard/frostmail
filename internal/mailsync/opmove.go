@@ -48,6 +48,9 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 	if err != nil {
 		return err
 	}
+	// The destination proof follows a successful MOVE. Do not introduce
+	// a timeout here that could leave the move queued to run again.
+	readCtx := imapx.WithReadSilence(ctx, 0)
 	landed := make(map[int64]moveItem, len(p.Items))
 	lost := map[int64]bool{}
 	var selected imapx.Selected
@@ -60,13 +63,13 @@ func (a *actor) replayMove(ctx context.Context, cmd conn, op store.Op) error {
 		if !to.Label && (it.UID == 0 || it.Validity == 0) {
 			if before.UIDValidity != 0 && before.UIDNext != 0 {
 				if selected.UIDValidity == 0 {
-					selected, err = cmd.Select(ctx, to.Path)
+					selected, err = cmd.Select(readCtx, to.Path)
 					if err != nil && !imapx.IsServerError(err) {
 						return err
 					}
 				}
 				if selected.UIDValidity == before.UIDValidity {
-					uid, err := findIdentity(ctx, cmd, it.Identity, before.UIDNext, a.m.cfg.Chunk)
+					uid, err := findIdentity(readCtx, cmd, it.Identity, before.UIDNext, a.m.cfg.Chunk)
 					if err != nil && !errors.Is(err, errUnprovenTarget) && !imapx.IsServerError(err) {
 						return err
 					}

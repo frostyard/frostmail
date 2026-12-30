@@ -38,6 +38,7 @@ const (
 
 // bodyLoop answers body requests and prefetches until ctx ends.
 func (a *actor) bodyLoop(ctx context.Context) {
+	ctx = imapx.WithReadSilence(ctx, a.m.cfg.ReadSilence)
 	var s *imapx.Session
 	defer func() {
 		if s != nil {

@@ -25,6 +25,15 @@ Code: `internal/mailsync` (`Manager`, `actor`, `reconcile`, `ops`) over
 - TCP keepalive stays on: the default `net.Dialer` in
   `internal/imapx/dial.go` sends a probe after 15 silent seconds, so a path
   that died without a close is noticed without an application heartbeat.
+  A peer can still acknowledge TCP packets without answering IMAP.
+- Reads during sync and body loads time out after 30 seconds without more
+  response data. The limit is renewed as transport reads complete, including
+  during a FETCH literal. With implicit TLS, this means complete TLS records,
+  not individual bytes on the wire. The limit applies to the replies at the
+  start and end of IDLE, not to the watch between them.
+- Replay uses the same limit only for reads before the op's first server
+  write. A stall there closes the connection and leaves the op queued. Server
+  writes and reads after a write within that op keep their existing deadlines.
 - Connect: CAPABILITY, ID; CONDSTORE needs no ENABLE because
   `SELECT … (CONDSTORE)` turns it on (RFC 7162 3.1);
   `LIST "" "*" RETURN (SPECIAL-USE SUBSCRIBED)`, with role fallback by name

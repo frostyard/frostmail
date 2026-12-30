@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Get Mail and queued IMAP replay",
+  "correction": "Apply the read-silence limit before the first server write of each queued op, so a silent server cannot stall Get Mail before listing. Keep the op queued on a read timeout. Do not apply the new limit to writes or to reads after a write within that op.",
+  "evidence": "Blocking review of 42f9ca25 found that a queued read mark leaves Get Mail waiting on replay's SELECT. TestGetMailTimesOutBeforeReplayingAQueuedReadMark times out waiting for offline on that head, and with the fix it observes offline/timeout, the same queued op, and one STORE with a delayed reply on reconnect.",
+  "promoted_to": "docs/design/sync.md"
+}
