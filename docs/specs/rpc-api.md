@@ -2199,6 +2199,7 @@ One message on its way out.
 | `scheduled` | `bool` | Send Later: queued for a chosen time rather than in its undo window. |
 | `attempts` | `int` |  |
 | `error` | `string` (optional) | The last error, when there was one. |
+| `serverUnreachable` | `bool` (optional) | The last send attempt failed because of a network error or timeout. |
 | `deliveryUnknown` | `bool` (optional) | An earlier submission may have gone out. Retrying can send another copy. |
 
 ### Enum `OutboxState`

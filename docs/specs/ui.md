@@ -331,7 +331,16 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   sidebar has focus, `--selection-sidebar` otherwise.
 - **Sync state:** while an account syncs, a 12px spinner follows the section
   title; when it is offline or unauthorized, an alert icon does, with the
-  error as tooltip.
+  error as tooltip, in plain language for network failures and timeouts.
+
+### Incoming mail status
+
+Below the toolbar, Mail names the affected account and says Frostmail
+can’t reach the incoming mail server after a network failure or timeout.
+A connection still pending after four seconds says Frostmail is still
+trying. The lines are announced without moving focus and describe the
+message list when it receives keyboard focus. A known outage stays visible
+during retries and clears after recovery. Cached mail remains usable.
 
 ### Message list
 

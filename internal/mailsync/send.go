@@ -209,8 +209,12 @@ func (a *actor) sendOne(ctx context.Context, id int64) error {
 	default:
 		a.record(activity.SendFailed(a.acct.ID, sendErr, true))
 		next := time.Now().Add(retryDelay(sendErr, it.Attempts+1, a.m.cfg.SendRetry))
+		reason := sendErr.Error()
+		if class, _, _ := activity.Classify(sendErr); class == api.ErrorClassNetwork || class == api.ErrorClassTimeout {
+			reason = store.OutboxServerUnreachable
+		}
 		return a.m.db.TxDurable(wctx, func(tx *store.Tx) error {
-			if err := tx.RetryOutboxLater(wctx, it.ID, next, sendErr.Error()); err != nil {
+			if err := tx.RetryOutboxLater(wctx, it.ID, next, reason); err != nil {
 				return err
 			}
 			return emitSendFailure(wctx, tx, it, api.OutboxStateQueued)

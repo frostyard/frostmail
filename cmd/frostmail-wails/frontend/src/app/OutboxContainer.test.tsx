@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { Session } from "../data/session";
 import { useMail } from "../data/stores";
@@ -80,9 +81,49 @@ it("cancels a queued draftless send from the sidebar after its undo window", asy
       <OutboxSection />
     </Session>,
   );
-  expect(await screen.findByText("Retrying in 1 min: connection refused")).toBeTruthy();
+  expect(await screen.findByText("Retrying in 1 min")).toBeTruthy();
+  expect(screen.queryByText(/connection refused/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Cancel sending" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Outbox" })).toBeNull());
   expect(call).toHaveBeenCalledWith("outbox.cancel", { id: item.id });
   expect(call).not.toHaveBeenCalledWith("outbox.dismiss", expect.anything());
+});
+
+it("announces an outgoing connection failure until the message advances", async () => {
+  useMail.setState({ outbox: [] });
+  const mock = new MockTransport(mockData({ inbox: 1 }));
+  const original = mock.call.bind(mock);
+  const item: OutboxItem = {
+    id: 12,
+    accountId: FIXTURE.accountId,
+    subject: "Message waiting on the server",
+    to: [],
+    state: "queued",
+    attempts: 1,
+    scheduled: false,
+    serverUnreachable: true,
+    error: "socket error: private diagnostic",
+  };
+  let rows = [item];
+  vi.spyOn(mock, "call").mockImplementation(
+    <T,>(method: string, params: unknown): Promise<T> =>
+      method === "outbox.list" ? Promise.resolve(rows as T) : original(method, params),
+  );
+  render(
+    <Session connect={() => Promise.resolve(mock)} fallback={null}>
+      <OutboxSection />
+    </Session>,
+  );
+  const line = await screen.findByText("Frostmail can’t reach the outgoing mail server. It will try again.");
+  expect(line.getAttribute("aria-live")).toBe("polite");
+  expect(screen.queryByText(/private diagnostic/)).toBeNull();
+  await userEvent.setup().tab();
+  expect(document.activeElement).toBe(line);
+  rows = [{ ...item, state: "accepted", serverUnreachable: undefined, error: undefined }];
+  mock.emit({
+    event: "outbox.changed",
+    data: { id: item.id, accountId: item.accountId, state: "accepted", deleted: false },
+  });
+  expect(await screen.findByText("Saving to Sent…")).toBe(line);
+  expect(screen.queryByText(/can’t reach/)).toBeNull();
 });

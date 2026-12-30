@@ -63,8 +63,8 @@ function stateLine(item: OutboxItem, now: Date): string {
   if (item.attempts === 0) {
     return "Waiting to send";
   }
-  const minutes = retryMinutes(item.sendAt, now);
-  return item.error ? `Retrying in ${minutes} min: ${item.error}` : `Retrying in ${minutes} min`;
+  if (item.serverUnreachable) return "Frostmail can’t reach the outgoing mail server. It will try again.";
+  return `Retrying in ${retryMinutes(item.sendAt, now)} min`;
 }
 
 /** OutboxStatusProps are the outbox section's inputs. */
@@ -92,7 +92,11 @@ export function OutboxStatus({ items, now, onRetry, onDismiss, onCancel, onEdit 
           <li key={item.id} className="flex flex-col px-4 py-2">
             <span className="truncate text-[13px] leading-[18px] font-semibold">{subjectShown(item.subject)}</span>
             <span className="truncate text-[12px] leading-4 text-secondary">{`To: ${formatAddressList(item.to, 2)}`}</span>
-            <span className={`text-[12px] leading-4 ${item.state === "failed" ? "text-flag-1" : "text-secondary"}`}>
+            <span
+              aria-live="polite"
+              tabIndex={item.state === "queued" && item.serverUnreachable ? 0 : undefined}
+              className={`text-[12px] leading-4 focus-visible:outline-2 focus-visible:outline-focus ${item.state === "failed" ? "text-flag-1" : "text-secondary"}`}
+            >
               {stateLine(item, now)}
             </span>
             {(item.state === "queued" || item.state === "failed") && (

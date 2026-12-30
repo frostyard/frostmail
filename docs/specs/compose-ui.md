@@ -206,9 +206,13 @@ alone.
 - A message that failed shows in the Outbox with its error (Send Later
   messages show in their own section until they go); Retry queues it
   again and Edit opens its draft. State lines: queued with no attempt
-  "Waiting to send"; queued after a failed attempt "Retrying in N min: " and
-  the error (N at least 1, rounded up); sending "Sending…"; accepted
-  "Saving to Sent…"; failed "Not sent: " and the error, in `--flag-1`. A
+  "Waiting to send"; queued after a failed attempt "Retrying in N min"
+  (N at least 1, rounded up), without the raw error. When the cause was a
+  network failure or timeout, the row says "Frostmail can’t reach the
+  outgoing mail server. It will try again." The status can be read by
+  keyboard or screen reader and changes when the next attempt progresses.
+  Sending is "Sending…"; accepted "Saving to Sent…"; failed "Not sent: "
+  and the error, in `--flag-1`. A
   failed row with `deliveryUnknown` instead warns that the message may
   have been sent, and to check Sent before retrying. Its actions are Retry
   send and Dismiss warning, even without a draft. A superseded invitation

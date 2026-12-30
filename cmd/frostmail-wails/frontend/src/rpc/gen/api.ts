@@ -2397,6 +2397,8 @@ export interface OutboxItem {
   attempts: number;
   /** The last error, when there was one. */
   error?: string;
+  /** The last send attempt failed because of a network error or timeout. */
+  serverUnreachable?: boolean;
   /**
    * An earlier submission may have gone out. Retrying can send another copy.
    */

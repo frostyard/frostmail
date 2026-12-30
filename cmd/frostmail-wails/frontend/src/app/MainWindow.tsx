@@ -32,6 +32,7 @@ import { FirstRun, useOpenSettingsOnFirstRun } from "./FirstRun";
 import { KeptCopies } from "./KeptCopies";
 import { ListContainer, type ListHandle } from "./ListContainer";
 import { MailActionFeedback } from "./MailActionFeedback";
+import { MailConnectionStatus } from "./MailConnectionStatus";
 import { listTargets, runMailAction, runSpamAction, undoMailAction, useMailAction } from "./mailActions";
 import { calendarPane, isNarrow, narrowPane, peoplePane, tasksPane, useNarrow } from "./narrow";
 import { UndoToasts } from "./OutboxContainer";
@@ -750,6 +751,7 @@ export function MainWindow() {
         <FirstRun />
       ) : (
         <>
+          {module === "mail" && <MailConnectionStatus />}
           {module === "mail" && (!narrowToolbar || narrowToolbar.pane === "list") && <MailScope />}
           <TasksPanel active={module === "tasks"} handle={handles.tasks} data={tasks} {...widths} />
           {module === "people" ? (
