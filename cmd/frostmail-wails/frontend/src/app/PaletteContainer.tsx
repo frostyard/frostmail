@@ -19,7 +19,7 @@ export interface PaletteContainerProps {
 export function PaletteContainer(props: PaletteContainerProps) {
   const open = useUI((state) => state.palette);
   const module = useUI((state) => state.module);
-  const messages = useUI((state) => state.selected.length);
+  const messages = useUI((state) => (state.sorting ? 0 : state.selected.length));
   const occurrence = useUI((state) => state.calendarSelected !== null);
   const task = useUI((state) => state.tasksSelected !== null);
   const person = useUI((state) => state.peopleSelected !== null);

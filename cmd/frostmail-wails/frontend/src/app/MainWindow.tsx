@@ -118,7 +118,7 @@ function mailCommand(
 ) {
   const ui = useUI.getState();
   const { accounts, mailboxes } = useMail.getState();
-  const ids = ui.selected;
+  const ids = ui.sorting ? [] : ui.selected;
   switch (command) {
     case "undo":
       void undoMailAction(client);
@@ -677,7 +677,7 @@ function useMailModel(client: Client) {
   );
 
   const matches = model && JSON.stringify(model.query) === JSON.stringify(query);
-  return matches && model.ready ? model : null;
+  return matches && (model.ready || model.error !== null) ? model : null;
 }
 
 function ComposeOpeningFeedback() {

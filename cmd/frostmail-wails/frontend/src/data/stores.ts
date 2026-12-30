@@ -159,6 +159,8 @@ export interface UIState {
   conversations: boolean;
   sort: ViewSort;
   ascending: boolean;
+  /** The old selection is not actionable until the sorted rows arrive. */
+  sorting: boolean;
   contactPhotos: boolean;
 }
 
@@ -200,6 +202,7 @@ export interface UIActions {
   setListFilter: (filter: ListFilter) => void;
   setSort: (sort: ViewSort) => void;
   setAscending: (ascending: boolean) => void;
+  finishSort: () => void;
   setConversations: (conversations: boolean) => void;
   setContactPhotos: (contactPhotos: boolean) => void;
   select: (ids: number[], anchor?: number | null) => void;
@@ -260,6 +263,7 @@ const initialUI: UIState = {
   conversations: true,
   sort: "date",
   ascending: false,
+  sorting: false,
   contactPhotos: false,
 };
 
@@ -339,8 +343,13 @@ export const useUI = create<UIState & UIActions>()(
       clearSearch: () => set({ search: "", searchDraft: "", selected: [], anchor: null }),
       setSearchScope: (searchScope) => set({ searchScope, selected: [], anchor: null }),
       setListFilter: (listFilter) => set({ listFilter, selected: [], anchor: null, revealing: null }),
-      setSort: (sort) => set({ sort, ascending: sort === "from" || sort === "to" || sort === "subject" }),
-      setAscending: (ascending) => set({ ascending }),
+      setSort: (sort) =>
+        set((s) => {
+          const ascending = sort === "from" || sort === "to" || sort === "subject";
+          return { sort, ascending, sorting: s.sorting || s.sort !== sort || s.ascending !== ascending };
+        }),
+      setAscending: (ascending) => set((s) => ({ ascending, sorting: s.sorting || s.ascending !== ascending })),
+      finishSort: () => set({ sorting: false }),
       setConversations: (conversations) => set({ conversations }),
       setContactPhotos: (contactPhotos) => set({ contactPhotos }),
       select: (selected, anchor) =>
