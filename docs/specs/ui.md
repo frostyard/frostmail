@@ -234,15 +234,17 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   of TOTAL". The header's chevron collapses the list. Clicking a row
   shows its message where it lives and selects it (`revealMessage`,
   `cmd/frostmail-wails/frontend/src/app/openMessage.ts`), which drops a list filter that would hide
-  it. The selection stays on the message even when the list has not loaded
-  its row; the list scrolls to the row when it is already loaded. Commands
-  and the toolbar act on the pinned message as on a loaded row; moving or
-  deleting it out of the source releases the pin, and expunging it clears
-  the selection. From a pinned message that the list has not loaded, the
-  arrow keys go to the first row. The user can also leave the pin by
-  selecting a row or changing the source or filter. In a narrow window
-  the click closes Mailboxes. The Dismiss button takes the row away and calls
-  `message.dismissFollowUp` for its message
+  it. A message opened from Follow Up or a notification stays selected
+  even when the list has not loaded its row; the list scrolls to the row
+  when it is already loaded. Changing the sort field or direction clears
+  the selection and closes the reader if the row is not loaded in the new
+  order. Commands and the toolbar act on the pinned message as on a loaded
+  row; moving or deleting it out of the source releases the pin, and
+  expunging it clears the selection. From a pinned message that the list
+  has not loaded, the arrow keys go to the first row. The user can also
+  leave the pin by selecting a row or changing the source or filter. In a
+  narrow window the click closes Mailboxes. The Dismiss button takes the
+  row away and calls `message.dismissFollowUp` for its message
   ([organize.md](../design/organize.md#follow-up)). The section has no
   context menu, and the Menu key and Shift+F10 in it do not open the
   message list's; in the Linux app the web view's own edit menu still opens
