@@ -18,6 +18,7 @@ Flatpak does not use it (see below).
 - `make install` builds release binaries and installs maild and mailctl
   in `~/.local/bin`, `packaging/systemd/maild.service` in
   `~/.config/systemd/user/`, then enables and restarts the service.
+  Their licence texts are installed in `~/.local/share/licenses/frostmail-cli/`.
   `make uninstall` reverses it and leaves the data.
 - `make install-app` builds the app, the Wails client (`make wails-build`,
   in the nsl machine), and runs `packaging/flatpak/install.sh`: the binary,
@@ -72,6 +73,16 @@ and its build holds it no longer.
   `make flatpak-sources` writes it; CI fails when it is stale. Go itself is Go's own tarball, pinned by checksum, as Flathub's
   golang extension can lag `go.mod`; `GOTOOLCHAIN=local` makes a mismatch
   fail the build.
+- **Licence texts.** The release and development Flatpaks put them in
+  `/app/share/licenses/org.frostyard.Frostmail/`. The Go build copies the
+  texts for the modules recorded in the built binaries (including local
+  replacements) and for the Go toolchain. The UI build copies the texts
+  for npm code and assets in Vite's output, from the frozen install, and
+  passes them along with the UI artifact. A dependency without a known
+  licence text stops the build by name; an SPDX identifier alone is not
+  a text. The `@wailsio/runtime` tarball omits its licence, so a copy of
+  the upstream release's text is kept for that exact version. The Flatpak
+  build needs no new downloads.
 - **Sandbox.** `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`,
   `--device=dri`, `--share=network`,
   `--talk-name=org.freedesktop.Notifications`,

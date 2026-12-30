@@ -38,6 +38,9 @@ help: ## List targets
 
 build: ## Build maild and mailctl into build/
 	CGO_ENABLED=0 go build -trimpath -ldflags '$(LDFLAGS)' -o build/ ./cmd/maild ./cmd/mailctl
+	rm -rf build/cli-licenses
+	python3 scripts/go-licences.py build/cli-licenses/go build/maild build/mailctl
+	install -Dm644 LICENSE build/cli-licenses/LICENSE
 
 PREFIX ?= $(HOME)/.local
 UNIT_DIR ?= $(HOME)/.config/systemd/user
@@ -45,6 +48,9 @@ UNIT_DIR ?= $(HOME)/.config/systemd/user
 install: build ## Install maild and mailctl for this user and (re)start maild as a user service
 	install -Dm755 build/maild $(PREFIX)/bin/maild
 	install -Dm755 build/mailctl $(PREFIX)/bin/mailctl
+	rm -rf $(PREFIX)/share/licenses/frostmail-cli
+	mkdir -p $(PREFIX)/share/licenses/frostmail-cli
+	cp -R build/cli-licenses/. $(PREFIX)/share/licenses/frostmail-cli/
 	install -Dm644 packaging/systemd/maild.service $(UNIT_DIR)/maild.service
 	systemctl --user daemon-reload
 	systemctl --user enable maild.service
@@ -63,6 +69,7 @@ flatpak-sources: ## Regenerate packaging/flatpak/go-sources.json (network, Go)
 uninstall: ## Stop maild and remove it, mailctl and the user service; mail data stays
 	-systemctl --user disable --now maild.service
 	rm -f $(UNIT_DIR)/maild.service $(PREFIX)/bin/maild $(PREFIX)/bin/mailctl
+	rm -rf $(PREFIX)/share/licenses/frostmail-cli
 	systemctl --user daemon-reload
 
 fmt: ## Format Go code
@@ -274,6 +281,7 @@ wails-ui-fmt: ## Format the Wails client's UI sources with Biome (nsl)
 # tag). The live tests run the same build (scripts/wails-live.sh).
 wails-build: wails-ui ## Build the Wails client into build/frostmail-wails (nsl: GTK 4, WebKitGTK 6.0)
 	$(IN_NSL) 'cd $(WAILS) && go build -tags production -trimpath -ldflags "-s -w -X main.version=$${FROSTMAIL_VERSION:-dev}" -o ../../build/frostmail-wails .'
+	$(IN_NSL) 'cd $(WAILS) && rm -rf ../../build/wails-licenses && python3 ../../scripts/go-licences.py ../../build/wails-licenses/go ../../build/frostmail-wails && cp -R frontend/dist/licenses/. ../../build/wails-licenses/ && install -Dm644 ../../LICENSE ../../build/wails-licenses/LICENSE'
 
 wails-test: ## Vet and test the Wails client's Go shell (nsl)
 	$(IN_NSL) 'cd $(WAILS) && go vet . && go vet -tags integration,production . && go test .'
