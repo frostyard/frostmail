@@ -22,7 +22,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-async function setup(inReplyTo?: string) {
+async function setup({ inReplyTo, signedBody }: { inReplyTo?: string; signedBody?: string } = {}) {
   const data = mockData({ inbox: 3 });
   const [first] = data.accounts;
   if (!first) throw new Error("missing fixture account");
@@ -33,6 +33,11 @@ async function setup(inReplyTo?: string) {
   const mock = new MockTransport(data);
   const client = new Client(mock);
   const draft = await client.draft.create({ kind: "new", to: [recipient] });
+  if (signedBody !== undefined) {
+    await client.identity.update({ id: draft.content.identityId, signatureHtml: "<p>Personal</p>" });
+    await client.identity.update({ id: b, signatureHtml: "<p>Work</p>" });
+    await client.draft.update({ id: draft.id, content: { ...draft.content, html: signedBody } });
+  }
   const orig = mock.call.bind(mock);
   const stub = vi.spyOn(mock, "call").mockImplementation(async (method, params) => {
     const answer = await orig(method, params);
@@ -89,6 +94,18 @@ describe("changing From to another account", () => {
     expect(drafts).toMatchObject([{ accountId: b, content: { subject: "Keep these words", to: [recipient] } }]);
     expect(drafts[0]?.id).not.toBe(draft.id);
     expect(mock.calls.filter((c) => c.method === "draft.send")).toHaveLength(0);
+  });
+
+  it("leaves the saved and visible body unchanged when the accounts have different signatures", async () => {
+    const user = userEvent.setup();
+    const html = "<p>Keep all the words.</p><p><br></p><p>Personal</p>";
+    const { client } = await setup({ signedBody: html });
+    const before = screen.getByLabelText("Message body").innerHTML;
+    await user.selectOptions(from(), String(b));
+    await waitFor(() => expect(from().value).toBe(String(b)));
+    expect(screen.getByLabelText("Message body").innerHTML).toBe(before);
+    const drafts = await client.draft.list({});
+    expect(drafts).toMatchObject([{ accountId: b, content: { html } }]);
   });
 
   it("keeps the original if an in-flight attachment is refused", async () => {
@@ -165,7 +182,7 @@ describe("changing From to another account", () => {
   });
 
   it("does not offer another account for a server draft with In-Reply-To", async () => {
-    await setup("parent@mailtest.test");
+    await setup({ inReplyTo: "parent@mailtest.test" });
     expect(screen.queryByRole("combobox", { name: "From" })).toBeNull();
   });
 });

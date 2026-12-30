@@ -1,14 +1,7 @@
-import { readFileSync } from "node:fs";
 import { Editor } from "@tiptap/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { signatureHtml } from "../lib/signature";
 import { composeExtensions, isAllowedLink, isBlank, setLink, toEditorHTML, toMailHTML } from "./composeEditor";
-
-// The maild account switch tests use these exact HTML forms saved by the editor.
-const signatures: { name: string; text: string; stored: string; edit?: string; saved: string }[] = JSON.parse(
-  readFileSync("../../../internal/engine/testdata/draft-switch-signatures.json", "utf8"),
-);
 
 let editor: Editor | undefined;
 afterEach(() => editor?.destroy());
@@ -30,17 +23,6 @@ describe("composeEditor", () => {
     const e = edit("<p><br></p>");
     e.commands.insertContent("Hello");
     expect(toMailHTML(e.getHTML())).toBe("<p>Hello</p>");
-  });
-
-  it.each(signatures)("serializes a draft with $name", ({ text, stored, edit: signatureEdit, saved }) => {
-    expect(signatureHtml(text)).toBe(stored);
-    const e = edit(`<p><br></p><p><br></p>${stored}`);
-    e.commands.insertContent("Keep all the words.");
-    if (signatureEdit) {
-      e.commands.setTextSelection(e.state.doc.content.size - 1);
-      e.commands.insertContent(signatureEdit);
-    }
-    expect(toMailHTML(e.getHTML())).toBe(saved);
   });
 
   it("keeps quoted inline and data images but drops remote ones", () => {

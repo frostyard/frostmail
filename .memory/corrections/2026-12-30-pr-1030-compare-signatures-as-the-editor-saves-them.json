@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-30",
-  "scope": "frostmail",
-  "correction": "When switching a draft to another account, match the plain signature as the compose editor saves it, not just as settings stores it. Do not normalize away edits to the saved body.",
-  "evidence": "PR #1030 left the old signature in the copy when the compose editor trimmed the separator, serialized a literal quote or collapsed spaces. Shared fixtures verify the saved HTML using the real editor and exercise it through maild's account switch.",
-  "promoted_to": "internal/engine/draft_switch_test.go"
-}

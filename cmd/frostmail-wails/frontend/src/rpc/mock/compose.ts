@@ -114,12 +114,6 @@ export class MockCompose {
         const copy = structuredClone(d);
         copy.id = this.nextDraft++;
         copy.accountId = identity.accountId;
-        const old = this.identityList.find((i) => i.id === d.content.identityId)?.signatureHtml;
-        const block = old ? `<p><br></p>${old}` : "";
-        if (block && copy.content.html.endsWith(block)) {
-          const next = identity.signatureHtml ? `<p><br></p>${identity.signatureHtml}` : "";
-          copy.content.html = copy.content.html.slice(0, -block.length) + next;
-        }
         copy.content.identityId = identity.id;
         copy.attachments = d.attachments.map((a) => ({ ...a, id: this.nextAttachment++ }));
         this.drafts.set(copy.id, copy);

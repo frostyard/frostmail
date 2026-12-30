@@ -184,10 +184,11 @@ alone.
 - Before changing accounts the editor finishes recording file changes and
   saves the old draft locally. It keeps the old content on screen and
   disables Send while waiting. The desktop keeps both drafts assigned to
-  the same window until discard is attempted. Maild creates an ordinary new draft with
-  the same recipients, subject, body and attachment blobs, replacing the
-  old signature only when its unedited block is still at the end. It marks
-  the new draft for ordinary server upload, which can wait while offline.
+  the same window until discard is attempted. Maild creates an ordinary
+  new draft with the same recipients, subject, body and attachment blobs.
+  Any signature already in the text stays as it was, so check it before
+  sending. Maild marks the new draft for ordinary server upload, which can
+  wait while offline.
 - After confirmation the editor switches to the new draft. It discards the
   old one through [the usual copy proof](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md),
   only if the old version still matches and no outbox row has appeared. If
