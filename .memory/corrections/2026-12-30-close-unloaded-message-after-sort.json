@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Frostmail message list sorting",
+  "correction": "After a sort, close the reader and clear the selection if the open message's row is not loaded. Do not use the previous row position as a fallback or keep an unloaded action target. Leave an open compose window alone.",
+  "evidence": "SortSelection.test.tsx and TestSortClosesUnloadedMessageBeforeDelete both move Message 001 to Trash on main after sorting 150 messages with Message 150 open. The tests check the empty selection and an explicit choice that still enables Delete; UI tests also cover a loaded row, Unread, Conversations, read and flag shortcuts, and a reply being written.",
+  "promoted_to": "docs/specs/ui.md"
+}
