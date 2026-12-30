@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "cmd/frostmail-wails/frontend (HTML reader height)",
+  "correction": "Keep normal-width height sizing on document load and root or body resize. Observing the iframe for the Full width offer must not let a change in its own height trigger another height measurement: viewport-relative mail can add new overflow after each resize. Measure once after widening and restore the normal height when turning Full width off.",
+  "evidence": "Blocking review of 8d50341b; guard: TestReaderFullWidth/normal_height_does_not_follow_viewport_overflow and the expanded and restored height assertions in TestReaderFullWidth/whole_column_beyond_the_clip. At Default the bottom-anchored fixture grew 10px per sample before the fix and settled at 40px or 50px on main.",
+  "promoted_to": "docs/design/desktop.md (The reader's page height)"
+}

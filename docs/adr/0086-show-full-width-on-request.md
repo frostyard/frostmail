@@ -12,8 +12,9 @@ layout changed the appearance of messages that were already readable.
 
 ## Decision
 
-The reader offers a per-message Full width toggle when it detects text
-cut off by the mail's layout at the page edge. Turning it on gives the
+At Larger and Largest, the reader offers a per-message Full width toggle
+when it detects text cut off by an overflow clip at the page edge. The
+reader does not offer it at Default or Smaller. Turning it on gives the
 existing sandboxed frame a wider viewport, in a sideways-scrolling
 container. It does not change the text size, the mail's CSS or the frame's
 permissions. Turning it off returns to the reader's width.

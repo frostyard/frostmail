@@ -5,7 +5,7 @@
 // window, which the app shell opens in the system browser without creating
 // one (ADR-0036): WebKit runs no event listener, not even the parent's,
 // inside a frame sandboxed without scripts.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toPageParts } from "../../lib/partURL";
 import { zoomStyle } from "../../lib/textSize";
 import { clippedWidth } from "./clippedWidth";
@@ -65,13 +65,22 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
   const scroll = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
   const [offerWidth, setOfferWidth] = useState(0);
-  const [expanded, setExpanded] = useState<{ width: number; normalHeight: number }>();
-  const fullWidth = expanded?.width ?? 0;
+  const [expanded, setExpanded] = useState<{ doc: string; width: number; height?: number }>();
   const doc = useMemo(() => frameDocument(html, scale), [html, scale]);
+  const wide = expanded?.doc === doc ? expanded : undefined;
+  const fullWidth = wide?.width ?? 0;
   const openLink = useRef(onOpenLink);
   openLink.current = onOpenLink;
   const layout = useRef({ scale, fullWidth });
   layout.current = { scale, fullWidth };
+
+  useLayoutEffect(() => {
+    if (!fullWidth) return;
+    // Measure once after widening, from the normal height. Measuring again
+    // after applying that result could chase viewport-relative overflow.
+    const height = frame.current?.contentDocument?.documentElement.scrollHeight;
+    setExpanded((current) => (current ? { ...current, height } : current));
+  }, [fullWidth]);
 
   useEffect(() => {
     const el = frame.current;
@@ -89,24 +98,41 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
     };
     const onSubmit = (e: Event) => e.preventDefault();
     const onLoad = () => {
-      const loaded = el.contentDocument;
-      if (!loaded || loaded === page) return;
-      observer?.disconnect();
-      page = loaded;
-      const root = loaded.documentElement;
+      page = el.contentDocument;
+      if (!page) return;
+      const loaded = page;
+      const { documentElement: root, body } = loaded;
       setExpanded(undefined);
-      const measure = () => {
-        setHeight(root.scrollHeight);
-        const current = layout.current;
-        if (!current.fullWidth) {
-          setOfferWidth(current.scale > 1 ? clippedWidth(loaded, el.clientWidth, current.scale) : 0);
-        }
+      const measure = () => setHeight(root.scrollHeight);
+      const offer = () => {
+        const { scale } = layout.current;
+        setOfferWidth(scale > 1 ? clippedWidth(loaded, el.clientWidth, scale) : 0);
       };
       measure();
-      observer = new ResizeObserver(measure);
-      observer.observe(el);
+      observer?.disconnect();
+      const normalSizes = new Map<Element, ResizeObserverSize>();
+      observer = new ResizeObserver((entries) => {
+        if (layout.current.fullWidth) return;
+        let pageChanged = false;
+        for (const {
+          target,
+          contentBoxSize: [size],
+        } of entries) {
+          // A frame resize only updates the offer. Use the root and body,
+          // comparing to their normal sizes so collapsing doesn't remeasure
+          // just because the expanded boxes were wider.
+          if (target === el) continue;
+          const old = normalSizes.get(target);
+          if (!old || old.inlineSize !== size?.inlineSize || old.blockSize !== size?.blockSize) pageChanged = true;
+          if (size) normalSizes.set(target, size);
+        }
+        if (pageChanged) measure();
+        offer();
+      });
       observer.observe(root);
-      if (page.body) observer.observe(page.body);
+      if (body) observer.observe(body);
+      if (layout.current.scale > 1) observer.observe(el);
+      offer();
       page.addEventListener("click", onClick, true);
       page.addEventListener("auxclick", onClick, true);
       page.addEventListener("submit", onSubmit, true);
@@ -134,13 +160,11 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
           aria-pressed={fullWidth > 0}
           className="mx-5 mt-2 rounded border border-separator bg-window px-2 py-0.5 text-reader-meta text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-focus aria-pressed:bg-accent aria-pressed:text-accent-contrast print:hidden"
           onClick={() => {
-            if (expanded) {
+            if (wide) {
               if (scroll.current) scroll.current.scrollLeft = 0;
-              // scrollHeight cannot measure below the current viewport.
-              setHeight(expanded.normalHeight);
               setExpanded(undefined);
             } else {
-              setExpanded({ width: offerWidth, normalHeight: height });
+              setExpanded({ doc, width: offerWidth });
             }
           }}
           onKeyDown={(event) => {
@@ -170,7 +194,7 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
           referrerPolicy="no-referrer"
           srcDoc={doc}
           className="block w-full border-0 print:min-w-0!"
-          style={{ height, minWidth: fullWidth || undefined }}
+          style={{ height: wide?.height ?? height, minWidth: fullWidth || undefined }}
         />
       </div>
     </>

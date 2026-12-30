@@ -671,9 +671,10 @@ message list when it receives keyboard focus. Cached mail remains usable.
   "See More" link. A signature after a line of exactly `-- ` renders in
   `--text-secondary`.
 - **Full width** ([ADR-0086](../adr/0086-show-full-width-on-request.md)):
-  at Larger and Largest, when a message clips rendered text at the
-  right edge, a **Full width** toggle appears directly above that HTML
-  body. The body still opens at the reader's width. Turning the toggle
+  at Larger and Largest, if the reader detects text cut off by a wrapper
+  at the page's right edge, a **Full width** toggle appears directly above
+  that HTML body. It is not offered at Default or Smaller. The body still
+  opens at the reader's width. Turning the toggle
   on gives that body more room, without shrinking the text, and allows
   sideways scrolling. Turning it off restores the reader's width and
   resets sideways scroll. The choice is local to the open body and is not
