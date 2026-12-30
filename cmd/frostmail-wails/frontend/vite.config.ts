@@ -69,6 +69,13 @@ function licenceNotices(): Plugin {
               if (!files.some((file) => /^(licen[cs]e|copying)/i.test(file.name) && file.text.trim())) {
                 this.error(`${key}: no licence text`);
               }
+              if (key === "linkifyjs@4.3.3") {
+                // The tarball's LICENSE omits the attribution for its adapted stringToArray.
+                const name = "NOTICE-core-js";
+                const text = readFileSync(join("licences/linkifyjs-4.3.3", name), "utf8");
+                if (!text.trim()) this.error(`${key}: empty ${name}`);
+                files.push({ name, text });
+              }
               for (const file of files) {
                 this.emitFile({ type: "asset", fileName: `licenses/npm/${key}/${file.name}`, source: file.text });
               }

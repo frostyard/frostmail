@@ -74,15 +74,17 @@ and its build holds it no longer.
   golang extension can lag `go.mod`; `GOTOOLCHAIN=local` makes a mismatch
   fail the build.
 - **Licence texts.** The release and development Flatpaks put them in
-  `/app/share/licenses/org.frostyard.Frostmail/`. The Go build copies the
-  texts for the modules recorded in the built binaries (including local
-  replacements) and for the Go toolchain. The UI build copies the texts
-  for npm code and assets in Vite's output, from the frozen install, and
-  passes them along with the UI artifact. A dependency without a known
-  licence text stops the build by name; an SPDX identifier alone is not
-  a text. The `@wailsio/runtime` tarball omits its licence, so a copy of
-  the upstream release's text is kept for that exact version. The Flatpak
-  build needs no new downloads.
+  `/app/share/licenses/org.frostyard.Frostmail/`. The Go collector copies
+  root licence and notice files for modules recorded in the built binaries
+  (including local replacements) and for the Go toolchain. The UI collector
+  identifies npm packages from Vite's JavaScript chunk modules and reported
+  asset origins, plus Tailwind's CSS banner, and stages their texts with the
+  UI artifact. CSS-only imports need not be reported as asset origins.
+  A module or package the collectors identify must supply a licence text;
+  an SPDX identifier alone does not count. The `@wailsio/runtime` tarball
+  omits its licence, so the build uses the upstream release's text for that
+  exact version. Both collectors add version-specific notices for identified
+  copied code or embedded data. The Flatpak build needs no new downloads.
 - **Sandbox.** `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`,
   `--device=dri`, `--share=network`,
   `--talk-name=org.freedesktop.Notifications`,

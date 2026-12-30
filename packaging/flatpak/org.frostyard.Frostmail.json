@@ -57,6 +57,7 @@
         "python3 -c \"import ctypes; [ctypes.CDLL(n) for n in ('libgtk-4.so.1', 'libwebkitgtk-6.0.so.4', 'libjavascriptcoregtk-6.0.so.1', 'libsoup-3.0.so.0')]\"",
         "python3 -m py_compile packaging/flatpak/request-background.py",
         "sh -n packaging/flatpak/open.sh",
+        "sh scripts/check-flatpak-licences.sh /app/share/licenses/org.frostyard.Frostmail",
         "python3 -c \"from gi.repository import Gio, GLib\"",
         "sh packaging/flatpak/smoke-test.sh"
       ],

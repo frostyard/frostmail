@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Flatpak dependency licence notices",
+  "correction": "A package or module root licence does not account for copied code or embedded data. Ship the identified supplemental texts for the audited dependency versions, and check the text in the installed Flatpak licence tree rather than just the existence of licence directories.",
+  "evidence": "Blocking review of the packaging change found that Wails runtime 3.1.0 shipped is-callable and HTMX code but its NOTICE named only nanoid, while the Go collector omitted the ringqueue notice in Wails 3.1.0. The package check rejects the pre-fix build's missing is-callable attribution.",
+  "promoted_to": "scripts/check-flatpak-licences.sh"
+}
