@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Frostmail Outbox failure wording",
+  "correction": "Only give a specific Outbox explanation when the send establishes that cause. Keep the original error readable below the summary, and do not use wording to decide retries.",
+  "evidence": "The earlier Outbox wording hid reasons and described an SMTP 421 reply as unreachable. The send tests distinguish a TCP connection refusal from a 421, a TLS alert and a secret-store socket failure, and check that sign-in and recipient refusals keep their replies.",
+  "promoted_to": "docs/specs/compose-ui.md"
+}

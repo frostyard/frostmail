@@ -4172,6 +4172,9 @@ type OutboxItem struct {
 	Attempts  int64 `json:"attempts"`
 	// The last error, when there was one.
 	Error *string `json:"error,omitzero"`
+	// The last send failed to connect to the SMTP server's TCP address. For
+	// display only.
+	ServerUnreachable *bool `json:"serverUnreachable,omitzero"`
 	// An earlier submission may have gone out. Retrying can send another copy.
 	DeliveryUnknown *bool `json:"deliveryUnknown,omitzero"`
 }

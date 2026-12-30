@@ -12,6 +12,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/emersion/go-sasl"
@@ -166,6 +167,28 @@ func Replied(err error) bool {
 	return errors.As(err, &se)
 }
 
+// ServerUnreachable reports a confirmed failure to connect to the SMTP
+// server's TCP address. It is only for display; it says nothing about retries.
+func ServerUnreachable(err error) bool {
+	var unavailable *connectError
+	return errors.As(err, &unavailable)
+}
+
+// A connectError keeps the same diagnostic and error chain as before.
+type connectError struct{ error }
+
+func (e *connectError) Unwrap() error { return e.error }
+
+// tcpUnreachable checks the result of dialing, not a later SMTP or TLS
+// exchange. With implicit TLS, tls.Dialer also returns handshake errors;
+// those are not TCP dial failures even if they wrap a net.OpError.
+func tcpUnreachable(err error) bool {
+	op, ok := err.(*net.OpError)
+	return ok && op.Op == "dial" && op.Net == "tcp" &&
+		(errors.Is(op.Err, syscall.ECONNREFUSED) || errors.Is(op.Err, syscall.ENETUNREACH) ||
+			errors.Is(op.Err, syscall.EHOSTUNREACH))
+}
+
 // ReplyCode returns the server's reply code in err, and whether err holds a
 // reply at all. It never returns the reply's text (internal/activity,
 // ADR-0055).
@@ -207,6 +230,9 @@ func dial(ctx context.Context, opts Options) (*smtp.Client, error) {
 		return nil, fmt.Errorf("smtp %s: %w: unknown TLS mode %q", addr, errConfig, opts.TLS)
 	}
 	if err != nil {
+		if tcpUnreachable(err) {
+			err = &connectError{err}
+		}
 		return nil, fmt.Errorf("smtp %s: %w", addr, err)
 	}
 	stop := context.AfterFunc(dctx, func() { _ = conn.Close() })

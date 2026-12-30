@@ -106,11 +106,13 @@ describe("OutboxStatus", () => {
       item({ id: 6, subject: "Broken", state: "failed", attempts: 1, error: "550 no such user" }),
     ]);
     expect(within(row("Waiting")).getByText("Waiting to send")).toBeTruthy();
-    expect(within(row("Later")).getByText("Retrying in 5 min: connection refused")).toBeTruthy();
+    expect(within(row("Later")).getByText("Couldn’t send this message. Retrying in 5 min.")).toBeTruthy();
+    expect(within(row("Later")).getByText("connection refused")).toBeTruthy();
     expect(within(row("Soon")).getByText("Retrying in 1 min")).toBeTruthy();
     expect(within(row("Going")).getByText("Sending…")).toBeTruthy();
     expect(within(row("Saving")).getByText("Saving to Sent…")).toBeTruthy();
-    const failed = within(row("Broken")).getByText("Not sent: 550 no such user");
+    const failed = within(row("Broken")).getByText("Couldn’t send this message.");
+    expect(within(row("Broken")).getByText("550 no such user")).toBeTruthy();
     expect(failed.className).toContain("text-flag-1");
   });
 
