@@ -27,16 +27,29 @@ func TestCopyDraftToAccountOffline(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	alias, err := c.Identity().Create(ctx, &api.IdentityCreateParams{AccountID: old.AccountID, Email: "alias@mailtest.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Identity().Update(ctx, &api.IdentityUpdateParams{ID: alias.ID, SignatureHTML: new("<p>Alias</p>")}); err != nil {
+		t.Fatal(err)
+	}
+	const body = "<p>Keep all the words.</p>"
+	const sep = "<p><br></p>"
+	const before, after = body + sep + "<p>Personal</p>", body + sep + "<p>Work</p>"
 	for _, test := range []struct {
 		name, html, want string
+		identityID       int64
 	}{
-		{"unedited signature", "<p>Keep all the words.</p><p><br></p><p>Personal</p>", "<p>Keep all the words.</p><p><br></p><p>Work</p>"},
-		{"edited signature", "<p>Keep all the words.</p><p><br></p><p>Personal, edited</p>", "<p>Keep all the words.</p><p><br></p><p>Personal, edited</p>"},
-		{"removed signature", "<p>Keep all the words.</p>", "<p>Keep all the words.</p>"},
+		{"unedited signature", before, after, old.Content.IdentityID},
+		{"address changed within the account", before, after, alias.ID},
+		{"edited signature", body + sep + "<p>Personal, edited</p>", body + sep + "<p>Personal, edited</p>", old.Content.IdentityID},
+		{"formatted signature", body + sep + "<p><strong>Personal</strong></p>", body + sep + "<p><strong>Personal</strong></p>", old.Content.IdentityID},
+		{"removed signature", body, body, old.Content.IdentityID},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			content := old.Content
-			content.HTML = test.html
+			content.HTML, content.IdentityID = test.html, test.identityID
 			old, err := c.Draft().Update(ctx, &api.DraftUpdateParams{ID: old.ID, Content: content})
 			if err != nil {
 				t.Fatal(err)
@@ -83,6 +96,47 @@ func TestCopyDraftToAccountOffline(t *testing.T) {
 	out, err := c.Outbox().List(ctx, &api.OutboxListParams{})
 	if err != nil || len(out) != 0 {
 		t.Fatalf("outbox after the account switches = %+v, %v", out, err)
+	}
+}
+
+func TestCopyDraftToAccountEditorSignatures(t *testing.T) {
+	// composeEditor.test.ts uses the settings and compose editor implementations
+	// to verify that Saved is what the editor actually writes.
+	data, err := os.ReadFile("testdata/draft-switch-signatures.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name, Stored, Edit, Saved string
+	}
+	if err := json.Unmarshal(data, &cases, json.MatchCaseInsensitiveNames(true)); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range cases {
+		t.Run(test.Name, func(t *testing.T) {
+			_, c, old, dest := draftSwitchFixture(t)
+			ctx := t.Context()
+			if _, err := c.Identity().Update(ctx, &api.IdentityUpdateParams{ID: old.Content.IdentityID, SignatureHTML: &test.Stored}); err != nil {
+				t.Fatal(err)
+			}
+			content := old.Content
+			content.HTML = test.Saved
+			old, err := c.Draft().Update(ctx, &api.DraftUpdateParams{ID: old.ID, Content: content})
+			if err != nil {
+				t.Fatal(err)
+			}
+			copy, err := c.Draft().CopyToAccount(ctx, &api.DraftCopyToAccountParams{ID: old.ID, UpdatedAt: old.UpdatedAt, IdentityID: dest.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "<p>Keep all the words.</p><p><br></p><p>Work</p>"
+			if test.Edit != "" {
+				want = test.Saved
+			}
+			if copy.Content.HTML != want {
+				t.Errorf("copied HTML = %q, want %q", copy.Content.HTML, want)
+			}
+		})
 	}
 }
 

@@ -1,0 +1,27 @@
+[
+  {
+    "name": "signature separator",
+    "text": "-- \nPersonal",
+    "stored": "<p>-- </p><p>Personal</p>",
+    "saved": "<p>Keep all the words.</p><p><br></p><p>--</p><p>Personal</p>"
+  },
+  {
+    "name": "quoted signature",
+    "text": "\"Personal\"",
+    "stored": "<p>&quot;Personal&quot;</p>",
+    "saved": "<p>Keep all the words.</p><p><br></p><p>\"Personal\"</p>"
+  },
+  {
+    "name": "signature with extra spaces",
+    "text": "  Personal  Mail",
+    "stored": "<p>  Personal  Mail</p>",
+    "saved": "<p>Keep all the words.</p><p><br></p><p>Personal Mail</p>"
+  },
+  {
+    "name": "edited signature with extra spaces",
+    "text": "  Personal  Mail",
+    "stored": "<p>  Personal  Mail</p>",
+    "edit": ", edited",
+    "saved": "<p>Keep all the words.</p><p><br></p><p>Personal Mail, edited</p>"
+  }
+]

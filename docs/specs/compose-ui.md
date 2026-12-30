@@ -377,10 +377,8 @@ Named pieces of text kept by maild
   Neither notice moves the window's content.
 - **A new message's account** is the selected mailbox's (`app/commands.ts`,
   `newMessageAccount`): Compose with a mailbox of an account selected
-  asks `draft.create` for that account, when the account can send. From
-  All Inboxes, a smart mailbox, a role's mailboxes (All Sent), Flagged
-  and the VIPs, which span accounts, it names none, and maild takes the
-  first account that can send. A reply or forward takes its source's account.
+  asks `draft.create` for that account, when the account can send.
+  A reply or forward takes its source's account.
   With no account that can send, Compose names none, and the draft it opens
   cannot be sent.
 - Double-click or Enter on a saved message in a Drafts mailbox opens its

@@ -30,6 +30,15 @@ const identityCols = `id, account_id, name, email, reply_to, signature_html, is_
 // ListIdentities lists an account's identities (every account's when
 // accountID is 0), by account, the default first, then by ID.
 func (d *DB) ListIdentities(ctx context.Context, accountID int64) ([]Identity, error) {
+	return listIdentities(ctx, d.db, accountID)
+}
+
+// ListIdentities is DB.ListIdentities inside the transaction.
+func (t *Tx) ListIdentities(ctx context.Context, accountID int64) ([]Identity, error) {
+	return listIdentities(ctx, t, accountID)
+}
+
+func listIdentities(ctx context.Context, q querier, accountID int64) ([]Identity, error) {
 	query := `SELECT ` + identityCols + ` FROM identities`
 	var args []any
 	if accountID != 0 {
@@ -37,7 +46,7 @@ func (d *DB) ListIdentities(ctx context.Context, accountID int64) ([]Identity, e
 		args = append(args, accountID)
 	}
 	query += ` ORDER BY account_id, is_default DESC, id`
-	return queryIdentities(ctx, d.db, query, args...)
+	return queryIdentities(ctx, q, query, args...)
 }
 
 // GetIdentity returns one identity; a missing one wraps ErrNotFound.

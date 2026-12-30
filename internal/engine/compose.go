@@ -341,17 +341,15 @@ func (d drafts) CopyToAccount(ctx context.Context, p *api.DraftCopyToAccountPara
 		if readOnly {
 			return api.Conflict("You cannot write from a read-only account.")
 		}
-		from, err := tx.GetIdentity(ctx, src.Content.IdentityID)
+		// Choosing another address within the source account doesn't change
+		// the signature; look for the one that is actually in the body.
+		from, err := tx.ListIdentities(ctx, src.AccountID)
 		if err != nil {
 			return err
 		}
 		content := src.Content
 		content.IdentityID = ident.ID
-		if old := signatureBlock(from); old != "" {
-			if body, ok := strings.CutSuffix(content.HTML, old); ok {
-				content.HTML = body + signatureBlock(ident)
-			}
-		}
+		content.HTML = replaceDraftSignature(content.HTML, from, ident)
 		created, err := tx.CreateDraft(ctx, store.Draft{
 			AccountID: ident.AccountID, Kind: string(api.DraftKindNew), Content: content,
 			MessageID: compose.NewMessageID(ident.Email),
@@ -378,6 +376,62 @@ func (d drafts) CopyToAccount(ctx context.Context, p *api.DraftCopyToAccountPara
 	d.draftsChanged(out.AccountID)
 	r := toAPIDraft(out)
 	return &r, nil
+}
+
+// replaceDraftSignature matches the raw block of an untouched draft or the
+// block as saved by the editor. Never normalize the saved body again: its
+// text and formatting may include changes the user made in the editor.
+func replaceDraftSignature(body string, from []store.Identity, to store.Identity) string {
+	longest := 0
+	for _, ident := range from {
+		raw := signatureBlock(ident)
+		for _, block := range []string{raw, editorSignature(raw)} {
+			if len(block) > longest && strings.HasSuffix(body, block) {
+				longest = len(block)
+			}
+		}
+	}
+	if longest == 0 {
+		return body
+	}
+	return body[:len(body)-longest] + signatureBlock(to)
+}
+
+// editorSignature mirrors the compose editor's parse and save of the plain
+// paragraphs written by signatureHtml in the settings UI. For other HTML
+// only an exact match is safe; never strip markup to make a match.
+func editorSignature(block string) string {
+	var out strings.Builder
+	var hasText bool
+	escape := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", "\u00a0", "&nbsp;")
+	for block != "" {
+		line, ok := strings.CutPrefix(block, "<p>")
+		if !ok {
+			return ""
+		}
+		line, block, ok = strings.Cut(line, "</p>")
+		if !ok || line != "<br>" && strings.Contains(line, "<") {
+			return ""
+		}
+		if line != "<br>" {
+			line = strings.Join(strings.FieldsFunc(html.UnescapeString(line), func(r rune) bool {
+				return r == ' ' || r == '\t' || r == '\r' || r == '\n' || r == '\f'
+			}), " ")
+			if line == "" {
+				line = "<br>"
+			} else {
+				line = escape.Replace(line)
+				hasText = true
+			}
+		}
+		out.WriteString("<p>")
+		out.WriteString(line)
+		out.WriteString("</p>")
+	}
+	if !hasText {
+		return ""
+	}
+	return out.String()
 }
 
 // checkDraftSwitch is used both before copying and before discarding: an
