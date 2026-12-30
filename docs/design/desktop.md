@@ -83,8 +83,8 @@ and its build holds it no longer.
   A module or package the collectors identify must supply a licence text;
   an SPDX identifier alone does not count. The `@wailsio/runtime` tarball
   omits its licence, so the build uses the upstream release's text for that
-  exact version. Both collectors add version-specific notices for identified
-  copied code or embedded data. The Flatpak build needs no new downloads.
+  exact version.
+  The Flatpak build needs no new downloads.
 - **Sandbox.** `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`,
   `--device=dri`, `--share=network`,
   `--talk-name=org.freedesktop.Notifications`,
