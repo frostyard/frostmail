@@ -279,8 +279,10 @@ function GetMailButton({
         className={narrow ? TOUCH_CLASS : BUTTON_CLASS}
         onClick={onClick}
         onKeyDown={(event) => {
-          // Use the native button click, not Mail's Open and Page Down commands.
-          if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+          if (event.key !== "Enter" && event.key !== " ") return;
+          // Keep native activation for the first keydown, not Mail's pane commands.
+          event.stopPropagation();
+          if (event.repeat) event.preventDefault();
         }}
       >
         {syncing || !problem ? (

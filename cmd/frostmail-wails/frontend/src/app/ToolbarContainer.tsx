@@ -102,9 +102,13 @@ function mailTitle(model: ViewModel | null) {
 function getMailStatus(accounts: Account[], sync: Record<number, SyncStatus>) {
   let syncing = false;
   let oldest = Infinity;
+  let allChecked = accounts.length > 0;
   const problems: string[] = [];
   for (const account of accounts) {
     const status = sync[account.id];
+    const last = Date.parse(status?.lastSyncAt ?? "");
+    if (Number.isFinite(last)) oldest = Math.min(oldest, last);
+    else allChecked = false;
     if (!status) continue;
     switch (status.phase) {
       case "connecting":
@@ -118,10 +122,8 @@ function getMailStatus(accounts: Account[], sync: Record<number, SyncStatus>) {
         problems.push(`${account.email}: ${status.error || status.phase}`);
         break;
     }
-    const last = Date.parse(status.lastSyncAt ?? "");
-    if (last < oldest) oldest = last;
   }
-  return { syncing, getMailDetails: { problems, lastSyncAt: oldest === Infinity ? undefined : new Date(oldest) } };
+  return { syncing, getMailDetails: { problems, lastSyncAt: allChecked ? new Date(oldest) : undefined } };
 }
 
 function useToolbarData(model: ViewModel | null, people?: PeopleData) {

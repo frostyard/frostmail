@@ -13,7 +13,7 @@ beforeEach(() => {
   useUI.setState(useUI.getInitialState());
 });
 
-it("uses the oldest reported successful check and gives account errors priority in the Get Mail tooltip", async () => {
+it("shows the oldest successful check only once all current accounts have checked and gives errors priority", async () => {
   const data = mockData({ inbox: 0 });
   const [first] = data.accounts;
   if (!first) throw new Error("expected an account in the fixture");
@@ -34,7 +34,9 @@ it("uses the oldest reported successful check and gives account errors priority 
   const tip = (time: string) =>
     `${baseTip} · Last synced ${new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "short" }).format(new Date(time))}`;
   await progress({ accountId: first.id, phase: "idle", lastSyncAt: newer });
-  expect(button.title).toBe(tip(newer));
+  expect(button.title).toBe(baseTip);
+  await progress({ accountId: other.id, phase: "listing" });
+  expect(button.title).toBe(baseTip);
   await progress({ accountId: other.id, phase: "idle", lastSyncAt: older });
   expect(button.title).toBe(tip(older));
 

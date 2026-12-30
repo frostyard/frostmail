@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Get Mail keyboard activation",
+  "correction": "Keep native Space and Enter activation on the focused button, but cancel the default action of repeated keydowns for those keys.",
+  "evidence": "Blocking review of 9c2c7496 found that holding Enter can start more than one check. TestGetMailKeyboardKeepsFocus sees two native clicks from one held Enter on that head; it expects one even after observing a real repeated keydown.",
+  "promoted_to": "cmd/frostmail-wails/live_mail_toolbar_test.go"
+}

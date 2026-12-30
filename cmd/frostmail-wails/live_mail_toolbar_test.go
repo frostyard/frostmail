@@ -188,9 +188,8 @@ func TestGetMailKeyboardKeepsFocus(t *testing.T) {
 	if got := ask(t, `return liveGetMail.title`); got != `"Get Mail (Ctrl+Shift+N)"` {
 		t.Fatalf("tooltip before a successful check: %s", got)
 	}
-	press := func(key string, want int32) {
+	wantCheck := func(key string, want int32) {
 		t.Helper()
-		xdotool(t, "key", key)
 		waitFor(t, key+" to ask maild to check mail", func() bool { return rpc.calls.Load() >= want })
 		if got := rpc.accountID.Load(); got != account.ID {
 			t.Fatalf("%s asked to check account %d; want %d", key, got, account.ID)
@@ -207,7 +206,8 @@ func TestGetMailKeyboardKeepsFocus(t *testing.T) {
 		srv.Broker.Publish([]api.EventEnvelope{ev})
 	}
 
-	press("space", 1)
+	xdotool(t, "key", "space")
+	wantCheck("Space", 1)
 	publish(api.SyncPhaseSyncing, nil)
 	waitFor(t, "the live checking status", func() bool {
 		return ask(t, `const status = document.getElementById(liveGetMail.getAttribute('aria-describedby'));
@@ -219,7 +219,34 @@ func TestGetMailKeyboardKeepsFocus(t *testing.T) {
 	if got := rpc.calls.Load(); got != 1 {
 		t.Fatalf("one Space press made %d sync.now calls; want 1", got)
 	}
-	press("Return", 2) // Native activation still works while progress is shown.
+	// Hold Enter during the check. Observe a real repeat and count native
+	// clicks in the page, without a race against sync.now RPC delivery.
+	ask(t, `const button = liveGetMail;
+		const held = window.liveGetMailHeld = {repeated: false, released: false, clicks: 0};
+		const keydown = e => { if (e.key === 'Enter' && e.repeat) held.repeated = true; };
+		const click = () => held.clicks++;
+		button.addEventListener('keydown', keydown);
+		button.addEventListener('click', click);
+		button.addEventListener('keyup', () => {
+			button.removeEventListener('keydown', keydown);
+			button.removeEventListener('click', click);
+			held.released = true;
+		}, {once: true});`)
+	t.Cleanup(func() { ask(t, `delete window.liveGetMailHeld`) })
+	func() {
+		defer xdotool(t, "keyup", "Return")
+		xdotool(t, "keydown", "Return")
+		waitFor(t, "a repeated Enter keydown on Get Mail", func() bool {
+			return ask(t, `return liveGetMailHeld.repeated`) == "true"
+		})
+	}()
+	waitFor(t, "Enter key release on Get Mail", func() bool {
+		return ask(t, `return liveGetMailHeld.released`) == "true"
+	})
+	if got := ask(t, `return liveGetMailHeld.clicks`); got != "1" {
+		t.Fatalf("holding Enter clicked Get Mail %s times; want 1", got)
+	}
+	wantCheck("Enter", 2)
 	last := time.Date(2026, 12, 30, 15, 47, 0, 0, time.UTC)
 	publish(api.SyncPhaseIdle, &last)
 	waitFor(t, "the successful check in the live tooltip", func() bool {
@@ -230,6 +257,6 @@ func TestGetMailKeyboardKeepsFocus(t *testing.T) {
 		t.Fatalf("Get Mail lost focus or still reports progress after the check: %s", got)
 	}
 	if got := rpc.calls.Load(); got != 2 {
-		t.Fatalf("one Space and one Enter press made %d sync.now calls; want 2", got)
+		t.Fatalf("one Space press and one held Enter made %d sync.now calls; want 2", got)
 	}
 }

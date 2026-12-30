@@ -156,16 +156,18 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     says "Checking for mail…".
     The focused button keeps focus through progress and completion.
     Space and Enter activate it once per press without running the Mail
-    pane's commands. A press during a pass still reaches maild, which
-    coalesces requests it already holds.
+    pane's commands. Holding either key does not repeat the action.
+    A new press during a pass still reaches maild, which coalesces
+    requests it already holds.
 
     The tooltip starts with "Get Mail (Ctrl+Shift+N)". With no account
-    errors, it adds " · Last synced <time>" after the first successful
-    check, using the oldest available last successful sync from the
-    current accounts, shown in local date and time. For accounts that
-    are offline, unauthorized or failed, the tooltip names each account
-    and its available error instead. The button shows an alert in that
-    case unless another account is still working, when the spinner wins.
+    errors, it adds " · Last synced <time>" only when there is at least
+    one current account and every current account has a successful check.
+    It shows the oldest of those accounts' last successful checks in
+    local date and time. For accounts that are offline, unauthorized or
+    failed, the tooltip names each account and its available error instead.
+    The button shows an alert in that case unless another account is still
+    working, when the spinner wins.
     The palette's Get Mail and Ctrl+Shift+N still call the same action.
     The narrow Mailboxes button has the same behavior.
   - Buttons are 28 × 28 with 16px Lucide icons in `--text-secondary`;
