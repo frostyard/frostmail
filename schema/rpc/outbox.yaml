@@ -23,6 +23,7 @@ types:
       - {name: scheduled, type: bool, doc: "Send Later: queued for a chosen time rather than in its undo window."}
       - {name: attempts, type: int}
       - {name: error, type: string, optional: true, doc: "The last error, when there was one."}
+      - {name: serverUnreachable, type: bool, optional: true, doc: "The last send failed to connect to the SMTP server's TCP address. For display only."}
       - {name: deliveryUnknown, type: bool, optional: true, doc: "An earlier submission may have gone out. Retrying can send another copy."}
 methods:
   - name: list

@@ -209,8 +209,12 @@ func (a *actor) sendOne(ctx context.Context, id int64) error {
 	default:
 		a.record(activity.SendFailed(a.acct.ID, sendErr, true))
 		next := time.Now().Add(retryDelay(sendErr, it.Attempts+1, a.m.cfg.SendRetry))
+		reason := sendErr.Error()
+		if smtpx.ServerUnreachable(sendErr) {
+			reason = store.OutboxUnreachablePrefix + reason
+		}
 		return a.m.db.TxDurable(wctx, func(tx *store.Tx) error {
-			if err := tx.RetryOutboxLater(wctx, it.ID, next, sendErr.Error()); err != nil {
+			if err := tx.RetryOutboxLater(wctx, it.ID, next, reason); err != nil {
 				return err
 			}
 			return emitSendFailure(wctx, tx, it, api.OutboxStateQueued)
@@ -219,9 +223,8 @@ func (a *actor) sendOne(ctx context.Context, id int64) error {
 }
 
 // retryDelay is how long a message waits after a temporary failure, in
-// units of Config.SendRetry (a minute): one unit while the server cannot be
-// reached (so mail goes out soon after it returns), else 1, 2, 5 and 15
-// units by attempt, then 60.
+// units of Config.SendRetry (a minute): one unit when the error carries no
+// SMTP reply, else 1, 2, 5 and 15 units by attempt, then 60.
 func retryDelay(err error, attempt int, unit time.Duration) time.Duration {
 	if !smtpx.Replied(err) {
 		return unit

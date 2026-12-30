@@ -54,7 +54,15 @@ func newSendHarnessKind(t *testing.T, undo time.Duration, mem *imapxtest.Mem, ki
 
 func newSendHarnessIn(t *testing.T, undo time.Duration, mem *imapxtest.Mem, kind api.AccountKind, data string) *sendHarness {
 	t.Helper()
+	return newSendHarnessConfigured(t, mem, kind, rpctest.Options{DataDir: data, UndoDelay: undo}, nil)
+}
+
+func newSendHarnessConfigured(t *testing.T, mem *imapxtest.Mem, kind api.AccountKind, opts rpctest.Options, smtpConfig *api.ServerConfig) *sendHarness {
+	t.Helper()
 	sm := smtpxtest.Start(t, imapxtest.Password)
+	if smtpConfig == nil {
+		smtpConfig = sm.Config(imapxtest.Username)
+	}
 	cfg := testConfig
 	cfg.DraftQuiet = 20 * time.Millisecond
 	cfg.SendRetry = 50 * time.Millisecond
@@ -62,7 +70,11 @@ func newSendHarnessIn(t *testing.T, undo time.Duration, mem *imapxtest.Mem, kind
 	if os.Getenv("FROSTMAIL_TEST_LOG") != "" {
 		log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}
-	srv := rpctest.StartWith(t, rpctest.Options{Sync: &cfg, UndoDelay: undo, Log: log, DataDir: data})
+	if opts.Sync == nil {
+		opts.Sync = &cfg
+	}
+	opts.Log = log
+	srv := rpctest.StartWith(t, opts)
 	c := srv.Dial(t)
 	ctx := t.Context()
 	if _, err := c.Events().Subscribe(ctx, nil); err != nil {
@@ -72,7 +84,7 @@ func newSendHarnessIn(t *testing.T, undo time.Duration, mem *imapxtest.Mem, kind
 	a, err := c.Account().Create(ctx, &api.AccountCreateParams{
 		Kind: kind, Email: "ann@x.test", DisplayName: "Ann Example", Auth: api.AuthKindPassword,
 		IMAP: &api.ServerConfig{Host: o.Host, Port: int64(o.Port), TLS: o.TLS, Username: o.Username},
-		SMTP: sm.Config(imapxtest.Username),
+		SMTP: smtpConfig,
 	})
 	if err != nil {
 		t.Fatal(err)

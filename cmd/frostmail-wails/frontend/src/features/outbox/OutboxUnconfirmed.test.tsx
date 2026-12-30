@@ -29,7 +29,7 @@ it.each([undefined, 5])("offers retry or dismiss independently, even without a d
     />,
   );
   expect(screen.getByText(warning)).toBeTruthy();
-  expect(screen.queryByText(/Not sent/)).toBeNull();
+  expect(screen.queryByText(/Couldn’t send this message/)).toBeNull();
   expect(screen.queryAllByRole("button", { name: "Edit" })).toHaveLength(draftId === undefined ? 0 : 1);
   fireEvent.click(screen.getByRole("button", { name: "Dismiss warning" }));
   expect(onDismiss).toHaveBeenCalledExactlyOnceWith(1);

@@ -12,6 +12,10 @@ import (
 // whose acceptance could not be confirmed.
 const OutboxDeliveryUnknown = "delivery outcome unknown"
 
+// OutboxUnreachablePrefix tags the saved diagnostic from a confirmed SMTP
+// connection failure. It is display metadata, not an outbox state.
+const OutboxUnreachablePrefix = "\x00smtp-unreachable:"
+
 // OutboxItem is a message on its way out (docs/design/send.md, Outbox).
 type OutboxItem struct {
 	ID             int64

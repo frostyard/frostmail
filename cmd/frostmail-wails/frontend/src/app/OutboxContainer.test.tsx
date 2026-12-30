@@ -60,6 +60,7 @@ it("cancels a queued draftless send from the sidebar after its undo window", asy
     sendAt: new Date(Date.now() + 60_000).toISOString(),
     scheduled: false,
     error: "connection refused",
+    serverUnreachable: true,
   };
   let rows = [item];
   const call = vi.spyOn(mock, "call").mockImplementation(<T,>(method: string, params: unknown): Promise<T> => {
@@ -80,7 +81,8 @@ it("cancels a queued draftless send from the sidebar after its undo window", asy
       <OutboxSection />
     </Session>,
   );
-  expect(await screen.findByText("Retrying in 1 min: connection refused")).toBeTruthy();
+  expect(await screen.findByText("Frostmail couldn’t reach the outgoing mail server. Retrying in 1 min.")).toBeTruthy();
+  expect(screen.getByText("connection refused")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancel sending" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Outbox" })).toBeNull());
   expect(call).toHaveBeenCalledWith("outbox.cancel", { id: item.id });

@@ -2398,6 +2398,11 @@ export interface OutboxItem {
   /** The last error, when there was one. */
   error?: string;
   /**
+   * The last send failed to connect to the SMTP server's TCP address. For
+   * display only.
+   */
+  serverUnreachable?: boolean;
+  /**
    * An earlier submission may have gone out. Retrying can send another copy.
    */
   deliveryUnknown?: boolean;

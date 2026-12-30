@@ -203,13 +203,17 @@ alone.
 - Undo, before the delay runs out, cancels the send (`outbox.cancel`) and
   reopens its draft in a compose window, if it has one. When the delay
   runs out the toast leaves.
-- A message that failed shows in the Outbox with its error (Send Later
-  messages show in their own section until they go); Retry queues it
-  again and Edit opens its draft. State lines: queued with no attempt
-  "Waiting to send"; queued after a failed attempt "Retrying in N min: " and
-  the error (N at least 1, rounded up); sending "Sending…"; accepted
-  "Saving to Sent…"; failed "Not sent: " and the error, in `--flag-1`. A
-  failed row with `deliveryUnknown` instead warns that the message may
+- Send Later messages show in their own section until they go. In the
+  Outbox, a message queued with no attempt says "Waiting to send"; a
+  message going out says "Sending…"; an accepted message says "Saving to
+  Sent…". After a definite send failure, the row says "Couldn’t send this
+  message." If the SMTP connection is known to have failed before reaching
+  the outgoing server (`serverUnreachable`), it says "Frostmail couldn’t
+  reach the outgoing mail server." instead. The last error, including any
+  server reply, stays readable below the summary. A row waiting to retry
+  still shows "Retrying in N min" (N at least 1, rounded up). A failed
+  row’s summary is in `--flag-1`. A failed row with `deliveryUnknown`
+  instead warns that the message may
   have been sent, and to check Sent before retrying. Its actions are Retry
   send and Dismiss warning, even without a draft. A superseded invitation
   reply is removed from the Outbox instead of offering a Retry. Dismissing

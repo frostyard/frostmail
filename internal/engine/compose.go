@@ -1125,6 +1125,9 @@ func toAPIOutbox(o store.OutboxItem) api.OutboxItem {
 		if o.State == "failed" {
 			out.Error = new("This message may have been sent. Check Sent before retrying; retrying can send another copy.")
 		}
+	} else if detail, unreachable := strings.CutPrefix(o.LastError, store.OutboxUnreachablePrefix); unreachable {
+		out.ServerUnreachable = new(true)
+		out.Error = &detail
 	} else if o.LastError != "" {
 		out.Error = &o.LastError
 	}

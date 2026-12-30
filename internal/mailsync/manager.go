@@ -63,8 +63,8 @@ type Config struct {
 	// (notify.Desktop); nil announces nothing.
 	Announce func(ctx context.Context, accountID int64, mail []notify.Mail) error
 	// SendRetry is the unit of the outbox's retry schedule [1m]: one unit
-	// while the server cannot be reached, else 1, 2, 5 and 15 units by
-	// attempt, then 60.
+	// when the temporary error carries no SMTP reply, else 1, 2, 5 and 15
+	// units by attempt, then 60.
 	SendRetry time.Duration
 	// Problems, when set, records CodeApplyFailed in the local journal when
 	// a store write that applies the server's state fails (ADR-0049); nil

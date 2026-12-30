@@ -222,12 +222,13 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   On Gmail this is the normal label sync through All Mail, not an extra copy.
   A sync error retries through normal IMAP recovery; it neither fails the
   send nor queues the message again.
-- **Definite failures:** an unreachable server or a broken connection before
-  the DATA terminator is attempted retries after a minute; an explicit 4xx
-  reply retries after 1, 2, 5 and 15 minutes by attempt, then hourly.
-  `last_error` is set either way. A 5xx reply, a rejected login or a message
-  over the server's `SIZE` marks the row `failed` and keeps the draft for
-  Retry and Edit.
+- **Definite failures:** a temporary error without an SMTP reply retries
+  after a minute; an explicit 4xx reply retries after 1, 2, 5 and 15 minutes
+  by attempt, then hourly. A 5xx reply, a rejected login or a message over
+  the server's `SIZE` marks the row `failed` and keeps the draft for Retry
+  and Edit. `last_error` keeps the reason. A confirmed TCP connection failure
+  tags that reason for the Outbox summary, not for deciding retries. See
+  [the compose UI spec](../specs/compose-ui.md#saving-and-sending).
 - **Unconfirmed submission:** if maild tries to finish DATA but gets no
   conclusive reply, it checks Sent on a read-only IMAP connection. This
   also handles `sending` claims left by a crash or account restart. A copy
