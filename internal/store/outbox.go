@@ -12,10 +12,6 @@ import (
 // whose acceptance could not be confirmed.
 const OutboxDeliveryUnknown = "delivery outcome unknown"
 
-// OutboxServerUnreachable is the stored reason for retrying a send after
-// a network failure or timeout. It is set from the error type, not its text.
-const OutboxServerUnreachable = "mail server unreachable"
-
 // OutboxItem is a message on its way out (docs/design/send.md, Outbox).
 type OutboxItem struct {
 	ID             int64

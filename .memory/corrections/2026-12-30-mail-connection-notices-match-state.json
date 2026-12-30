@@ -1,7 +1,7 @@
 {
   "date": "2026-12-30",
-  "scope": "Mail connection notices and Outbox retry reasons",
-  "correction": "Describe connection failures without promising feedback for stalled commands on an established connection. Hide the incoming outage notice during listing and syncing, even if the last connection error is still present. Preserve retry reasons outside typed network failures and timeouts.",
-  "evidence": "Blocking review of 7132a064 found that LIST can still stall, that sync progress retains the previous error class, and that other Outbox retry reasons were hidden. The focused UI checks fail on 7132a064 with an old network failure during listing and with queued TLS, SMTP 451 and keyring errors.",
-  "promoted_to": "docs/specs/ui.md; docs/specs/compose-ui.md"
+  "scope": "Incoming mail connection notices",
+  "correction": "Describe connection attempts and failures. Hide the incoming outage notice during listing and syncing, even if the last connection error is still present.",
+  "evidence": "Blocking review of 7132a064 found that sync progress retains the previous error class. The focused UI regression fails on 7132a064 when listing still carries an old network failure.",
+  "promoted_to": "docs/specs/ui.md"
 }

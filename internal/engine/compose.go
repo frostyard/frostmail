@@ -1125,9 +1125,6 @@ func toAPIOutbox(o store.OutboxItem) api.OutboxItem {
 		if o.State == "failed" {
 			out.Error = new("This message may have been sent. Check Sent before retrying; retrying can send another copy.")
 		}
-	} else if o.LastError == store.OutboxServerUnreachable {
-		out.ServerUnreachable = new(true)
-		out.Error = new("Frostmail can’t reach the outgoing mail server.")
 	} else if o.LastError != "" {
 		out.Error = &o.LastError
 	}

@@ -436,39 +436,6 @@ func TestSendRetriesATemporaryRefusal(t *testing.T) {
 	}
 }
 
-func TestOutboxReportsUnreachableSMTPAndRetries(t *testing.T) {
-	h := newSendHarness(t, 0)
-	ctx := t.Context()
-	dead := closedIMAPAddress(t)
-	config := h.smtp.Config(imapxtest.Username)
-	unreachable := *config
-	unreachable.Port = int64(dead.Port)
-	if _, err := h.c.Account().Update(ctx, &api.AccountUpdateParams{ID: h.acct, SMTP: &unreachable}); err != nil {
-		t.Fatal(err)
-	}
-	d := h.draft("Waiting on SMTP", []api.Address{bob}, nil, nil)
-	item, err := h.c.Draft().Send(ctx, &api.DraftSendParams{ID: d.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.waitOutbox(item.ID, api.OutboxStateSending)
-	h.waitOutbox(item.ID, api.OutboxStateQueued)
-	list, err := h.c.Outbox().List(ctx, &api.OutboxListParams{})
-	if err != nil || len(list) != 1 || list[0].ID != item.ID || list[0].Attempts < 1 ||
-		list[0].ServerUnreachable == nil || !*list[0].ServerUnreachable ||
-		list[0].Error == nil || *list[0].Error != "Frostmail can’t reach the outgoing mail server." {
-		t.Fatalf("outbox = %+v, %v; want a retry without a raw diagnostic", list, err)
-	}
-	if _, err := h.c.Account().Update(ctx, &api.AccountUpdateParams{ID: h.acct, SMTP: config}); err != nil {
-		t.Fatal(err)
-	}
-	h.waitOutbox(item.ID, api.OutboxStateSent)
-	list, err = h.c.Outbox().List(ctx, &api.OutboxListParams{})
-	if err != nil || len(list) != 0 || len(h.smtp.Messages()) != 1 {
-		t.Fatalf("outbox after recovery = %+v, %v; SMTP accepted %d messages", list, err, len(h.smtp.Messages()))
-	}
-}
-
 func TestPermanentRefusalWaitsForRetry(t *testing.T) {
 	h := newSendHarness(t, 0)
 	ctx := t.Context()

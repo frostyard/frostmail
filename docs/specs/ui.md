@@ -338,10 +338,12 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 
 Below the toolbar, Mail names the affected account and says Frostmail
 can’t reach the incoming mail server after a network failure or timeout.
-The notice can stay while maild retries the connection, but clears when
-maild starts listing or syncing mailboxes. The lines are announced without
-moving focus and describe the message list when it receives keyboard focus.
-Cached mail remains usable.
+If maild stays in the connecting phase for 4 seconds without a “can’t
+reach” notice, Mail says “Frostmail is still trying to reach the incoming
+mail server.” The “can’t reach” notice can stay while maild retries the
+connection. Both notices clear when maild starts listing or syncing
+mailboxes. The lines are announced without moving focus and describe the
+message list when it receives keyboard focus. Cached mail remains usable.
 
 ### Message list
 
