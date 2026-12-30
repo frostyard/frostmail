@@ -203,13 +203,13 @@ alone.
 - Undo, before the delay runs out, cancels the send (`outbox.cancel`) and
   reopens its draft in a compose window, if it has one. When the delay
   runs out the toast leaves.
-- A message that failed shows in the Outbox with its error (Send Later
-  messages show in their own section until they go); Retry queues it
-  again and Edit opens its draft. State lines: queued with no attempt
-  "Waiting to send"; queued after a failed attempt "Retrying in N min"
-  (N at least 1, rounded up), without the raw error. When the cause was a
-  network failure or timeout, the row says "Frostmail can’t reach the
-  outgoing mail server. It will try again." The status can be read by
+- A message that failed shows in the Outbox (Send Later messages show in
+  their own section until they go); Retry queues it again and Edit opens
+  its draft. State lines: queued with no attempt "Waiting to send";
+  queued after a failed attempt "Retrying in N min" (N at least 1, rounded
+  up), followed by the error if available. For a retry after a network
+  failure or timeout, the row instead says "Frostmail can’t reach the
+  outgoing mail server. It will try again." That notice can be read by
   keyboard or screen reader and changes when the next attempt progresses.
   Sending is "Sending…"; accepted "Saving to Sent…"; failed "Not sent: "
   and the error, in `--flag-1`. A

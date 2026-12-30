@@ -47,7 +47,9 @@ it("dismisses a draftless warning through the outbox RPC and reloads the sidebar
   expect(call).not.toHaveBeenCalledWith("outbox.retry", expect.anything());
 });
 
-it("cancels a queued draftless send from the sidebar after its undo window", async () => {
+const retryReasons = ["tls: failed to verify certificate", "451 Please try again later", "keyring is locked"];
+
+it.each(retryReasons)("shows %s as the retry reason and can cancel the draftless send", async (error) => {
   useMail.setState({ outbox: [] });
   const mock = new MockTransport(mockData({ inbox: 1 }));
   const original = mock.call.bind(mock);
@@ -60,7 +62,7 @@ it("cancels a queued draftless send from the sidebar after its undo window", asy
     attempts: 1,
     sendAt: new Date(Date.now() + 60_000).toISOString(),
     scheduled: false,
-    error: "connection refused",
+    error,
   };
   let rows = [item];
   const call = vi.spyOn(mock, "call").mockImplementation(<T,>(method: string, params: unknown): Promise<T> => {
@@ -81,8 +83,7 @@ it("cancels a queued draftless send from the sidebar after its undo window", asy
       <OutboxSection />
     </Session>,
   );
-  expect(await screen.findByText("Retrying in 1 min")).toBeTruthy();
-  expect(screen.queryByText(/connection refused/)).toBeNull();
+  expect(await screen.findByText(`Retrying in 1 min: ${error}`)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancel sending" }));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Outbox" })).toBeNull());
   expect(call).toHaveBeenCalledWith("outbox.cancel", { id: item.id });

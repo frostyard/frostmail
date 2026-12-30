@@ -64,7 +64,8 @@ function stateLine(item: OutboxItem, now: Date): string {
     return "Waiting to send";
   }
   if (item.serverUnreachable) return "Frostmail can’t reach the outgoing mail server. It will try again.";
-  return `Retrying in ${retryMinutes(item.sendAt, now)} min`;
+  const minutes = retryMinutes(item.sendAt, now);
+  return item.error ? `Retrying in ${minutes} min: ${item.error}` : `Retrying in ${minutes} min`;
 }
 
 /** OutboxStatusProps are the outbox section's inputs. */

@@ -11,7 +11,10 @@ export function mailServerUnreachable(status: SyncStatus | undefined): boolean {
 }
 
 function AccountConnectionStatus({ email, status }: { email: string; status?: SyncStatus }) {
-  const unreachable = mailServerUnreachable(status);
+  // maild retains the last failure while a new pass lists and syncs.
+  const unreachable =
+    (status?.phase === "offline" || status?.phase === "failed" || status?.phase === "connecting") &&
+    mailServerUnreachable(status);
   const connecting = status?.phase === "connecting" && !unreachable;
   const [slow, setSlow] = useState(false);
   useEffect(() => {

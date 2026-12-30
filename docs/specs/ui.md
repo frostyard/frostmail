@@ -150,10 +150,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   - Over the list, beside the primary Compose button, Get Mail is a
     secondary 28 × 28 icon button (`refresh-cw`) with the accessible name
     "Get Mail". It asks every account for a sync, once each in the
-    account's order, and keeps asking the rest after one fails; the
-    failure names its account in the banner. While any account connects,
-    lists or syncs its slot shows a spinner, and the button stays
-    pressable: a press during a pass still reaches maild. When an account
+    account's order, and keeps asking the rest after one fails. The
+    [incoming mail status](#incoming-mail-status) names accounts whose
+    servers can’t be reached. While any account connects, lists or syncs,
+    the slot shows a spinner and the button stays pressable: a press
+    during a pass still reaches maild. When an account
     is offline, unauthorized or failed, the slot shows an alert icon and
     the tooltip names that account and its available error. A spinner
     wins the slot while an error stays in the tooltip. At rest the tooltip
@@ -337,10 +338,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 
 Below the toolbar, Mail names the affected account and says Frostmail
 can’t reach the incoming mail server after a network failure or timeout.
-A connection still pending after four seconds says Frostmail is still
-trying. The lines are announced without moving focus and describe the
-message list when it receives keyboard focus. A known outage stays visible
-during retries and clears after recovery. Cached mail remains usable.
+The notice can stay while maild retries the connection, but clears when
+maild starts listing or syncing mailboxes. The lines are announced without
+moving focus and describe the message list when it receives keyboard focus.
+Cached mail remains usable.
 
 ### Message list
 

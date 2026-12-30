@@ -28,7 +28,7 @@ afterEach(() => {
   useMail.setState(useMail.getInitialState());
 });
 
-it("reports a refused connection with no diagnostics and keeps it until the account recovers", async () => {
+it("reports a refused connection without diagnostics and clears it once maild is connected", async () => {
   const { container } = render(<MailConnectionStatus />);
   const live = container.querySelector("[aria-live=polite]");
   if (!live) throw new Error("expected a live region for the account");
@@ -40,6 +40,11 @@ it("reports a refused connection with no diagnostics and keeps it until the acco
   expect(document.activeElement).toBe(live);
   sync({ phase: "connecting", errorClass: "network" });
   expect(live.textContent).toBe(`${one.email}: ${incoming}`);
+  // maild keeps the old error class until the whole pass finishes.
+  sync({ phase: "listing", errorClass: "network" });
+  expect(live.textContent).toBe("");
+  sync({ phase: "syncing", errorClass: "network" });
+  expect(live.textContent).toBe("");
   sync({ phase: "idle" });
   expect(live.textContent).toBe("");
   sync({ phase: "unauthorized", errorClass: "auth" });
