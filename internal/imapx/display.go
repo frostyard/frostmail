@@ -36,7 +36,7 @@ const (
 func (s *Session) FetchDisplay(ctx context.Context, uid uint32) ([]byte, error) {
 	header := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true}
 	var first []*imapclient.FetchMessageBuffer
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		first, err = s.c.Fetch(imap.UIDSetNum(imap.UID(uid)), &imap.FetchOptions{UID: true,
 			BodyStructure: &imap.FetchItemBodyStructure{Extended: true},
@@ -56,7 +56,7 @@ func (s *Session) FetchDisplay(ctx context.Context, uid uint32) ([]byte, error) 
 	plan := planDisplay(bs)
 	var second []*imapclient.FetchMessageBuffer
 	if len(plan.sections) > 0 {
-		err = s.run(ctx, func() error {
+		err = s.read(ctx, func() error {
 			var err error
 			second, err = s.c.Fetch(imap.UIDSetNum(imap.UID(uid)), &imap.FetchOptions{UID: true,
 				BodySection: plan.sections}).Collect()

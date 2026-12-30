@@ -40,11 +40,12 @@ type Config struct {
 	Now func() time.Time
 	// GmailPoll is the Gmail accounts' polling interval [1m]: Gmail's IDLE
 	// reports new mail but not label or flag changes made elsewhere.
-	GmailPoll  time.Duration
-	IdleMax    time.Duration // re-issue IDLE before servers time it out [25m]
-	Chunk      int           // UIDs per header fetch [500]
-	MinBackoff time.Duration // first retry after a failure [2s]
-	MaxBackoff time.Duration // longest retry interval [5m]
+	GmailPoll   time.Duration
+	ReadSilence time.Duration // time without response bytes during a read pass [30s]
+	IdleMax     time.Duration // re-issue IDLE before servers time it out [25m]
+	Chunk       int           // UIDs per header fetch [500]
+	MinBackoff  time.Duration // first retry after a failure [2s]
+	MaxBackoff  time.Duration // longest retry interval [5m]
 	// InsecureSkipVerify accepts any TLS certificate; for test servers only
 	// (FROSTMAIL_INSECURE_TLS=1).
 	InsecureSkipVerify bool
@@ -76,6 +77,9 @@ type Config struct {
 }
 
 func (c Config) withDefaults() Config {
+	if c.ReadSilence <= 0 {
+		c.ReadSilence = 30 * time.Second
+	}
 	if c.PollInterval == 0 {
 		c.PollInterval = 5 * time.Minute
 	}

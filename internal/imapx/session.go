@@ -47,6 +47,7 @@ type Capabilities struct {
 // the session must be discarded.
 type Session struct {
 	c        *imapclient.Client
+	wire     *responseConn
 	Caps     Capabilities
 	selected string
 	readOnly bool
@@ -57,12 +58,12 @@ type Session struct {
 // opts.OnUpdate, if set, is called for every unsolicited EXISTS, EXPUNGE or
 // FETCH, from the connection's reader goroutine; it must not block.
 func Open(ctx context.Context, opts DialOptions) (*Session, error) {
-	c, err := Dial(ctx, opts)
+	c, wire, err := dial(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{c: c, readOnly: opts.ReadOnly, log: opts.Log}
-	err = s.run(ctx, func() error {
+	s := &Session{c: c, wire: wire, readOnly: opts.ReadOnly, log: opts.Log}
+	err = s.read(ctx, func() error {
 		caps, err := c.Capability().Wait()
 		if err != nil {
 			return fmt.Errorf("capability: %w", err)
@@ -110,13 +111,29 @@ func (s *Session) Close() error {
 // run executes f, closing the connection if ctx ends first so a blocked
 // command returns.
 func (s *Session) run(ctx context.Context, f func() error) error {
+	return s.runCommand(ctx, 0, f)
+}
+
+func (s *Session) read(ctx context.Context, f func() error) error {
+	timeout, _ := ctx.Value(readSilenceKey{}).(time.Duration)
+	return s.runCommand(ctx, timeout, f)
+}
+
+func (s *Session) runCommand(ctx context.Context, timeout time.Duration, f func() error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if timeout > 0 {
+		s.wire.start(timeout)
+	}
 	stop := context.AfterFunc(ctx, func() { _ = s.c.Close() })
 	err := f()
+	stalled := timeout > 0 && s.wire.finish()
 	if !stop() {
 		return ctx.Err()
+	}
+	if stalled {
+		return fmt.Errorf("imap: no response data for %s: %w", timeout, context.DeadlineExceeded)
 	}
 	return err
 }
@@ -124,7 +141,7 @@ func (s *Session) run(ctx context.Context, f func() error) error {
 // List returns every mailbox with its role resolved (RoleFor).
 func (s *Session) List(ctx context.Context) ([]store.ServerMailbox, error) {
 	var list []*imap.ListData
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var opts *imap.ListOptions
 		if s.Caps.ListExtended {
 			opts = &imap.ListOptions{ReturnSubscribed: true, ReturnSpecialUse: s.Caps.SpecialUse}
@@ -254,7 +271,7 @@ type Selected struct {
 // session.
 func (s *Session) Select(ctx context.Context, path string) (Selected, error) {
 	var d *imap.SelectData
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		d, err = s.c.Select(path, &imap.SelectOptions{ReadOnly: s.readOnly, CondStore: s.Caps.CondStore}).Wait()
 		return err
@@ -273,7 +290,7 @@ func (s *Session) Mailbox() string { return s.selected }
 // Status reports a mailbox's state without selecting it.
 func (s *Session) Status(ctx context.Context, path string) (Selected, error) {
 	var d *imap.StatusData
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		d, err = s.c.Status(path, &imap.StatusOptions{
 			NumMessages: true, UIDNext: true, UIDValidity: true, HighestModSeq: s.Caps.CondStore,
@@ -300,7 +317,7 @@ func (s *Session) UIDs(ctx context.Context) ([]uint32, error) {
 // every UID when since is zero; ascending.
 func (s *Session) UIDsSince(ctx context.Context, since time.Time) ([]uint32, error) {
 	var d *imap.SearchData
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var opts *imap.SearchOptions
 		if s.Caps.ESearch {
 			opts = &imap.SearchOptions{ReturnAll: true}
@@ -339,7 +356,7 @@ func (s *Session) SearchGmailRaw(ctx context.Context, raw string, since time.Tim
 		criteria.UID = []imap.UIDSet{{imap.UIDRange{Start: imap.UID(minUID), Stop: 0}}}
 	}
 	var d *imap.SearchData
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var opts *imap.SearchOptions
 		if s.Caps.ESearch {
 			opts = &imap.SearchOptions{ReturnAll: true}
@@ -384,7 +401,7 @@ func (s *Session) SearchGmailMessageID(ctx context.Context, id uint64) ([]uint32
 
 func (s *Session) searchUIDs(ctx context.Context, criteria *imap.SearchCriteria, what string) ([]uint32, error) {
 	var d *imap.SearchData
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		d, err = s.c.UIDSearch(criteria, nil).Wait()
 		return err
@@ -439,7 +456,7 @@ func (s *Session) fetchHeaders(ctx context.Context, uids []uint32, gmail bool) (
 	}
 	headerSection := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, HeaderFields: extraHeaders, Peek: true}
 	var msgs []*imapclient.FetchMessageBuffer
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		msgs, err = s.c.Fetch(uidSet(uids), &imap.FetchOptions{
 			UID: true, Flags: true, InternalDate: true, RFC822Size: true, Envelope: true,
@@ -549,7 +566,7 @@ func (s *Session) fetchPreviews(ctx context.Context, parts map[uint32]Part) (map
 			opts.BodySection = []*imap.FetchItemBodySection{body}
 		}
 		var msgs []*imapclient.FetchMessageBuffer
-		err := s.run(ctx, func() error {
+		err := s.read(ctx, func() error {
 			var err error
 			msgs, err = s.c.Fetch(uidSet(uids), opts).Collect()
 			return err
@@ -705,7 +722,7 @@ func (s *Session) FetchFlags(ctx context.Context, uids []uint32, changedSince ui
 		opts.ChangedSince = changedSince
 	}
 	var msgs []*imapclient.FetchMessageBuffer
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		msgs, err = s.c.Fetch(uidSet(uids), opts).Collect()
 		return err
@@ -730,7 +747,7 @@ func (s *Session) FetchGmailChanges(ctx context.Context, uids []uint32, changedS
 		opts.ChangedSince = changedSince
 	}
 	var msgs []*imapclient.FetchMessageBuffer
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		msgs, err = s.c.Fetch(uidSet(uids), opts).Collect()
 		return err
@@ -794,7 +811,7 @@ var ErrNoMessage = errors.New("imapx: message not on the server")
 func (s *Session) FetchRaw(ctx context.Context, uid uint32) ([]byte, error) {
 	section := &imap.FetchItemBodySection{Peek: true}
 	var msgs []*imapclient.FetchMessageBuffer
-	err := s.run(ctx, func() error {
+	err := s.read(ctx, func() error {
 		var err error
 		msgs, err = s.c.Fetch(imap.UIDSetNum(imap.UID(uid)), &imap.FetchOptions{UID: true, BodySection: []*imap.FetchItemBodySection{section}}).Collect()
 		return err
@@ -971,8 +988,12 @@ func (s *Session) Expunge(ctx context.Context, uids []uint32) error {
 // elapses. It returns nil in all three cases unless the connection failed.
 // started, if not nil, is called once the server has accepted IDLE.
 func (s *Session) Idle(ctx context.Context, wake <-chan struct{}, max time.Duration, started func()) error {
-	cmd, err := s.c.Idle()
-	if err != nil {
+	var cmd *imapclient.IdleCommand
+	if err := s.read(ctx, func() error {
+		var err error
+		cmd, err = s.c.Idle()
+		return err
+	}); err != nil {
 		return fmt.Errorf("idle: %w", err)
 	}
 	if started != nil {
@@ -985,13 +1006,17 @@ func (s *Session) Idle(ctx context.Context, wake <-chan struct{}, max time.Durat
 	case <-wake:
 	case <-t.C:
 	}
-	if err := cmd.Close(); err != nil {
-		return fmt.Errorf("idle done: %w", err)
-	}
-	if err := cmd.Wait(); err != nil {
-		return fmt.Errorf("idle: %w", err)
-	}
-	return nil
+	// On cancellation still send DONE, as when the watch itself expires.
+	// Keep the read-silence limit on the reply, not on the IDLE wait.
+	return s.read(context.WithoutCancel(ctx), func() error {
+		if err := cmd.Close(); err != nil {
+			return fmt.Errorf("idle done: %w", err)
+		}
+		if err := cmd.Wait(); err != nil {
+			return fmt.Errorf("idle: %w", err)
+		}
+		return nil
+	})
 }
 
 // Append stores a raw message in mailbox with flags and returns its UID when

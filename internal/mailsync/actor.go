@@ -255,13 +255,14 @@ func (a *actor) connected(ctx context.Context) (healthy bool, err error) {
 	opts := a.dialOptions(secret, isOAuth)
 	a.phase(api.SyncPhaseConnecting, nil)
 	began := time.Now()
-	cmd, err := imapx.Open(ctx, a.traced(opts))
+	openCtx := imapx.WithReadSilence(ctx, a.m.cfg.ReadSilence)
+	cmd, err := imapx.Open(openCtx, a.traced(opts))
 	if errors.Is(err, imapx.ErrAuth) && isOAuth {
 		// Usually an expired access token: refresh once and try again.
 		if opts.Password, err = a.refreshed(ctx); err != nil {
 			return false, err
 		}
-		cmd, err = imapx.Open(ctx, a.traced(opts))
+		cmd, err = imapx.Open(openCtx, a.traced(opts))
 	}
 	if err != nil {
 		return false, err
@@ -430,6 +431,7 @@ func (a *actor) watched(mbs []store.Mailbox) *store.Mailbox {
 // refresh brings a mailbox up to date; on Gmail that is a Gmail pass, which
 // any change to a label or synced folder needs.
 func (a *actor) refresh(ctx context.Context, cmd *imapx.Session, mb store.Mailbox) error {
+	ctx = imapx.WithReadSilence(ctx, a.m.cfg.ReadSilence)
 	if a.gmail {
 		return a.gmailPass(ctx, cmd)
 	}
@@ -460,6 +462,7 @@ func (a *actor) refreshSent(ctx context.Context, cmd *imapx.Session) error {
 // fullPass lists mailboxes, mirrors them into the store, and reconciles each
 // selectable one, INBOX first.
 func (a *actor) fullPass(ctx context.Context, cmd *imapx.Session) ([]store.Mailbox, error) {
+	ctx = imapx.WithReadSilence(ctx, a.m.cfg.ReadSilence)
 	a.phase(api.SyncPhaseListing, nil)
 	began := time.Now()
 	list, err := cmd.List(ctx)
@@ -502,6 +505,7 @@ func (a *actor) fullPass(ctx context.Context, cmd *imapx.Session) ([]store.Mailb
 // watch may have selected, and a pass that finds new mail records it. Gmail
 // polls differently (gmailPoll).
 func (a *actor) pollPass(ctx context.Context, cmd *imapx.Session, mailboxes []store.Mailbox, watched *store.Mailbox) error {
+	ctx = imapx.WithReadSilence(ctx, a.m.cfg.ReadSilence)
 	if a.gmail {
 		return a.gmailPoll(ctx, cmd, mailboxes)
 	}
@@ -521,6 +525,9 @@ func (a *actor) pollPass(ctx context.Context, cmd *imapx.Session, mailboxes []st
 			return err
 		}
 		status, err := cmd.Status(ctx, mb.Path)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
 		if err != nil {
 			continue // \Noselect and vanished mailboxes; the next full pass relists
 		}
@@ -539,6 +546,7 @@ func (a *actor) pollPass(ctx context.Context, cmd *imapx.Session, mailboxes []st
 // whether from an unsolicited response or the IdleMax restart (a spare
 // reconcile pass then takes the fast path).
 func (a *actor) idleLoop(ctx context.Context, opts imapx.DialOptions, path string, dirty chan<- struct{}, errc chan<- error) {
+	ctx = imapx.WithReadSilence(ctx, a.m.cfg.ReadSilence)
 	wake := make(chan struct{}, 1)
 	opts.OnUpdate = func() {
 		select {

@@ -199,3 +199,193 @@ func closedIMAPAddress(t *testing.T) imapx.DialOptions {
 func imapAddress(addr netip.AddrPort, mode api.TLSMode) imapx.DialOptions {
 	return imapx.DialOptions{Host: addr.Addr().String(), Port: int(addr.Port()), TLS: mode, Username: imapxtest.Username}
 }
+
+func TestGetMailReportsAStalledReplyAndRecovers(t *testing.T) {
+	t.Run("before reply", func(t *testing.T) { checkGetMailStall(t, "") })
+	t.Run("mid reply", func(t *testing.T) { checkGetMailStall(t, "* LI") })
+}
+
+func checkGetMailStall(t *testing.T, partial string) {
+	t.Helper()
+	server := newSyncWire(t)
+	cfg := testConfig
+	cfg.MinBackoff = time.Minute // retry on demand
+	cfg.ReadSilence = 300 * time.Millisecond
+	h := newHarnessWith(t, server.opts, imapxtest.Password, cfg)
+	first := server.login(t)
+	first.reply(t, first.command(t, "LIST")+" OK listed\r\n")
+	h.waitPhase(api.SyncPhaseIdle)
+
+	now := func() {
+		t.Helper()
+		if err := h.c.Sync().Now(t.Context(), &api.SyncNowParams{AccountID: h.acct}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now()
+	// Already signed in. Keep the connection open without completing the reply.
+	first.command(t, "LIST")
+	if partial != "" {
+		first.reply(t, partial)
+	}
+	h.waitPhase(api.SyncPhaseListing)
+	if s := h.waitPhase(api.SyncPhaseOffline); s.ErrorClass == nil || *s.ErrorClass != api.ErrorClassTimeout {
+		t.Fatalf("stall status = %+v, want offline/timeout", s)
+	}
+
+	now()
+	second := server.login(t)
+	second.reply(t, second.command(t, "LIST")+" OK listed\r\n")
+	if s := h.waitPhase(api.SyncPhaseIdle); s.ErrorClass != nil || s.Error != nil || s.LastSyncAt == nil {
+		t.Fatalf("recovered status = %+v, want idle and no failure", s)
+	}
+}
+
+type syncWire struct {
+	ln   *net.TCPListener
+	opts imapx.DialOptions
+}
+
+func newSyncWire(t *testing.T) syncWire {
+	t.Helper()
+	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	return syncWire{ln: ln, opts: imapAddress(ln.Addr().(*net.TCPAddr).AddrPort(), api.TLSModeInsecure)}
+}
+
+func (s syncWire) login(t *testing.T) syncWireConn {
+	t.Helper()
+	if err := s.ln.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := s.ln.AcceptTCP()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	c := syncWireConn{conn, bufio.NewReader(conn)}
+	c.reply(t, "* OK [CAPABILITY IMAP4rev1] ready\r\n")
+	c.reply(t, c.command(t, "LOGIN")+" OK [CAPABILITY IMAP4rev1] signed in\r\n")
+	c.reply(t, "* CAPABILITY IMAP4rev1\r\n"+c.command(t, "CAPABILITY")+" OK capabilities\r\n")
+	return c
+}
+
+type syncWireConn struct {
+	conn *net.TCPConn
+	r    *bufio.Reader
+}
+
+func (c syncWireConn) command(t *testing.T, verb string) string {
+	t.Helper()
+	line, err := c.r.ReadString('\n')
+	if err != nil {
+		t.Fatalf("read %s: %v", verb, err)
+	}
+	tag, rest, ok := strings.Cut(strings.TrimSpace(line), " ")
+	if !ok || (rest != verb && !strings.HasPrefix(rest, verb+" ")) {
+		t.Fatalf("read %q, want %s", line, verb)
+	}
+	return tag
+}
+
+func (c syncWireConn) reply(t *testing.T, data string) {
+	t.Helper()
+	if _, err := io.WriteString(c.conn, data); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReadSilenceAllowsSlowLiteralQuietIdleAndDelayedCopy(t *testing.T) {
+	server := newSyncWire(t)
+	const limit = time.Second
+	ctx := imapx.WithReadSilence(t.Context(), limit)
+	idling := make(chan struct{})
+	wake := make(chan struct{})
+	body := strings.Repeat("some mail\r\n", 500)
+	done := make(chan error, 1)
+	go func() {
+		opts := server.opts
+		opts.Password = imapxtest.Password
+		s, err := imapx.Open(ctx, opts)
+		if err != nil {
+			done <- err
+			return
+		}
+		defer s.Close()
+		if _, err := s.Select(ctx, "INBOX"); err != nil {
+			done <- err
+			return
+		}
+		got, err := s.FetchRaw(ctx, 1)
+		if err == nil && string(got) != body {
+			err = fmt.Errorf("fetched %d bytes, want all %d body bytes", len(got), len(body))
+		}
+		if err != nil {
+			done <- err
+			return
+		}
+		if err := s.Idle(ctx, wake, time.Minute, func() { close(idling) }); err != nil {
+			done <- err
+			return
+		}
+		_, err = s.Copy(ctx, []uint32{1}, "Archive")
+		done <- err
+	}()
+	c := server.login(t)
+	c.reply(t, "* 1 EXISTS\r\n* OK [UIDVALIDITY 1] valid\r\n"+c.command(t, "SELECT")+" OK selected\r\n")
+	fetch := c.command(t, "UID FETCH")
+	c.reply(t, fmt.Sprintf("* 1 FETCH (UID 1 BODY[] {%d}\r\n", len(body)))
+	// The literal lasts longer than the limit, but no gap does.
+	for offset := 0; offset < len(body); offset += len(body) / 6 {
+		select {
+		case err := <-done:
+			t.Fatalf("literal did not finish: %v", err)
+		case <-time.After(limit / 4):
+		}
+		c.reply(t, body[offset:min(offset+len(body)/6, len(body))])
+	}
+	c.reply(t, ")\r\n"+fetch+" OK fetched\r\n")
+	idle := c.command(t, "IDLE")
+	c.reply(t, "+ idling\r\n")
+	select {
+	case <-idling:
+	case err := <-done:
+		t.Fatalf("did not enter IDLE: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("did not enter IDLE")
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("quiet IDLE ended before wake: %v", err)
+	case <-time.After(limit + limit/4):
+	}
+	close(wake)
+	if line, err := c.r.ReadString('\n'); line != "DONE\r\n" || err != nil {
+		t.Fatalf("leaving IDLE: %q, %v; want DONE", line, err)
+	}
+	c.reply(t, idle+" OK finished IDLE\r\n")
+	copyTag := c.command(t, "UID COPY")
+	// COPY may already have happened. The sync read limit must not make
+	// its slow acknowledgement into an ambiguous failure.
+	select {
+	case err := <-done:
+		t.Fatalf("copy ended before its reply: %v", err)
+	case <-time.After(limit + limit/4):
+	}
+	c.reply(t, copyTag+" OK copied\r\n")
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("COPY did not finish after its reply")
+	}
+	c.reply(t, "* BYE finished\r\n"+c.command(t, "LOGOUT")+" OK logged out\r\n")
+}

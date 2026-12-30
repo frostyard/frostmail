@@ -25,6 +25,12 @@ Code: `internal/mailsync` (`Manager`, `actor`, `reconcile`, `ops`) over
 - TCP keepalive stays on: the default `net.Dialer` in
   `internal/imapx/dial.go` sends a probe after 15 silent seconds, so a path
   that died without a close is noticed without an application heartbeat.
+  A peer can still acknowledge TCP packets without answering IMAP.
+- During a read pass, 30 seconds without response bytes closes the stalled
+  connection. Incoming bytes renew the limit, including in a FETCH literal.
+  The limit applies to the acknowledgements at the start and end of IDLE,
+  not to the watch between them. Replay and server writes keep their existing
+  behavior; their outcomes are not inferred from a missing reply.
 - Connect: CAPABILITY, ID; CONDSTORE needs no ENABLE because
   `SELECT … (CONDSTORE)` turns it on (RFC 7162 3.1);
   `LIST "" "*" RETURN (SPECIAL-USE SUBSCRIBED)`, with role fallback by name
