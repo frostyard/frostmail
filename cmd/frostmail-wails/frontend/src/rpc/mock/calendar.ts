@@ -271,11 +271,9 @@ export class MockCalendar {
     const id = p.messageId === undefined ? Number(p.eventId) : this.invitationEvent(Number(p.messageId));
     const mock = this.data.events.find((e) => e.event.id === id);
     if (!mock) throw new RPCError(ErrorCode.notFound, "event does not exist");
-    // As maild: the mail keeps the time of the answer it tells of already.
+    // As maild: an answer that changes nothing is not kept.
     const mail = this.data.invitations?.find((inv) => inv.messageId === p.messageId);
-    if (mail && (mock.event.answer !== answer || mail.answered?.answer !== answer)) {
-      mail.answered = { answer, at: this.data.now };
-    }
+    if (mail && mock.event.answer !== answer) mail.answered = { answer, at: this.data.now };
     mock.event.answer = answer;
     for (const attendee of mock.event.attendees) if (attendee.isUser) attendee.answer = answer;
     this.emit({ event: "calendar.changed", data: { accountId: mock.event.accountId } });

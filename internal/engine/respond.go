@@ -102,9 +102,6 @@ func (c calendarService) respondOnce(ctx context.Context, p *api.CalendarRespond
 					return nil, err
 				}
 			}
-			if err := c.recordRepeatedAnswer(ctx, &r); err != nil {
-				return nil, err
-			}
 			return c.answeredStored(ctx, r)
 		}
 		id, err = c.answerStored(ctx, &r, mail)
@@ -569,22 +566,6 @@ func (c calendarService) replyMail(ctx context.Context, r *response, src []byte,
 func (r *response) replyKey() store.InvitationReplyKey {
 	return store.InvitationReplyKey{AccountID: r.acct.ID, UID: r.main.UID,
 		RecurrenceID: cmpOr(r.key, r.main.RecurrenceID), Organizer: r.organizer.Email, Attendee: r.attendee}
-}
-
-// recordRepeatedAnswer keeps an answer from the mail that the calendar copy
-// had already, unless the mail tells of that answer: a repeat changes
-// nothing, so the time of the first one stays.
-func (c calendarService) recordRepeatedAnswer(ctx context.Context, r *response) error {
-	if r.messageID == 0 {
-		return nil
-	}
-	return c.DB.Tx(ctx, func(tx *store.Tx) error {
-		a, ok, err := tx.MailAnswer(ctx, r.messageID)
-		if err != nil || ok && a.Answer == r.answer {
-			return err
-		}
-		return tx.RecordMailAnswer(ctx, r.messageID, r.answer, 0)
-	})
 }
 
 // queueReply queues the reply, when there is one, and keeps that the user

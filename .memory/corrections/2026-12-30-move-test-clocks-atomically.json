@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "frostmail",
+  "correction": "A test that moves the clock of a running maild uses an atomic clock: background sync reads it at any time.",
+  "evidence": "The race detector failed twice on respond_shown_test.go, which changed a plain variable that the calendar sync read through Options.Now. With testClock, 15 repeated runs under the race detector passed.",
+  "promoted_to": "internal/engine/respond_shown_test.go"
+}

@@ -1535,7 +1535,8 @@ type Invitation struct {
 	// the message.
 	Answer *PartStat `json:"answer,omitzero"`
 	// The last answer the user gave from this very message, unless its reply was
-	// undone. Not the current state: a later change can have overtaken it.
+	// removed unsent. Not the current state: a later change can have overtaken
+	// it.
 	Answered *InvitationAnswered `json:"answered,omitzero"`
 	// A request the user is invited to, not outdated, in an account that can
 	// write.
