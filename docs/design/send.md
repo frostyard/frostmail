@@ -61,7 +61,10 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
     is never deleted.
   - Ops queued before ADR-0065 hold no Message-ID and delete nothing.
   - A copy that is not proven stays on the server, and Activity records that
-    it was kept (`draftcopykept`).
+    it was kept (`draftcopykept`). The app and `mailctl activity` show the
+    matching mailbox's display name, or an unknown server path without
+    control characters. A missing path is "a mailbox"; only an explicitly
+    empty path says "a mailbox that no longer exists".
   - A proven copy gets `\Deleted`, then `UID EXPUNGE` when the server has
     UIDPLUS; without UIDPLUS it is never expunged.
   - On Gmail the proven copy moves to Trash and is proven again there before

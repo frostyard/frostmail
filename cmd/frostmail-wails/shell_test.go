@@ -835,7 +835,7 @@ func TestActivityLines(t *testing.T) {
 		{"seq": 5, "at": "2026-12-02T10:00:01Z", "level": "info", "kind": "list", "accountId": 7, "n": 3},
 		{"seq": 6, "at": "2026-12-02T10:00:02Z", "level": "warn", "kind": "offline"}
 	]`)
-	names := activityNames{accounts: map[int64]string{1: "ann@example.com"}, mailboxes: map[int64]string{}}
+	names := activityNames{accounts: map[int64]string{1: "ann@example.com"}, mailboxes: map[int64]string{}, mailboxPaths: map[string]string{}}
 	lines, err := activityLines(raw, names)
 	if err != nil {
 		t.Fatal(err)
@@ -867,6 +867,42 @@ func TestActivityLines(t *testing.T) {
 	}
 	if lines, err := activityLines([]byte(`[]`), names); err != nil || len(lines) != 0 {
 		t.Errorf("no entries: %v, %v", lines, err)
+	}
+}
+
+func TestActivityLinesDraftCopyNames(t *testing.T) {
+	raw := []byte(`[
+		{"seq": 7, "at": "2026-12-02T10:00:03Z", "level": "warn", "kind": "draftcopykept", "accountId": 1, "path": "INBOX/Drafts", "reason": "notproven"},
+		{"seq": 8, "at": "2026-12-02T10:00:04Z", "level": "warn", "kind": "draftcopykept", "accountId": 1, "path": "Unknown/\u0000Drafts\n\u0085", "reason": "notproven"},
+		{"seq": 9, "at": "2026-12-02T10:00:05Z", "level": "warn", "kind": "draftcopykept", "accountId": 1, "reason": "notproven"},
+		{"seq": 10, "at": "2026-12-02T10:00:06Z", "level": "warn", "kind": "draftcopykept", "accountId": 1, "path": "", "reason": "notproven"}
+	]`)
+	names := activityNames{
+		accounts:     map[int64]string{1: "ann@example.com"},
+		mailboxes:    map[int64]string{},
+		mailboxPaths: map[string]string{"INBOX/Drafts": "Drafts"},
+	}
+	lines, err := activityLines(raw, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reason := "kept a draft's server copy (notProven: not proven to be that copy)"
+	want := []string{
+		"Drafts: " + reason,
+		"Unknown/Drafts: " + reason,
+		"a mailbox: " + reason,
+		"a mailbox that no longer exists: " + reason,
+	}
+	if len(lines) != len(want) {
+		t.Fatalf("%d lines, want %d", len(lines), len(want))
+	}
+	for i := range want {
+		if lines[i].Text != want[i] {
+			t.Errorf("line %d = %q; want %q", i, lines[i].Text, want[i])
+		}
+	}
+	if strings.ContainsAny(lines[1].Text, "\x00\n\r\u0085") {
+		t.Errorf("the unknown path retains a control character: %q", lines[1].Text)
 	}
 }
 

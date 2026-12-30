@@ -168,11 +168,13 @@ func printActivity(ctx context.Context, w io.Writer, e api.ActivityEntry, n *cli
 }
 
 // clientNames names accounts by their address and mailboxes by their name,
-// as the app shows them; it asks maild again for an ID it does not know.
+// as the app shows them; it asks maild again for an ID or server path it does
+// not know.
 type clientNames struct {
-	c         *api.Client
-	accounts  map[int64]string
-	mailboxes map[int64]string
+	c            *api.Client
+	accounts     map[int64]string
+	mailboxes    map[int64]string
+	mailboxPaths map[string]string
 }
 
 func (n *clientNames) load(ctx context.Context, e api.ActivityEntry) {
@@ -184,15 +186,20 @@ func (n *clientNames) load(ctx context.Context, e api.ActivityEntry) {
 			}
 		}
 	}
-	if n.mailboxes == nil || (e.MailboxID != nil && n.mailboxes[*e.MailboxID] == "") {
+	if n.mailboxes == nil ||
+		(e.MailboxID != nil && n.mailboxes[*e.MailboxID] == "") ||
+		(e.Path != nil && *e.Path != "" && n.mailboxPaths[*e.Path] == "") {
 		n.mailboxes = map[int64]string{}
+		n.mailboxPaths = map[string]string{}
 		if list, err := n.c.Mailbox().List(ctx, &api.MailboxListParams{}); err == nil {
 			for _, mb := range list {
 				n.mailboxes[mb.ID] = mb.Name
+				n.mailboxPaths[mb.Path] = mb.Name
 			}
 		}
 	}
 }
 
-func (n *clientNames) Account(id int64) string { return n.accounts[id] }
-func (n *clientNames) Mailbox(id int64) string { return n.mailboxes[id] }
+func (n *clientNames) Account(id int64) string          { return n.accounts[id] }
+func (n *clientNames) Mailbox(id int64) string          { return n.mailboxes[id] }
+func (n *clientNames) MailboxByPath(path string) string { return n.mailboxPaths[path] }

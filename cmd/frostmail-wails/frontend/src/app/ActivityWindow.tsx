@@ -46,9 +46,12 @@ export function ActivityWindow() {
   const [unsupported, setUnsupported] = useState(false);
 
   const names = useMemo<ActivityNames>(() => {
-    const n: ActivityNames = { accounts: {}, mailboxes: {} };
+    const n: ActivityNames = { accounts: {}, mailboxes: {}, mailboxPaths: {} };
     for (const a of accounts) n.accounts[a.id] = a.email;
-    for (const m of mailboxes) n.mailboxes[m.id] = m.path;
+    for (const m of mailboxes) {
+      n.mailboxes[m.id] = m.path;
+      n.mailboxPaths[m.path] = m.name;
+    }
     return n;
   }, [accounts, mailboxes]);
   // An entry that arrives is written with the names known then.
