@@ -102,8 +102,8 @@ selection, and its avatars are squares at the theme's corner.
 - **Avatar:** initials (as the reader's, from the name, else the email)
   13/600 white on `--avatar-N` by `avatarTone(email)`; the list shows no
   photos.
-- **Selection, focus and keys** as the message list: click selects; ↑/↓,
-  Home/End move it; the selection is `--accent` with `--accent-contrast`
+- **Selection and keys:** click selects; ↑/↓ and Home/End move the
+  selection. The selected row uses `--accent` with `--accent-contrast`
   text while the list has focus, `--selection-inactive` otherwise. There is
   no multiple selection.
 - **Empty:** "No Contacts" centered, 15/400 `--text-secondary`; while

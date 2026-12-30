@@ -129,6 +129,13 @@
     outline: 2px solid var(--focus-ring);
     outline-offset: -2px;
   }
+
+  /* The single active option carries the keyboard outline while the
+     listbox itself holds focus, even when rows move or are recycled. */
+  .message-list[aria-activedescendant]:focus-visible [data-message-id][aria-selected="true"] {
+    outline: 2px solid var(--accent-contrast);
+    outline-offset: -3px;
+  }
 }
 
 /* The compose editor's body (docs/specs/compose-ui.md, Body): ProseMirror's

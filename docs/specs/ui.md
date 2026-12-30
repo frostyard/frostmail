@@ -391,10 +391,11 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   own read flag instead.
 - **Selection:** `--accent` background with every text, icon and dot in
   `--accent-contrast` while the list has focus; `--selection-inactive`
-  otherwise. Multiple selection uses the same colors. When maild reports
-  that any selected message was expunged, including a revealed message
-  outside the list, the window clears the selection. It does not open or
-  mark other mail read.
+  otherwise. Up and Down in the list put the keyboard outline on the same
+  selected message the reader opens. Multiple selection uses the same
+  colors. When maild reports that any selected message was expunged,
+  including a revealed message outside the list, the window clears the
+  selection. It does not open or mark other mail read.
 - **Dates:** today, the short time ("9:41 AM" in the locale); yesterday,
   "Yesterday"; within the last 6 days, the weekday ("Tuesday"); otherwise the
   locale's short date ("10/3/26").
