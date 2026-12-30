@@ -705,7 +705,9 @@ func (a *actor) replay(ctx context.Context, cmd conn) error {
 		if err != nil {
 			return err
 		}
-		err = a.replayOne(ctx, cmd, op)
+		// Bound each op's reads until its first attempted server write.
+		// A timeout before that point leaves the op intact for retry.
+		err = a.replayOne(imapx.WithReadSilence(ctx, a.m.cfg.ReadSilence), cmd, op)
 		switch {
 		case errors.Is(err, errAfterListing):
 			continue // stays queued for the replay after the first full pass

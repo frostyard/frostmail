@@ -251,6 +251,9 @@ func (a *actor) replayDeleteCopyGmail(ctx context.Context, cmd conn, p deleteCop
 					dests = append(dests, uid)
 				}
 			}
+			// Trash proof now follows a completed MOVE: keep its old
+			// deadlines rather than introduce a new reason to replay.
+			ctx = imapx.WithReadSilence(ctx, 0)
 			// The copies left the source folder, so their local memberships
 			// go with them. Trash's own selection proves the copies there
 			// again before it touches a flag.

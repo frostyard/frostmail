@@ -336,9 +336,9 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
 
 Below the toolbar, Mail names the affected account and says Frostmail
 can’t reach the incoming mail server after a network failure or timeout.
-An IMAP read during Get Mail times out if the server sends no response bytes
-for 30 seconds. A long sync that keeps receiving data is not timed out for
-its duration, and a quiet IDLE watch is not a timeout.
+Get Mail times out after 30 seconds without response data during a read in
+its sync pass or before the first server write of a queued change. This is
+not a limit on total sync time and does not apply to a quiet IDLE watch.
 If maild stays in the connecting phase for 4 seconds without a “can’t
 reach” notice, Mail says “Frostmail is still trying to reach the incoming
 mail server.” The “can’t reach” notice can stay while maild retries the

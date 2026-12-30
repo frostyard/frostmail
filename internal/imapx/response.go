@@ -11,9 +11,9 @@ import (
 
 type readSilenceKey struct{}
 
-// WithReadSilence bounds gaps between response bytes for commands in a read
-// pass, not the length of the pass or of any one response. Use it only for
-// reads: a lost reply is not proof that the server did not apply a write.
+// WithReadSilence bounds gaps between transport reads, not the length of a
+// pass or response. Only read commands consult it. Zero restores the default
+// deadlines; use that for reads after a write that must not be replayed.
 func WithReadSilence(ctx context.Context, silence time.Duration) context.Context {
 	return context.WithValue(ctx, readSilenceKey{}, silence)
 }

@@ -20,6 +20,7 @@ import (
 	"github.com/frostyard/frostmail/internal/imapx/imapxtest"
 	"github.com/frostyard/frostmail/internal/rpctest"
 	"github.com/frostyard/frostmail/internal/secrets"
+	"github.com/frostyard/frostmail/internal/store"
 )
 
 func TestFirstSyncFailureReportsErrorClass(t *testing.T) {
@@ -208,21 +209,12 @@ func TestGetMailReportsAStalledReplyAndRecovers(t *testing.T) {
 func checkGetMailStall(t *testing.T, partial string) {
 	t.Helper()
 	server := newSyncWire(t)
-	cfg := testConfig
-	cfg.MinBackoff = time.Minute // retry on demand
-	cfg.ReadSilence = 300 * time.Millisecond
-	h := newHarnessWith(t, server.opts, imapxtest.Password, cfg)
+	h := server.start(t, 300*time.Millisecond)
 	first := server.login(t)
 	first.reply(t, first.command(t, "LIST")+" OK listed\r\n")
 	h.waitPhase(api.SyncPhaseIdle)
 
-	now := func() {
-		t.Helper()
-		if err := h.c.Sync().Now(t.Context(), &api.SyncNowParams{AccountID: h.acct}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	now()
+	h.getMail()
 	// Already signed in. Keep the connection open without completing the reply.
 	first.command(t, "LIST")
 	if partial != "" {
@@ -233,11 +225,83 @@ func checkGetMailStall(t *testing.T, partial string) {
 		t.Fatalf("stall status = %+v, want offline/timeout", s)
 	}
 
-	now()
+	h.getMail()
 	second := server.login(t)
 	second.reply(t, second.command(t, "LIST")+" OK listed\r\n")
 	if s := h.waitPhase(api.SyncPhaseIdle); s.ErrorClass != nil || s.Error != nil || s.LastSyncAt == nil {
 		t.Fatalf("recovered status = %+v, want idle and no failure", s)
+	}
+}
+
+func TestGetMailTimesOutBeforeReplayingAQueuedReadMark(t *testing.T) {
+	server := newSyncWire(t)
+	const limit = 300 * time.Millisecond
+	h := server.start(t, limit)
+	first := server.login(t)
+	const list = "* LIST () \"/\" INBOX\r\n"
+	const selectInbox = "* 1 EXISTS\r\n* OK [UIDVALIDITY 1] valid\r\n* OK [UIDNEXT 2] next\r\n"
+	first.reply(t, list+first.command(t, "LIST")+" OK listed\r\n")
+	first.reply(t, selectInbox+first.command(t, "SELECT")+" OK selected\r\n")
+	first.reply(t, "* SEARCH 1\r\n"+first.command(t, "UID SEARCH")+" OK found\r\n")
+	first.reply(t, "* 1 FETCH (UID 1 FLAGS () INTERNALDATE \"30-Dec-2026 12:00:00 +0000\" RFC822.SIZE 42 ENVELOPE (NIL \"Fixture\" NIL NIL NIL NIL NIL NIL NIL \"<fixture@x.test>\"))\r\n"+
+		first.command(t, "UID FETCH")+" OK fetched\r\n")
+	h.waitPhase(api.SyncPhaseIdle)
+
+	inbox := h.inbox().ID
+	id := h.ids(inbox)["Fixture"]
+	if id == 0 {
+		t.Fatal("missing fixture message")
+	}
+	ctx := t.Context()
+	var opID int64
+	// Persist the mark without waking the actor; Get Mail must run the replay.
+	if err := h.srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		if _, err := tx.ChangeFlags(ctx, []int64{id}, store.FlagChange{Seen: new(true)}); err != nil {
+			return err
+		}
+		var err error
+		opID, err = tx.QueueOp(ctx, h.acct, "flags", map[string]any{
+			"messages": []int64{id}, "add": []string{`\Seen`},
+			"at": []map[string]int64{{"mailbox": inbox, "message": id, "uid": 1, "validity": 1}},
+		}, []int64{id})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	h.getMail()
+	first.command(t, "SELECT") // leave the first replay read unanswered
+	if s := h.waitPhase(api.SyncPhaseOffline); s.ErrorClass == nil || *s.ErrorClass != api.ErrorClassTimeout {
+		t.Fatalf("replay stall status = %+v, want offline/timeout", s)
+	}
+	if ops, err := h.srv.DB.QueuedOps(ctx, h.acct, "flags"); err != nil || len(ops) != 1 || ops[0].ID != opID {
+		t.Fatalf("queued flag ops after stall = %+v, %v; want op %d", ops, err, opID)
+	}
+
+	h.getMail()
+	second := server.login(t)
+	second.reply(t, selectInbox+second.command(t, "SELECT")+" OK selected\r\n")
+	second.reply(t, "* 1 FETCH (UID 1 FLAGS ())\r\n"+second.command(t, "UID FETCH")+" OK proved\r\n")
+	storeTag := second.command(t, `UID STORE 1 +FLAGS.SILENT (\Seen)`)
+	// A write reply can take longer than the new limit. The next command must
+	// be LIST, not a retry of STORE; the same op must not replay after LIST.
+	<-time.After(2 * limit)
+	second.reply(t, storeTag+" OK stored\r\n")
+	second.reply(t, list+second.command(t, "LIST")+" OK listed\r\n")
+	second.reply(t, selectInbox+second.command(t, "SELECT")+" OK selected\r\n")
+	second.reply(t, "* 1 FETCH (UID 1 FLAGS (\\Seen))\r\n"+second.command(t, "UID FETCH")+" OK fetched\r\n")
+	if s := h.waitPhase(api.SyncPhaseIdle); s.ErrorClass != nil || s.Error != nil || s.LastSyncAt == nil {
+		t.Fatalf("recovered status = %+v, want idle and no failure", s)
+	}
+	if ops, err := h.srv.DB.QueuedOps(ctx, h.acct, "flags"); err != nil || len(ops) != 0 {
+		t.Fatalf("queued flag ops after recovery = %+v, %v; want none", ops, err)
+	}
+}
+
+func (h *harness) getMail() {
+	h.t.Helper()
+	if err := h.c.Sync().Now(h.t.Context(), &api.SyncNowParams{AccountID: h.acct}); err != nil {
+		h.t.Fatal(err)
 	}
 }
 
@@ -254,6 +318,20 @@ func newSyncWire(t *testing.T) syncWire {
 	}
 	t.Cleanup(func() { _ = ln.Close() })
 	return syncWire{ln: ln, opts: imapAddress(ln.Addr().(*net.TCPAddr).AddrPort(), api.TLSModeInsecure)}
+}
+
+func (s syncWire) start(t *testing.T, limit time.Duration) *harness {
+	t.Helper()
+	cfg := testConfig
+	cfg.MinBackoff = time.Minute // retry on demand
+	cfg.ReadSilence = limit
+	h := newHarnessWith(t, s.opts, "", cfg)
+	// Only the replacement actor should reach the scripted listener.
+	h.waitPhase(api.SyncPhaseUnauthorized)
+	if err := h.c.Account().SetPassword(t.Context(), &api.AccountSetPasswordParams{ID: h.acct, Password: imapxtest.Password}); err != nil {
+		t.Fatal(err)
+	}
+	return h
 }
 
 func (s syncWire) login(t *testing.T) syncWireConn {
