@@ -45,6 +45,7 @@ types:
       - {name: sourceId, type: int, optional: true, doc: "The message this draft replies to or forwards."}
       - {name: kind, type: DraftKind}
       - {name: updatedAt, type: time}
+      - {name: inReplyTo, type: string, optional: true, doc: "The reply target, including when a server draft was reopened as new."}
 methods:
   - name: create
     doc: >-
@@ -58,6 +59,18 @@ methods:
       - {name: quote, type: string, optional: true, doc: "Reply and replyall: the plain text the user selected in the source, quoted instead of the whole message. Empty or only white space quotes the whole message; with another kind, invalidParams."}
     result: Draft
     errors: [notFound, invalidParams]
+  - name: copyToAccount
+    doc: >-
+      Store a new draft from a locally saved version of a new message, using
+      another writable account's identity and the same attachment blobs.
+      Marks the new draft for normal server upload; does not discard or send
+      either draft. Refuses when the source has any outbox row.
+    params:
+      - {name: id, type: int}
+      - {name: updatedAt, type: time}
+      - {name: identityId, type: int}
+    result: Draft
+    errors: [notFound, invalidParams, conflict]
   - name: open
     doc: Turn a message in a Drafts mailbox into a draft, or return the draft it already is.
     params:
@@ -146,7 +159,8 @@ methods:
     doc: Discard a draft, and its server copy.
     params:
       - {name: id, type: int}
-    errors: [notFound]
+      - {name: ifUnchanged, type: time, optional: true, doc: "For an account switch, refuse if this is not the current version or the draft has any outbox row."}
+    errors: [notFound, conflict]
   - name: send
     doc: >-
       Queue a draft for sending after the undo delay, or at sendAt (Send

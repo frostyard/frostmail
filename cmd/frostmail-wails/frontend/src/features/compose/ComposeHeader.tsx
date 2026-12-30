@@ -1,6 +1,6 @@
 // The compose window's header fields: To, Cc, Bcc, Subject and From
 // (docs/specs/compose-ui.md, Layout: Header). Bcc shows only while it is
-// shown and From only when the account has several identities. The header is
+// shown and From only when there is a choice. The header is
 // controlled: it renders from `content` and reports each edit through
 // `onChange`; the compose container owns the draft.
 import type { ReactNode } from "react";
@@ -11,11 +11,12 @@ import { RecipientField } from "./RecipientField";
 /** ComposeHeaderProps are the header's inputs. */
 export interface ComposeHeaderProps {
   content: DraftContent;
-  /** The identities of the draft's account; From shows when there are several. */
+  /** The identities the draft may choose from. */
   identities: Identity[];
   showBcc: boolean;
   /** Called with the fields that changed. */
   onChange: (patch: Partial<DraftContent>) => void;
+  onFromChange?: (identityId: number) => void;
   /** Recipient suggestions, passed to each recipient field. */
   suggest: (prefix: string) => Promise<Address[]>;
   /** Focus the To field when the window opens. */
@@ -46,6 +47,7 @@ function Row(props: { label: string; children: ReactNode }) {
 /** ComposeHeader is the stack of header rows above the editor. */
 export function ComposeHeader(props: ComposeHeaderProps) {
   const { content, identities, showBcc, onChange, suggest, autoFocusTo } = props;
+  const hasFrom = identities.some((identity) => identity.id === content.identityId);
   return (
     <div>
       <Row label="To">
@@ -75,14 +77,23 @@ export function ComposeHeader(props: ComposeHeaderProps) {
           onChange={(event) => onChange({ subject: event.target.value })}
         />
       </Row>
-      {identities.length > 1 && (
+      {(identities.length > 1 || (identities.length > 0 && !hasFrom)) && (
         <Row label="From">
           <select
             aria-label="From"
-            value={String(content.identityId)}
+            value={hasFrom ? String(content.identityId) : ""}
             className="min-w-0 border-none bg-transparent text-[13px] leading-[18px] text-primary outline-none"
-            onChange={(event) => onChange({ identityId: Number(event.target.value) })}
+            onChange={(event) => {
+              const identityId = Number(event.target.value);
+              if (props.onFromChange) props.onFromChange(identityId);
+              else onChange({ identityId });
+            }}
           >
+            {!hasFrom && (
+              <option value="" disabled>
+                Choose an address
+              </option>
+            )}
             {identities.map((identity) => (
               <option key={identity.id} value={String(identity.id)}>
                 {identityText(identity)}

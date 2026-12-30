@@ -270,12 +270,10 @@ export function rangeIds(model: ViewModel, a: number, b: number): number[] {
  * newMessageAccount is the account a new message is written from: the
  * selected mailbox's, as in Mail, when that account can send. All Inboxes,
  * a smart mailbox and the other sources that span accounts name none, and
- * maild takes the first account. A compose window offers only its draft's
- * account's identities, so this is how another account is chosen for a
- * new message, and why a read-only account is never chosen: maild refuses
- * to send its draft, and From could not leave it. From a read-only
- * account's mailbox the message is the first account's, or, when that one
- * is read-only too, the first account's that can send.
+ * maild takes the first account. From a read-only account's mailbox the
+ * message is the first account's, or, when that one is read-only too, the
+ * first account's that can send. This is the starting account; a new
+ * message's editor can later choose a different writable account.
  */
 export function newMessageAccount(): number | undefined {
   const { accounts, mailboxes } = useMail.getState();

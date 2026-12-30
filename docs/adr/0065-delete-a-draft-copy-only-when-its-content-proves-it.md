@@ -173,11 +173,11 @@ message it deletes is that copy. Stored numbers only say where to look first.
   (`internal/mailsync/drafts.go`), `draft.open` and `draft.delete`
   (`internal/engine/compose.go`), and the IMAP helpers for the exact fetch and
   the deletion.
-- `draft.move`, choosing the From address from another account
-  ([#447](https://github.com/frostyard/frostmail/pull/447),
-  [#448](https://github.com/frostyard/frostmail/pull/448)), is not part of this
-  decision. A later decision can delete a moved draft's old copy through the
-  same proof.
+- Changing From to another account creates a new ordinary draft first
+  ([compose spec](../specs/compose-ui.md#changing-from)). Only after maild
+  confirms that draft is stored does the app discard the old draft. It uses
+  `draft.delete` and the same copy proof; it does not move any server message
+  to another account. An unproven copy stays where it was.
 
 ## Alternatives considered
 

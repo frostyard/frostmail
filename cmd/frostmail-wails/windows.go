@@ -134,6 +134,9 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 	})
 	h.mu.Lock()
 	h.open[s.name] = w
+	if s.role.Compose != nil {
+		h.composing[*s.role.Compose] = s.name
+	}
 	h.mu.Unlock()
 
 	// The native side of a window (native_linux.go) is set before its first
@@ -228,6 +231,11 @@ func (h *host) closed(name string) {
 	h.mu.Lock()
 	delete(h.open, name)
 	delete(h.ready, name)
+	for draft, owner := range h.composing {
+		if owner == name {
+			delete(h.composing, draft)
+		}
+	}
 	var with []application.Window
 	for _, other := range closesWith(name) {
 		if w, ok := h.open[other]; ok {
@@ -288,13 +296,60 @@ func (h *host) openCompose(draft int64, fresh bool) error {
 	if draft <= 0 {
 		return fmt.Errorf("%d is not a draft", draft)
 	}
+	h.composeOpen.Lock()
+	defer h.composeOpen.Unlock()
+	name := fmt.Sprintf("compose-%d", draft)
+	h.mu.Lock()
+	if w := h.composeWindowLocked(draft); w != nil {
+		h.mu.Unlock()
+		raise(w)
+		return nil
+	}
+	// A window that switched accounts may still have its original name.
+	base := name
+	for n := 2; h.open[name] != nil; n++ {
+		name = fmt.Sprintf("%s-%d", base, n)
+	}
+	h.mu.Unlock()
 	_, err := h.openWindow(spec{
-		name: fmt.Sprintf("compose-%d", draft), title: "New Message",
+		name: name, title: "New Message",
 		width: 720, height: 560, minW: 480, minH: 360,
 		fileDrop: true,
 		role:     role{Compose: &draft, Fresh: fresh},
 	})
 	return err
+}
+
+// composeWindowLocked finds an existing editor. While it switches, both
+// drafts are held by that editor so neither can open in another window.
+// mu must be held. Window names themselves never change.
+func (h *host) composeWindowLocked(draft int64) application.Window {
+	return h.open[h.composing[draft]]
+}
+
+func (h *host) rebindCompose(name string, oldID, newID int64) error {
+	h.composeOpen.Lock()
+	defer h.composeOpen.Unlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if oldID <= 0 || newID <= 0 || h.composing[oldID] != name {
+		return fmt.Errorf("this draft is not open in the calling window")
+	}
+	if h.composeWindowLocked(newID) != nil {
+		return fmt.Errorf("This draft is already open in another window.")
+	}
+	h.composing[newID] = name
+	return nil
+}
+
+// releaseCompose frees the old draft after discard has been attempted. If
+// the editor leaves before then, closed frees both of its draft bindings.
+func (h *host) releaseCompose(name string, oldID, newID int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if oldID != newID && h.composing[oldID] == name && h.composing[newID] == name {
+		delete(h.composing, oldID)
+	}
 }
 
 // eventLabel reports whether label names an event editor window:

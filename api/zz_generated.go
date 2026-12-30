@@ -2132,6 +2132,8 @@ type Draft struct {
 	SourceID  *int64    `json:"sourceId,omitzero"`
 	Kind      DraftKind `json:"kind"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// The reply target, including when a server draft was reopened as new.
+	InReplyTo *string `json:"inReplyTo,omitzero"`
 }
 
 // DraftCreateParams holds the params of draft.create.
@@ -2146,6 +2148,13 @@ type DraftCreateParams struct {
 	// instead of the whole message. Empty or only white space quotes the whole
 	// message; with another kind, invalidParams.
 	Quote *string `json:"quote,omitzero"`
+}
+
+// DraftCopyToAccountParams holds the params of draft.copyToAccount.
+type DraftCopyToAccountParams struct {
+	ID         int64     `json:"id"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+	IdentityID int64     `json:"identityId"`
 }
 
 // DraftOpenParams holds the params of draft.open.
@@ -2215,6 +2224,9 @@ type DraftDetachParams struct {
 // DraftDeleteParams holds the params of draft.delete.
 type DraftDeleteParams struct {
 	ID int64 `json:"id"`
+	// For an account switch, refuse if this is not the current version or the
+	// draft has any outbox row.
+	IfUnchanged *time.Time `json:"ifUnchanged,omitzero"`
 }
 
 // DraftSendParams holds the params of draft.send.
@@ -2232,6 +2244,12 @@ type DraftService interface {
 	// Create implements draft.create. Start a draft: a new message in the account
 	// (or the first account), or a reply, reply-all or forward of a message.
 	Create(ctx context.Context, p *DraftCreateParams) (*Draft, error)
+	// CopyToAccount implements draft.copyToAccount. Store a new draft from a
+	// locally saved version of a new message, using another writable account's
+	// identity and the same attachment blobs. Marks the new draft for normal
+	// server upload; does not discard or send either draft. Refuses when the
+	// source has any outbox row.
+	CopyToAccount(ctx context.Context, p *DraftCopyToAccountParams) (*Draft, error)
 	// Open implements draft.open. Turn a message in a Drafts mailbox into a
 	// draft, or return the draft it already is.
 	Open(ctx context.Context, p *DraftOpenParams) (*Draft, error)
@@ -2290,6 +2308,13 @@ func registerDraft(r *Router, s DraftService) {
 			return nil, err
 		}
 		return s.Create(ctx, &p)
+	})
+	r.handle("draft.copyToAccount", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p DraftCopyToAccountParams
+		if err := decodeParams(raw, &p, []string{"id", "updatedAt", "identityId"}); err != nil {
+			return nil, err
+		}
+		return s.CopyToAccount(ctx, &p)
 	})
 	r.handle("draft.open", func(ctx context.Context, raw jsontext.Value) (any, error) {
 		var p DraftOpenParams
@@ -2389,6 +2414,16 @@ var _ DraftService = DraftClient{}
 func (x DraftClient) Create(ctx context.Context, p *DraftCreateParams) (*Draft, error) {
 	var r Draft
 	err := x.c.Call(ctx, "draft.create", p, &r)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// CopyToAccount calls draft.copyToAccount.
+func (x DraftClient) CopyToAccount(ctx context.Context, p *DraftCopyToAccountParams) (*Draft, error) {
+	var r Draft
+	err := x.c.Call(ctx, "draft.copyToAccount", p, &r)
 	if err != nil {
 		return nil, err
 	}
@@ -6751,6 +6786,7 @@ var Methods = []string{
 	"calendar.delete",
 	"calendar.restore",
 	"draft.create",
+	"draft.copyToAccount",
 	"draft.open",
 	"draft.get",
 	"draft.image",

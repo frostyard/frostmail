@@ -5,6 +5,7 @@
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";
+import { useMail } from "../data/stores";
 import { AttachmentReminderSheet } from "../features/compose/AttachmentReminderSheet";
 import { needsAttachmentReminder } from "../features/compose/attachmentReminder";
 import { ComposeAttachments, type PendingAttachment } from "../features/compose/ComposeAttachments";
@@ -49,23 +50,39 @@ export const SAVE_MS = 500;
 /** ATTACHMENT_LIMIT is the attachment size the strip warns about (maild's limit). */
 const ATTACHMENT_LIMIT = 25_000_000;
 
+/** A switch's editor state must survive a reconnect to maild. */
+export interface ComposeHandoff {
+  draftId?: number;
+  sendPressed?: boolean;
+  copyUnconfirmed?: boolean;
+  recovery?: DraftContent;
+  notice?: string;
+}
+
 /** ComposeWindow loads a draft and edits it. */
-export function ComposeWindow(props: { draftId: number; fresh: boolean; touched?: { current: boolean } }) {
+export function ComposeWindow(props: {
+  draftId: number;
+  fresh: boolean;
+  touched?: { current: boolean };
+  handoff?: { current: ComposeHandoff };
+}) {
   const client = useClient();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [failure, setFailure] = useState("");
   const localTouched = useRef(false);
+  const localHandoff = useRef<ComposeHandoff>({});
+  const handoff = props.handoff ?? localHandoff;
 
   useEffect(() => {
     let live = true;
     client.draft
-      .get({ id: props.draftId })
+      .get({ id: handoff.current.draftId ?? props.draftId })
       .then((d) => live && setDraft(d))
       .catch((err: unknown) => live && setFailure(message(err)));
     return () => {
       live = false;
     };
-  }, [client, props.draftId]);
+  }, [client, props.draftId, handoff]);
 
   if (!draft) {
     return (
@@ -74,7 +91,18 @@ export function ComposeWindow(props: { draftId: number; fresh: boolean; touched?
       </div>
     );
   }
-  return <Composer client={client} initial={draft} fresh={props.fresh} touched={props.touched ?? localTouched} />;
+  return (
+    <Composer
+      key={draft.id}
+      client={client}
+      initial={draft}
+      fresh={props.fresh && draft.id === props.draftId}
+      windowDraftId={props.draftId}
+      touched={props.touched ?? localTouched}
+      handoff={handoff}
+      onSwitch={setDraft}
+    />
+  );
 }
 
 function message(err: unknown): string {
@@ -86,9 +114,9 @@ async function closeWindow(): Promise<void> {
   else window.close();
 }
 
-async function discardDraft(client: Client, id: number): Promise<void> {
+async function discardDraft(client: Client, id: number, ifUnchanged?: string): Promise<void> {
   try {
-    await client.draft.delete({ id });
+    await client.draft.delete(ifUnchanged === undefined ? { id } : { id, ifUnchanged });
   } catch (err) {
     // The account or draft may have been removed while its editor was open.
     if (!(err instanceof RPCError && err.code === ErrorCode.notFound)) throw err;
@@ -99,12 +127,25 @@ function basename(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
+const SENT_FROM = "You cannot change accounts after pressing Send for this draft.";
+const UNCONFIRMED_COPY = "The account change was not confirmed; close this window and check both Drafts mailboxes.";
+
 /** Composer edits one loaded draft. */
-function Composer(props: { client: Client; initial: Draft; fresh: boolean; touched: { current: boolean } }) {
-  const { client, initial, touched } = props;
+function Composer(props: {
+  client: Client;
+  initial: Draft;
+  fresh: boolean;
+  windowDraftId: number;
+  touched: { current: boolean };
+  handoff: { current: ComposeHandoff };
+  onSwitch: (draft: Draft) => void;
+}) {
+  const { client, initial, touched, handoff, onSwitch, windowDraftId } = props;
   const snippets = useSnippets();
+  const accounts = useMail((s) => s.accounts);
   const id = initial.id;
-  const [content, setContent] = useState<DraftContent>(initial.content);
+  const newMessage = initial.kind === "new" && !initial.inReplyTo && initial.sourceId === undefined;
+  const [content, setContent] = useState<DraftContent>(() => handoff.current.recovery ?? initial.content);
   const [attachments, setAttachments] = useState<DraftAttachment[]>(initial.attachments);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
@@ -112,7 +153,10 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   const [showBcc, setShowBcc] = useState(initial.content.bcc.length > 0);
   const [formatBar, setFormatBar] = useState(false);
   const [maximized, setMaximized] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    () => handoff.current.notice ?? (handoff.current.copyUnconfirmed ? UNCONFIRMED_COPY : ""),
+  );
+  const [switching, setSwitching] = useState(false);
   const [linkUrl, setLinkUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [closingWindow, setClosingWindow] = useState(false);
@@ -125,7 +169,9 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   // The content as last edited, the save timer, and whether maild is behind.
   const latest = useRef(content);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const dirty = useRef(false);
+  const dirty = useRef(handoff.current.recovery !== undefined);
+  const switchingRef = useRef(false);
+  const fileFailures = useRef(0);
   const closing = useRef(false);
   const closeAnswer = useRef<Promise<boolean> | null>(null);
   const pendingChanges = useRef(new Set<Promise<void>>());
@@ -141,19 +187,23 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
     clearTimeout(timer.current);
     if (!dirty.current) return saving.current;
     dirty.current = false;
-    const next = saving.current.then(() =>
-      client.draft.update({ id, content: latest.current }).then(
-        () => true,
+    const next = saving.current.then(() => {
+      const sent = latest.current;
+      return client.draft.update({ id, content: sent }).then(
+        () => {
+          if (handoff.current.recovery === sent) delete handoff.current.recovery;
+          return true;
+        },
         (err: unknown) => {
           dirty.current = true;
           setError(`The draft was not saved: ${message(err)}`);
           return false;
         },
-      ),
-    );
+      );
+    });
     saving.current = next;
     return next;
-  }, [client, id]);
+  }, [client, handoff, id]);
 
   // saved saves until maild holds what the window shows, and resolves false
   // as soon as a save fails. Whoever acts on the stored draft waits for it:
@@ -170,11 +220,12 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
       touched.current = true;
       dirty.current = true;
       latest.current = { ...latest.current, ...patch };
+      if (switchingRef.current || handoff.current.recovery) handoff.current.recovery = latest.current;
       setContent(latest.current);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), SAVE_MS);
     },
-    [flush, touched],
+    [flush, handoff, touched],
   );
 
   // The managed desktop close paths wait for the save below. Pagehide and
@@ -190,7 +241,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
 
   const editor = useEditor({
     extensions: composeExtensions(),
-    content: toEditorHTML(initial.content.html),
+    content: toEditorHTML(content.html),
     autofocus: initial.content.to.length > 0 ? "start" : false,
     editorProps: {
       attributes: { "aria-label": "Message body", class: "compose-body", spellcheck: "true" },
@@ -203,16 +254,25 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   });
   const active = useEditorState({ editor, selector: ({ editor: e }) => (e ? activeFormats(e) : {}) }) ?? {};
 
+  const allIdentities = newMessage && accounts.some((a) => a.id !== initial.accountId && !a.readOnly);
   useEffect(() => {
-    // Send waits for this answer (canSend) so the reminder can read the signature.
-    // A failed list keeps identities empty: the signature is "", and a reminder
-    // too many is safe, a missed one is not.
+    // Send waits so the attachment reminder can read the signature.
+    let live = true;
     void client.identity
-      .list({ accountId: initial.accountId })
-      .then(setIdentities)
+      .list(allIdentities ? {} : { accountId: initial.accountId })
+      .then((list) => live && setIdentities(list))
       .catch(() => {})
-      .finally(() => setIdentitiesSettled(true));
-  }, [client, initial.accountId]);
+      .finally(() => live && setIdentitiesSettled(true));
+    return () => {
+      live = false;
+    };
+  }, [client, initial.accountId, allIdentities]);
+
+  const fromChoices = identities.filter(
+    (identity) =>
+      (newMessage || identity.accountId === initial.accountId) &&
+      !accounts.some((account) => account.id === identity.accountId && account.readOnly),
+  );
 
   useEffect(() => {
     const title = content.subject.trim() === "" ? "New Message" : content.subject;
@@ -235,6 +295,8 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   const canSend =
     identitiesSettled &&
     !busy &&
+    !switching &&
+    !handoff.current.copyUnconfirmed &&
     pending.length === 0 &&
     recipients.length > 0 &&
     recipients.every((a) => isValidAddress(a.address));
@@ -249,7 +311,10 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
         .then((a) => {
           setAttachments((list) => [...list, a]);
         })
-        .catch((err: unknown) => setError(`${filename} was not attached: ${message(err)}`))
+        .catch((err: unknown) => {
+          fileFailures.current++;
+          setError(`${filename} was not attached: ${message(err)}`);
+        })
         .finally(() => {
           pendingChanges.current.delete(job);
           setPending((p) => p.filter((x) => x.key !== key));
@@ -320,6 +385,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
   }, [attachFiles]);
 
   const pickFiles = useCallback(async () => {
+    if (closing.current) return;
     if (!isDesktop() || filesAsBytes()) {
       fileInput.current?.click();
       return;
@@ -329,9 +395,89 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
     attachPaths(Array.isArray(picked) ? picked : [picked]);
   }, [attachPaths]);
 
+  const changeFrom = async (identityId: number) => {
+    if (closing.current || identityId === content.identityId) return;
+    const identity = fromChoices.find((candidate) => candidate.id === identityId);
+    if (!identity) return;
+    if (identity.accountId === initial.accountId) {
+      change({ identityId });
+      return;
+    }
+    if (!newMessage) return;
+    if (handoff.current.sendPressed) {
+      setError(SENT_FROM);
+      return;
+    }
+    if (handoff.current.copyUnconfirmed) {
+      setError(UNCONFIRMED_COPY);
+      return;
+    }
+    const previousFileFailures = fileFailures.current;
+    closing.current = true;
+    switchingRef.current = true;
+    setSwitching(true);
+    setError("");
+    delete handoff.current.notice;
+    setReminder(null);
+    setSendLater(null);
+    setLinkUrl(null);
+    // Blur commits incomplete recipient input; let pending uploads, removals
+    // and inline images finish against the old draft before saving it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    handoff.current.recovery = latest.current;
+    try {
+      while (pendingChanges.current.size > 0) await Promise.all(pendingChanges.current);
+      if (fileFailures.current !== previousFileFailures || !(await saved())) return;
+      delete handoff.current.recovery;
+      const old = await client.draft.get({ id });
+      // The operation is not retried on an ambiguous response. The copy
+      // could already be in Drafts, but we must never discard the original.
+      touched.current = true;
+      handoff.current.copyUnconfirmed = true;
+      let next: Draft;
+      try {
+        next = await client.draft.copyToAccount({ id, updatedAt: old.updatedAt, identityId });
+      } catch (err) {
+        if (
+          err instanceof RPCError &&
+          [ErrorCode.notFound, ErrorCode.invalidParams, ErrorCode.conflict, ErrorCode.methodNotFound].some(
+            (code) => code === err.code,
+          )
+        ) {
+          delete handoff.current.copyUnconfirmed;
+        }
+        throw err;
+      }
+      const binding = { oldId: id, newId: next.id };
+      if (isDesktop()) await invoke("rebind_compose", binding);
+      // Remember the confirmed draft before discarding, even if the socket
+      // closes and Session remounts the editor during the discard call.
+      handoff.current.draftId = next.id;
+      delete handoff.current.copyUnconfirmed;
+      try {
+        await discardDraft(client, id, old.updatedAt);
+      } catch (err) {
+        handoff.current.notice =
+          err instanceof RPCError ? message(err) : "The old draft’s discard was not confirmed; check Drafts.";
+      } finally {
+        if (isDesktop()) {
+          void invoke("release_compose", binding).catch((err: unknown) => console.warn("release compose draft", err));
+        }
+      }
+      onSwitch(next);
+    } catch (err) {
+      setError(handoff.current.copyUnconfirmed ? UNCONFIRMED_COPY : message(err));
+    } finally {
+      switchingRef.current = false;
+      closing.current = false;
+      setSwitching(false);
+    }
+  };
+
   const sendNow = useCallback(
     async (at?: Date) => {
       if (!canSend || closing.current) return;
+      handoff.current.sendPressed = true;
       closing.current = true;
       setBusy(true);
       setError("");
@@ -352,13 +498,14 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
         closing.current = false;
       }
     },
-    [canSend, saved, client, id],
+    [canSend, saved, client, handoff, id],
   );
 
   // send checks the attachment reminder first; Send Anyway calls sendNow.
   const send = useCallback(
     async (at?: Date) => {
-      if (!canSend) return;
+      if (!canSend || closing.current) return;
+      handoff.current.sendPressed = true;
       const current = latest.current;
       const signature = identities.find((i) => i.id === current.identityId)?.signatureHtml ?? "";
       if (needsAttachmentReminder(current.html, signature, attachments.length)) {
@@ -367,7 +514,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
       }
       await sendNow(at);
     },
-    [canSend, identities, attachments.length, sendNow],
+    [canSend, handoff, identities, attachments.length, sendNow],
   );
 
   const isEmpty = useCallback(
@@ -405,6 +552,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
       // Wails broadcasts every Quit event to every editor. Another Quit
       // shares the running close's answer; during Send or Delete, ask only
       // whether maild holds the latest edits, as when no close is running.
+      if (switchingRef.current) return Promise.resolve(false);
       if (closing.current) return quitting ? (closeAnswer.current ?? saved()) : Promise.resolve(false);
       closing.current = true;
       setClosingWindow(true);
@@ -463,7 +611,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
     if (!isDesktop()) return;
     const warn = (err: unknown) => console.warn("compose window close", err);
     const requested = listen<{ draftId: number; id: number }>(COMPOSE_CLOSE, ({ payload }) => {
-      if (payload.draftId !== id) return;
+      if (payload.draftId !== windowDraftId) return;
       void composeCloseState(payload.id).catch(warn);
       void close();
     });
@@ -476,7 +624,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
       void quitting.then((off) => off());
       void composeCloseState("unwatch").catch(warn);
     };
-  }, [id, close]);
+  }, [windowDraftId, close]);
 
   const onCommand = useCallback(
     (cmd: ComposeCommand) => {
@@ -485,6 +633,7 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
           void send();
           break;
         case "sendLater": {
+          if (closing.current) break;
           const tomorrow = sendChoices(new Date(), timeZone, appLocale(navigator.language)).at(-1);
           if (canSend && tomorrow) setSendLater(tomorrow.at);
           break;
@@ -558,13 +707,13 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
           ? {}
           : {
               onInsertSignature: () => {
-                if (editor) editor.chain().focus().insertContent(signatureHtml).run();
+                if (editor && !closing.current) editor.chain().focus().insertContent(signatureHtml).run();
               },
             })}
         onInsertImage={() => imageInput.current?.click()}
         onInsertSnippet={(snippetId) => {
           const snippet = snippets.find((item) => item.id === snippetId);
-          if (snippet && editor) editor.chain().focus().insertContent(snippet.html).run();
+          if (snippet && editor && !closing.current) editor.chain().focus().insertContent(snippet.html).run();
         }}
         onSendAt={(at) => void send(at)}
         onCommand={onCommand}
@@ -597,87 +746,114 @@ function Composer(props: { client: Client; initial: Draft; fresh: boolean; touch
           }}
         />
       )}
-      <ComposeHeader
-        content={content}
-        identities={identities}
-        showBcc={showBcc}
-        onChange={change}
-        suggest={suggest}
-        autoFocusTo={initial.content.to.length === 0}
-      />
-      {formatBar && <FormatBar active={active} onCommand={onFormat} />}
-      {linkUrl !== null && editor && (
-        <LinkBar
-          initial={linkUrl}
-          onDone={(url) => {
-            if (url !== null && !setLink(editor, url)) {
-              setError("Links must start with http://, https:// or mailto:");
-              return;
-            }
-            setLinkUrl(null);
-            editor.commands.focus();
-          }}
-        />
-      )}
-      {error !== "" && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 border-b border-separator bg-banner px-4 py-1.5 text-[12px] leading-4 text-flag-1"
-        >
-          <span className="min-w-0 flex-1">{error}</span>
-          <button type="button" onClick={() => setError("")} className="text-accent">
-            Dismiss
-          </button>
+      {switching && (
+        <div role="status" className="px-4 py-1.5 text-secondary">
+          Changing account…
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <EditorContent editor={editor} className="h-full" />
+      <div className="flex min-h-0 flex-1 flex-col" inert={switching}>
+        <ComposeHeader
+          content={content}
+          identities={fromChoices}
+          onFromChange={(identityId) => void changeFrom(identityId)}
+          showBcc={showBcc}
+          onChange={change}
+          suggest={suggest}
+          autoFocusTo={initial.content.to.length === 0}
+        />
+        {formatBar && <FormatBar active={active} onCommand={onFormat} />}
+        {linkUrl !== null && editor && (
+          <LinkBar
+            initial={linkUrl}
+            onDone={(url) => {
+              if (url !== null && !setLink(editor, url)) {
+                setError("Links must start with http://, https:// or mailto:");
+                return;
+              }
+              setLinkUrl(null);
+              editor.commands.focus();
+            }}
+          />
+        )}
+        {error !== "" && (
+          <div
+            role="alert"
+            className="flex items-center gap-2 border-b border-separator bg-banner px-4 py-1.5 text-[12px] leading-4 text-flag-1"
+          >
+            <span className="min-w-0 flex-1">{error}</span>
+            <button
+              type="button"
+              onClick={() => {
+                delete handoff.current.notice;
+                setError("");
+              }}
+              className="text-accent"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <EditorContent editor={editor} className="h-full" />
+        </div>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          aria-label="Files to attach"
+          onChange={(e) => {
+            attachFiles([...(e.currentTarget.files ?? [])]);
+            e.currentTarget.value = "";
+          }}
+        />
+        <input
+          ref={imageInput}
+          type="file"
+          accept="image/png,image/jpeg,image/gif"
+          hidden
+          aria-label="Image to insert"
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0];
+            e.currentTarget.value = "";
+            if (!file || !editor || closing.current) return;
+            // The image goes into the text as the draft holds it: a data: URL.
+            const job = inlineImage(file)
+              .then((src) => {
+                // The draft is measured now, with the image in it: it may have
+                // changed, or taken another image, while this file was read.
+                if (!insertImage(editor, src, file.name, MAX_DRAFT_BYTES)) {
+                  fileFailures.current++;
+                  setError(TOO_LARGE_DRAFT);
+                } else setError("");
+              })
+              .catch((err: unknown) => {
+                fileFailures.current++;
+                setError(message(err));
+              })
+              .finally(() => pendingChanges.current.delete(job));
+            pendingChanges.current.add(job);
+          }}
+        />
+        <ComposeAttachments
+          attachments={attachments}
+          pending={pending}
+          limit={ATTACHMENT_LIMIT}
+          onRemove={(attachmentId) => {
+            if (closing.current) return;
+            touched.current = true;
+            const job = client.draft
+              .detach({ id, attachmentId })
+              .then(() => setAttachments((list) => list.filter((a) => a.id !== attachmentId)))
+              .catch((err: unknown) => {
+                fileFailures.current++;
+                setError(message(err));
+              })
+              .finally(() => pendingChanges.current.delete(job));
+            pendingChanges.current.add(job);
+          }}
+        />
       </div>
-      <input
-        ref={fileInput}
-        type="file"
-        multiple
-        hidden
-        aria-label="Files to attach"
-        onChange={(e) => {
-          attachFiles([...(e.currentTarget.files ?? [])]);
-          e.currentTarget.value = "";
-        }}
-      />
-      <input
-        ref={imageInput}
-        type="file"
-        accept="image/png,image/jpeg,image/gif"
-        hidden
-        aria-label="Image to insert"
-        onChange={(e) => {
-          const file = e.currentTarget.files?.[0];
-          e.currentTarget.value = "";
-          if (!file || !editor || closing.current) return;
-          // The image goes into the text as the draft holds it: a data: URL.
-          const job = inlineImage(file)
-            .then((src) => {
-              // The draft is measured now, with the image in it: it may have
-              // changed, or taken another image, while this file was read.
-              setError(insertImage(editor, src, file.name, MAX_DRAFT_BYTES) ? "" : TOO_LARGE_DRAFT);
-            })
-            .catch((err: unknown) => setError(message(err)))
-            .finally(() => pendingChanges.current.delete(job));
-          pendingChanges.current.add(job);
-        }}
-      />
-      <ComposeAttachments
-        attachments={attachments}
-        pending={pending}
-        limit={ATTACHMENT_LIMIT}
-        onRemove={(attachmentId) => {
-          touched.current = true;
-          client.draft
-            .detach({ id, attachmentId })
-            .then(() => setAttachments((list) => list.filter((a) => a.id !== attachmentId)))
-            .catch((err: unknown) => setError(message(err)));
-        }}
-      />
     </div>
   );
 }

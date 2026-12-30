@@ -34,10 +34,9 @@ does today:
 - P2-S3 adds the Trash proof and expunge.
 - P2-S4 recovers pending copies.
 
-Choosing the From address from another account (`draft.move`,
-[#447](https://github.com/frostyard/frostmail/pull/447),
-[#448](https://github.com/frostyard/frostmail/pull/448)) is a separate later
-plan, built on the proven path.
+Changing From to another account is outside this plan. The
+[compose spec](../specs/compose-ui.md#changing-from) uses the proven discard
+path after a new draft is confirmed in the destination account.
 
 Every step is risk-path work (data loss). Its PR is tier 3 and carries
 `risk:high` from the `L1` entries that the steps add to
@@ -198,9 +197,6 @@ test gaps that P2-S3's review left were closed by
   finds a substring match (`internal/mailsync/send.go`), so a sent message can
   miss its Sent copy. It loses no mail, but it is the same substring fault: a
   follow-up issue, proved with the same exact fetch.
-- Choosing the From address from another account (`draft.move`, #447/#448): a
-  separate plan that deletes the moved draft's old copy through
-  `QueueRemoveDraftCopy`.
 - Untagged copies stay as duplicates. If they turn out to be common, a later
   decision could prove them by something stored per copy at save or adoption
   time.

@@ -1212,6 +1212,8 @@ export interface Draft {
   sourceId?: number;
   kind: DraftKind;
   updatedAt: string /* RFC 3339 */;
+  /** The reply target, including when a server draft was reopened as new. */
+  inReplyTo?: string;
 }
 
 /** Params of draft.create. */
@@ -1230,6 +1232,13 @@ export interface DraftCreateParams {
    * whole message; with another kind, invalidParams.
    */
   quote?: string;
+}
+
+/** Params of draft.copyToAccount. */
+export interface DraftCopyToAccountParams {
+  id: number;
+  updatedAt: string /* RFC 3339 */;
+  identityId: number;
 }
 
 /** Params of draft.open. */
@@ -1301,6 +1310,11 @@ export interface DraftDetachParams {
 /** Params of draft.delete. */
 export interface DraftDeleteParams {
   id: number;
+  /**
+   * For an account switch, refuse if this is not the current version or the
+   * draft has any outbox row.
+   */
+  ifUnchanged?: string /* RFC 3339 */;
 }
 
 /** Params of draft.send. */
@@ -1331,6 +1345,13 @@ export interface DraftClient {
    * reply, reply-all or forward of a message.
    */
   create(params: DraftCreateParams): Promise<Draft>;
+  /**
+   * Store a new draft from a locally saved version of a new message, using
+   * another writable account's identity and the same attachment blobs. Marks
+   * the new draft for normal server upload; does not discard or send either
+   * draft. Refuses when the source has any outbox row.
+   */
+  copyToAccount(params: DraftCopyToAccountParams): Promise<Draft>;
   /**
    * Turn a message in a Drafts mailbox into a draft, or return the draft it
    * already is.
@@ -1399,6 +1420,7 @@ export interface DraftClient {
 function draftClient(t: Transport): DraftClient {
   return {
     create: (params) => t.call<Draft>("draft.create", params),
+    copyToAccount: (params) => t.call<Draft>("draft.copyToAccount", params),
     open: (params) => t.call<Draft>("draft.open", params),
     get: (params) => t.call<Draft>("draft.get", params),
     image: (params) => t.call<PartFile>("draft.image", params),
@@ -3865,6 +3887,7 @@ export const METHODS = [
   "calendar.delete",
   "calendar.restore",
   "draft.create",
+  "draft.copyToAccount",
   "draft.open",
   "draft.get",
   "draft.image",
