@@ -312,6 +312,81 @@ func (d drafts) insertDraft(ctx context.Context, dr store.Draft, attach []mimePa
 	return &r, nil
 }
 
+// CopyToAccount writes a standalone draft. The source and its server copy
+// are left alone until the caller can use the ordinary discard path.
+func (d drafts) CopyToAccount(ctx context.Context, p *api.DraftCopyToAccountParams) (*api.Draft, error) {
+	var out store.Draft
+	err := d.DB.Tx(ctx, func(tx *store.Tx) error {
+		src, err := tx.GetDraft(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		if src.Kind != string(api.DraftKindNew) || src.SourceID != 0 || src.InReplyTo != "" {
+			return api.Conflict("You can only change accounts for a new message.")
+		}
+		if err := checkDraftSwitch(ctx, tx, src, p.UpdatedAt); err != nil {
+			return err
+		}
+		ident, err := tx.GetIdentity(ctx, p.IdentityID)
+		if err != nil {
+			return err
+		}
+		if ident.AccountID == src.AccountID {
+			return api.InvalidParams("Choose an address from another account.")
+		}
+		readOnly, err := tx.AccountReadOnly(ctx, ident.AccountID)
+		if err != nil {
+			return err
+		}
+		if readOnly {
+			return api.Conflict("You cannot write from a read-only account.")
+		}
+		content := src.Content
+		content.IdentityID = ident.ID
+		created, err := tx.CreateDraft(ctx, store.Draft{
+			AccountID: ident.AccountID, Kind: string(api.DraftKindNew), Content: content,
+			MessageID: compose.NewMessageID(ident.Email),
+		})
+		if err != nil {
+			return err
+		}
+		for _, a := range src.Attachments {
+			if _, err := tx.AddDraftAttachment(ctx, created.ID, a); err != nil {
+				return err
+			}
+		}
+		if err := tx.TouchDraft(ctx, created.ID); err != nil {
+			return err
+		}
+		if out, err = tx.GetDraft(ctx, created.ID); err != nil {
+			return err
+		}
+		return tx.Emit(ctx, api.DraftChanged{ID: out.ID, AccountID: out.AccountID})
+	})
+	if err != nil {
+		return nil, apiError(err, fmt.Sprintf("draft %d or destination address", p.ID))
+	}
+	d.draftsChanged(out.AccountID)
+	r := toAPIDraft(out)
+	return &r, nil
+}
+
+// checkDraftSwitch is used both before copying and before discarding: an
+// outbox row created between the two calls must also prevent the discard.
+func checkDraftSwitch(ctx context.Context, tx *store.Tx, src store.Draft, version time.Time) error {
+	hasSubmission, err := tx.HasDraftSubmission(ctx, src)
+	if err != nil {
+		return err
+	}
+	if hasSubmission {
+		return api.Conflict("You cannot change accounts after pressing Send for this draft.")
+	}
+	if !src.UpdatedAt.Equal(version) {
+		return api.Conflict("This draft changed while you were switching accounts.")
+	}
+	return nil
+}
+
 func (d drafts) Open(ctx context.Context, p *api.DraftOpenParams) (*api.Draft, error) {
 	src, err := d.DB.GetMessage(ctx, p.MessageID)
 	if err != nil {
@@ -658,6 +733,15 @@ func (d drafts) Detach(ctx context.Context, p *api.DraftDetachParams) error {
 func (d drafts) Delete(ctx context.Context, p *api.DraftDeleteParams) error {
 	var acct int64
 	err := d.DB.Tx(ctx, func(tx *store.Tx) error {
+		if p.IfUnchanged != nil {
+			dr, err := tx.GetDraft(ctx, p.ID)
+			if err != nil {
+				return err
+			}
+			if err := checkDraftSwitch(ctx, tx, dr, *p.IfUnchanged); err != nil {
+				return err
+			}
+		}
 		dr, err := tx.DeleteDraft(ctx, p.ID)
 		if err != nil {
 			return err
@@ -1097,6 +1181,9 @@ func toAPIDraft(d store.Draft) api.Draft {
 	}
 	if d.SourceID != 0 {
 		out.SourceID = &d.SourceID
+	}
+	if d.InReplyTo != "" {
+		out.InReplyTo = &d.InReplyTo
 	}
 	for _, a := range d.Attachments {
 		out.Attachments = append(out.Attachments, toAPIAttachment(a))

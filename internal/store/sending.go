@@ -91,6 +91,15 @@ func (t *Tx) OutboxOfDraft(ctx context.Context, draftID int64) ([]OutboxItem, er
 	return queryOutbox(ctx, t, outboxSelect+` WHERE draft_id = ? ORDER BY id`, draftID)
 }
 
+// HasDraftSubmission includes rows whose draft was discarded before its
+// server copy was reopened: the copy still has the draft's Message-ID.
+func (t *Tx) HasDraftSubmission(ctx context.Context, d Draft) (bool, error) {
+	var found bool
+	err := t.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM outbox WHERE draft_id = ?
+		OR (account_id = ? AND draft_msgid_hdr <> '' AND draft_msgid_hdr = ?))`, d.ID, d.AccountID, d.MessageID).Scan(&found)
+	return found, err
+}
+
 // DeleteOutbox removes an outbox row whatever its state. Callers check the
 // state in the same transaction. A missing row wraps ErrNotFound.
 func (t *Tx) DeleteOutbox(ctx context.Context, id int64) error {

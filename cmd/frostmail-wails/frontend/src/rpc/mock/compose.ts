@@ -97,6 +97,29 @@ export class MockCompose {
         }
         return d;
       }
+      case "draft.copyToAccount": {
+        const d = this.draft(num(p.id));
+        const identity = this.identityList.find((i) => i.id === p.identityId);
+        if (!identity) throw notFound("destination address");
+        if (d.kind !== "new" || d.inReplyTo || d.sourceId !== undefined) {
+          throw new RPCError(ErrorCode.conflict, "You can only change accounts for a new message.");
+        }
+        this.checkSwitch(d, p.updatedAt);
+        if (this.accounts.find((a) => a.id === identity.accountId)?.readOnly) {
+          throw new RPCError(ErrorCode.conflict, "You cannot write from a read-only account.");
+        }
+        if (identity.accountId === d.accountId) {
+          throw new RPCError(ErrorCode.invalidParams, "Choose an address from another account.");
+        }
+        const copy = structuredClone(d);
+        copy.id = this.nextDraft++;
+        copy.accountId = identity.accountId;
+        copy.content.identityId = identity.id;
+        copy.attachments = d.attachments.map((a) => ({ ...a, id: this.nextAttachment++ }));
+        this.drafts.set(copy.id, copy);
+        this.touch(copy);
+        return structuredClone(copy);
+      }
       case "draft.open": {
         const src = this.source(num(p.messageId));
         if (!src) throw notFound(`message ${num(p.messageId)}`);
@@ -155,6 +178,7 @@ export class MockCompose {
       }
       case "draft.delete": {
         const d = this.draft(num(p.id));
+        if (p.ifUnchanged !== undefined) this.checkSwitch(d, p.ifUnchanged);
         this.drafts.delete(d.id);
         this.emit({ event: "draft.changed", data: { id: d.id, accountId: d.accountId, deleted: true } });
         return null;
@@ -264,6 +288,14 @@ export class MockCompose {
       default:
         return NOT_HANDLED;
     }
+  }
+
+  private checkSwitch(d: Draft, version: unknown): void {
+    if ([...this.outbox.values()].some((out) => out.draftId === d.id)) {
+      throw new RPCError(ErrorCode.conflict, "You cannot change accounts after pressing Send for this draft.");
+    }
+    if (d.updatedAt !== version)
+      throw new RPCError(ErrorCode.conflict, "This draft changed while you were switching accounts.");
   }
 
   private draft(id: number): Draft {

@@ -26,8 +26,7 @@ Apple Mail guides how Frostmail feels. When we consider a feature, we should be 
   one window for mail, calendar, people and tasks.
 - [ADR-0011](../adr/0011-sign-in-and-credentials.md): Gmail sign-in today
   uses the user's own OAuth client or an app password.
-- [Compose UI](../specs/compose-ui.md): which account a new message is
-  from today; [#495](https://github.com/frostyard/frostmail/issues/495)
-  tracks choosing it.
+- [Compose UI](../specs/compose-ui.md): choosing the From address of a new
+  message.
 - [Mail.app parity](../specs/parity.md): Frostmail's features against
   Apple Mail's.

@@ -29,6 +29,15 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
   old value when the clock has not moved on (times have millisecond
   resolution, and an edit must always be newer than the copy saved before
   it). Every change emits `draft.changed`.
+- `draft.copyToAccount` copies a locally confirmed version into a new draft
+  for another writable account. The same transaction reads the source,
+  refuses a reply or forward kind, an In-Reply-To, a stale version or any
+  linked outbox row, then creates, attaches by blob ID, touches and announces
+  the new draft. It does not call the outbox or delete the source. The
+  editor discards the source only after confirmation, passing that same
+  version to `draft.delete`, which then checks the version and the absence
+  of outbox rows again before using the existing discard path. There is no
+  stored link between the drafts.
 - **Server copy:** the account's IMAP actor looks for drafts quiet for 5
   seconds whose server copy is older than their content (`saved_at <
   updated_at`). It builds the message with Bcc kept, half-typed recipients

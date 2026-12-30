@@ -9,7 +9,7 @@ import { isDesktop } from "../shell/core";
 import { getCurrentWindow } from "../shell/window";
 import { ActivityWindow } from "./ActivityWindow";
 import { isActivityWindow } from "./activity";
-import { ComposeWindow } from "./ComposeWindow";
+import { type ComposeHandoff, ComposeWindow } from "./ComposeWindow";
 import { composeTarget } from "./compose";
 import { connectionText } from "./connectionText";
 import { EventWindow } from "./EventWindow";
@@ -52,6 +52,7 @@ export function App(props: { connect: Connect }) {
   // Session can remount its children after reconnecting. A fresh draft
   // edited before that reconnect is no longer eligible for auto-discard.
   const touched = useRef(false);
+  const handoff = useRef<ComposeHandoff>({});
   const event = editorTarget();
   const settings = isSettingsWindow();
   // Wails starts this window hidden; show it once the page has rendered
@@ -62,7 +63,7 @@ export function App(props: { connect: Connect }) {
   return (
     <Session connect={props.connect} fallback={settings ? <SettingsWindow offline /> : <Connecting />}>
       {target !== null ? (
-        <ComposeWindow draftId={target.draftId} fresh={target.fresh} touched={touched} />
+        <ComposeWindow draftId={target.draftId} fresh={target.fresh} touched={touched} handoff={handoff} />
       ) : event !== null ? (
         <EventWindow target={event} />
       ) : isRemindersWindow() ? (

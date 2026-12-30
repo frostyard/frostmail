@@ -1070,6 +1070,19 @@ Start a draft: a new message in the account (or the first account), or a reply, 
 Result: `Draft`.
 Errors: `notFound`, `invalidParams`.
 
+### `draft.copyToAccount`
+
+Store a new draft from a locally saved version of a new message, using another writable account's identity and the same attachment blobs. Marks the new draft for normal server upload; does not discard or send either draft. Refuses when the source has any outbox row.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | `int` |  |
+| `updatedAt` | `time` |  |
+| `identityId` | `int` |  |
+
+Result: `Draft`.
+Errors: `notFound`, `invalidParams`, `conflict`.
+
 ### `draft.open`
 
 Turn a message in a Drafts mailbox into a draft, or return the draft it already is.
@@ -1191,9 +1204,10 @@ Discard a draft, and its server copy.
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | `int` |  |
+| `ifUnchanged` | `time` (optional) | For an account switch, refuse if this is not the current version or the draft has any outbox row. |
 
 Result: none (`null`).
-Errors: `notFound`.
+Errors: `notFound`, `conflict`.
 
 ### `draft.send`
 
@@ -1264,6 +1278,7 @@ A message being written.
 | `sourceId` | `int` (optional) | The message this draft replies to or forwards. |
 | `kind` | `DraftKind` |  |
 | `updatedAt` | `time` |  |
+| `inReplyTo` | `string` (optional) | The reply target, including when a server draft was reopened as new. |
 
 ### Enum `DraftKind`
 

@@ -30,18 +30,20 @@ type host struct {
 	app        *application.App
 	notes      *notifications.NotificationService
 
-	mu      sync.Mutex
-	conns   map[uint64]func() // each open connection's end, by its number
-	nextID  uint64
-	open    map[string]application.Window // the app's windows, by name
-	ready   map[string]bool               // the windows that are shown
-	launch  launch                        // the launch's request, until the main window takes it
-	unread  atomic.Int64
-	badge   *launcher.Entry
-	tray    *application.SystemTray
-	hosts   *trayhost.Hosts
-	menus   menus
-	stopped atomic.Bool
+	mu          sync.Mutex
+	conns       map[uint64]func() // each open connection's end, by its number
+	nextID      uint64
+	open        map[string]application.Window // the app's windows, by name
+	composeOpen sync.Mutex                    // serializes opening and rebinding compose windows
+	composing   map[int64]string              // window holding each draft, under mu
+	ready       map[string]bool               // the windows that are shown
+	launch      launch                        // the launch's request, until the main window takes it
+	unread      atomic.Int64
+	badge       *launcher.Entry
+	tray        *application.SystemTray
+	hosts       *trayhost.Hosts
+	menus       menus
+	stopped     atomic.Bool
 	// keeper keeps the main window's size between runs (windowstate.go).
 	keeper *windowKeeper
 	// quitting is the Quit that waits for the compose windows' saves, if
@@ -60,6 +62,7 @@ func newHost(getenv func(string) string, socketLost func(error)) *host {
 		conns:      map[uint64]func(){},
 		open:       map[string]application.Window{},
 		ready:      map[string]bool{},
+		composing:  map[int64]string{},
 	}
 }
 

@@ -50,8 +50,8 @@ alone.
     `--text-secondary`, hover `--selection-inactive`, a tooltip naming the
     action and its shortcut.
 - **Header (`ComposeHeader`):** rows in this order: To, Cc, Bcc (only while
-  Bcc is shown), Subject, From (only when the account has more than one
-  identity). Each row is at least 30 high with a 1px `--separator` bottom,
+  Bcc is shown), Subject, From (when more than one identity is available; see
+  [Changing From](#changing-from)). Each row is at least 30 high with a 1px `--separator` bottom,
   16px left padding and 16px right padding; a 64px label column holds the
   label ("To:", "Cc:", "Bcc:", "Subject:", "From:") right-aligned in 13/18
   `--text-secondary` with 8px space after it.
@@ -174,6 +174,33 @@ alone.
   with no installed dictionary is not checked.
 - The app's other text fields follow the engine's default, as they do in a
   browser.
+
+### Changing From
+
+- A new message can choose a From address from another writable account.
+  Replies and forwards with a stored reply or forward kind, and drafts
+  whose server copy has In-Reply-To, stay in their own account. Read-only
+  accounts are not offered as From choices.
+- Before changing accounts the editor finishes recording file changes and
+  saves the old draft locally. It keeps the old content on screen and
+  disables Send while waiting. The desktop keeps both drafts assigned to
+  the same window until discard is attempted. Maild creates an ordinary
+  new draft with the same recipients, subject, body and attachment blobs.
+  Any signature already in the text stays as it was, so check it before
+  sending. Maild marks the new draft for ordinary server upload, which can
+  wait while offline.
+- After confirmation the editor switches to the new draft. It discards the
+  old one through [the usual copy proof](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md),
+  only if the old version still matches and no outbox row has appeared. If
+  creation is unconfirmed or discard fails, there may be another copy in
+  Drafts. Changing From does not send mail. Size checks for the new account
+  still happen at Send.
+- The open editor refuses to change accounts after Send was pressed, even
+  when Send failed before queueing. Maild refuses while any outbox row is
+  linked to the draft, including a failed row. Undo deletes the row, so a
+  reopened editor has no send history to check after Undo (or after a
+  refusal that never wrote a row). A retained server copy is still a draft;
+  someone can open it and send it explicitly.
 
 ### Saving and sending
 
@@ -351,19 +378,10 @@ Named pieces of text kept by maild
   Neither notice moves the window's content.
 - **A new message's account** is the selected mailbox's (`app/commands.ts`,
   `newMessageAccount`): Compose with a mailbox of an account selected
-  asks `draft.create` for that account, when the account can send. From
-  All Inboxes, a smart mailbox, a role's mailboxes (All Sent), Flagged
-  and the VIPs, which span accounts, it names none, and maild takes the
-  first account. A compose window offers only its draft's account's
-  identities in From, so this is how another account is chosen for a new
-  message; a reply or a forward takes its source's account.
-  **A read-only account is never chosen:** maild refuses to send its
-  draft (`account N is read-only`), and From could not leave it. From a
-  read-only account's mailbox the message is the first account's; when
-  the first account is read-only, from any source, it is the first
-  account's that can send. With no account that can send, Compose names
-  none, and the draft it opens cannot be sent. Whether From should list every account's
-  addresses, as Mail's does, is not decided (frostmail#495).
+  asks `draft.create` for that account, when the account can send.
+  A reply or forward takes its source's account.
+  With no account that can send, Compose names none, and the draft it opens
+  cannot be sent.
 - Double-click or Enter on a saved message in a Drafts mailbox opens its
   draft in a compose window, including after a failed send. If the copy
   is queued, sending or already accepted, the app shows why it can't be

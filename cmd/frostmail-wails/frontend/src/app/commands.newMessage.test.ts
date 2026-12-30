@@ -1,7 +1,5 @@
-// A new message is written from the selected mailbox's account
-// (frostyard/frostmail#495): the compose window offers only its draft's
-// account's identities, so the account is chosen when the draft is made,
-// and it is never one that cannot send.
+// Compose starts a new message in the selected mailbox's account if it can
+// send. The editor can change to another writable account afterward.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type Source, useMail, useUI } from "../data/stores";
@@ -53,9 +51,7 @@ describe("a new message's account", () => {
     expect(await newMessage({ kind: "mailbox", mailboxId: 404 })).toEqual({ kind: "new" });
   });
 
-  // maild refuses to send a read-only account's draft, and From offers
-  // only the draft's account: such a draft could not be sent at all.
-  it("is never a read-only account's: from its mailbox the first account writes", async () => {
+  it("leaves the choice to maild from a read-only mailbox when the first account can send", async () => {
     useMail.setState({ accounts: [account(1), account(2, true), account(3)] });
     expect(await newMessage({ kind: "mailbox", mailboxId: 9 })).toEqual({ kind: "new" });
     expect(await newMessage({ kind: "mailbox", mailboxId: 11 })).toEqual({ kind: "new", accountId: 3 });

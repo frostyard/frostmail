@@ -103,6 +103,27 @@ func (s *Shell) OpenCompose(draftID int64, fresh bool) error {
 	return s.h.openCompose(draftID, fresh)
 }
 
+// RebindCompose lets the calling editor take a locally confirmed draft
+// without opening another window that can edit the same draft.
+func (s *Shell) RebindCompose(ctx context.Context, oldID, newID int64) error {
+	w, err := window(ctx)
+	if err != nil {
+		return err
+	}
+	return s.h.rebindCompose(w.Name(), oldID, newID)
+}
+
+// ReleaseCompose frees the calling editor's hold on the old draft after
+// it has attempted to discard that draft.
+func (s *Shell) ReleaseCompose(ctx context.Context, oldID, newID int64) error {
+	w, err := window(ctx)
+	if err != nil {
+		return err
+	}
+	s.h.releaseCompose(w.Name(), oldID, newID)
+	return nil
+}
+
 // OpenEvent opens an event in its editor window.
 func (s *Shell) OpenEvent(label string, target json.RawMessage, title string) error {
 	return s.h.openEvent(label, target, title)
