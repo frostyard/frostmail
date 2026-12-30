@@ -98,12 +98,19 @@ it("checks a compose window with a draft open", async () => {
   });
   show(<ComposeWindow draftId={draft.id} fresh={false} />, mock);
   await screen.findByText("How about lunch on Friday?");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", false));
   expect(await seriousFindings()).toEqual([]);
 });
 
 it("checks the settings window", async () => {
   show(<SettingsWindow />);
   await waitFor(() => expect(screen.getByLabelText("Email Address:")).toHaveProperty("value", "test1@mailtest.test"));
+  // The account form can show before either its services or mailbox roles arrive.
+  await screen.findByRole("heading", { name: "Contacts, Calendars and Tasks" });
+  await waitFor(() => {
+    expect(screen.getByLabelText("Erase deleted messages:")).toHaveProperty("disabled", false);
+    expect(screen.getByLabelText("Erase junk messages:")).toHaveProperty("disabled", false);
+  });
   expect(await seriousFindings()).toEqual([]);
   fireEvent.click(screen.getByRole("button", { name: "General" }));
   await waitFor(() => expect(screen.getByLabelText("Undo send delay:")).toHaveProperty("disabled", false));
@@ -113,6 +120,7 @@ it("checks the settings window", async () => {
 it("checks the calendar with an event open", async () => {
   useUI.setState({ calendarDate: "2026-10-08" });
   await showMain("Calendar");
+  await screen.findByRole("checkbox", { name: "Work" });
   const day = await screen.findByRole("group", { name: "Thursday, October 8, 2026" });
   fireEvent.click(await within(day).findByRole("button", { name: /^Standup,/ }));
   await screen.findByRole("heading", { name: "Standup" });
@@ -121,6 +129,7 @@ it("checks the calendar with an event open", async () => {
 
 it("checks contacts with a person open", async () => {
   await showMain("People");
+  await screen.findByRole("treeitem", { name: "Contacts" });
   const contacts = await screen.findByRole("listbox", { name: "Contacts" });
   fireEvent.click(await within(contacts).findByRole("option", { name: /Ann Smith/ }));
   await screen.findByRole("heading", { level: 2, name: "Ann Smith" });
