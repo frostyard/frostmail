@@ -64,6 +64,7 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
   const frame = useRef<HTMLIFrameElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
+  const [frameVersion, setFrameVersion] = useState(0);
   const [offerWidth, setOfferWidth] = useState(0);
   const [expanded, setExpanded] = useState<{ doc: string; width: number; height?: number }>();
   const doc = useMemo(() => frameDocument(html, scale), [html, scale]);
@@ -82,6 +83,7 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
     setExpanded((current) => (current ? { ...current, height } : current));
   }, [fullWidth]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: frameVersion replaces the iframe this effect observes.
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
@@ -105,28 +107,18 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
       setExpanded(undefined);
       const measure = () => setHeight(root.scrollHeight);
       const offer = () => {
+        // Wait for the frame to size before replacing the offer. A 0px
+        // viewport on reopen could briefly remove the focused toggle.
+        if (!el.clientHeight) return;
         const { scale } = layout.current;
         setOfferWidth(scale > 1 ? clippedWidth(loaded, el.clientWidth, scale) : 0);
       };
       measure();
       observer?.disconnect();
-      const normalSizes = new Map<Element, ResizeObserverSize>();
       observer = new ResizeObserver((entries) => {
         if (layout.current.fullWidth) return;
-        let pageChanged = false;
-        for (const {
-          target,
-          contentBoxSize: [size],
-        } of entries) {
-          // A frame resize only updates the offer. Use the root and body,
-          // comparing to their normal sizes so collapsing doesn't remeasure
-          // just because the expanded boxes were wider.
-          if (target === el) continue;
-          const old = normalSizes.get(target);
-          if (!old || old.inlineSize !== size?.inlineSize || old.blockSize !== size?.blockSize) pageChanged = true;
-          if (size) normalSizes.set(target, size);
-        }
-        if (pageChanged) measure();
+        // The frame's own resize only updates the offer.
+        if (entries.some(({ target }) => target !== el)) measure();
         offer();
       });
       observer.observe(root);
@@ -149,7 +141,7 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
       page?.removeEventListener("auxclick", onClick, true);
       page?.removeEventListener("submit", onSubmit, true);
     };
-  }, []);
+  }, [frameVersion]);
 
   return (
     <>
@@ -162,7 +154,11 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
           onClick={() => {
             if (wide) {
               if (scroll.current) scroll.current.scrollLeft = 0;
+              // Open the same srcdoc at the current reader width, with no
+              // height carried over from before or during Full width.
               setExpanded(undefined);
+              setHeight(0);
+              setFrameVersion((version) => version + 1);
             } else {
               setExpanded({ doc, width: offerWidth });
             }
@@ -187,6 +183,7 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
         }
       >
         <iframe
+          key={frameVersion}
           ref={frame}
           title="Message"
           data-quote-source={quoteSource}

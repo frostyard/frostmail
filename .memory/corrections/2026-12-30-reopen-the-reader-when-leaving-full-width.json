@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "cmd/frostmail-wails/frontend (Full width toggle)",
+  "correction": "Turning Full width off must reopen the sandboxed mail at the current reader width. Do not restore a saved height or use it to seed the normal load measurement.",
+  "evidence": "On da349240, WebKitGTK at 700px kept the old 364px frame after widening and hid the footer; reopening measured 390px and showed it. After narrowing to 600px it also kept 364px instead of a fresh 338px. Guards: the widening and narrowing subtests of TestReaderFullWidth.",
+  "promoted_to": "docs/design/desktop.md (The reader's page height)"
+}

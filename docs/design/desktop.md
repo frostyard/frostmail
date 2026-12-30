@@ -500,7 +500,8 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
 - **The reader's page height:** at normal width, `MessageFrame` measures
   the document's scroll height on load and on root or body resize, not
   on the frame's own resize. Full width measures height once after
-  widening; turning it off restores the saved height and normal sizing.
+  widening; turning it off reopens the same mail at the current reader
+  width and measures it on load, without carrying over a height.
 - **Opt-in full width** ([ADR-0086](../adr/0086-show-full-width-on-request.md)):
   at Larger and Largest, the reader inspects the existing same-origin
   `srcdoc` for text cut off by a horizontal overflow clip at the page
