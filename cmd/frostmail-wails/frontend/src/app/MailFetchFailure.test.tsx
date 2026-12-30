@@ -148,6 +148,10 @@ describe("incoming mail failures in the empty list", () => {
     const list = await messages();
     await waitFor(() => expect(list.getAllByRole("option").length).toBeGreaterThan(0));
     expect(list.queryByRole("heading", { name: heading })).toBeNull();
+    const status = document.getElementById(
+      screen.getByRole("listbox", { name: "Messages" }).getAttribute("aria-describedby") ?? "",
+    );
+    expect(status?.textContent).toBe(`${account.email}: Frostmail can’t reach the incoming mail server.`);
 
     act(() => useUI.getState().setSource({ kind: "mailbox", mailboxId: emptyInbox.id }));
     await waitFor(() =>

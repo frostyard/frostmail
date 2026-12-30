@@ -51,6 +51,7 @@ import {
   toggleFlag,
 } from "./commands";
 import { DRAFT_OUTBOX_HELP, openCompose, openDraftMessage } from "./compose";
+import { mailConnectionStatusId } from "./MailConnectionStatus";
 import { MailFetchFailure, mailFetchFailures } from "./MailFetchFailure";
 import { endMailDrag, listTargets, runMailAction, runSpamAction, startMailDrag } from "./mailActions";
 import { useTextScale } from "./useTextScale";
@@ -681,6 +682,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
         ref={scroller}
         role="listbox"
         aria-label="Messages"
+        aria-describedby={mailConnectionStatusId}
         aria-multiselectable="true"
         tabIndex={0}
         onFocus={() => setFocus("list")}

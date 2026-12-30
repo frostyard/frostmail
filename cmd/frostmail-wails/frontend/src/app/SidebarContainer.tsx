@@ -13,6 +13,7 @@ import { isDesktop } from "../shell/core";
 import { ask } from "../shell/dialog";
 import { copyMessages, DRAG_TYPE } from "./commands";
 import { FollowUpContainer } from "./FollowUpContainer";
+import { incomingUnreachable, mailServerUnreachable } from "./MailConnectionStatus";
 import { runMailAction, takeMailDrag } from "./mailActions";
 import { OutboxSection, SendLaterSection } from "./OutboxContainer";
 import { useSidebarCounts } from "./useSidebarCounts";
@@ -250,7 +251,10 @@ export function SidebarContainer({ modules = true }: { modules?: boolean }) {
     const out: Record<number, SyncIndicator> = {};
     for (const s of Object.values(sync)) {
       if (s.phase === "offline" || s.phase === "unauthorized" || s.phase === "failed") {
-        out[s.accountId] = { state: "error", message: s.error ?? s.phase };
+        out[s.accountId] = {
+          state: "error",
+          message: mailServerUnreachable(s) ? incomingUnreachable : (s.error ?? s.phase),
+        };
       } else if (s.phase !== "idle") {
         out[s.accountId] = { state: "syncing" };
       }
