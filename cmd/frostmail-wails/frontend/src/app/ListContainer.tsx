@@ -450,7 +450,11 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
               // draw the outline from the same ID as the reader and actions.
               const list = scroller.current;
               const active = document.activeElement;
-              if (active?.matches("[data-message-id]") && list?.contains(active)) list.focus({ preventScroll: true });
+              if (active?.matches("[data-message-id]") && list?.contains(active)) {
+                // WebKit can retain the click's focus modality during this
+                // transfer, even though an arrow key triggered it.
+                list.focus({ preventScroll: true, focusVisible: true });
+              }
               if (pinnedUnloaded) {
                 selectIndex(0, false);
                 return true;
