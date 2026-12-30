@@ -112,8 +112,9 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   persist per window in local storage. Ctrl+Alt+S hides and shows the
   sidebar.
 - **Toolbar (52, `--bg-toolbar`, 1px `--separator` bottom):** one strip
-  split at the pane boundaries. It is the window's drag region; double-click
-  on empty toolbar space toggles maximize.
+  split into segments for the panes. The segments usually align with the
+  panes below. It is the window's drag region; double-click on empty toolbar
+  space toggles maximize.
   - Over the sidebar: sidebar toggle.
   - Over the list: the source title (13/600) above a subtitle (11/400
     secondary): "1,234 messages, 12 unread", or "Searching…", "1 result" or
@@ -131,22 +132,19 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     Flag), Mark (read/unread toggle), Move (menu of the account's mailboxes),
     Reply, Reply All and Forward (on the selection); New Message sits over
     the list.
-    Then the search field (220 wide, 28 high, rounded 6), Settings
+    Then To-Do Bar, the search field (220 wide, 28 high, rounded 6), Settings
     (`Settings`, Ctrl+,) and the window controls (minimize,
     maximize/restore, close). `WindowButtons` follows GTK's decoration
     layout. The buttons are 28 × 28 targets with 16px icons in
     `--text-secondary`, 4px apart. The segment keeps 8px padding at both
     ends.
-    In a window too narrow for
-    the segment, the search field shrinks from 220 to 120. Then the message
-    actions that do not fit move into a » menu from their end, Move first,
-    as in Mail.app. The » is `chevrons-right`, named "More Toolbar Items",
-    and shows only while an action is hidden; its menu lists the hidden
-    actions in toolbar order, with Flag and Move as submenus. At the smallest widths the search gives up the rest of the
-    room it needs. Settings and the window controls never shrink and stay
-    in the window: the search keeps back the width of the To-Do Bar
-    button, Settings and the window controls with their gaps, 168 with
-    the 3 buttons of 28. The main window's least width is 800.
+    The » button is named "More Toolbar Items" and appears only while an
+    action is in the menu. The menu follows toolbar order, with Flag and
+    Move as submenus. On the Linux desktop it opens the native GTK menu.
+    If the reader segment needs more room, the sidebar and list toolbar
+    segments give up width without changing the panes below. This leaves
+    room for the menu button, search, To-Do Bar, Settings and window controls
+    at the desktop window's minimum width of 800.
   - Over the list, beside the primary Compose button, Get Mail is a
     secondary 28 × 28 icon button (`refresh-cw`) with the accessible name
     "Get Mail". It asks every account for a sync, once each in the

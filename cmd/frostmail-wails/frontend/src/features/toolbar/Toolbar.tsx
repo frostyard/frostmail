@@ -1,5 +1,5 @@
 // The toolbar is the window's title bar: one 52px strip split into three
-// segments aligned with the panes below it, carrying Mail.app's actions,
+// segments that follow the panes where room permits, carrying Mail.app's actions,
 // the search field and our own window controls (docs/specs/ui.md, Layout:
 // Toolbar). The strip and its empty space drag the window; double-clicking
 // empty space toggles maximize. A narrow window's toolbar holds its one
@@ -47,7 +47,7 @@ import type { CalendarView } from "../../lib/calendarDates";
 import { FLAG_NAMES, flagLabel } from "../../lib/flags";
 import { ContextMenu, type MenuItem } from "../../shell/ContextMenu";
 import { WindowButtons } from "../../shell/WindowButtons";
-import { IconButton } from "../../ui/IconButton";
+import { IconButton, iconButtonClass } from "../../ui/IconButton";
 import { fitItems } from "./fit";
 
 /** ToolbarCommand is what a toolbar control asks for. */
@@ -175,7 +175,7 @@ interface MenuState {
 }
 
 const BUTTON_CLASS =
-  "flex size-7 items-center justify-center rounded-md text-secondary hover:bg-selection-inactive disabled:opacity-40";
+  "flex size-7 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-selection-inactive disabled:opacity-40";
 // A narrow window's buttons are touch targets: 44 high, with 20px icons.
 const TOUCH_CLASS =
   "flex size-11 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-selection-inactive disabled:opacity-40";
@@ -264,7 +264,7 @@ function SidebarSegment({
     <div
       data-segment="sidebar"
       data-drag-region
-      className="flex h-full shrink-0 items-center gap-1 px-2"
+      className={`flex h-full items-center gap-1 px-2 ${mode === "mail" ? "min-w-max shrink" : "shrink-0"}`}
       style={sidebarWidth > 0 ? { width: `${sidebarWidth + 1}px` } : undefined}
     >
       <IconButton
@@ -302,14 +302,15 @@ function ListSegment({
   subtitle: string;
   onCommand: (cmd: ToolbarCommand) => void;
 }) {
+  const mail = mode === undefined || mode === "mail";
   return (
     <div
       data-segment="list"
       data-drag-region
-      className="flex h-full shrink-0 items-center px-3"
+      className={`flex h-full items-center px-3 ${mail ? "min-w-min shrink" : "shrink-0"}`}
       style={{ width: `${listWidth + 1}px` }}
     >
-      <div data-drag-region className="flex min-w-0 flex-1 flex-col">
+      <div data-drag-region className={`flex min-w-0 flex-1 flex-col${mail ? " w-0" : ""}`}>
         {/* The title drags the window, as a native title bar's does. */}
         <span data-drag-region className="text-toolbar-title truncate">
           {title}
@@ -612,7 +613,12 @@ function MeasuringRow({ row }: { row: RefObject<HTMLDivElement | null> }) {
         {MESSAGE_ACTION_ORDER.map((kind) => {
           const Icon = ACTION_ICONS[kind];
           return (
-            <button key={kind} type="button" tabIndex={-1} className={BUTTON_CLASS}>
+            <button
+              key={kind}
+              type="button"
+              tabIndex={-1}
+              className={kind === "flag" || kind === "move" ? BUTTON_CLASS : iconButtonClass()}
+            >
               <Icon size={16} />
             </button>
           );
@@ -718,17 +724,18 @@ function ReaderSegment({
     <div
       data-segment={fixedPane ? "pane" : "reader"}
       data-drag-region
-      className={`flex h-full min-w-0 items-center gap-1 px-2 ${fixedPane ? "shrink-0" : "flex-1"}`}
+      className={`flex h-full items-center gap-1 px-2 ${mode === "mail" ? "min-w-min flex-1" : fixedPane ? "min-w-0 shrink-0" : "min-w-0 flex-1"}`}
       style={fixedPane ? { width: `${(paneWidth ?? 320) + 1}px` } : undefined}
     >
       {mode === "mail" && (
-        // The message actions give way last: the search shrinks first. The
-        // actions that no longer fit move into » from their end, Move first.
+        // Keep a button's width for » even when no action fits beside it.
+        // The zero preferred width leaves only this minimum in the reader
+        // segment's intrinsic width, not the width of the complete action row.
         <div
           ref={box}
           data-message-actions
           data-drag-region
-          className="relative flex min-w-0 grow-0 shrink items-center gap-1 overflow-hidden"
+          className="relative flex w-0 min-w-7 shrink items-center gap-1 overflow-hidden"
           style={basis === null ? undefined : { flexBasis: `${basis}px` }}
         >
           <MeasuringRow row={row} />
@@ -770,12 +777,17 @@ function ReaderSegment({
         />
       )}
       {!fixedPane && (
-        // The search shrinks before the message actions (1000 to 1), from
-        // 220 to 120. Below that, the room beside the To-Do Bar button,
-        // Settings and the window controls, with the gaps, is all it can
-        // give: no width pushes the window controls out of the window.
-        // That room is 168 with the 3 buttons of 28.
-        <div data-search-slot className="w-[220px] shrink-[1000] min-w-[min(120px,calc(100%_-_168px))]">
+        // In Mail, the reader segment's minimum comes from its controls.
+        // The leading segments give up width instead of clipping » or the
+        // window buttons.
+        <div
+          data-search-slot
+          className={
+            mode === "mail"
+              ? "w-0 min-w-[80px] basis-[220px] shrink-[1000]"
+              : "w-[220px] shrink-[1000] min-w-[min(120px,calc(100%_-_168px))]"
+          }
+        >
           {search}
         </div>
       )}
@@ -1160,7 +1172,7 @@ export function MessageBar(props: MessageBarProps) {
   );
 }
 
-/** Toolbar is the window's top strip, aligned with the panes. */
+/** Toolbar is the window's top strip, split into segments for the panes. */
 export function Toolbar(props: ToolbarProps) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   if (props.narrow) return <NarrowToolbar props={props} narrow={props.narrow} />;

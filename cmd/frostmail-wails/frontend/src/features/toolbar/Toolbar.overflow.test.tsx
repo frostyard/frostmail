@@ -99,7 +99,7 @@ describe("Toolbar in a narrow window", () => {
     toolbar();
     const search = document.querySelector<HTMLElement>("[data-search-slot]");
     expect(search).not.toBeNull();
-    expect(search?.className).toContain("w-[220px]");
+    expect(search?.className).toContain("basis-[220px]");
     expect(search?.nextElementSibling?.hasAttribute("data-window-controls")).toBe(true);
     expect(search?.contains(screen.getByRole("textbox", { name: "Search" }))).toBe(true);
   });
