@@ -60,7 +60,7 @@ import { draftsScope, useUnsavedDrafts } from "./useUnsavedDrafts";
 /** ListHandle lets the window send keyboard commands to the list. */
 export interface ListHandle {
   command: (c: Command) => boolean;
-  focus: () => void;
+  focus: (options?: FocusOptions) => void;
 }
 
 interface Menu {
@@ -433,10 +433,21 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       [client, selected, select, model, mailboxes],
     );
 
+    // A click can focus a virtual row's DOM node. Move focus to the stable
+    // listbox before an existing keyboard command moves or removes that row.
+    const keepListFocus = useCallback(() => {
+      const list = scroller.current;
+      const active = document.activeElement;
+      if (active?.matches("[data-message-id]") && list?.contains(active)) {
+        // WebKit can retain the click's focus modality during this transfer.
+        list.focus({ preventScroll: true, focusVisible: true });
+      }
+    }, []);
+
     useImperativeHandle(
       ref,
       () => ({
-        focus: () => scroller.current?.focus(),
+        focus: (options) => scroller.current?.focus(options),
         command: (c) => {
           if (!model) return false;
           const last = selected[selected.length - 1];
@@ -446,16 +457,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
           switch (c) {
             case "previous":
             case "next": {
-              // A click focuses the option's DOM node, which can be reused
-              // for another message. Keep keyboard focus on the list and
-              // draw the outline from the same ID as the reader and actions.
-              const list = scroller.current;
-              const active = document.activeElement;
-              if (active?.matches("[data-message-id]") && list?.contains(active)) {
-                // WebKit can retain the click's focus modality during this
-                // transfer, even though an arrow key triggered it.
-                list.focus({ preventScroll: true, focusVisible: true });
-              }
+              keepListFocus();
               if (pinnedUnloaded) {
                 selectIndex(0, false);
                 return true;
@@ -475,15 +477,15 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
               return true;
             }
             case "first":
-              selectIndex(0, false);
-              return true;
             case "last":
-              selectIndex(model.count - 1, false);
+              keepListFocus();
+              selectIndex(c === "first" ? 0 : model.count - 1, false);
               return true;
             case "selectAll":
               select(rangeIds(model, 0, model.count - 1));
               return true;
             case "delete":
+              if (selected.length === 1) keepListFocus();
               void runMailAction(client, listTargets(model, selected), { kind: "delete" });
               return true;
             case "open": {
@@ -508,7 +510,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
           }
         },
       }),
-      [model, selected, selectIndex, select, client, openMenu, openIfDraft, accounts, revealing?.id],
+      [model, selected, selectIndex, select, client, openMenu, openIfDraft, accounts, revealing?.id, keepListFocus],
     );
 
     const menuItems = useMemo((): MenuItem[] => {

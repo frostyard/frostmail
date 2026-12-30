@@ -493,7 +493,7 @@ function MailScope() {
   );
 }
 
-function ListHeader() {
+function ListHeader({ list }: { list: WindowHandles["list"] }) {
   const ui = useUI();
   return (
     <div className="flex h-[32px] shrink-0 items-center border-b border-separator bg-window pr-3">
@@ -507,6 +507,13 @@ function ListHeader() {
         contactPhotos={ui.contactPhotos}
         onSort={ui.setSort}
         onAscending={ui.setAscending}
+        onOrderChosen={() => {
+          // Don't give the list shortcuts that weren't already scoped to it.
+          const { focus, selected } = useUI.getState();
+          if (focus === "list" && selected.length === 1) {
+            list.current?.focus({ preventScroll: true, focusVisible: true });
+          }
+        }}
         onConversations={ui.setConversations}
         onContactPhotos={ui.setContactPhotos}
       />
@@ -539,7 +546,7 @@ function MailPanes(props: {
         </>
       )}
       <div className="flex h-full shrink-0 flex-col" style={{ width: ui.listWidth }}>
-        <ListHeader />
+        <ListHeader list={props.handles.list} />
         <div className="min-h-0 flex-1">
           <ListContainer ref={props.handles.list} model={props.model} />
         </div>
@@ -569,7 +576,7 @@ function NarrowMailPanes(props: { handles: WindowHandles; model: ViewModel | nul
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" data-narrow-pane={pane}>
       <div className="flex min-h-0 flex-1 flex-col" inert={pane !== "list"}>
-        <ListHeader />
+        <ListHeader list={props.handles.list} />
         <div className="min-h-0 flex-1">
           <ListContainer ref={props.handles.list} model={props.model} />
         </div>

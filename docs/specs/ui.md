@@ -401,9 +401,14 @@ message list when it receives keyboard focus. Cached mail remains usable.
   own read flag instead.
 - **Selection:** `--accent` background with every text, icon and dot in
   `--accent-contrast` while the list has focus; `--selection-inactive`
-  otherwise. Up and Down in the list put the keyboard outline on the same
-  selected message the reader opens. Multiple selection uses the same
-  colors. When maild reports that any selected message was expunged,
+  otherwise. Up, Down, Home and End in the list put the keyboard outline
+  on the single selected row the reader opens. When Delete removes that row,
+  the outline follows the list's next selection, if any. Choosing a sort
+  field or direction from the list returns focus to the list when it has
+  one selected message, so the outline follows that row in its new order
+  when it is in view. Shift+Up and Shift+Down still extend the selection;
+  multiple selected rows use the same selection colors, without opening a
+  single message. When maild reports that any selected message was expunged,
   including a revealed message outside the list, the window clears the
   selection. It does not open or mark other mail read.
 - **Dates:** today, the short time ("9:41 AM" in the locale); yesterday,
