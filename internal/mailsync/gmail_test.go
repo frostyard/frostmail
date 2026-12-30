@@ -57,7 +57,7 @@ type gmMsg struct {
 	subject    string
 	messageID  string
 	copyTag    string
-	arrived    time.Time // INTERNALDATE, for SEARCH SINCE
+	arrived    time.Time // INTERNALDATE, also used by SEARCH SINCE
 
 	noMessageID bool // the envelope has no Message-ID
 }
@@ -190,7 +190,7 @@ func (g *gmailModel) FetchGmailHeaders(_ context.Context, uids []uint32) ([]stor
 	for _, m := range g.at(uids) {
 		out = append(out, store.MessageHeader{
 			UID: g.uidIn(m, g.selected), ModSeq: m.modseq, Flags: store.FlagsFromIMAP(m.flags),
-			InternalDate: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), Date: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+			InternalDate: m.arrived, Date: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 			MessageID: m.headerMessageID(), Subject: m.subject, Size: 100,
 			From:    store.Address{Name: "Ann", Addr: "ann@example.com"},
 			GmMsgID: m.id, GmThrID: m.thread, Labels: slices.Clone(m.labels),
