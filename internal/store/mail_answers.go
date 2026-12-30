@@ -16,7 +16,8 @@ type MailAnswer struct {
 
 // RecordMailAnswer keeps that the user gave answer from the message now, in
 // place of an earlier one. outboxID is the reply mailed for it, 0 when maild
-// mails none; the record goes when that reply is removed unsent. A message
+// mails none; the record goes when that reply leaves the Outbox
+// before it was recorded as sent. A message
 // that is gone by now records nothing: the answer itself stands.
 func (t *Tx) RecordMailAnswer(ctx context.Context, messageID int64, answer string, outboxID int64) error {
 	if _, err := t.ExecContext(ctx, `INSERT OR REPLACE INTO mail_answers (message_id, answer, answered_at, outbox_id)

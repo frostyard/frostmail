@@ -913,7 +913,7 @@ An iTIP message in mail, matched against the stored events (ADR-0019).
 | `eventId` | `int` (optional) | The stored event with the message's UID, when there is one. |
 | `from` | `Attendee` (optional) | Request and cancel: the organizer. Reply: the attendee who answered. |
 | `answer` | `PartStat` (optional) | The user's current answer to the stored event or, before it is stored, to the message. |
-| `answered` | `InvitationAnswered` (optional) | The last answer the user gave from this very message, unless its reply was removed unsent. Not the current state: a later change can have overtaken it. |
+| `answered` | `InvitationAnswered` (optional) | The last answer the user gave from this very message, unless its reply left the Outbox before it was recorded as sent. Not the current state: a later change can have overtaken it. |
 | `canRespond` | `bool` | A request the user is invited to, not outdated, in an account that can write. |
 | `canAdd` | `bool` | A published event that no calendar of any account holds, in an account with a calendar that can be written: calendar.addFromMessage can add it. |
 | `outdated` | `bool` | A stored copy has a higher SEQUENCE, or removal history marks the request outdated. |

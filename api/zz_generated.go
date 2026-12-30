@@ -1534,9 +1534,9 @@ type Invitation struct {
 	// The user's current answer to the stored event or, before it is stored, to
 	// the message.
 	Answer *PartStat `json:"answer,omitzero"`
-	// The last answer the user gave from this very message, unless its reply was
-	// removed unsent. Not the current state: a later change can have overtaken
-	// it.
+	// The last answer the user gave from this very message, unless its reply left
+	// the Outbox before it was recorded as sent. Not the current state: a later
+	// change can have overtaken it.
 	Answered *InvitationAnswered `json:"answered,omitzero"`
 	// A request the user is invited to, not outdated, in an account that can
 	// write.

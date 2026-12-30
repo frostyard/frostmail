@@ -795,8 +795,8 @@ export interface Invitation {
   answer?: PartStat;
   /**
    * The last answer the user gave from this very message, unless its reply
-   * was removed unsent. Not the current state: a later change can have
-   * overtaken it.
+   * left the Outbox before it was recorded as sent. Not the current state: a
+   * later change can have overtaken it.
    */
   answered?: InvitationAnswered;
   /**
