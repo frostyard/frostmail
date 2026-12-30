@@ -768,6 +768,17 @@ export interface CalendarEvent {
   readOnly: boolean;
 }
 
+/**
+ * An answer the user gave from an invitation's message, as something that
+ * happened.
+ */
+export interface InvitationAnswered {
+  /** accepted, declined or tentative. */
+  answer: PartStat;
+  /** When the user gave it. */
+  at: string /* RFC 3339 */;
+}
+
 /** An iTIP message in mail, matched against the stored events (ADR-0019). */
 export interface Invitation {
   method: ITIPMethod;
@@ -782,6 +793,12 @@ export interface Invitation {
    * the message.
    */
   answer?: PartStat;
+  /**
+   * The last answer the user gave from this very message, unless its reply
+   * left the Outbox before it was recorded as sent. Not the current state: a
+   * later change can have overtaken it.
+   */
+  answered?: InvitationAnswered;
   /**
    * A request the user is invited to, not outdated, in an account that can
    * write.

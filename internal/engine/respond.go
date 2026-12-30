@@ -40,6 +40,9 @@ type response struct {
 	attendee  string // the user's address as the event names it
 	organizer calendar.Attendee
 	request   *itip.Message // the invitation being answered when a stored copy also exists
+	// messageID is the mail whose invitation is answered; 0 when answering
+	// from the calendar, or only another occurrence than the mail shows.
+	messageID int64
 }
 
 // respondAttempts is how many times Respond answers an invitation whose
@@ -231,6 +234,9 @@ func (c calendarService) byMessage(ctx context.Context, r *response, id int64) e
 		return api.Conflict("message %d is not an invitation to answer", id)
 	}
 	main := msg.Main()
+	if r.key == "" || r.key == main.RecurrenceID {
+		r.messageID = id
+	}
 	match, err := c.matchInvitation(ctx, r.acct.ID, msg.Method, pimsync.EventRow(main))
 	if err != nil {
 		return err
@@ -562,13 +568,23 @@ func (r *response) replyKey() store.InvitationReplyKey {
 		RecurrenceID: cmpOr(r.key, r.main.RecurrenceID), Organizer: r.organizer.Email, Attendee: r.attendee}
 }
 
+// queueReply queues the reply, when there is one, and keeps that the user
+// gave the answer from the mail.
 func queueReply(ctx context.Context, tx *store.Tx, r *response, reply *reply) error {
 	if reply == nil {
-		return nil
+		if r.messageID == 0 {
+			return nil
+		}
+		return tx.RecordMailAnswer(ctx, r.messageID, r.answer, 0)
 	}
 	item, err := tx.QueueOutbox(ctx, reply.item)
 	if err != nil {
 		return err
+	}
+	if r.messageID != 0 {
+		if err := tx.RecordMailAnswer(ctx, r.messageID, r.answer, item.ID); err != nil {
+			return err
+		}
 	}
 	retired, err := tx.RecordInvitationReply(ctx, r.replyKey(), r.answer, item.ID)
 	if err != nil {

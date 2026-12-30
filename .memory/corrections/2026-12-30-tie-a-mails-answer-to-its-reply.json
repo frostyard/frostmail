@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "frostmail",
+  "correction": "Tie the answer a mail tells of to its reply's outbox row, and keep it only in the transaction that queues the reply or changes the calendar. Do not record a repeat in a second transaction.",
+  "evidence": "Undo Send between the resend check and a separate history write left the accepted date on the mail although its only reply was cancelled. TestAnsweredMailAfterUndoSend repeats an answer while the reply waits, then cancels it; it fails without the cascade from the outbox row.",
+  "promoted_to": "internal/engine/respond_shown_test.go"
+}

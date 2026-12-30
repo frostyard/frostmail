@@ -99,6 +99,11 @@ types:
       - {name: answer, type: PartStat, optional: true, doc: "The user's answer, when invited."}
       - {name: alarms, type: "[]int", doc: "Reminders shown, as minutes before the start (negative: after)."}
       - {name: readOnly, type: bool}
+  - name: InvitationAnswered
+    doc: An answer the user gave from an invitation's message, as something that happened.
+    fields:
+      - {name: answer, type: PartStat, doc: "accepted, declined or tentative."}
+      - {name: at, type: time, doc: "When the user gave it."}
   - name: Invitation
     doc: An iTIP message in mail, matched against the stored events (ADR-0019).
     fields:
@@ -107,6 +112,7 @@ types:
       - {name: eventId, type: int, optional: true, doc: "The stored event with the message's UID, when there is one."}
       - {name: from, type: Attendee, optional: true, doc: "Request and cancel: the organizer. Reply: the attendee who answered."}
       - {name: answer, type: PartStat, optional: true, doc: "The user's current answer to the stored event or, before it is stored, to the message."}
+      - {name: answered, type: InvitationAnswered, optional: true, doc: "The last answer the user gave from this very message, unless its reply left the Outbox before it was recorded as sent. Not the current state: a later change can have overtaken it."}
       - {name: canRespond, type: bool, doc: "A request the user is invited to, not outdated, in an account that can write."}
       - {name: canAdd, type: bool, doc: "A published event that no calendar of any account holds, in an account with a calendar that can be written: calendar.addFromMessage can add it."}
       - {name: outdated, type: bool, doc: "A stored copy has a higher SEQUENCE, or removal history marks the request outdated."}

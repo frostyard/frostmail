@@ -35,13 +35,16 @@ func event(uid, start, end, summary string, extra ...string) []byte {
 
 func newInviteEnv(t *testing.T) *inviteEnv {
 	t.Helper()
-	ctx := t.Context()
 	now := time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
+	return newInviteEnvWith(t, rpctest.Options{Now: func() time.Time { return now }})
+}
+
+func newInviteEnvWith(t *testing.T, opts rpctest.Options) *inviteEnv {
+	t.Helper()
+	ctx := t.Context()
 	dav := davtest.New(t, davtest.Options{})
-	srv := rpctest.StartWith(t, rpctest.Options{
-		PIM: &pimsync.Config{HTTP: dav.Client, Interval: time.Hour, Local: time.UTC},
-		Now: func() time.Time { return now },
-	})
+	opts.PIM = &pimsync.Config{HTTP: dav.Client, Interval: time.Hour, Local: time.UTC}
+	srv := rpctest.StartWith(t, opts)
 	e := &inviteEnv{srv: srv, c: srv.Dial(t), dav: dav}
 	e.acct = davAccount(t, e.c)
 	e.work = dav.Calendar("work", "Work", "")
