@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronsRight,
+  CircleAlert,
   Flag,
   FolderInput,
   Forward,
@@ -38,6 +39,7 @@ import {
   type MouseEvent,
   type ReactNode,
   type RefObject,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -45,6 +47,7 @@ import {
 import type { CalendarPane, NarrowPane, PeoplePane, TasksPane } from "../../app/narrow";
 import type { CalendarView } from "../../lib/calendarDates";
 import { FLAG_NAMES, flagLabel } from "../../lib/flags";
+import { formatHeaderDate } from "../../lib/format";
 import { ContextMenu, type MenuItem } from "../../shell/ContextMenu";
 import { WindowButtons } from "../../shell/WindowButtons";
 import { IconButton, iconButtonClass } from "../../ui/IconButton";
@@ -154,6 +157,7 @@ export interface ToolbarProps {
   title: string;
   subtitle: string;
   syncing: boolean;
+  getMailDetails?: { lastSyncAt?: Date; problems: string[] };
   selection: ToolbarSelection;
   canArchive: boolean;
   moveTargets: MoveTarget[];
@@ -247,17 +251,64 @@ function ToolbarButton(props: ToolbarButtonProps) {
   );
 }
 
+// Keep one native button across all sync phases so its activation and focus
+// stay put. The status region announces progress without renaming the command.
+function GetMailButton({
+  syncing,
+  details,
+  narrow = false,
+  onClick,
+}: {
+  syncing: boolean;
+  details: ToolbarProps["getMailDetails"];
+  narrow?: boolean;
+  onClick: () => void;
+}) {
+  const statusId = useId();
+  const size = narrow ? 20 : 16;
+  const problem = details?.problems.join("; ");
+  const last = details?.lastSyncAt;
+  const hint = problem || (last ? `Last synced ${formatHeaderDate(last)}` : "");
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Get Mail"
+        aria-describedby={syncing ? statusId : undefined}
+        title={`Get Mail (Ctrl+Shift+N)${hint ? ` · ${hint}` : ""}`}
+        className={narrow ? TOUCH_CLASS : BUTTON_CLASS}
+        onClick={onClick}
+        onKeyDown={(event) => {
+          // Use the native button click, not Mail's Open and Page Down commands.
+          if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+        }}
+      >
+        {syncing || !problem ? (
+          <RefreshCw size={size} className={syncing ? "animate-spin" : undefined} aria-hidden="true" />
+        ) : (
+          <CircleAlert size={size} aria-hidden="true" />
+        )}
+      </button>
+      <span id={statusId} aria-live="polite" aria-atomic="true" className="sr-only">
+        {syncing ? "Checking for mail…" : ""}
+      </span>
+    </>
+  );
+}
+
 // The segment over the sidebar: the sidebar toggle and Get Mail. It keeps
 // its buttons, and its width collapses, while the sidebar is hidden.
 function SidebarSegment({
   mode,
   sidebarWidth,
   syncing,
+  getMailDetails,
   onCommand,
 }: {
   mode: "mail" | "people" | "calendar" | "tasks";
   sidebarWidth: number;
   syncing: boolean;
+  getMailDetails: ToolbarProps["getMailDetails"];
   onCommand: (cmd: ToolbarCommand) => void;
 }) {
   return (
@@ -274,12 +325,7 @@ function SidebarSegment({
         onClick={() => onCommand({ kind: "toggleSidebar" })}
       />
       {mode === "mail" && (
-        <ToolbarButton
-          label="Get Mail"
-          shortcut="Ctrl+Shift+N"
-          icon={<RefreshCw size={16} className={syncing ? "animate-spin" : undefined} />}
-          onClick={() => onCommand({ kind: "getMail" })}
-        />
+        <GetMailButton syncing={syncing} details={getMailDetails} onClick={() => onCommand({ kind: "getMail" })} />
       )}
     </div>
   );
@@ -936,6 +982,7 @@ function ToolbarSegments({
         mode={props.mode ?? "mail"}
         sidebarWidth={props.sidebarWidth}
         syncing={props.syncing}
+        getMailDetails={props.getMailDetails}
         onCommand={props.onCommand}
       />
       {props.mode === "calendar" ? (
@@ -1027,10 +1074,10 @@ function NarrowToolbar({ props, narrow }: { props: ToolbarProps; narrow: Toolbar
         </div>
         {pane === "mailboxes" && (
           <>
-            <ToolbarButton
-              label="Get Mail"
-              className={TOUCH_CLASS}
-              icon={<RefreshCw size={20} className={props.syncing ? "animate-spin" : undefined} />}
+            <GetMailButton
+              narrow
+              syncing={props.syncing}
+              details={props.getMailDetails}
               onClick={command({ kind: "getMail" })}
             />
             <ToolbarButton

@@ -147,25 +147,27 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     segments give up width without changing the panes below. This leaves
     room for the menu button, search, To-Do Bar, Settings and window controls
     at the desktop window's minimum width of 800.
-  - Over the list, beside the primary Compose button, Get Mail is a
-    secondary 28 × 28 icon button (`refresh-cw`) with the accessible name
-    "Get Mail". It asks every account for a sync, once each in the
-    account's order, and keeps asking the rest after one fails. The
-    [incoming mail status](#incoming-mail-status) names accounts whose
-    servers can’t be reached. While any account connects, lists or syncs,
-    the slot shows a spinner and the button stays pressable: a press
-    during a pass still reaches maild. When an account
-    is offline, unauthorized or failed, the slot shows an alert icon and
-    the tooltip names that account and its available error. A spinner
-    wins the slot while an error stays in the tooltip. At rest the tooltip
-    is "Get Mail (Ctrl+Shift+N) · Last synced <time>", using the oldest
-    last successful sync over all accounts, and plain "Get Mail
-    (Ctrl+Shift+N)" before any succeeds. The palette's Sync accounts and
-    Ctrl+Shift+N call the same action. A press during a pass asks again
-    rather than being disabled, and asks alongside every other toolbar
-    action; maild coalesces the requests it already holds. A window under 720 wide keeps the
-    Compose icon and the More menu, and Get Mail is an item of that menu
-    for Mail.
+  - Get Mail is a secondary 28 × 28 icon button (`refresh-cw`) beside
+    Toggle Sidebar, with the accessible name "Get Mail". It asks every
+    account for a sync, once each in account order, and keeps asking
+    the rest after one fails. The [incoming mail status](#incoming-mail-status)
+    names accounts whose servers can’t be reached. While any account
+    connects, lists or syncs, the button spins and its live description
+    says "Checking for mail…".
+    The focused button keeps focus through progress and completion.
+    Space and Enter activate it once per press without running the Mail
+    pane's commands. A press during a pass still reaches maild, which
+    coalesces requests it already holds.
+
+    The tooltip starts with "Get Mail (Ctrl+Shift+N)". With no account
+    errors, it adds " · Last synced <time>" after the first successful
+    check, using the oldest available last successful sync from the
+    current accounts, shown in local date and time. For accounts that
+    are offline, unauthorized or failed, the tooltip names each account
+    and its available error instead. The button shows an alert in that
+    case unless another account is still working, when the spinner wins.
+    The palette's Get Mail and Ctrl+Shift+N still call the same action.
+    The narrow Mailboxes button has the same behavior.
   - Buttons are 28 × 28 with 16px Lucide icons in `--text-secondary`;
     hover background `--selection-inactive`; disabled at 40% opacity. Every
     button has a tooltip naming it and its shortcut.
