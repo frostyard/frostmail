@@ -29,6 +29,24 @@ static int fm_live_developer_extras(GtkWindow *win) {
 	return webkit_settings_get_enable_developer_extras(webkit_web_view_get_settings(view)) ? 1 : 0;
 }
 
+// fm_live_text_zoom changes text size without changing the viewport width.
+static void fm_live_text_zoom(GtkWindow *win, double zoom) {
+	WebKitWebView *view = fm_live_webview(GTK_WIDGET(win));
+	if (view == NULL) return;
+	webkit_settings_set_zoom_text_only(webkit_web_view_get_settings(view), TRUE);
+	webkit_web_view_set_zoom_level(view, zoom);
+}
+
+// fm_live_menu_open distinguishes a GTK menu from one drawn in the page.
+static gboolean fm_live_menu_open(GtkWindow *win) {
+	WebKitWebView *view = fm_live_webview(GTK_WIDGET(win));
+	if (view == NULL) return FALSE;
+	for (GtkWidget *c = gtk_widget_get_first_child(GTK_WIDGET(view)); c != NULL; c = gtk_widget_get_next_sibling(c)) {
+		if (GTK_IS_POPOVER_MENU(c) && gtk_widget_get_mapped(c)) return TRUE;
+	}
+	return FALSE;
+}
+
 // fm_live_drag_source opens a small window whose whole area drags the given
 // types, as another app's would: the bytes alone, with no GDK types.
 static GtkWindow *fm_live_drag_source(const char *title, char **mimes, char **data, int n) {
@@ -98,6 +116,23 @@ func developerTools(w application.Window) (on bool, what string, err error) {
 		return false, "", errors.New("the window has no web view")
 	}
 	return state == 1, "WebKit's enable-developer-extras", nil
+}
+
+func setLiveTextZoom(w application.Window, zoom float64) {
+	application.InvokeSync(func() {
+		if win := (*C.GtkWindow)(w.NativeWindow()); win != nil {
+			C.fm_live_text_zoom(win, C.double(zoom))
+		}
+	})
+}
+
+func liveMenuOpen(w application.Window) (open bool) {
+	application.InvokeSync(func() {
+		if win := (*C.GtkWindow)(w.NativeWindow()); win != nil {
+			open = C.fm_live_menu_open(win) != 0
+		}
+	})
+	return open
 }
 
 // offer is one type a drag source offers, and its bytes.
