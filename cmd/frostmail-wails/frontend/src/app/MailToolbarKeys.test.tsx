@@ -1,0 +1,101 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Session } from "../data/session";
+import { useUI } from "../data/stores";
+import { FIXTURE, mockData } from "../rpc/mock/fixture";
+import { MockTransport } from "../rpc/mock/mock";
+import { MainWindow } from "./MainWindow";
+
+beforeEach(() => {
+  localStorage.clear();
+  useUI.setState(useUI.getInitialState());
+});
+
+async function setup() {
+  const mock = new MockTransport(mockData({ inbox: 15 }));
+  render(
+    <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
+      <MainWindow />
+    </Session>,
+  );
+  const list = await screen.findByRole("listbox", { name: "Messages" });
+  const [first, second] = await within(list).findAllByRole("option");
+  if (!first || !second) throw new Error("Expected at least two message rows");
+  const ids = [Number(first.dataset.messageId), Number(second.dataset.messageId)] as const;
+  fireEvent.click(first);
+  const toolbar = within(screen.getByRole("group", { name: "Message Actions" }));
+  const button = (name: string) => toolbar.getByRole<HTMLButtonElement>("button", { name });
+  const writes = () => mock.calls.filter((c) => c.method === "message.move" || c.method === "message.delete");
+  const trashed = (id: number) => mock.message(id)?.summary.mailboxIds.includes(FIXTURE.trash);
+  return { ids, button, writes, trashed, list };
+}
+
+const activate = (target: HTMLElement, key: string) => {
+  fireEvent.keyDown(target, { key });
+  fireEvent.keyUp(target, { key });
+};
+
+describe("Mail toolbar keyboard scope", () => {
+  it("does not turn an Enter release into a press on a newly selected message", async () => {
+    const { ids, button, writes, trashed } = await setup();
+    const trash = button("Delete");
+    trash.focus();
+    fireEvent.keyDown(trash, { key: "Enter" });
+    act(() => useUI.getState().select([ids[1]], ids[1]));
+    await act(async () => fireEvent.keyUp(trash, { key: "Enter" }));
+    expect(writes()).toEqual([]);
+    expect(trashed(ids[0])).toBe(false);
+    expect(trashed(ids[1])).toBe(false);
+    activate(trash, "Enter");
+    await waitFor(() => expect(trashed(ids[1])).toBe(true));
+    expect(trashed(ids[0])).toBe(false);
+  });
+
+  it("does not let Ctrl+A or Delete in a page menu reach the mailbox", async () => {
+    const { button, ids, list, writes, trashed } = await setup();
+    // Keep the list as the last pane. This also exercises the menu event
+    // itself, not just events the menu already handles and cancels.
+    list.focus();
+    fireEvent.click(button("Move"));
+    const menu = await screen.findByRole("menu");
+    await act(async () => {
+      fireEvent.keyDown(menu, { key: "a", ctrlKey: true });
+      fireEvent.keyDown(menu, { key: "Delete" });
+    });
+    expect(useUI.getState().selected).toEqual([ids[0]]);
+    expect(writes()).toEqual([]);
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.keyDown(list, { key: "Delete" });
+    await waitFor(() => expect(trashed(ids[0])).toBe(true));
+    expect(trashed(ids[1])).toBe(false);
+  });
+
+  it("does not leave pointer Delete armed for the next message", async () => {
+    const { ids, button, trashed } = await setup();
+    const trash = button("Delete");
+    trash.focus();
+    fireEvent.click(trash);
+    await waitFor(() => expect(useUI.getState().selected).toEqual([ids[1]]));
+    await act(async () => {
+      for (const key of [" ", "Enter", " ", "Enter"]) {
+        if (document.activeElement instanceof HTMLElement) activate(document.activeElement, key);
+      }
+    });
+    expect(trashed(ids[0])).toBe(true);
+    expect(trashed(ids[1])).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Message Actions" }));
+  });
+
+  it("discards a Move menu answer after the selection has changed", async () => {
+    const { ids, button, writes } = await setup();
+    fireEvent.click(button("Move"));
+    const menu = await screen.findByRole("menu");
+    act(() => useUI.getState().select([ids[1]], ids[1]));
+    await act(async () => fireEvent.click(within(menu).getByRole("menuitem", { name: "Archive" })));
+    expect(writes()).toEqual([]);
+    fireEvent.click(button("Move"));
+    fireEvent.click(within(await screen.findByRole("menu")).getByRole("menuitem", { name: "Archive" }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+  });
+});

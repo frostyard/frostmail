@@ -38,6 +38,7 @@ interface ToolbarContainerProps {
   people?: PeopleData;
   model: ViewModel | null;
   searchRef: Ref<HTMLInputElement>;
+  messageActionsRef?: RefObject<HTMLDivElement | null>;
   /** A narrow window's toolbar (docs/specs/ui.md, Narrow windows). */
   narrow?: ToolbarNarrow;
   /** "bar" is the narrow window's message bar at the foot of Mail, in place of the toolbar. */
@@ -104,6 +105,7 @@ function useToolbarData(model: ViewModel | null, people?: PeopleData) {
   const ids = ui.sorting ? [] : ui.selected;
   const rows = selectedSummaries(model, ids);
   const selection = {
+    ids,
     count: ids.length,
     seen: rows.length > 0 && !rows.some(isUnread),
     flagColor: rows[0]?.flags.flagColor ?? 0,
@@ -161,12 +163,14 @@ function windowCommand(command: ToolbarCommand, active: Element | null | undefin
 function useToolbarCommand(props: ToolbarContainerProps, pressedActive: RefObject<Element | null | undefined>) {
   const client = useClient();
   const frame = useCalendarFrame();
+  const selection = useUI((state) => state.selected);
+  const module = useUI((state) => state.module);
   return useCallback(
     (command: ToolbarCommand) => {
       const active = pressedActive.current;
       pressedActive.current = undefined;
-      if (windowCommand(command, active)) return;
       const ui = useUI.getState();
+      if (ui.module !== module || windowCommand(command, active)) return;
       if (command.kind === "toggleTodoBar") {
         ui.toggleTodoBar();
         return;
@@ -196,7 +200,9 @@ function useToolbarCommand(props: ToolbarContainerProps, pressedActive: RefObjec
         return;
       }
       const { accounts } = useMail.getState();
-      const ids = ui.sorting ? [] : ui.selected;
+      // A menu answers the selection that opened it, never the selection now on screen.
+      if (command.kind !== "compose" && command.kind !== "getMail" && (ui.sorting || ui.selected !== selection)) return;
+      const ids = ui.sorting ? [] : selection;
       switch (command.kind) {
         case "getMail":
           void getMail(
@@ -229,7 +235,7 @@ function useToolbarCommand(props: ToolbarContainerProps, pressedActive: RefObjec
           break;
       }
     },
-    [client, props, frame.today, pressedActive],
+    [client, props, frame.today, pressedActive, selection, module],
   );
 }
 
@@ -303,6 +309,7 @@ export function ToolbarContainer(props: ToolbarContainerProps) {
     return (
       <MessageBar
         {...capture}
+        messageActionsRef={props.messageActionsRef}
         selection={data.selection}
         flagNames={flagNames}
         canArchive={data.archive !== undefined}
@@ -313,6 +320,7 @@ export function ToolbarContainer(props: ToolbarContainerProps) {
   return (
     <Toolbar
       {...capture}
+      messageActionsRef={props.messageActionsRef}
       narrow={props.narrow}
       windowControls={isDesktop()}
       mode={ui.module}

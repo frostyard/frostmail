@@ -12,7 +12,7 @@ import { type QuoteSelection, readQuoteSelection } from "../features/reader/quot
 import { searchCoverage, searchedAccounts } from "../features/search/coverage";
 import { ScopeBar } from "../features/search/SearchField";
 import { ModuleTabs } from "../features/sidebar/ModuleTabs";
-import type { ToolbarNarrow } from "../features/toolbar/Toolbar";
+import { messageActionButtons, type ToolbarNarrow } from "../features/toolbar/Toolbar";
 import { addDays, appLocale, step } from "../lib/calendarDates";
 import { flagLabel } from "../lib/flags";
 import { type Command, commandFor } from "../lib/keymap";
@@ -77,6 +77,20 @@ interface WindowHandles {
   tasks: RefObject<TasksHandle | null>;
   search: RefObject<HTMLInputElement | null>;
   sidebar: RefObject<HTMLDivElement | null>;
+  messageActions: RefObject<HTMLDivElement | null>;
+}
+
+function focusMailPane(handles: WindowHandles, pane: Pane) {
+  useUI.getState().setFocus(pane);
+  if (pane === "reader") handles.reader.current?.focus();
+  else if (pane === "list") handles.list.current?.focus();
+  else handles.sidebar.current?.querySelector<HTMLElement>("[tabindex='0'],button")?.focus();
+}
+
+function visibleMailPane(): Pane {
+  const ui = useUI.getState();
+  const pane = narrowPane(ui.mailboxesOpen, ui.selected);
+  return pane === "mailboxes" ? "sidebar" : pane;
 }
 
 function focusPane(handles: WindowHandles, direction: 1 | -1) {
@@ -91,7 +105,29 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
           ? ui.peopleFocus
           : ui.focus;
   const index = panes.indexOf(focus);
-  const next = panes[(index + direction + panes.length) % panes.length] ?? "list";
+  let next = panes[(index + direction + panes.length) % panes.length] ?? "list";
+  const actions = ui.module === "mail" ? handles.messageActions.current : null;
+  if (actions) {
+    const narrow = isNarrow();
+    const active = document.activeElement;
+    const buttons = messageActionButtons(actions);
+    const inside = actions.contains(active);
+    if (inside) {
+      const at = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
+      const sibling = at === -1 ? undefined : buttons[at + direction];
+      if (sibling) {
+        sibling.focus();
+        return;
+      }
+      next = narrow ? visibleMailPane() : direction === 1 ? (panes[0] ?? "list") : "reader";
+    } else if (narrow || (direction === 1 ? focus === "reader" : focus === panes[0])) {
+      const entry = direction === 1 ? buttons[0] : buttons.at(-1);
+      if (entry) {
+        entry.focus();
+        return;
+      }
+    }
+  }
   if (ui.module === "tasks") {
     ui.setTasksFocus(next);
     handles.tasks.current?.focus(next);
@@ -102,10 +138,7 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
     ui.setPeopleFocus(next);
     handles.people.current?.focus(next);
   } else {
-    ui.setFocus(next);
-    if (next === "list") handles.list.current?.focus();
-    else if (next === "reader") handles.reader.current?.focus();
-    else handles.sidebar.current?.querySelector<HTMLElement>("[tabindex='0'],button")?.focus();
+    focusMailPane(handles, next);
   }
 }
 
@@ -391,6 +424,22 @@ function useWindowEvents(
           ),
       );
       if (!command) return;
+      if (ui.module === "mail" && event.target instanceof Element) {
+        if (event.target.closest('[role="menu"]')) return;
+        if (handles.messageActions.current?.contains(event.target) && command === "escape") {
+          focusMailPane(handles, isNarrow() ? visibleMailPane() : "reader");
+          event.preventDefault();
+          return;
+        }
+        // Buttons own activation. Only Tab enters Mail's pane traversal;
+        // Ctrl+A, Delete and the other list shortcuts stay with the list.
+        if (
+          event.target.closest("button")?.closest('[role="toolbar"][aria-label="Toolbar"]') &&
+          command !== "nextPane" &&
+          command !== "previousPane"
+        )
+          return;
+      }
       if (event.repeat && ui.module === "mail" && command === "delete") return;
       if (ui.module === "people" && ui.peopleEditing !== null) {
         // Keep native editing, form submission and Tab navigation in the editor.
@@ -727,6 +776,7 @@ export function MainWindow() {
     tasks: useRef<TasksHandle>(null),
     search: useRef<HTMLInputElement>(null),
     sidebar: useRef<HTMLDivElement>(null),
+    messageActions: useRef<HTMLDivElement>(null),
   };
   const widths = usePaneWidths();
   const narrow = useNarrow();
@@ -752,6 +802,7 @@ export function MainWindow() {
         calendarSearch={calendar.search}
         model={model}
         searchRef={handles.search}
+        messageActionsRef={handles.messageActions}
         narrow={narrowToolbar}
       />
       {firstRun ? (
@@ -770,7 +821,14 @@ export function MainWindow() {
           ) : (
             <MailPanes tasks={tasks} handles={handles} model={model} widths={widths} />
           )}
-          {messageBar && <ToolbarContainer part="bar" model={model} searchRef={handles.search} />}
+          {messageBar && (
+            <ToolbarContainer
+              part="bar"
+              model={model}
+              searchRef={handles.search}
+              messageActionsRef={handles.messageActions}
+            />
+          )}
           {/* A narrow window's modules: tabs at its foot, where no message bar is. */}
           {narrow && !messageBar && !editingContact && (
             <ModuleTabs modules={MODULES} current={module} onSelect={(m) => useUI.getState().setModule(m)} />

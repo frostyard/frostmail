@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Live Mail toolbar menu tests",
+  "correction": "Park the pointer away from the menu when testing its keys and wait for the native popup and its page state to close before reopening it.",
+  "evidence": "A blocked toolbar review found that the resting pointer changed the highlighted menu row. The keyboard test moves the pointer outside the menu before pressing keys and observes that Escape has closed Move before reopening it.",
+  "promoted_to": "cmd/frostmail-wails/live_mail_toolbar_keys_test.go"
+}

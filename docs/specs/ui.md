@@ -1134,8 +1134,21 @@ desktop window has a larger minimum width.
   - Calls with the same method and params but the messages are made once,
     with the messages together. An action that changed nothing is not
     remembered, and Ctrl+Z with nothing to undo does nothing.
-- **Focus:** Tab and Shift+Tab move between sidebar, list and reader. The
-  focused pane shows its selection in `--accent`.
+- **Focus:** Tab and Shift+Tab move between the sidebar, list, reader and
+  message actions, in that order. Within the actions, both Tab and the arrow
+  keys move between the visible, enabled buttons; each button has an
+  accessible name. In the one-pane layout, Tab moves between the visible
+  Mail pane and the message bar when it is shown. The focused pane shows its
+  selection in `--accent`.
+- **Message action keys:** Space or Enter activates the focused button on
+  release, once; if the selection changes before release, it does nothing.
+  After activating an action or opening its menu, focus leaves the button
+  for the message actions group, where Space and Enter do nothing. Use an
+  arrow key to choose a button again, Tab to leave the group, or Escape to
+  return to the reader (the visible pane in the one-pane layout). The native
+  GTK menus, including » and Move, keep their own keys. A menu choice is
+  ignored if the selection changed while it was open. Mail list shortcuts
+  do not act on keys pressed on the message actions or in a menu.
 
 ### Times (M5)
 
@@ -1262,11 +1275,13 @@ hold, since maild has finished that request.
 | Ctrl+Alt+F | focus the search field | anywhere |
 | Ctrl+F | [find in the message](#find-in-the-message); with no message shown, focus the search field | anywhere |
 | Enter / Shift+Enter | next / previous match | the find bar |
-| Escape | clear search, close a menu, close the find bar | search field, menus, the find bar |
+| Escape | clear search, close a menu or the find bar, or leave the message actions | search field, menus, find bar, message actions |
 | Ctrl+Shift+N | get new mail | anywhere |
 | Ctrl+1 | All Inboxes | anywhere |
 | Ctrl+Alt+S | toggle sidebar | anywhere |
-| Tab / Shift+Tab | next / previous pane | anywhere |
+| Tab / Shift+Tab | next / previous pane or enabled message action | main window |
+| Arrow keys | next / previous enabled action | message actions |
+| Space / Enter | activate the focused button once on release | message actions |
 | Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | anywhere but a text field |
 | Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | Ctrl+R: not in a text field |
