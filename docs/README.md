@@ -104,6 +104,7 @@ spec sections describe the current app.
 - [0083 — Drop the Flatpak's home permission](adr/0083-drop-the-flatpaks-home-permission.md) (Accepted)
 - [0084 — Take compose file drops through GTK](adr/0084-take-compose-file-drops-through-gtk.md) (Proposed)
 - [0085 — Leave a retired server from the window](adr/0085-leave-a-retired-server-from-the-window.md) (Proposed)
+- [0086 — Show full width on request](adr/0086-show-full-width-on-request.md) (Proposed)
 
 ### Design
 

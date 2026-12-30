@@ -1,0 +1,186 @@
+//go:build integration && linux
+
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/frostyard/frostmail/api"
+	"github.com/frostyard/frostmail/internal/rpctest"
+	"github.com/frostyard/frostmail/internal/store"
+)
+
+// The synthetic notice from the viewport-root regression, as cited in the
+// clipping report. Keep its layout through the real MIME renderer and WebKit.
+const clippedNotice = `<div style="display:none;max-height:0;overflow:hidden">Preheader text</div>` +
+	`<div class="wrap" style="height:100%;overflow:hidden">` +
+	`<table width="100%" cellpadding="0" cellspacing="0" bgcolor="#368727"><tr><td style="height:40px">` +
+	`<div style="width:900px;height:24px;margin:16px auto 0;background:#fff;border-radius:24px 24px 0 0"></div></td></tr></table>` +
+	`<table width="600" align="center" cellpadding="0" cellspacing="0" bgcolor="#ffffff"><tr><td style="padding:24px 32px;font:16px/24px Arial,sans-serif">` +
+	`<p>A direct debit of 10.00 USD left the account that ends in 0000.</p>` +
+	`<p>When you did not expect this payment, call the number on the back of your card.</p>` +
+	`<p>This notice is automatic. Replies to it are not read.</p></td></tr></table></div>`
+
+const normalWidthMail = `<p id="normal">An ordinary message.</p>` +
+	`<div style="overflow:hidden"><div style="width:900px;height:12px;background:#368727"></div></div>` +
+	`<div id="ellipsis" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">` +
+	`A deliberately shortened preview. A deliberately shortened preview. A deliberately shortened preview. A deliberately shortened preview. A deliberately shortened preview.</div>`
+
+const widthFrame = `const f=document.querySelector('iframe[title="Message"]'), d=f?.contentDocument;
+ const button=[...document.querySelectorAll('section[aria-label="Message"] button')].find(b=>b.textContent==='Full width');`
+const widthGeometry = `
+ const wrap=d.querySelector('.wrap');
+ const range=d.createRange();
+ const ps=[...wrap.querySelectorAll('p')];
+ const textRects=ps.flatMap(p=>{range.selectNodeContents(p);return [...range.getClientRects()]});
+ const hit = textRects.length>0 && textRects.every(r=>[r.left+1,r.right-1].every(x=>ps.includes(d.elementFromPoint(x,(r.top+r.bottom)/2))));
+`
+
+func TestReaderFullWidth(t *testing.T) {
+	ready(t)
+	mail, ids := seedReaderWidth(t, clippedNotice, normalWidthMail)
+	wid := strings.Fields(xdotool(t, "search", "--sync", "--onlyvisible", "--name", "^Frostmail$"))[0]
+	xdotool(t, "windowactivate", "--sync", wid)
+	const list = `const list=document.querySelector('[aria-label="Resize message list"]').previousElementSibling;`
+	original := ask(t, list+`return list.style.width;`)
+	t.Cleanup(func() { ask(t, list+`list.style.width=`+original+`;`) })
+	open := func(i int, selector string, zoom float64) {
+		t.Helper()
+		row := fmt.Sprintf(`document.querySelector('[role="option"][data-message-id="%d"]')`, ids[i])
+		waitFor(t, "the fixture's row", func() bool { return ask(t, `return !!`+row) == "true" })
+		ask(t, row+`.click()`)
+		waitFor(t, "the measured message at the selected zoom", func() bool {
+			return ask(t, widthFrame+fmt.Sprintf(`return !!d?.querySelector(%q) && f.clientHeight>70 && Number(getComputedStyle(d.documentElement).zoom)===%g;`, selector, zoom)) == "true"
+		})
+	}
+	open(0, ".wrap p", 1)
+	waitFor(t, "the narrow reader", func() bool {
+		return ask(t, widthFrame+list+`
+   const delta=f.clientWidth-650;
+   if(delta) list.style.width=Math.round(list.getBoundingClientRect().width+delta)+'px';
+   return f.clientWidth===650;`) == "true"
+	})
+	// After the frame loads, wait through the resize observation and React commit.
+	const settled = `await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);`
+	const normal = `return f.clientWidth===650 && !button && !f.style.minWidth &&
+   d.getElementById('normal').textContent==='An ordinary message.' &&
+   getComputedStyle(d.getElementById('ellipsis')).textOverflow==='ellipsis';`
+	for _, tc := range []struct {
+		size api.TextSize
+		zoom float64
+	}{{api.TextSizeDefault, 1}, {api.TextSizeLarger, 1.15}, {api.TextSizeLargest, 1.3}} {
+		t.Run(string(tc.size), func(t *testing.T) {
+			if _, err := mail.Settings().Set(t.Context(), &api.SettingsSetParams{TextSize: &tc.size}); err != nil {
+				t.Fatal(err)
+			}
+			open(1, "#normal", tc.zoom)
+			if got := ask(t, settled+widthFrame+normal); got != "true" {
+				t.Errorf("normal mail should still fit with no toggle: %s", got)
+			}
+			open(0, ".wrap p", tc.zoom)
+			height := ask(t, widthFrame+`return f.clientHeight;`)
+			before := ask(t, settled+widthFrame+widthGeometry+`return [hit, f.clientWidth, d.scrollingElement.scrollWidth, button?.getAttribute('aria-pressed') ?? null];`)
+			t.Logf("normal view (full text, frame width, horizontal extent, pressed): %s", before)
+			if tc.zoom == 1 {
+				if before != `[true,650,650,null]` {
+					t.Errorf("at Default the notice should fit with no toggle, got %s", before)
+				}
+				return
+			}
+			if before != `[false,650,650,"false"]` {
+				t.Fatalf("should offer Full width without widening the notice, got %s", before)
+			}
+			ask(t, widthFrame+`window.widthNotice=d; f.closest('section[aria-label="Message"]').focus();`)
+			t.Cleanup(func() { ask(t, `delete window.widthNotice;`) })
+			xdotool(t, "key", "Tab", "space")
+			waitFor(t, "the same frame document made wide by Space", func() bool {
+				return ask(t, widthFrame+widthGeometry+fmt.Sprintf(`return hit && d===window.widthNotice &&
+      document.activeElement===button && button.getAttribute('aria-pressed')==='true' &&
+      f.clientWidth>650 && Number(getComputedStyle(d.documentElement).zoom)===%g;`, tc.zoom)) == "true"
+			})
+			xdotool(t, "key", "Tab")
+			if got := ask(t, widthFrame+`return document.activeElement===f.parentElement && f.parentElement.getAttribute('aria-label')==='Scrollable message body';`); got != "true" {
+				t.Fatalf("Tab should focus the named scroll region: %s", got)
+			}
+			xdotool(t, "key", "--repeat", "5", "Right")
+			waitFor(t, "Right to bring glyphs that were clipped into the visible reader", func() bool {
+				return ask(t, widthFrame+widthGeometry+`const scroller=f.parentElement, dx=scroller.scrollLeft;
+      const farRight=Math.max(...textRects.map(r=>r.right));
+      return hit && dx>0 && farRight>650 && farRight>dx && farRight<=dx+scroller.clientWidth;`) == "true"
+			})
+			xdotool(t, "key", "shift+Tab", "Return")
+			waitFor(t, "Enter to restore the normal width", func() bool {
+				return ask(t, widthFrame+widthGeometry+`return !hit && document.activeElement===button &&
+      button.getAttribute('aria-pressed')==='false' && f.clientWidth===650 && f.parentElement.scrollLeft===0 && f.clientHeight===`+height+`;`) == "true"
+			})
+			// Leave the mode on, then leave the message. Neither another message nor
+			// reopening this one should inherit an expanded viewport.
+			ask(t, widthFrame+`button.click();`)
+			open(1, "#normal", tc.zoom)
+			if got := ask(t, settled+widthFrame+normal); got != "true" {
+				t.Errorf("full width leaked to normal mail: %s", got)
+			}
+			open(0, ".wrap p", tc.zoom)
+			if got := ask(t, settled+widthFrame+`return f.clientWidth===650 && button?.getAttribute('aria-pressed')==='false';`); got != "true" {
+				t.Errorf("reopened mail must start at reader width: %s", got)
+			}
+		})
+	}
+}
+
+func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {
+	t.Helper()
+	srv := rpctest.Start(t)
+	mail := srv.Dial(t)
+	ctx := t.Context()
+	const address = "reader-width@mailtest.test"
+	account, err := mail.Account().Create(ctx, &api.AccountCreateParams{
+		Kind: api.AccountKindIMAP, Auth: api.AuthKindPassword, Email: address,
+		IMAP: &api.ServerConfig{Host: "imap.mailtest.test", Port: 993, TLS: api.TLSModeTLS, Username: address},
+		SMTP: &api.ServerConfig{Host: "smtp.mailtest.test", Port: 587, TLS: api.TLSModeStartTLS, Username: address},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var blobs []string
+	var headers []store.MessageHeader
+	for i, body := range bodies {
+		subject := []string{"Direct debit notice", "Ordinary message"}[i]
+		blob, err := srv.Blobs.Put(ctx, strings.NewReader("From: Notices <notices@mailtest.test>\r\nSubject: "+subject+"\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"+body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		blobs = append(blobs, blob)
+		headers = append(headers, store.MessageHeader{UID: uint32(i + 1), Subject: subject, InternalDate: time.Date(2026, 11, 19, 10, 0, i, 0, time.UTC), MessageID: fmt.Sprintf("width-%d@mailtest.test", i), From: store.Address{Name: "Notices", Addr: "notices@mailtest.test"}, Flags: store.Flags{Seen: true}})
+	}
+	var ids []int64
+	if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
+		mbs, err := tx.ReplaceMailboxes(ctx, account.ID, []store.ServerMailbox{{Path: "INBOX", Role: api.MailboxRoleInbox, Selectable: true}})
+		if err != nil {
+			return err
+		}
+		ids, err = tx.InsertHeaders(ctx, account.ID, mbs[0].ID, headers)
+		if err != nil {
+			return err
+		}
+		for i, id := range ids {
+			if err := tx.SetBody(ctx, id, blobs[i]); err != nil {
+				return err
+			}
+		}
+		_, err = tx.AssignThreads(ctx, account.ID, ids)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	socket := live.host.getenv("FROSTMAIL_SOCKET")
+	if err := os.Symlink(srv.Socket, socket); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(socket) })
+	return mail, ids
+}

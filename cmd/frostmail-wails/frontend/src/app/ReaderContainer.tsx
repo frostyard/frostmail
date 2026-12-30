@@ -153,6 +153,21 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
         aria-label="Message"
         data-print-area
         onFocus={() => setFocus("reader")}
+        onKeyDown={(event) => {
+          // Tab normally moves across panes. Visit a wide body's controls
+          // within this pane first, then let Tab move out as usual.
+          if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+          const pane = event.currentTarget;
+          const stops = [pane, ...pane.querySelectorAll<HTMLElement>("[data-full-width-stop]")].filter(
+            (stop) => stop.getClientRects().length > 0,
+          );
+          const from = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1;
+          const next = from < 0 ? undefined : stops[from + (event.shiftKey ? -1 : 1)];
+          if (!next) return;
+          event.preventDefault();
+          event.stopPropagation();
+          next.focus();
+        }}
         className="min-h-0 flex-1 overflow-y-auto bg-window outline-none"
       >
         {selected.length === 0 && <Empty text="No Message Selected" />}

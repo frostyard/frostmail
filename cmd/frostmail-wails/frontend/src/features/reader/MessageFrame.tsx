@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toPageParts } from "../../lib/partURL";
 import { zoomStyle } from "../../lib/textSize";
+import { clippedWidth } from "./clippedWidth";
 
 /** MessageFrameProps are the frame's inputs. */
 export interface MessageFrameProps {
@@ -61,10 +62,16 @@ export function linkTarget(target: EventTarget | null): string | null {
 /** MessageFrame shows sanitized HTML in a sandboxed, content-sized frame. */
 export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: MessageFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
+  const [offerWidth, setOfferWidth] = useState(0);
+  const [expanded, setExpanded] = useState<{ width: number; normalHeight: number }>();
+  const fullWidth = expanded?.width ?? 0;
   const doc = useMemo(() => frameDocument(html, scale), [html, scale]);
   const openLink = useRef(onOpenLink);
   openLink.current = onOpenLink;
+  const layout = useRef({ scale, fullWidth });
+  layout.current = { scale, fullWidth };
 
   useEffect(() => {
     const el = frame.current;
@@ -82,13 +89,22 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
     };
     const onSubmit = (e: Event) => e.preventDefault();
     const onLoad = () => {
-      page = el.contentDocument;
-      if (!page) return;
-      const root = page.documentElement;
-      const measure = () => setHeight(root.scrollHeight);
-      measure();
+      const loaded = el.contentDocument;
+      if (!loaded || loaded === page) return;
       observer?.disconnect();
+      page = loaded;
+      const root = loaded.documentElement;
+      setExpanded(undefined);
+      const measure = () => {
+        setHeight(root.scrollHeight);
+        const current = layout.current;
+        if (!current.fullWidth) {
+          setOfferWidth(current.scale > 1 ? clippedWidth(loaded, el.clientWidth, current.scale) : 0);
+        }
+      };
+      measure();
       observer = new ResizeObserver(measure);
+      observer.observe(el);
       observer.observe(root);
       if (page.body) observer.observe(page.body);
       page.addEventListener("click", onClick, true);
@@ -110,15 +126,53 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1 }: Messa
   }, []);
 
   return (
-    <iframe
-      ref={frame}
-      title="Message"
-      data-quote-source={quoteSource}
-      sandbox="allow-same-origin allow-popups"
-      referrerPolicy="no-referrer"
-      srcDoc={doc}
-      className="block w-full border-0"
-      style={{ height }}
-    />
+    <>
+      {scale > 1 && (offerWidth > 0 || fullWidth > 0) && (
+        <button
+          type="button"
+          data-full-width-stop=""
+          aria-pressed={fullWidth > 0}
+          className="mx-5 mt-2 rounded border border-separator bg-window px-2 py-0.5 text-reader-meta text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-focus aria-pressed:bg-accent aria-pressed:text-accent-contrast print:hidden"
+          onClick={() => {
+            if (expanded) {
+              if (scroll.current) scroll.current.scrollLeft = 0;
+              // scrollHeight cannot measure below the current viewport.
+              setHeight(expanded.normalHeight);
+              setExpanded(undefined);
+            } else {
+              setExpanded({ width: offerWidth, normalHeight: height });
+            }
+          }}
+          onKeyDown={(event) => {
+            // Space pages the reader at window level. Here it clicks the button.
+            if (event.key === " " || event.key === "Enter") event.stopPropagation();
+          }}
+        >
+          Full width
+        </button>
+      )}
+      <div
+        ref={scroll}
+        {...(fullWidth
+          ? { role: "region", "aria-label": "Scrollable message body", "data-full-width-stop": "", tabIndex: 0 }
+          : {})}
+        className={
+          fullWidth
+            ? "overflow-x-auto focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-focus print:overflow-visible"
+            : undefined
+        }
+      >
+        <iframe
+          ref={frame}
+          title="Message"
+          data-quote-source={quoteSource}
+          sandbox="allow-same-origin allow-popups"
+          referrerPolicy="no-referrer"
+          srcDoc={doc}
+          className="block w-full border-0 print:min-w-0!"
+          style={{ height, minWidth: fullWidth || undefined }}
+        />
+      </div>
+    </>
   );
 }

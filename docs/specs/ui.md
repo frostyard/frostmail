@@ -670,6 +670,16 @@ message list when it receives keyboard focus. Cached mail remains usable.
   Quoted blocks longer than 4 lines collapse to their first 2 lines with a
   "See More" link. A signature after a line of exactly `-- ` renders in
   `--text-secondary`.
+- **Full width** ([ADR-0086](../adr/0086-show-full-width-on-request.md)):
+  at Larger and Largest, when a message clips rendered text at the
+  right edge, a **Full width** toggle appears directly above that HTML
+  body. The body still opens at the reader's width. Turning the toggle
+  on gives that body more room, without shrinking the text, and allows
+  sideways scrolling. Turning it off restores the reader's width and
+  resets sideways scroll. The choice is local to the open body and is not
+  saved. Tab from the reader pane reaches the toggle; Space or Enter
+  changes its pressed state. While on, Tab reaches the named scroll region
+  and Left or Right pans it. The toggle does not print.
 - **Attachments:** below the body, wrapping chips 32 high (`--bg-banner`,
   6 radius, 8px padding): a 16px `file` icon, the filename (truncated at
   200px) and, when known, the decoded file size ("12 KB", "1.4 MB"). A

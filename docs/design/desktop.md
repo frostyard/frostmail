@@ -498,7 +498,18 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   `:root{zoom:1 !important}` cannot undo it. Print keeps its size (the rule
   is for the screen). The page is built again when the scale changes.
 - **The reader's page height:** `MessageFrame` measures the document's
-  scroll height after load and updates the frame when the root or body resizes.
+  scroll height after load and updates the frame when its size, root or body
+  changes.
+- **Opt-in full width** ([ADR-0086](../adr/0086-show-full-width-on-request.md)):
+  at Larger and Largest, the reader can inspect the existing same-origin
+  `srcdoc` for a line of text cut at a horizontal overflow clip at the page
+  edge. It uses layout and hit testing, not the document's scroll width
+  alone: a hidden preview, an ellipsis or an oversized decoration is not
+  evidence that a line is cut there. The measurement never changes the
+  mail's layout. On request the parent page widens the existing iframe by
+  the measured overflow and adds a focusable horizontal scroll region for
+  that body. It leaves the document, zoom, sandbox and CSP in place. The
+  expanded width is for screen only.
 
 <a id="windows"></a>
 
