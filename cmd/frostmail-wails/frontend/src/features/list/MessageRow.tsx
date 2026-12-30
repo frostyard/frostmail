@@ -18,6 +18,10 @@ import { AVATAR_CLASSES } from "../reader/MessageHeader";
 /** ROW_HEIGHT is the height of a list row with the usual 2 lines of preview, in pixels. */
 export const ROW_HEIGHT = 84;
 
+export function messageRowId(id: number): string {
+  return `message-list-row-${id}`;
+}
+
 /** SelectMode says how a click changes the selection. */
 export type SelectMode = "replace" | "toggle" | "range";
 
@@ -107,6 +111,7 @@ export function MessageRow(props: MessageRowProps) {
     // biome-ignore lint/a11y/useKeyWithClickEvents: the list's listbox owns keyboard navigation; the row only reports the pointer.
     <div
       role="option"
+      id={messageRowId(message.id)}
       tabIndex={-1}
       aria-selected={selected}
       data-message-id={message.id}

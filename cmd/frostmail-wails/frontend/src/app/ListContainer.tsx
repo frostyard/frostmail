@@ -19,7 +19,7 @@ import type { ViewModel } from "../data/view";
 import { RedirectSheet } from "../features/compose/RedirectSheet";
 import { TimeSheet } from "../features/later/TimeSheet";
 import { emptyTextIn } from "../features/list/FilterBar";
-import { MessageRow, type RowAction, type SelectMode } from "../features/list/MessageRow";
+import { MessageRow, messageRowId, type RowAction, type SelectMode } from "../features/list/MessageRow";
 import { UnsavedDraftsSection, unsavedHeight } from "../features/list/UnsavedDraftRow";
 import { FLAG_NAMES, flagLabel } from "../lib/flags";
 import type { Command } from "../lib/keymap";
@@ -241,6 +241,9 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       virtualizer.measure();
     }, [virtualizer, lines, scale]);
     const items = virtualizer.getVirtualItems();
+    const activeId = selected.length === 1 ? selected[0] : undefined;
+    const activeIndex = activeId === undefined ? -1 : (model?.indexOf(activeId) ?? -1);
+    const activeRow = activeId !== undefined && items.some(({ index }) => index === activeIndex) ? activeId : undefined;
     const first = items[0]?.index ?? 0;
     const last = items[items.length - 1]?.index ?? 0;
     useEffect(() => {
@@ -443,6 +446,16 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
           switch (c) {
             case "previous":
             case "next": {
+              // A click focuses the option's DOM node, which can be reused
+              // for another message. Keep keyboard focus on the list and
+              // draw the outline from the same ID as the reader and actions.
+              const list = scroller.current;
+              const active = document.activeElement;
+              if (active?.matches("[data-message-id]") && list?.contains(active)) {
+                // WebKit can retain the click's focus modality during this
+                // transfer, even though an arrow key triggered it.
+                list.focus({ preventScroll: true, focusVisible: true });
+              }
               if (pinnedUnloaded) {
                 selectIndex(0, false);
                 return true;
@@ -684,10 +697,11 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
         aria-label="Messages"
         aria-describedby={mailConnectionStatusId}
         aria-multiselectable="true"
+        aria-activedescendant={activeRow === undefined ? undefined : messageRowId(activeRow)}
         tabIndex={0}
         onFocus={() => setFocus("list")}
         onDragEnd={endMailDrag}
-        className="h-full overflow-y-auto bg-window outline-none"
+        className="message-list h-full overflow-y-auto bg-window outline-none"
       >
         {draftNotice && (
           <Sheet
