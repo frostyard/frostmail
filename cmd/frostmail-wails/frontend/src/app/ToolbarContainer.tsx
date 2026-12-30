@@ -101,13 +101,14 @@ function mailTitle(model: ViewModel | null) {
 function useToolbarData(model: ViewModel | null, people?: PeopleData) {
   const { accounts, mailboxes, sync } = useMail();
   const ui = useUI();
-  const rows = selectedSummaries(model, ui.selected);
+  const ids = ui.sorting ? [] : ui.selected;
+  const rows = selectedSummaries(model, ids);
   const selection = {
-    count: ui.selected.length,
+    count: ids.length,
     seen: rows.length > 0 && !rows.some(isUnread),
     flagColor: rows[0]?.flags.flagColor ?? 0,
   };
-  const archive = archiveMailbox(model, ui.selected, mailboxes);
+  const archive = archiveMailbox(model, ids, mailboxes);
   const accountId = rows[0]?.accountId;
   const moveTargets = useMemo((): MoveTarget[] => {
     const section = buildSidebar(accounts, mailboxes).find((section) => section.accountId === accountId);
@@ -195,7 +196,7 @@ function useToolbarCommand(props: ToolbarContainerProps, pressedActive: RefObjec
         return;
       }
       const { accounts } = useMail.getState();
-      const ids = ui.selected;
+      const ids = ui.sorting ? [] : ui.selected;
       switch (command.kind) {
         case "getMail":
           void getMail(

@@ -159,6 +159,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
     const {
       selected,
       anchor,
+      sorting,
+      finishSort,
       focus,
       conversations,
       contactPhotos,
@@ -241,7 +243,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       virtualizer.measure();
     }, [virtualizer, lines, scale]);
     const items = virtualizer.getVirtualItems();
-    const activeId = selected.length === 1 ? selected[0] : undefined;
+    const activeId = !sorting && selected.length === 1 ? selected[0] : undefined;
     const activeIndex = activeId === undefined ? -1 : (model?.indexOf(activeId) ?? -1);
     const activeRow = activeId !== undefined && items.some(({ index }) => index === activeIndex) ? activeId : undefined;
     const first = items[0]?.index ?? 0;
@@ -263,18 +265,32 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       return [...addresses];
     }, [model, version, first, last]);
     const photos = useContactPhotos(client, contactPhotos, senderAddresses);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: version and revealing re-run this after every view change.
+    // biome-ignore lint/correctness/useExhaustiveDependencies: version re-runs this after every view change.
     useEffect(() => {
       // A notification may already have cleared this rendered selection.
-      if (!model || selected.length === 0 || useUI.getState().selected !== selected) return;
+      if (!model || useUI.getState().selected !== selected) return;
+      if (sorting) {
+        // Wait for the requested rows, then keep only original IDs. The old
+        // position can belong to unrelated mail and is never a sort fallback.
+        if (selected.length > 0 && model.loadingRows) return;
+        const retained = selected.filter((id) => model.indexOf(id) >= 0);
+        const nextAnchor = anchor !== null && retained.includes(anchor) ? anchor : (retained.at(-1) ?? null);
+        if (retained.length !== selected.length || nextAnchor !== anchor || revealing !== null) {
+          select(retained, nextAnchor);
+        }
+        finishSort();
+        return;
+      }
       const found = selected.map((id) => model.indexOf(id)).filter((i) => i >= 0);
+      const pinned = revealing !== null && selected.includes(revealing.id);
+      if (selected.length === 0) return;
       if (found.length > 0) {
         lastIndex.current = Math.min(...found);
         if (selected.length === 1 && revealing === null) model.watchSelection(selected[0]);
         return;
       }
       // A revealed message stays selected while the list has not loaded its row.
-      if (revealing !== null && selected.includes(revealing.id)) return;
+      if (pinned) return;
       const id = selected.length === 1 ? selected[0] : undefined;
       const replacement = id === undefined ? undefined : model.replacementFor(id);
       // The old representative can vanish before the reply's summary arrives.
@@ -289,14 +305,14 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       }
       const row = model.row(Math.min(lastIndex.current, model.count - 1));
       if (row) select([row.id], row.id);
-    }, [model, version, selected, select, revealing]);
+    }, [model, version, selected, anchor, select, sorting, finishSort, revealing]);
 
     // Put a revealed message in sight when its row is loaded: a message the
     // list has not loaded stays selected without one (docs/specs/ui.md, Follow Up).
     const revealed = useRef<{ model: ViewModel; id: number } | null>(null);
     // biome-ignore lint/correctness/useExhaustiveDependencies: version re-runs this after every view change.
     useEffect(() => {
-      if (!model || revealing === null || !selected.includes(revealing.id)) return;
+      if (!model || sorting || revealing === null || !selected.includes(revealing.id)) return;
       const index = model.indexOf(revealing.id);
       // The first page has not come yet: the reveal has not been evaluated.
       if (index < 0 && model.count > 0 && model.row(0) === undefined) return;
@@ -309,7 +325,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       // one that loads later is not, so the list does not jump.
       if (first) virtualizer.scrollToIndex(index, { align: "center" });
       setRevealing(null);
-    }, [model, version, selected, revealing, setRevealing, virtualizer]);
+    }, [model, version, selected, sorting, revealing, setRevealing, virtualizer]);
 
     // The next reveal is a first evaluation again, and no old model is kept.
     useEffect(() => {
@@ -449,7 +465,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       () => ({
         focus: (options) => scroller.current?.focus(options),
         command: (c) => {
-          if (!model) return false;
+          if (!model || useUI.getState().sorting) return false;
           const last = selected[selected.length - 1];
           const current = last === undefined ? -1 : model.indexOf(last);
           // A pinned message the list has not loaded: the arrow keys go to the first row.
@@ -636,7 +652,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
 
     const onMenuSelect = useCallback(
       (id: string) => {
-        if (!menu) return;
+        if (!menu || useUI.getState().sorting) return;
         const ids = menu.ids;
         if (id === "reply" || id === "replyAll" || id === "forward" || id === "forwardAttachment") {
           void compose(client, id, ids).catch((err: unknown) => console.warn("compose", err));
@@ -760,7 +776,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
             </div>
           )
         ) : (
-          <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          <div inert={sorting} style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
             {items.map((v) => {
               const row = model?.row(v.index);
               return (
@@ -783,7 +799,7 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
                         older={olderDrafts.has(row.id)}
                         photo={contactPhotos ? (photos.get(row.from.address.toLowerCase()) ?? null) : undefined}
                         vip={isVip(row.from.address, vipAddresses)}
-                        selected={selected.includes(row.id)}
+                        selected={!sorting && selected.includes(row.id)}
                         focused={focused}
                         showThreadCount={conversations}
                         now={now}

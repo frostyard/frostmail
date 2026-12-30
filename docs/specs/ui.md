@@ -234,15 +234,17 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   of TOTAL". The header's chevron collapses the list. Clicking a row
   shows its message where it lives and selects it (`revealMessage`,
   `cmd/frostmail-wails/frontend/src/app/openMessage.ts`), which drops a list filter that would hide
-  it. The selection stays on the message even when the list has not loaded
-  its row; the list scrolls to the row when it is already loaded. Commands
-  and the toolbar act on the pinned message as on a loaded row; moving or
-  deleting it out of the source releases the pin, and expunging it clears
-  the selection. From a pinned message that the list has not loaded, the
-  arrow keys go to the first row. The user can also leave the pin by
-  selecting a row or changing the source or filter. In a narrow window
-  the click closes Mailboxes. The Dismiss button takes the row away and calls
-  `message.dismissFollowUp` for its message
+  it. A message opened from Follow Up or a notification stays selected
+  even when the list has not loaded its row; the list scrolls to the row
+  when it is already loaded. Changing the sort field or direction clears
+  the selection and closes the reader if the row is not loaded in the new
+  order. Commands and the toolbar act on the pinned message as on a loaded
+  row; moving or deleting it out of the source releases the pin, and
+  expunging it clears the selection. From a pinned message that the list
+  has not loaded, the arrow keys go to the first row. The user can also
+  leave the pin by selecting a row or changing the source or filter. In a
+  narrow window the click closes Mailboxes. The Dismiss button takes the
+  row away and calls `message.dismissFollowUp` for its message
   ([organize.md](../design/organize.md#follow-up)). The section has no
   context menu, and the Menu key and Shift+F10 in it do not open the
   message list's; in the Linux app the web view's own edit menu still opens
@@ -411,9 +413,16 @@ message list when it receives keyboard focus. Cached mail remains usable.
   the outline follows the list's next selection, if any. Choosing a sort
   field or direction from the list returns focus to the list when it has
   one selected message, so the outline follows that row in its new order
-  when it is in view. Shift+Up and Shift+Down still extend the selection;
-  multiple selected rows use the same selection colors, without opening a
-  single message. When maild reports that any selected message was expunged,
+  when it is in view. Changing the sort field or direction keeps only
+  previously selected messages whose rows are loaded in the new order.
+  List actions are unavailable while the sorted rows load, then act on the
+  surviving selection. If no selected row is loaded, the reader closes and Delete,
+  Mark as Read/Unread, Flag, Archive and Spam, including their shortcuts,
+  have no target. This applies with the Unread filter and with Conversations
+  on or off. A reply being written stays open in its compose window.
+  Shift+Up and Shift+Down still extend the selection; multiple selected
+  rows use the same selection colors, without opening a single message.
+  When maild reports that any selected message was expunged,
   including a revealed message outside the list, the window clears the
   selection. It does not open or mark other mail read.
 - **Dates:** today, the short time ("9:41 AM" in the locale); yesterday,

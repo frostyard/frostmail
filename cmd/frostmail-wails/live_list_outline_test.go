@@ -22,6 +22,37 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
+const liveSortButton = `[...document.querySelectorAll('button[aria-haspopup="menu"]')].find(b=>b.textContent.startsWith('Sort by '))`
+
+func liveListSorter(t *testing.T, click func(string)) func(...string) {
+	t.Helper()
+	// The Wails test binary qualifies the bound method with its package
+	// path. Fix only that name, so GTK serves the real sort menu.
+	ask(t, fmt.Sprintf(`
+		const fetch = window.fetch;
+		window.restoreLiveSortFetch = () => { window.fetch = fetch; };
+		window.fetch = (url, options) => {
+			if (new URL(url, location.href).pathname === '/wails/runtime' &&
+				typeof options?.body === 'string' && options.body.includes('"main.Shell.ContextMenu"')) {
+				options = {...options, body: options.body.replace('"main.Shell.ContextMenu"', JSON.stringify(%q))};
+			}
+			return fetch(url, options);
+		};`, reflect.TypeFor[Shell]().PkgPath()+".Shell.ContextMenu"))
+	t.Cleanup(func() { ask(t, `window.restoreLiveSortFetch(); delete window.restoreLiveSortFetch`) })
+	w, ok := live.host.window(mainWindow)
+	if !ok {
+		t.Fatal("no main window")
+	}
+	return func(keys ...string) {
+		click(liveSortButton)
+		waitFor(t, "the native sort menu", func() bool { return liveMenuOpen(w) })
+		xdotool(t, append([]string{"key"}, keys...)...)
+		waitFor(t, "the native sort menu to close", func() bool {
+			return !liveMenuOpen(w) && ask(t, `return (`+liveSortButton+`)?.ariaExpanded`) == `"false"`
+		})
+	}
+}
+
 func TestMessageListOutlineFollowsChoice(t *testing.T) {
 	ready(t)
 	srv := rpctest.StartWith(t, rpctest.Options{Sync: &mailsync.Config{
@@ -176,37 +207,11 @@ func TestMessageListOutlineFollowsChoice(t *testing.T) {
 		return ask(t, openState) == `[["Cedar","Alder"],[]]`
 	})
 
-	// The Wails test binary qualifies the bound method with its package
-	// path. Fix only that name, so GTK serves the real sort menu.
-	ask(t, fmt.Sprintf(`
-		const fetch = window.fetch;
-		window.restoreLiveSortFetch = () => { window.fetch = fetch; };
-		window.fetch = (url, options) => {
-			if (new URL(url, location.href).pathname === '/wails/runtime' &&
-				typeof options?.body === 'string' && options.body.includes('"main.Shell.ContextMenu"')) {
-				options = {...options, body: options.body.replace('"main.Shell.ContextMenu"', JSON.stringify(%q))};
-			}
-			return fetch(url, options);
-		};`, reflect.TypeFor[Shell]().PkgPath()+".Shell.ContextMenu"))
-	t.Cleanup(func() { ask(t, `window.restoreLiveSortFetch(); delete window.restoreLiveSortFetch`) })
-	w, ok := live.host.window(mainWindow)
-	if !ok {
-		t.Fatal("no main window")
-	}
-	const sort = `[...document.querySelectorAll('button[aria-haspopup="menu"]')].find(b=>b.textContent.startsWith('Sort by '))`
 	clickRow("Cedar")
 	wantOpen("Cedar")
 	xdotool(t, "key", "Down")
 	wantOutline("before changing sort", "Alder")
-	chooseSort := func(keys ...string) {
-		t.Helper()
-		click(sort)
-		waitFor(t, "the native sort menu", func() bool { return liveMenuOpen(w) })
-		xdotool(t, append([]string{"key"}, keys...)...)
-		waitFor(t, "the native sort menu to close", func() bool {
-			return !liveMenuOpen(w) && ask(t, `return (`+sort+`)?.ariaExpanded`) == `"false"`
-		})
-	}
+	chooseSort := liveListSorter(t, click)
 	chooseSort("Home", "Down", "Down", "Down", "Return") // Subject is fourth.
 	wantRows("Alder", "Birch", "Cedar", "Dune", "Elm", "Fir")
 	wantOutline("after choosing Subject order", "Alder")
@@ -238,7 +243,155 @@ func TestMessageListOutlineFollowsChoice(t *testing.T) {
 		return ask(t, `return document.activeElement.matches('section[aria-label="Message"]')`) == "true"
 	})
 	chooseSort("Home", "Return")
-	if got := ask(t, `return document.activeElement === (`+sort+`)`); got != "true" {
+	if got := ask(t, `return document.activeElement === (`+liveSortButton+`)`); got != "true" {
 		t.Errorf("sort did not leave focus on its button after coming from the reader: %s", got)
+	}
+}
+
+func TestSortClosesUnloadedMessageBeforeDelete(t *testing.T) {
+	testSortBeforeDelete(t, false)
+}
+
+func TestSortClearsUnloadedMultiSelectionBeforeDelete(t *testing.T) {
+	testSortBeforeDelete(t, true)
+}
+
+func testSortBeforeDelete(t *testing.T, multiple bool) {
+	t.Helper()
+	ready(t)
+	srv := rpctest.StartWith(t, rpctest.Options{Sync: &mailsync.Config{
+		PollInterval: time.Hour, IdleMax: time.Hour, NoPrefetch: true,
+	}})
+	mem := imapxtest.StartMemFull(t)
+	smtp := smtpxtest.Start(t, imapxtest.Password)
+	ctx := t.Context()
+	mail := srv.Dial(t)
+	const address = "list-sort@mailtest.test"
+	day := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	for i := 1; i <= 150; i++ {
+		date := day.Add(time.Duration(i) * time.Minute)
+		raw := fmt.Sprintf("From: Ann <ann@mailtest.test>\r\nTo: %s\r\nDate: %s\r\nSubject: Message %03d\r\nMessage-ID: <%03d@%s>\r\n\r\nTest message.\r\n",
+			address, date.Format(time.RFC1123Z), i, i, address)
+		if _, err := mem.User.Append("INBOX", strings.NewReader(raw), &imap.AppendOptions{Time: date, Flags: []imap.Flag{imap.FlagSeen}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o := mem.DialOptions()
+	account, err := mail.Account().Create(ctx, &api.AccountCreateParams{
+		Kind: api.AccountKindIMAP, Email: address, Auth: api.AuthKindPassword,
+		IMAP: &api.ServerConfig{Host: o.Host, Port: int64(o.Port), TLS: o.TLS, Username: o.Username},
+		SMTP: smtp.Config(o.Username),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mail.Account().SetPassword(ctx, &api.AccountSetPasswordParams{ID: account.ID, Password: imapxtest.Password}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "150 messages in the Inbox", func() bool {
+		ids, err := srv.DB.ViewIDs(ctx, store.ViewFilter{AccountID: account.ID, Role: string(api.MailboxRoleInbox)})
+		return err == nil && len(ids) == 150
+	})
+	socket := live.host.getenv("FROSTMAIL_SOCKET")
+	if err := os.Symlink(srv.Socket, socket); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(socket) })
+	const dom = `const list=document.querySelector('[aria-label="Messages"][role="listbox"]');
+		const rows=[...(list?.querySelectorAll('[data-message-id]') ?? [])];
+		const subject = row => row?.querySelector('.text-list-subject')?.textContent;`
+	wantFirst := func(name string) {
+		t.Helper()
+		waitFor(t, name+" at the top of the list", func() bool {
+			return ask(t, dom+`return subject(rows[0])`) == strconv.Quote(name)
+		})
+	}
+	wantFirst("Message 150")
+	wid := strings.Fields(xdotool(t, "search", "--sync", "--onlyvisible", "--name", "^Frostmail$"))[0]
+	xdotool(t, "windowactivate", "--sync", wid)
+	clickRow := func(expression string, extend bool) {
+		t.Helper()
+		point := ask(t, dom+`const r=(`+expression+`).getBoundingClientRect();
+			return [Math.round(r.left+20), Math.round(r.top+12)]`)
+		var x, y int
+		if _, err := fmt.Sscanf(point, "[%d,%d]", &x, &y); err != nil {
+			t.Fatalf("click %s at %s: %v", expression, point, err)
+		}
+		args := []string{"mousemove", "--window", wid, strconv.Itoa(x), strconv.Itoa(y)}
+		if extend {
+			args = append(args, "keydown", "ctrl", "click", "1", "keyup", "ctrl")
+		} else {
+			args = append(args, "click", "1")
+		}
+		xdotool(t, args...)
+	}
+	click := func(expression string) { clickRow(expression, false) }
+	reader := func() string {
+		return ask(t, dom+`return [rows.filter(r=>r.ariaSelected==='true').map(subject),
+			document.querySelector('section[aria-label="Message"] article')?.ariaLabel ?? null]`)
+	}
+	click(`rows[0]`)
+	waitFor(t, "Message 150 selected and open", func() bool { return reader() == `[["Message 150"],"Message 150"]` })
+	if multiple {
+		clickRow(`rows.find(row=>subject(row)==='Message 148')`, true)
+		waitFor(t, "only Messages 150 and 148 selected", func() bool { return reader() == `[["Message 150","Message 148"],null]` })
+	}
+	trash := func() []string {
+		t.Helper()
+		role := api.MailboxRoleTrash
+		v, err := mail.View().Open(ctx, &api.ViewOpenParams{Query: api.ViewQuery{Role: &role}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = mail.View().Close(ctx, &api.ViewCloseParams{ID: v.ID}) }()
+		if v.Count == 0 {
+			return nil
+		}
+		rows, err := mail.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, End: v.Count})
+		if err != nil {
+			t.Fatal(err)
+		}
+		subjects := make([]string, 0, len(rows))
+		for _, row := range rows {
+			subjects = append(subjects, row.Subject)
+		}
+		return subjects
+	}
+	if before := trash(); len(before) != 0 {
+		t.Fatalf("initial Trash = %v, want empty", before)
+	}
+	chooseSort := liveListSorter(t, click)
+	chooseSort("Home", "Down", "Down", "Down", "Return") // Subject, ascending.
+	wantFirst("Message 001")
+	if !multiple {
+		waitFor(t, "the list to take Delete after sort", func() bool {
+			return ask(t, dom+`return document.activeElement===list`) == "true"
+		})
+	}
+	beforeDelete := reader()
+	xdotool(t, "key", "Delete")
+	afterKey := trash()
+
+	// Ask to delete another row deliberately. Mail actions run in order, so
+	// seeing this one in Trash also checks the earlier key did not move 001.
+	click(`rows.find(row=>subject(row)==='Message 002')`)
+	waitFor(t, "Message 002 selected and open", func() bool { return reader() == `[["Message 002"],"Message 002"]` })
+	xdotool(t, "key", "Delete")
+	var subjects []string
+	waitFor(t, "explicitly chosen Message 002 in Trash", func() bool {
+		subjects = trash()
+		return slices.Contains(subjects, "Message 002")
+	})
+	t.Logf("Trash: 0 before sort; %d after first Delete; %d after explicit Delete: %v", len(afterKey), len(subjects), subjects)
+	if len(afterKey) != 0 {
+		t.Errorf("Trash after sorting and pressing Delete = %v, want empty", afterKey)
+	}
+	chooseSort("Home", "Return") // Restore Date for the next live test.
+	wantFirst("Message 150")
+	if !slices.Equal(subjects, []string{"Message 002"}) {
+		t.Errorf("Trash = %v, want only explicitly chosen Message 002", subjects)
+	}
+	if beforeDelete != `[[],null]` {
+		t.Errorf("after sorting, [selection, reader] = %s, want [[],null]", beforeDelete)
 	}
 }

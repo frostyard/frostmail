@@ -58,7 +58,7 @@ tasks are not Mail's and are not listed; their parity is
 | --- | --- | --- | --- | --- | --- |
 | P-201 | Organize by Conversation, with a count | Conversation mode, with a badge | Have | `TestViewRoleAndThreads`, `MessageRow.test.tsx` | `TestRowShowsCountAndVIPStar` |
 | P-202 | Turn conversations on and off | The Sort menu's Conversations | Have | `SortMenu.test.tsx`, `SortList.test.tsx` | `TestConversationsToggle` |
-| P-203 | Sort by Date, From, To, Subject, Size, Flags, Unread, Attachments; ascending or descending | Same, in the view query | Have | `TestViewSort`, `SortList.test.tsx`, `stores.sort.test.ts` | `TestListQuery`, `TestSortMenuSorts` |
+| P-203 | Sort by Date, From, To, Subject, Size, Flags, Unread, Attachments; ascending or descending | Same, in the view query; the open message closes and selection clears if its row is no longer loaded | Have | `TestViewSort`, `SortList.test.tsx`, `SortSelection.test.tsx`, `stores.sort.test.ts` | `TestListQuery`, `TestSortMenuSorts`, `TestSortClosesUnloadedMessageBeforeDelete` |
 | P-204 | Filter: Unread, Flagged, Attachments | The filter bar | Have | `FilterBar.test.tsx`, `ListFilter.test.tsx` | `TestFilterRowNarrowsTheList` |
 | P-205 | Filter: To: Me, Cc: Me, Only from VIPs | More filter bar choices, as conditions | Have | `FilterBar.more.test.tsx`, `stores.filter.more.test.ts`, `ListFilter.more.test.tsx` | `TestListQuery`, `TestMoreFilterNarrows` |
 | P-206 | Flag color in the row | Same | Have | `MessageRow.test.tsx` | `TestRowMenuFlagsAndMarks` |
