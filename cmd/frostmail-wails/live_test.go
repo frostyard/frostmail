@@ -131,6 +131,13 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	// WebKit reads the process environment, not the host's getenv. Keep its
+	// saved window layout out of the real profile and out of later runs.
+	for key, subdir := range map[string]string{"XDG_DATA_HOME": "webdata", "XDG_CACHE_HOME": "webcache"} {
+		if err := os.Setenv(key, filepath.Join(dir, subdir)); err != nil {
+			panic(err)
+		}
+	}
 	live.open = filepath.Join(dir, "opened.log")
 	env := map[string]string{
 		"FROSTMAIL_SOCKET":    liveSocket(dir),

@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ViewSort } from "../../rpc/gen/api";
 import { ContextMenu, type MenuItem } from "../../shell/ContextMenu";
 
@@ -23,6 +23,7 @@ export interface SortMenuProps {
   contactPhotos: boolean;
   onSort: (sort: ViewSort) => void;
   onAscending: (ascending: boolean) => void;
+  onOrderChosen?: () => void;
   onConversations: (conversations: boolean) => void;
   onContactPhotos: (contactPhotos: boolean) => void;
 }
@@ -30,6 +31,16 @@ export interface SortMenuProps {
 /** SortMenu offers the list's ordering and view options. */
 export function SortMenu(props: SortMenuProps) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const orderChosen = useRef(false);
+  const { onOrderChosen } = props;
+  useLayoutEffect(() => {
+    if (menu !== null || !orderChosen.current) return;
+    orderChosen.current = false;
+    // After the menu closes and restores focus to its trigger. Don't pull
+    // focus back from another control or on cancellation/view toggles.
+    if (document.activeElement === trigger.current) onOrderChosen?.();
+  }, [menu, onOrderChosen]);
   const items: MenuItem[] = [
     ...SORTS.map(({ key, label }): MenuItem => ({ kind: "item", id: key, label, checked: key === props.sort })),
     { kind: "separator" },
@@ -41,14 +52,19 @@ export function SortMenu(props: SortMenuProps) {
   ];
   const choose = (id: string) => {
     const field = SORTS.find(({ key }) => key === id);
-    if (field) props.onSort(field.key);
-    else if (id === "ascending" || id === "descending") props.onAscending(id === "ascending");
-    else if (id === "conversations") props.onConversations(!props.conversations);
+    if (field) {
+      orderChosen.current = true;
+      props.onSort(field.key);
+    } else if (id === "ascending" || id === "descending") {
+      orderChosen.current = true;
+      props.onAscending(id === "ascending");
+    } else if (id === "conversations") props.onConversations(!props.conversations);
     else if (id === "contactPhotos") props.onContactPhotos(!props.contactPhotos);
   };
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         aria-haspopup="menu"
         aria-expanded={menu !== null}
