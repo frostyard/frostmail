@@ -546,16 +546,25 @@ contacts and events writable through `people.create`, `update`, `delete`,
   a PUT leaves out, so undoing This Event resets the exception instead.
   Rows older than a day are dropped by the pass. The tables come with Phase
   2's migration.
-- **Contacts.** `vcardx.Patch` keeps the card's version, its groups and
-  every parameter the fields do not set. List fields first match exact
-  values, then equal labels, and pair the remaining lines in order, so a
-  removal does not move another row's metadata (ADR-0030). A duplicate
-  email coalesced by the people view keeps the first line's metadata and
-  takes the displayed label. Apple's `itemN.X-ABLabel` labels stay as
-  groups, and an unchanged list makes no edits. A new contact is a vCard
-  3.0, `<uid>.vcf` in the address book. `setPhoto` writes `PHOTO` in the
-  card's version: a JPEG or PNG of at most 256 KB, which the app has scaled
-  to at most 512 × 512.
+- **Contacts.** `vcardx.Patch` writes in the source card's version (3.0 or
+  4.0). Instead of assigning list rows by index as in ADR-0030's original
+  patcher, it matches a value and label together, then a value alone. In
+  gaps between matches it looks for equal nonempty labels, then falls
+  back to pairing the remaining rows from the start of each gap. A
+  surviving row whose value and label are unchanged stays byte-for-byte;
+  rewrites use the matched line's group and other parameters, including
+  `PREF`. New lines do not inherit preference. Removed lines take their
+  `X-AB` metadata with them only if no remaining property uses the group.
+  The lists carry no row IDs: indistinguishable duplicates and a removal
+  plus an insertion in the same gap may look like an in-place edit. This
+  matches rows in the source; it does not explicitly reorder them.
+  The people view coalesces email addresses without regard to case. If an
+  email list changes, a coalesced address uses the first line as its source
+  and receives the requested label. A list equal to the displayed values
+  and labels makes no edits, including to `REV`.
+  A new contact is a vCard 3.0, `<uid>.vcf` in the address book. `setPhoto`
+  writes `PHOTO` in the card's version: a JPEG or PNG of at most 256 KB,
+  which the app has scaled to at most 512 × 512.
 - **Events.** `calendar.PatchEvent` changes a single event or a series'
   master; `calendar.PatchOccurrence` and `DeleteOccurrence` change one
   occurrence of a series in its scope (ADR-0031):

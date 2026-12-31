@@ -156,15 +156,15 @@ func TestPatchListExactValueOutranksLabel(t *testing.T) {
 	expect(t, patched(t, src, Fields{Emails: &values}), want)
 }
 
-func TestPatchListDeduplicatedEmailKeepsPreferredRow(t *testing.T) {
+func TestPatchListCoalescedEmailKeepsFirstRow(t *testing.T) {
 	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
 		"EMAIL;TYPE=INTERNET;TYPE=PREF:ann@example.test",
-		"EMAIL;TYPE=HOME:ann@example.test",
+		"EMAIL;TYPE=HOME:ANN@example.test",
 		"EMAIL;TYPE=WORK:work@example.test",
 		"END:VCARD")
-	values := []Labeled{{Label: "home", Value: "ann@example.test"}}
+	values := []Labeled{{Label: "home", Value: "ANN@example.test"}}
 	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
-		"EMAIL;TYPE=INTERNET;TYPE=PREF;TYPE=HOME:ann@example.test", "END:VCARD")
+		"EMAIL;TYPE=INTERNET;TYPE=PREF;TYPE=HOME:ANN@example.test", "END:VCARD")
 	expect(t, patched(t, src, Fields{Emails: &values}), want)
 }
 
@@ -179,9 +179,9 @@ func TestPatchListChangedValueAndLabelKeepsMetadata(t *testing.T) {
 			name: "phone",
 			src: cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
 				"item1.TEL;TYPE=PREF;X-ROW=one:+1", "item1.X-ABLabel:Cabin", "END:VCARD"),
-			f: Fields{Phones: &[]Labeled{{Label: "Boat", Value: "+2"}}},
+			f: Fields{Phones: &[]Labeled{{Label: "Boat", Value: "+2"}, {Label: "work", Value: "+3"}}},
 			want: cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
-				"item1.TEL;TYPE=PREF;X-ROW=one:+2", "item1.X-ABLabel:Boat", "END:VCARD"),
+				"item1.TEL;TYPE=PREF;X-ROW=one:+2", "item1.X-ABLabel:Boat", "TEL;TYPE=WORK:+3", "END:VCARD"),
 		},
 		{
 			name: "url",
@@ -201,10 +201,12 @@ func TestPatchListChangedValueAndLabelKeepsMetadata(t *testing.T) {
 func TestPatchListRemovalKeepsLaterChangedRowMetadata(t *testing.T) {
 	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
 		"item1.TEL;TYPE=PREF;X-ROW=remove:+1", "item1.X-ABLabel:First",
+		"TEL;TYPE=MAIN:+100",
 		"item2.TEL;TYPE=WORK;PREF=2;X-ROW=keep:+2", "item2.X-ABLabel:Cabin",
 		"item3.TEL;TYPE=HOME;X-ROW=anchor:+3", "END:VCARD")
-	values := []Labeled{{Label: "Boat", Value: "+20"}, {Label: "home", Value: "+3"}}
+	values := []Labeled{{Label: "main", Value: "+100"}, {Label: "Boat", Value: "+20"}, {Label: "home", Value: "+3"}}
 	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"TEL;TYPE=MAIN:+100",
 		"item2.TEL;PREF=2;X-ROW=keep:+20", "item2.X-ABLabel:Boat",
 		"item3.TEL;TYPE=HOME;X-ROW=anchor:+3", "END:VCARD")
 	expect(t, patched(t, src, Fields{Phones: &values}), want)
@@ -213,22 +215,58 @@ func TestPatchListRemovalKeepsLaterChangedRowMetadata(t *testing.T) {
 func TestPatchListDuplicateValuesUseTheirOwnRows(t *testing.T) {
 	for _, version := range []string{"3.0", "4.0"} {
 		t.Run("v"+version, func(t *testing.T) {
-			value1, value2 := "same@example.test", "same@example.test"
+			value1, value2 := "+100", "+100"
 			if version == "4.0" {
-				value1, value2 = "mailto:"+value1, "mailto:"+value2
+				value1, value2 = "tel:"+value1, "tel:"+value2
 			}
 			src := cardLines("BEGIN:VCARD", "VERSION:"+version, "FN:Ann",
-				"item1.EMAIL;TYPE=pref;X-ROW=first:"+value1, "item1.X-ABLabel:First",
-				"item2.EMAIL;TYPE=work;PREF=1;X-ROW=second:"+value2, "item2.X-ABLabel:Second",
+				"item1.TEL;TYPE=pref;X-ROW=first:"+value1, "item1.X-ABLabel:First",
+				"item2.TEL;TYPE=work;PREF=1;X-ROW=second:"+value2, "item2.X-ABLabel:Second",
 				"END:VCARD")
-			unchanged := []Labeled{{Label: "First", Value: "same@example.test"}, {Label: "Second", Value: "same@example.test"}}
-			if got := patched(t, src, Fields{Emails: &unchanged}); got != src {
+			unchanged := []Labeled{{Label: "First", Value: "+100"}, {Label: "Second", Value: "+100"}}
+			if got := patched(t, src, Fields{Phones: &unchanged}); got != src {
 				t.Errorf("an unchanged duplicate list produced edits:\n%s", got)
 			}
-			removedFirst := []Labeled{{Label: "Second", Value: "same@example.test"}}
+			removedFirst := []Labeled{{Label: "Second", Value: "+100"}}
 			want := cardLines("BEGIN:VCARD", "VERSION:"+version, "FN:Ann",
-				"item2.EMAIL;TYPE=work;PREF=1;X-ROW=second:"+value2, "item2.X-ABLabel:Second", "END:VCARD")
-			expect(t, patched(t, src, Fields{Emails: &removedFirst}), want)
+				"item2.TEL;TYPE=work;PREF=1;X-ROW=second:"+value2, "item2.X-ABLabel:Second", "END:VCARD")
+			expect(t, patched(t, src, Fields{Phones: &removedFirst}), want)
 		})
 	}
+}
+
+func TestPatchListCorrectsOneOfTwoEqualAddresses(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:4.0", "FN:Ann",
+		"item1.ADR;PREF=1;X-ROW=one:;;Old St;Town;;;", "item2.ADR;TYPE=home:;;Old St;Town;;;", "END:VCARD")
+	values := []Address{{Street: "New St", Locality: "Town"}, {Label: "home", Street: "Old St", Locality: "Town"}}
+	expect(t, patched(t, src, Fields{Addresses: &values}), strings.Replace(src, "one:;;Old St", "one:;;New St", 1))
+
+	// If both rows can't be identified by value or label, use position as
+	// main did. The request can't distinguish this from editing the other row.
+	values = []Address{{Label: "Cabin", Street: "New St", Locality: "Town"}}
+	want := cardLines("BEGIN:VCARD", "VERSION:4.0", "FN:Ann",
+		"item1.ADR;PREF=1;X-ROW=one:;;New St;Town;;;", "item1.X-ABLabel:Cabin", "END:VCARD")
+	expect(t, patched(t, src, Fields{Addresses: &values}), want)
+}
+
+func TestPatchListRemovalAndInsertionDoNotSharePreference(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"TEL;TYPE=HOME,PREF:+1", "TEL;TYPE=WORK;X-ROW=kept:+2", "END:VCARD")
+	values := []Labeled{{Label: "home", Value: "+2"}, {Label: "work", Value: "+3"}}
+	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"TEL;X-ROW=kept;TYPE=HOME:+2", "TEL;TYPE=WORK:+3", "END:VCARD")
+	expect(t, patched(t, src, Fields{Phones: &values}), want)
+}
+
+func TestPatchListRemovalKeepsSharedGroup(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"item1.TEL:+1", "item1.URL:https://example.test/", "item1.X-ABLabel:Studio", "END:VCARD")
+	expect(t, patched(t, src, Fields{Phones: &[]Labeled{}}), strings.Replace(src, "item1.TEL:+1\r\n", "", 1))
+}
+
+func TestPatchUnchangedCoalescedEmailList(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:4.0", "FN:Ann", "REV:20200101T000000Z",
+		"item1.EMAIL;PREF=1;X-ROW=first:Ann@example.test", "item2.EMAIL;TYPE=home:ann@example.test", "END:VCARD")
+	values := []Labeled{{Label: "home", Value: "Ann@example.test"}}
+	expect(t, patched(t, src, Fields{Emails: &values}), src)
 }

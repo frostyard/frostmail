@@ -42,6 +42,7 @@ func listEdits(src []byte, card *contentline.Component, f Fields, v4 bool, eol s
 	for _, field := range patchLists(f) {
 		p.patchList(field, patchEndStart(src, card.End))
 	}
+	p.removeUnusedGroupLabels()
 	// Insertions must precede replacements/removals at the same offset.
 	slices.SortStableFunc(p.edits, func(a, b contentline.Edit) int {
 		if order := cmp.Compare(a.Start, b.Start); order != 0 {
@@ -98,20 +99,20 @@ func nextListGroup(card *contentline.Component) int {
 
 func (p *listPatcher) patchList(field listField, at int) {
 	old := p.card.PropsNamed(field.name)
-	matches := p.matchList(old, field.values)
-	matched := make([]int, len(field.values))
-	for i, oldIndex := range matches {
-		matched[i] = oldIndex
+	rows := p.listRows(old, field)
+	if slices.EqualFunc(rows, field.values, func(row listRow, value listValue) bool { return row.value == value }) {
+		return
+	}
+	matched := matchList(rows, field.values, field.name)
+	for i, oldIndex := range matched {
 		if oldIndex >= 0 {
 			p.rewrite(old[oldIndex], field.values[i])
 		}
 	}
 	for i, prop := range old {
-		if slices.Contains(matches, i) {
-			continue
+		if !slices.Contains(matched, i) {
+			p.remove(prop)
 		}
-		p.remove(prop)
-		p.removeGroup(prop.Group, false)
 	}
 
 	for i := 0; i < len(field.values); {
@@ -146,98 +147,138 @@ func (p *listPatcher) patchList(field listField, at int) {
 	}
 }
 
-// matchList aligns old rows with requested values so an unchanged value
-// retains its own metadata, while labels keep in-place edits on their row.
-// Exact values outrank labels. Remaining rows substitute in order, preferring
-// removal near the start when there is no stronger identity. This is a small
-// score table because contact lists are short.
-func (p *listPatcher) matchList(old []contentline.Prop, values []listValue) []int {
-	oldValues := make([]listValue, len(old))
-	name := ""
-	if len(old) > 0 {
-		name = old[0].Name
+type listRow struct {
+	index int // index of the source property, before coalescing emails
+	value listValue
+}
+
+func emailListKey(value string) string { return strings.ToLower(strings.TrimSpace(value)) }
+
+func (p *listPatcher) listRows(old []contentline.Prop, field listField) []listRow {
+	var rows []listRow
+	// Mirror people.uniqueEmails for keys the request doesn't explicitly
+	// repeat: keep the first line, borrowing a later label only if needed.
+	counts, first := map[string]int{}, map[string]int{}
+	if field.name == "EMAIL" {
+		for _, value := range field.values {
+			counts[emailListKey(value.value)]++
+		}
 	}
 	for i, prop := range old {
-		if prop.Name == "ADR" {
-			oldValues[i].address = readAddress(prop, p.labels)
-			oldValues[i].label = oldValues[i].address.Label
+		var value listValue
+		if field.name == "ADR" {
+			value.address = readAddress(prop, p.labels)
+			value.label = value.address.Label
 		} else {
 			read := readLabeled(prop, p.labels, listPrefix(prop.Name))
-			oldValues[i] = listValue{label: read.Label, value: read.Value}
+			value = listValue{label: read.Label, value: read.Value}
 		}
-	}
-
-	// The people view coalesces duplicate emails and gives an unlabelled first
-	// copy the label of a later copy. Treat that synthesized label as part of
-	// the first row's identity so a save retains its metadata (especially PREF).
-	for i := range oldValues {
-		if name != "EMAIL" || oldValues[i].label != "" {
-			continue
-		}
-		for j := i + 1; j < len(oldValues); j++ {
-			if oldValues[i].value == oldValues[j].value && oldValues[i].address == oldValues[j].address && oldValues[j].label != "" {
-				oldValues[i].label = oldValues[j].label
-				break
+		if field.name == "EMAIL" {
+			key := emailListKey(value.value)
+			if j, ok := first[key]; ok && counts[key] < 2 {
+				if rows[j].value.label == "" {
+					rows[j].value.label = value.label
+				}
+				continue
 			}
+			first[key] = len(rows)
 		}
+		rows = append(rows, listRow{index: i, value: value})
 	}
-	known := func(label string) bool {
-		return label == "" || listLabelType(name, label) != ""
-	}
-	pairScore := func(a, b listValue) int {
-		if a.value == b.value && a.address == b.address {
-			if a.label == b.label {
-				return 21
-			}
-			return 20
-		}
-		if a.label == b.label {
-			return 10
-		}
-		if known(a.label) || known(b.label) {
-			return 1
-		}
-		return 0
-	}
+	return rows
+}
 
-	dp := make([][]int, len(old)+1)
-	for i := range dp {
-		dp[i] = make([]int, len(values)+1)
+func sameListValue(name string, a, b listValue) bool {
+	switch name {
+	case "ADR":
+		a.address.Label, b.address.Label = "", ""
+		return a.address == b.address
+	case "EMAIL":
+		return emailListKey(a.value) == emailListKey(b.value)
+	default:
+		return a.value == b.value
 	}
-	for i := len(old) - 1; i >= 0; i-- {
-		for j := len(values) - 1; j >= 0; j-- {
-			dp[i][j] = max(dp[i+1][j], dp[i][j+1], pairScore(oldValues[i], values[j])+dp[i+1][j+1])
-		}
-	}
+}
 
+// Match in separate passes so a label or position cannot outbid an exact
+// value. Without row IDs, equal labels and positions are only guesses. Don't
+// use either across an exact match: a removal on one side and an addition
+// on the other are not an in-place edit.
+func matchList(old []listRow, values []listValue, name string) []int {
 	matches := make([]int, len(values))
-	for j := range matches {
-		matches[j] = -1
+	for i := range matches {
+		matches[i] = -1
 	}
-	for i, j := 0, 0; i < len(old) && j < len(values); {
-		score := dp[i][j]
-		pair := pairScore(oldValues[i], values[j])
-		pairWins := score == pair+dp[i+1][j+1]
-		balanced := len(old)-i == len(values)-j
-		if pairWins && (pair >= 20 || balanced) {
-			matches[j] = i
-			i++
-			j++
-			continue
+	used := make([]bool, len(old))
+	pick := func(i, start, end int, equal func(listValue, listValue) bool) {
+		for j := start; j < end; j++ {
+			if !used[j] && equal(old[j].value, values[i]) {
+				matches[i], used[j] = j, true
+				return
+			}
 		}
-		if score == dp[i+1][j] {
-			i++
-			continue
+	}
+	for _, withLabel := range []bool{true, false} {
+		for i := range values {
+			if matches[i] < 0 {
+				pick(i, 0, len(old), func(a, b listValue) bool {
+					return sameListValue(name, a, b) && (!withLabel || a.label == b.label)
+				})
+			}
 		}
-		if score == pair+dp[i+1][j+1] {
-			matches[j] = i
-			i++
-			j++
-			continue
+	}
+	for _, withLabel := range []bool{true, false} {
+		start := 0
+		for i := 0; i < len(matches); {
+			if matches[i] >= 0 {
+				start = max(start, matches[i]+1)
+				i++
+				continue
+			}
+			j := i
+			for j < len(matches) && matches[j] < 0 {
+				j++
+			}
+			end := len(old)
+			if j < len(matches) {
+				end = matches[j]
+			}
+			for ; i < j; i++ {
+				pick(i, start, end, func(a, b listValue) bool {
+					return !withLabel || (a.label != "" && a.label == b.label)
+				})
+			}
 		}
-		j++
+	}
+	for i, j := range matches {
+		if j >= 0 {
+			matches[i] = old[j].index
+		}
 	}
 	return matches
+}
+
+// Shared groups can label more than one row, even across property names.
+// Remove their X-AB lines only after the last owner has been deleted.
+func (p *listPatcher) removeUnusedGroupLabels() {
+	removed, kept := map[string]bool{}, map[string]bool{}
+	for _, prop := range p.card.Props {
+		if prop.Group == "" || strings.HasPrefix(prop.Name, "X-AB") {
+			continue
+		}
+		group := strings.ToLower(prop.Group)
+		if p.removed[prop.Start] {
+			removed[group] = true
+		} else {
+			kept[group] = true
+		}
+	}
+	for _, prop := range p.card.Props {
+		group := strings.ToLower(prop.Group)
+		if removed[group] && !kept[group] && strings.HasPrefix(prop.Name, "X-AB") {
+			p.remove(prop)
+		}
+	}
 }
 
 func (p *listPatcher) afterListProp(prop contentline.Prop) int {
@@ -259,7 +300,13 @@ func (p *listPatcher) rewrite(old contentline.Prop, value listValue) {
 		if label != "" {
 			p.edits = append(p.edits, contentline.Edit{Start: old.End, End: old.End, Text: label})
 		}
-		p.removeGroup(old.Group, true)
+		if old.Group != "" {
+			for _, label := range p.card.PropsNamed("X-ABLABEL") {
+				if strings.EqualFold(old.Group, label.Group) {
+					p.remove(label)
+				}
+			}
+		}
 	}
 	sameParams := slices.EqualFunc(old.Params, prop.Params, func(a, b contentline.Param) bool {
 		return a.Name == b.Name && slices.Equal(a.Values, b.Values)
@@ -273,20 +320,6 @@ func (p *listPatcher) remove(prop contentline.Prop) {
 	if !p.removed[prop.Start] {
 		p.removed[prop.Start] = true
 		p.edits = append(p.edits, contentline.Edit{Start: prop.Start, End: prop.End})
-	}
-}
-
-func (p *listPatcher) removeGroup(group string, labelsOnly bool) {
-	if group == "" {
-		return
-	}
-	for _, prop := range p.card.Props {
-		if labelsOnly && prop.Name != "X-ABLABEL" {
-			continue
-		}
-		if strings.EqualFold(prop.Group, group) && strings.HasPrefix(prop.Name, "X-AB") {
-			p.remove(prop)
-		}
 	}
 }
 

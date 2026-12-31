@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail contact list patches",
+  "correction": "Qualify the contact-list-removal-identity record: match value and label together before value alone, then use labels and positions only within unmatched gaps. A row without an ID is not always identifiable. Keep the first source line for a coalesced email, not whichever line carried preference.",
+  "evidence": "Reverting vcardx patch.go and patchlist.go to a6de49ef fails the mixed phone removal, relabel and insertion case, and the changed phone label and value with an appended row. The duplicate-address correction and changed phone with an appended row pass when those files are reverted to origin/main (abd64655).",
+  "promoted_to": "internal/vcardx/patchlist_metadata_test.go and docs/design/pim.md"
+}

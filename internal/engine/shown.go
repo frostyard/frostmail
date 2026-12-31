@@ -211,6 +211,10 @@ func asWritten(raw []byte, shown api.ContactFields, now time.Time) (api.ContactF
 		return shown, ""
 	}
 	c := contactFromCard(card)
+	// Infer hidden email lines only when the editor sent enough rows to
+	// account for them. Patching an unchanged, coalesced list leaves the
+	// server's extra lines alone; those lines are not evidence of our save.
+	emailsAsSent := len(card.Emails) == len(shown.Emails)
 	set(&shown.GivenName, c.GivenName)
 	set(&shown.FamilyName, c.FamilyName)
 	set(&shown.Nickname, c.Nickname)
@@ -222,8 +226,8 @@ func asWritten(raw []byte, shown api.ContactFields, now time.Time) (api.ContactF
 	setList(&shown.Phones, c.Phones)
 	setList(&shown.URLs, c.URLs)
 	setList(&shown.Addresses, c.Addresses)
-	if len(shown.Emails) > 0 {
-		return shown, "EMAIL:" + card.Unshown["EMAIL"]
+	if digest := card.Unshown["EMAIL"]; emailsAsSent && digest != "" {
+		return shown, "EMAIL:" + digest
 	}
 	return shown, ""
 }
