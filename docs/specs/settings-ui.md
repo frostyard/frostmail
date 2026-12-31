@@ -109,6 +109,10 @@ container calls maild.
   at 0.9, 1, 1.15 or 1.3 times the usual size at once ([ui.md](ui.md),
   Tokens). Like the others in the group it is
   off while the window is not connected.
+- **Use a fixed-width font for plain-text messages** (P-957, desktop app
+  only): a checkbox after Text size, off by default or when the daemon
+  omits the preference. It calls `settings.set {plainTextFixedWidth}` and
+  open readers update without reopening the message.
 - **Flag names:** seven rows, each a 12px filled `flag` in `--flag-<n>`
   and a `FIELD` text input (named "Flag <n> name", placeholder the
   color's own name, at most 40 characters) holding the custom name, empty

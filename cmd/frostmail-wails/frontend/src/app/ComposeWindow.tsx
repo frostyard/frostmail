@@ -16,6 +16,7 @@ import { isValidAddress } from "../lib/addressParse";
 import { appLocale } from "../lib/calendarDates";
 import { sendChoices } from "../lib/later";
 import { type UploadChunk, uploadChunks, uploadFile } from "../lib/upload";
+import { newMessageBody } from "../rpc/draftBody";
 import {
   type Client,
   type Draft,
@@ -47,15 +48,15 @@ import { useSnippets } from "./useSnippets";
 /** SAVE_MS is how long edits wait before draft.update. */
 export const SAVE_MS = 500;
 
-/** ATTACHMENT_LIMIT is the attachment size the strip warns about (maild's limit). */
-const ATTACHMENT_LIMIT = 25_000_000;
-
 /** A switch's editor state must survive a reconnect to maild. */
 export interface ComposeHandoff {
   draftId?: number;
   sendPressed?: boolean;
   copyUnconfirmed?: boolean;
   recovery?: DraftContent;
+  // Only a confirmed destination starts autosave for transferred content.
+  saveRecoveryFor?: number;
+  bodyEdited?: boolean;
   notice?: string;
 }
 
@@ -96,7 +97,7 @@ export function ComposeWindow(props: {
       key={draft.id}
       client={client}
       initial={draft}
-      fresh={props.fresh && draft.id === props.draftId}
+      fresh={props.fresh}
       windowDraftId={props.draftId}
       touched={props.touched ?? localTouched}
       handoff={handoff}
@@ -147,6 +148,7 @@ function Composer(props: {
   const newMessage = initial.kind === "new" && !initial.inReplyTo && initial.sourceId === undefined;
   const [content, setContent] = useState<DraftContent>(() => handoff.current.recovery ?? initial.content);
   const [attachments, setAttachments] = useState<DraftAttachment[]>(initial.attachments);
+  const [attachmentLimit, setAttachmentLimit] = useState(initial.attachmentLimitBytes);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [identitiesSettled, setIdentitiesSettled] = useState(false);
@@ -171,6 +173,7 @@ function Composer(props: {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const dirty = useRef(handoff.current.recovery !== undefined);
   const switchingRef = useRef(false);
+  const switchedIdentity = useRef<number | undefined>(undefined);
   const fileFailures = useRef(0);
   const closing = useRef(false);
   const closeAnswer = useRef<Promise<boolean> | null>(null);
@@ -191,7 +194,10 @@ function Composer(props: {
       const sent = latest.current;
       return client.draft.update({ id, content: sent }).then(
         () => {
-          if (handoff.current.recovery === sent) delete handoff.current.recovery;
+          if (handoff.current.recovery === sent) {
+            delete handoff.current.recovery;
+            delete handoff.current.saveRecoveryFor;
+          }
           return true;
         },
         (err: unknown) => {
@@ -210,8 +216,11 @@ function Composer(props: {
   // maild sends, and keeps, the draft it holds, not the one on screen.
   const saved = useCallback(async (): Promise<boolean> => {
     for (;;) {
-      if (!(await flush())) return false;
-      if (!dirty.current) return true;
+      const pendingSave = flush();
+      if (!(await pendingSave)) return false;
+      // Autosave may have queued a newer write behind this one and cleared
+      // dirty before we resume. That queued write must finish too.
+      if (!dirty.current && saving.current === pendingSave) return true;
     }
   }, [flush]);
 
@@ -220,7 +229,11 @@ function Composer(props: {
       touched.current = true;
       dirty.current = true;
       latest.current = { ...latest.current, ...patch };
-      if (switchingRef.current || handoff.current.recovery) handoff.current.recovery = latest.current;
+      if (switchingRef.current || handoff.current.recovery) {
+        const identityId = switchedIdentity.current;
+        handoff.current.recovery = identityId === undefined ? latest.current : { ...latest.current, identityId };
+        if (identityId !== undefined) handoff.current.saveRecoveryFor = handoff.current.draftId;
+      }
       setContent(latest.current);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), SAVE_MS);
@@ -232,12 +245,17 @@ function Composer(props: {
   // unmount remain a best effort fallback for edits if the page goes away.
   useEffect(() => {
     const onHide = () => void flush();
+    // A recovered edit or starter-body change belongs to this draft now.
+    if (dirty.current && handoff.current.saveRecoveryFor === id) {
+      delete handoff.current.saveRecoveryFor;
+      timer.current = setTimeout(() => void flush(), SAVE_MS);
+    }
     window.addEventListener("pagehide", onHide);
     return () => {
       window.removeEventListener("pagehide", onHide);
       void flush();
     };
-  }, [flush]);
+  }, [flush, handoff, id]);
 
   const editor = useEditor({
     extensions: composeExtensions(),
@@ -245,11 +263,21 @@ function Composer(props: {
     autofocus: initial.content.to.length > 0 ? "start" : false,
     editorProps: {
       attributes: { "aria-label": "Message body", class: "compose-body", spellcheck: "true" },
+      handleDOMEvents: {
+        beforeinput: () => {
+          // WebKit's input can arrive before TipTap updates its document.
+          handoff.current.bodyEdited = true;
+          return false;
+        },
+      },
     },
     onUpdate: ({ editor: e, transaction }) => {
       // On focus, StarterKit may append an empty paragraph after quoted
       // mail. Only the edit itself, not that appended maintenance, is input.
-      if (transaction.docChanged) change({ html: toMailHTML(e.getHTML()) });
+      if (transaction.docChanged) {
+        handoff.current.bodyEdited = true;
+        change({ html: toMailHTML(e.getHTML()) });
+      }
     },
   });
   const active = useEditorState({ editor, selector: ({ editor: e }) => (e ? activeFormats(e) : {}) }) ?? {};
@@ -288,6 +316,26 @@ function Composer(props: {
     const off = win.onResized(update);
     return () => void off.then((f) => f());
   }, []);
+
+  // Learning SMTP SIZE does not emit a change event. Refresh only the
+  // budget on focus, never the editor or the locally tracked attachments.
+  useEffect(() => {
+    let request = 0;
+    const refresh = () => {
+      const current = ++request;
+      void client.draft
+        .get({ id })
+        .then((draft) => {
+          if (current === request) setAttachmentLimit(draft.attachmentLimitBytes);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("focus", refresh);
+    return () => {
+      request++;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [client, id]);
 
   // The sending identity's signature, for the Snippets menu's Signature.
   const signatureHtml = identities.find((i) => i.id === content.identityId)?.signatureHtml ?? "";
@@ -395,12 +443,37 @@ function Composer(props: {
     attachPaths(Array.isArray(picked) ? picked : [picked]);
   }, [attachPaths]);
 
+  // Only a fresh new-message body that has never taken input is eligible.
+  // Compare the entire stored HTML, not the editor's normalized rendering.
+  const replacementBody = (identity: Identity): string | undefined => {
+    if (
+      !props.fresh ||
+      !newMessage ||
+      !editor ||
+      editor.isDestroyed ||
+      editor.view.composing ||
+      handoff.current.bodyEdited
+    )
+      return;
+    const { html, identityId } = latest.current;
+    const previous = identities.find((candidate) => candidate.id === identityId);
+    if (!previous || html !== newMessageBody(previous.signatureHtml)) return;
+    const replacement = newMessageBody(identity.signatureHtml);
+    return replacement === html ? undefined : replacement;
+  };
+
   const changeFrom = async (identityId: number) => {
-    if (closing.current || identityId === content.identityId) return;
+    if (closing.current || identityId === latest.current.identityId) return;
     const identity = fromChoices.find((candidate) => candidate.id === identityId);
     if (!identity) return;
     if (identity.accountId === initial.accountId) {
-      change({ identityId });
+      const html = replacementBody(identity);
+      if (
+        html !== undefined &&
+        editor?.chain().setContent(toEditorHTML(html), { emitUpdate: false }).setTextSelection(1).run()
+      ) {
+        change({ identityId, html });
+      } else change({ identityId });
       return;
     }
     if (!newMessage) return;
@@ -429,6 +502,8 @@ function Composer(props: {
       while (pendingChanges.current.size > 0) await Promise.all(pendingChanges.current);
       if (fileFailures.current !== previousFileFailures || !(await saved())) return;
       delete handoff.current.recovery;
+      delete handoff.current.saveRecoveryFor;
+      const savedContent = latest.current;
       const old = await client.draft.get({ id });
       // The operation is not retried on an ambiguous response. The copy
       // could already be in Drafts, but we must never discard the original.
@@ -452,6 +527,11 @@ function Composer(props: {
       if (isDesktop()) await invoke("rebind_compose", binding);
       // Remember the confirmed draft before discarding, even if the socket
       // closes and Session remounts the editor during the discard call.
+      switchedIdentity.current = identityId;
+      if (latest.current !== savedContent) {
+        handoff.current.recovery = { ...latest.current, identityId };
+        handoff.current.saveRecoveryFor = next.id;
+      }
       handoff.current.draftId = next.id;
       delete handoff.current.copyUnconfirmed;
       try {
@@ -462,6 +542,15 @@ function Composer(props: {
       } finally {
         if (isDesktop()) {
           void invoke("release_compose", binding).catch((err: unknown) => console.warn("release compose draft", err));
+        }
+      }
+      // Decide after every await. If an editor update landed during the
+      // copy or discard, recovery carries it to the new editor instead.
+      if (next.content.html === latest.current.html) {
+        const html = replacementBody(identity);
+        if (html !== undefined) {
+          handoff.current.recovery = { ...(handoff.current.recovery ?? next.content), html };
+          handoff.current.saveRecoveryFor = next.id;
         }
       }
       onSwitch(next);
@@ -561,7 +650,7 @@ function Composer(props: {
         // or native close that didn't click away from the field first.
         if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
         while (pendingChanges.current.size > 0) await Promise.all(pendingChanges.current);
-        if (props.fresh && !touched.current) {
+        if (props.fresh && id === windowDraftId && !touched.current) {
           await discardDraft(client, id);
           return "discarded";
         }
@@ -604,7 +693,7 @@ function Composer(props: {
           );
       return finished;
     },
-    [props.fresh, client, id, saved, touched],
+    [props.fresh, client, id, saved, touched, windowDraftId],
   );
 
   useEffect(() => {
@@ -838,7 +927,7 @@ function Composer(props: {
         <ComposeAttachments
           attachments={attachments}
           pending={pending}
-          limit={ATTACHMENT_LIMIT}
+          limit={attachmentLimit}
           onRemove={(attachmentId) => {
             if (closing.current) return;
             touched.current = true;

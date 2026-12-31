@@ -106,7 +106,11 @@ alone.
     instead of the icon, its name, no size and no Remove.
   - The total reads "1 file, 1.2 MB" or "3 files, 4.6 MB" in 12/16
     `--text-secondary`; over the size limit it is `--flag-1` and adds
-    " — over the 25 MB limit" (the limit as given).
+    " — over the … limit" using the limit maild returned. The strip and
+    attachment-budget refusals show the limit in exact bytes below 1 KB,
+    rounded down to whole KB below 1 MB, and rounded down to tenths of
+    an MB otherwise. The check uses the exact byte limit. If none was
+    returned, the strip shows the total without a warning.
 - **Undo toast (`UndoToast`, main window):** fixed 16px above the bottom
   edge, centered, 36 high, rounded 8, `--bg-toolbar`, 1px `--separator`
   border, shadow, 12px horizontal padding, 12px gaps, 13/18: "Sending
@@ -186,15 +190,21 @@ alone.
   disables Send while waiting. The desktop keeps both drafts assigned to
   the same window until discard is attempted. Maild creates an ordinary
   new draft with the same recipients, subject, body and attachment blobs.
-  Any signature already in the text stays as it was, so check it before
-  sending. Maild marks the new draft for ordinary server upload, which can
-  wait while offline.
+  Maild marks the new draft for ordinary server upload, which can wait
+  while offline.
 - After confirmation the editor switches to the new draft. It discards the
   old one through [the usual copy proof](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md),
   only if the old version still matches and no outbox row has appeared. If
   creation is unconfirmed or discard fails, there may be another copy in
   Drafts. Changing From does not send mail. Size checks for the new account
   still happen at Send.
+- In a fresh new message, changing From (including to an alias) replaces
+  the body with the new address's starter body only if the entire body
+  still exactly matches the previous address's starter and the editor
+  has recorded no body edits. This also adds or removes a signature when
+  one address has none. When switching to an alias replaces the starter,
+  the body cursor goes above the signature, as in a new message. Changing
+  From never replaces the body of a reply, forward or reopened draft.
 - The open editor refuses to change accounts after Send was pressed, even
   when Send failed before queueing. Maild refuses while any outbox row is
   linked to the draft, including a failed row. Undo deletes the row, so a
@@ -365,6 +375,11 @@ Named pieces of text kept by maild
   whose chooser goes through the file chooser portal; the editor sends
   the chosen files' bytes. Outside the Flatpak the desktop dialog still
   attaches by path.
+- maild checks the sum of the files against the [sending account's budget](../design/send.md#attachments)
+  and reports the limit if an addition is too large. Forward, reopen and a
+  From switch keep existing files even if the total is over budget. The strip
+  warns and maild refuses Send; remove files to bring the total within budget.
+  The window refreshes the budget when it gets focus, without reloading edits.
 - Remove takes the file off the draft (`draft.detach`).
 
 ### Entry points

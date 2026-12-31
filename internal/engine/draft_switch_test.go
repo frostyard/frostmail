@@ -107,8 +107,12 @@ func TestCopyDraftToAccountRollback(t *testing.T) {
 		t.Fatal("copy unexpectedly committed")
 	}
 	rows, err := c.Draft().List(ctx, &api.DraftListParams{})
-	if err != nil || len(rows) != 1 || !reflect.DeepEqual(rows[0], *old) {
-		t.Fatalf("failed switch changed drafts: %+v, %v", rows, err)
+	if err != nil || len(rows) != 1 || rows[0].ID != old.ID {
+		t.Fatalf("failed switch changed draft list: %+v, %v", rows, err)
+	}
+	current, err := c.Draft().Get(ctx, &api.DraftGetParams{ID: old.ID})
+	if err != nil || !reflect.DeepEqual(current, old) {
+		t.Fatalf("failed switch changed the original draft: %+v, %v", current, err)
 	}
 	if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
 		_, err := tx.ExecContext(ctx, `DROP TRIGGER refuse_draft_switch`)

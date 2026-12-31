@@ -16,7 +16,6 @@ const (
 	documentMount = "/run/flatpak/doc"
 	// Stay below draft.attachData's 4 MiB chunk limit.
 	dropChunkSize = 3 << 20
-	dropFileLimit = 25_000_000 // maild's attachment limit, in bytes
 )
 
 // DroppedFileChunk holds the file's size and a chunk (base64 on the wire).
@@ -79,8 +78,8 @@ func readDroppedChunk(mount, rel string, offset int64) (DroppedFileChunk, error)
 		return DroppedFileChunk{}, errors.New("the drop is not a regular file")
 	}
 	size := st.Size()
-	if size == 0 || size > dropFileLimit {
-		return DroppedFileChunk{}, fmt.Errorf("the dropped file must contain 1 to %d bytes", dropFileLimit)
+	if size == 0 {
+		return DroppedFileChunk{}, errors.New("the dropped file is empty")
 	}
 	if offset < 0 || offset >= size {
 		return DroppedFileChunk{}, errors.New("the dropped file offset is out of range")

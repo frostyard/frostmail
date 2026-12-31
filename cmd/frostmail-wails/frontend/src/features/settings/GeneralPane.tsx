@@ -33,7 +33,7 @@ export interface GeneralPaneProps {
    * panel does, or while the choice is on and can be turned off.
    */
   tray?: { on: boolean; hosted: boolean; onChange: (on: boolean) => void };
-  /** Show the desktop Text size row (P-957). */
+  /** Show the desktop text appearance rows (P-957). */
   textSize?: boolean;
 }
 
@@ -171,6 +171,19 @@ export function GeneralPane({
                 </option>
               ))}
             </select>
+            <label
+              className="col-start-2 flex items-start gap-2 text-[13px] leading-[18px]"
+              data-setting="plain-text-fixed-width"
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 shrink-0"
+                disabled={!settings}
+                checked={settings?.plainTextFixedWidth === true}
+                onChange={(event) => onChange({ plainTextFixedWidth: event.target.checked })}
+              />
+              Use a fixed-width font for plain-text messages
+            </label>
           </>
         )}
         <span className={`${LABEL} self-start pt-1`}>Flag names:</span>

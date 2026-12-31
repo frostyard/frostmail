@@ -158,8 +158,16 @@ func TestSignInNeededIsAuthWhenTheErrorDoesNotSay(t *testing.T) {
 // names is a client's names for IDs.
 type names map[int64]string
 
-func (n names) Account(id int64) string { return n[id] }
-func (n names) Mailbox(id int64) string { return n[100+id] }
+func (n names) Account(id int64) string     { return n[id] }
+func (n names) Mailbox(id int64) string     { return n[100+id] }
+func (n names) MailboxByPath(string) string { return "" }
+
+type namesWithPaths struct {
+	names
+	paths map[string]string
+}
+
+func (n namesWithPaths) MailboxByPath(path string) string { return n.paths[path] }
 
 func TestLineWritesEachKind(t *testing.T) {
 	h, c := newHub()
@@ -261,6 +269,41 @@ func TestLineDraftCopyKept(t *testing.T) {
 				t.Fatalf("Recent(1) = %d entries, want 1", len(recent))
 			}
 			if src, text := activity.Line(recent[0], names{1: "Work"}); src != "Work" || text != tt.want {
+				t.Errorf("Line = %q, %q; want Work, %q", src, text, tt.want)
+			}
+		})
+	}
+}
+
+func TestLineDraftCopyKeptNamesAndMissingPaths(t *testing.T) {
+	account := int64(1)
+	reason := api.DraftCopyKeptReasonNotproven
+	empty := ""
+	knownPath := "INBOX/Drafts"
+	controlPath := "INBOX/\x00Drafts\n\u0085"
+	controlsOnly := "\x00\n"
+	tests := []struct {
+		name  string
+		path  *string
+		paths map[string]string
+		want  string
+	}{
+		{"mailbox name", &knownPath, map[string]string{knownPath: "Drafts"},
+			"Drafts: kept a draft's server copy (notProven: not proven to be that copy)"},
+		{"missing path", nil, nil,
+			"a mailbox: kept a draft's server copy (notProven: not proven to be that copy)"},
+		{"explicitly empty path", &empty, nil,
+			"a mailbox that no longer exists: kept a draft's server copy (notProven: not proven to be that copy)"},
+		{"control characters in an unknown path", &controlPath, nil,
+			"INBOX/Drafts: kept a draft's server copy (notProven: not proven to be that copy)"},
+		{"only control characters in an unknown path", &controlsOnly, nil,
+			"a mailbox: kept a draft's server copy (notProven: not proven to be that copy)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := api.ActivityEntry{Kind: api.ActivityKindDraftcopykept, AccountID: &account, Path: tt.path, Reason: &reason}
+			src, text := activity.Line(e, namesWithPaths{names: names{1: "Work"}, paths: tt.paths})
+			if src != "Work" || text != tt.want {
 				t.Errorf("Line = %q, %q; want Work, %q", src, text, tt.want)
 			}
 		})

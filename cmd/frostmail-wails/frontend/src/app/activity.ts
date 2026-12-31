@@ -69,10 +69,11 @@ export function merge(held: readonly ActivityRow[], added: readonly ActivityRow[
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq).slice(-KEEP);
 }
 
-/** Names of the accounts and mailboxes the entries mention, by id. */
+/** Names of the accounts and mailboxes the entries mention, by id and server path. */
 export interface ActivityNames {
   accounts: Record<number, string>;
   mailboxes: Record<number, string>;
+  mailboxPaths: Record<string, string>;
 }
 
 /**
@@ -86,6 +87,7 @@ export async function toRows(entries: readonly ActivityEntry[], names: ActivityN
     entries,
     accounts: names.accounts,
     mailboxes: names.mailboxes,
+    mailboxPaths: names.mailboxPaths,
   });
   const bySeq = new Map(lines.map((line) => [line.seq, line]));
   return entries.flatMap((entry) => {

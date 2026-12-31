@@ -105,7 +105,7 @@ types:
       - {name: errorClass, type: ErrorClass, optional: true}
       - {name: code, type: int, optional: true, doc: "An SMTP reply code or an HTTP status."}
       - {name: imapCode, type: ImapCode, optional: true}
-      - {name: path, type: string, optional: true, doc: "A mailbox or server path, for draftcopykept."}
+      - {name: path, type: string, optional: true, doc: "A mailbox or server path, for draftcopykept. The line uses the matching mailbox name, or the path without control characters; no path means 'a mailbox', while an empty path means 'a mailbox that no longer exists'."}
       - {name: reason, type: DraftCopyKeptReason, optional: true}
   - name: ActivitySubscription
     doc: The state of a new activity subscription.

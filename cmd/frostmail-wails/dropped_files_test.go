@@ -47,6 +47,23 @@ func TestReadDroppedChunk(t *testing.T) {
 	}
 }
 
+func TestReadDroppedChunkLeavesSizePolicyToMaild(t *testing.T) {
+	mount := t.TempDir()
+	const name = "large.bin"
+	const size = 30_000_000
+	path := filepath.Join(mount, name)
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, size); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readDroppedChunk(mount, name, 0)
+	if err != nil || got.Size != size || len(got.Data) != dropChunkSize {
+		t.Errorf("first chunk of %d byte file = size %d, chunk length %d, %v", size, got.Size, len(got.Data), err)
+	}
+}
+
 func TestReadDroppedChunkRefusesOutsideMountAndNonFiles(t *testing.T) {
 	mount := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "secret.txt")
