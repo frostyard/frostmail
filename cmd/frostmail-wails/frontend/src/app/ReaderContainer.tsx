@@ -28,6 +28,7 @@ import {
   RemoteBanner,
 } from "../features/reader/MessageHeader";
 import { PlainText } from "../features/reader/PlainText";
+import { watchPrintLayout } from "../features/reader/printLayout";
 import { RawSourceSheet } from "../features/reader/RawSourceSheet";
 import { SenderCheckBanner } from "../features/reader/SenderCheckBanner";
 import { UnsubscribeBanner } from "../features/reader/UnsubscribeBanner";
@@ -96,6 +97,10 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
   const openContact = useCallback((address: Address, at: { x: number; y: number }) => setContact({ address, at }), []);
   const closeContact = useCallback(() => setContact(null), []);
   const scroller = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const pane = scroller.current;
+    if (pane) return watchPrintLayout(pane);
+  }, []);
   // The find bar lives outside the scroller, so it stays in view. It belongs
   // to the selection and the module it opened on, so it closes when the
   // reader shows another selection or another module (docs/specs/ui.md, Find

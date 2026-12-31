@@ -685,7 +685,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
   - **Print:** GTK's print dialog via `window.print()`. Print styles lay out only the reader
     pane, unscrolled and without toolbars or banners' buttons: what is
     not printed takes no room, so a short message is 1 sheet. The print
-    dialog's Print to File is Export as PDF.
+    dialog's Print to File is Export as PDF. The HTML body is measured at
+    the paper width, separately from its screen height; the reader's zoom
+    and any Full width expansion are for the screen only.
 - **Remote content banner** (between header and body, `--bg-banner`, 12/400):
   "This message contains remote content." with a "Load Remote Content"
   button; when trackers were blocked, " N trackers blocked." follows. Hidden

@@ -207,11 +207,12 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1, readerP
           key={frameVersion}
           ref={frame}
           title="Message"
+          data-print-message-body=""
           data-quote-source={quoteSource}
           sandbox="allow-same-origin allow-popups"
           referrerPolicy="no-referrer"
           srcDoc={doc}
-          className="block w-full border-0 print:min-w-0!"
+          className="block w-full border-0 data-[print-sized]:print:h-(--message-print-height)! print:min-w-0!"
           style={{ height: wide?.height ?? height, minWidth: fullWidth || undefined }}
         />
       </div>
