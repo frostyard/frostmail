@@ -6,14 +6,13 @@ import (
 	"time"
 )
 
-// The web view has no route to the network (ADR-0071). The app's pages
-// come from the app itself and maild is reached by the shell, so nothing a
-// web view shows needs a connection. Some of what a page can do opens one
-// all the same, where no policy of the page's and no handler of the shell's
-// is asked first: a link's press, and a hint of the page's such as
-// <link rel="preconnect">. So each web view is given a proxy for every
-// address, loopback's too, and the proxy is the sink: a listener of the
-// app's own that closes every connection and sends nothing on.
+// The app's pages come from the app itself and maild is reached by the
+// shell, so nothing a web view shows needs a remote connection. A link's
+// press or a hint such as <link rel="preconnect"> can still open a connection
+// where no policy of the page's or handler of the shell's is asked first.
+// Each web view gets a proxy for every address, including loopback: the
+// sink closes connections it receives and forwards nothing. That does
+// not prevent DNS questions an engine sends outside the proxy (ADR-0071).
 
 // sink is that listener.
 type sink struct {

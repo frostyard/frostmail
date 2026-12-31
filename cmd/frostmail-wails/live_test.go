@@ -701,14 +701,14 @@ func TestALinkOpensOutsideOnThePress(t *testing.T) {
 	ask(t, `document.querySelectorAll("iframe[data-live]").forEach(x=>x.remove()); return 1`)
 }
 
-// A web view has no route to the network (ADR-0071). A link's press and a
-// hint of a page's open a connection that no policy of the page's and no
+// A web view's connections go to its sink proxy (ADR-0071). A link's press
+// and a page hint can open a connection that no policy of the page's and no
 // handler of the shell's is asked about first, so each web view has the
 // sink as its proxy for every address. The canary is a loopback port: a
 // connection that reaches it went past the proxy. The control is a window
 // with no policy of the app's, whose request must be seen at the sink:
 // that is what shows the observer sees what a web view starts.
-func TestAWebViewHasNoRouteOut(t *testing.T) {
+func TestWebViewConnectionsStopAtTheSink(t *testing.T) {
 	ready(t)
 	trap := newCanary(t)
 	control := live.app.Window.NewWithOptions(application.WebviewWindowOptions{

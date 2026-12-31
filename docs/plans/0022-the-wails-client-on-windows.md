@@ -1922,11 +1922,11 @@ the opener's log and 1 window before and after.
   dialog, as built.
 - **The build without Wails' `production` tag** (row 16): answered.
   It is among the rows the owner chose, and it is built first.
-- **A name's lookup.** No test observes DNS, so nothing shows whether a
-  web view with the sink looks a name up (a `dns-prefetch` hint).
-  Chromium takes `--host-resolver-rules` to fail every lookup; with no
-  observer for it, it is not set (ADR-0071). Answered (Brian,
-  2026-12-04): an issue for an observer, #527.
+- **A name's lookup.** Brian asked for an observer on 2026-12-04 (#527).
+  Linux has [a recorded run](#linux-dns-observation) with an app-document
+  lookup. Windows stays on the issue: the Linux test does not show
+  whether WebView2 looks up a page's names, and does not test
+  `--host-resolver-rules` (ADR-0071).
 - **Telling the suite kit's planner of the sink:** the page policy the
   kit is to take grows on both platforms (ADR-0071), and `Shell.Print`
   is a method the kit has not heard of. Brian relays: he asked
@@ -1991,6 +1991,33 @@ the opener's log and 1 window before and after.
   ran (Phase 5, The owner's install, and his words). Answered: Brian
   said "Close on my word" on 2026-12-04 (Phase 5, On main, and closed
   on the owner's word).
+
+## Linux DNS observation
+
+On 2026-12-31, `TestWebKitDNS` ran on Debian 13, GTK 4.18.6 and
+WebKitGTK 2.54.5, with the app's sink and CSP in place. From insertion
+through the three-second observation window, the private resolver
+recorded **2 questions for the app document's HTTPS `dns-prefetch`
+name**. It recorded 0 for the app document's link, 0 for the reader
+frame's hint and 0 for the reader frame's link. Neither link was
+activated. The raw frame bypassed maild's sanitizer so WebKit saw the
+hint instead of maild removing it.
+
+The resolver recorded 4 questions for the control name. Only a separate,
+unproxied WebKit view was given that URL to load. Its network process
+had to ask the resolver for the name, so this checks that the observer
+sees the engine's lookups, not just the Go process's. See the
+[DNS observer design](../design/testing.md#the-dns-observer) for the
+namespace setup. These counts do not cover other engines, other inputs,
+other resolver configurations or lookups after the observation window.
+An assertion of zero for all four names failed on the app hint. The
+kept test records that count without gating on it, and the next run
+recorded the same counts. No app setting changed. A follow-up should
+test whether
+`X-DNS-Prefetch-Control: off` on the app's asset response prevents the
+app-document lookup on this origin, retaining both the negative probes
+and the unproxied control. Linux mitigation and the Windows observation
+stay open in #527.
 
 ## References
 

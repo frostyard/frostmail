@@ -240,10 +240,10 @@ the desktop platform.
   in the compose editor, in the app's own document. The frame inherits the app's CSP, which blocks network loads
   (`cmd/frostmail-wails/assets.go`; [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)).
   Its links open in the system browser, after `internal/desktop/opener`'s
-  check, and never make a window. A web view of the Wails client has no
-  route to the network: its proxy for every address is the shell's sink,
-  and no change takes a web view off it or adds a host it leaves out
-  (ADR-0071).
+  check, and never make a window. The proxy for every address in a Wails
+  web view is the shell's sink, which forwards nothing. No change takes
+  a web view off it or adds a host it leaves out. The proxy does not
+  cover every DNS lookup (ADR-0071).
 - SQLite databases never live on `/mnt/host` (WAL needs shared memory).
 - Downloads in scripts are version-pinned and checksum-verified
   (frostyard/core ADR-0023).
