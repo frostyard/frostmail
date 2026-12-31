@@ -176,6 +176,7 @@ func TestSafeFilename(t *testing.T) {
 		{"", "3", "text/html", "part-3.bin"},
 		{"", "3", "application/zip", "part-3.bin"},
 		{strings.Repeat("é", 150), "2", "", strings.Repeat("é", 100)},
+		{strings.Repeat("é", 150) + ".EML", "2", "application/octet-stream", strings.Repeat("é", 98) + ".EML"},
 	}
 	for _, tc := range cases {
 		if got := SafeFilename(tc.name, tc.path, tc.ctype); got != tc.want {

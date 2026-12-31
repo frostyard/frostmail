@@ -124,23 +124,27 @@ var dataImage = regexp.MustCompile(`^data:image/(png|gif|jpeg|webp);base64,[A-Za
 // shown alone (mimex.Body). It is rendered before the others are, so that
 // they change nothing in it, and no remote image is asked for twice.
 func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remote bool) (Rendering, error) {
+	return r.renderMessage(ctx, fmt.Sprintf("m/%d", messageID), raw, remote)
+}
+
+func (r *Renderer) renderMessage(ctx context.Context, prefix string, raw []byte, remote bool) (Rendering, error) {
 	text, docs, _, err := mimex.JoinedBody(raw)
 	if err != nil {
 		return Rendering{}, r.parseFailed(err)
 	}
 	fetched := map[string]string{}
 	if len(docs) < 2 {
-		return r.render(ctx, messageID, raw, text, docs, remote, fetched)
+		return r.render(ctx, prefix, raw, text, docs, remote, fetched)
 	}
 	firstText, first, _, err := mimex.Body(raw)
 	if err != nil {
 		return Rendering{}, r.parseFailed(err)
 	}
-	alone, err := r.render(ctx, messageID, raw, firstText, []string{first}, remote, fetched)
+	alone, err := r.render(ctx, prefix, raw, firstText, []string{first}, remote, fetched)
 	if err != nil {
 		return Rendering{}, err
 	}
-	if all, err := r.render(ctx, messageID, raw, text, docs, remote, fetched); err == nil && fitsReply(all) {
+	if all, err := r.render(ctx, prefix, raw, text, docs, remote, fetched); err == nil && fitsReply(all) {
 		return all, nil
 	}
 	return alone, nil
@@ -148,7 +152,7 @@ func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remo
 
 // render prepares the body text and the HTML documents docs of a message.
 // fetched is what fetchAll keeps between 2 calls for one message.
-func (r *Renderer) render(ctx context.Context, messageID int64, raw []byte, text string, docs []string, remote bool, fetched map[string]string) (Rendering, error) {
+func (r *Renderer) render(ctx context.Context, prefix string, raw []byte, text string, docs []string, remote bool, fetched map[string]string) (Rendering, error) {
 	out := Rendering{Text: text, AttachmentSizes: attachmentSizes(raw)}
 	if len(docs) == 0 {
 		return out, nil
@@ -175,7 +179,7 @@ func (r *Renderer) render(ctx context.Context, messageID int64, raw []byte, text
 				inline, inlineErr = inlineParts(raw)
 				inlineLoaded = true
 			}
-			rel := r.inlinePart(messageID, inline, ref[4:])
+			rel := r.inlinePart(prefix, inline, ref[4:])
 			if rel == "" {
 				return ""
 			}
@@ -302,7 +306,7 @@ func attachmentSizes(raw []byte) map[string]int64 {
 	var sizes map[string]int64
 	// Sizing is best-effort: a broken attachment must not break the body.
 	_ = mimex.WalkParts(raw, func(p mimex.PartInfo, body io.Reader) error {
-		if p.Omitted || !mimex.IsAttachment(p.Disposition, p.Filename, p.ContentType) {
+		if p.Omitted || !mimex.IsReaderAttachment(p.Disposition, p.Filename, p.ContentType) {
 			return nil
 		}
 		if n, err := io.Copy(io.Discard, body); err == nil {
@@ -340,7 +344,7 @@ func inlineParts(raw []byte) (map[string]inlinePart, error) {
 
 // inlinePart decodes the part a cid: URL names into the cache and returns
 // its path there, or "" when the message has no such image part.
-func (r *Renderer) inlinePart(messageID int64, parts map[string]inlinePart, cid string) string {
+func (r *Renderer) inlinePart(prefix string, parts map[string]inlinePart, cid string) string {
 	if unescaped, err := url.PathUnescape(cid); err == nil {
 		cid = unescaped
 	}
@@ -352,7 +356,7 @@ func (r *Renderer) inlinePart(messageID int64, parts map[string]inlinePart, cid 
 	if !ok {
 		return ""
 	}
-	rel := fmt.Sprintf("m/%d/%s.%s", messageID, p.path, ext)
+	rel := fmt.Sprintf("%s/%s.%s", prefix, p.path, ext)
 	if !r.Parts.Has(rel) {
 		if err := r.Parts.Write(rel, p.data); err != nil {
 			return ""
@@ -414,21 +418,29 @@ func SafeFilename(name, partPath, contentType string) string {
 		}
 		return r
 	}, name)
-	name = strings.TrimLeft(strings.TrimSpace(name), ".")
-	for len(name) > 200 {
+	name = strings.TrimSpace(name)
+	// The reader recognizes a mail file by its extension even when another
+	// client sent it as application/octet-stream. Keep that extension when
+	// stripping leading dots or shortening the name.
+	eml := ""
+	if len(name) >= 4 && strings.EqualFold(name[len(name)-4:], ".eml") {
+		name, eml = name[:len(name)-4], name[len(name)-4:]
+	}
+	name = strings.TrimLeft(name, ".")
+	for len(name)+len(eml) > 200 {
 		_, size := utf8.DecodeLastRuneInString(name)
 		name = name[:len(name)-size]
 	}
 	if name == "" {
 		ext := imageTypes[contentType]
-		if contentType == "message/rfc822" {
+		if contentType == "message/rfc822" || eml != "" {
 			ext = "eml"
 		} else if ext == "" {
 			ext = "bin"
 		}
 		name = "part-" + partPath + "." + ext
 	}
-	return name
+	return name + eml
 }
 
 func randomHex(n int) (string, error) {

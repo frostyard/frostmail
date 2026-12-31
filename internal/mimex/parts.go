@@ -87,14 +87,16 @@ func WalkParts(raw []byte, fn func(p PartInfo, body io.Reader) error) error {
 }
 
 // IsAttachment reports whether a part is a file of its message: it is marked
-// attachment, or it has a file name and is not an image marked inline. The
-// reader's AttachmentStrip has the same rule. Which text is the message's
-// body is not decided here (notBodyText).
+// attachment, or it has a file name and is not an image marked inline.
+// Which text is the message's body is not decided here (notBodyText).
 func IsAttachment(disposition, filename, contentType string) bool {
-	if disposition == "attachment" {
-		return true
-	}
-	return filename != "" && (disposition != "inline" || !strings.HasPrefix(contentType, "image/"))
+	return disposition == "attachment" || (filename != "" && (disposition != "inline" || !strings.HasPrefix(contentType, "image/")))
+}
+
+// IsReaderAttachment also lists an embedded message without a filename or
+// disposition. AttachmentStrip has the same rule.
+func IsReaderAttachment(disposition, filename, contentType string) bool {
+	return contentType == "message/rfc822" || IsAttachment(disposition, filename, contentType)
 }
 
 // partPath turns go-message's child indexes into an IMAP part specifier.

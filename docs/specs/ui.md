@@ -687,9 +687,10 @@ message list when it receives keyboard focus. Cached mail remains usable.
     not printed takes no room, so a short message is 1 sheet. The print
     dialog's Print to File is Export as PDF.
 - **Remote content banner** (between header and body, `--bg-banner`, 12/400):
-  "This message contains remote content." with a "Load Remote Content"
-  button; when trackers were blocked, " N trackers blocked." follows. Hidden
-  when there is nothing remote.
+  "This message contains remote content."; when trackers were blocked,
+  "N trackers blocked." follows. For a message in a mailbox, the banner
+  offers "Load Remote Content" when images are held back and the sender's
+  policy allows loading. Attached mail has no load or policy controls.
 - **Body:** HTML in the sandboxed frame on a white page with 20px padding,
   in both color schemes, sized to its content (no inner scroll); otherwise
   plain text 14/21 with 20px padding, `white-space: pre-wrap`, URLs and email
@@ -718,8 +719,16 @@ message list when it receives keyboard focus. Cached mail remains usable.
   6 radius, 8px padding): a 16px `file` icon, the filename (truncated at
   200px) and, when known, the decoded file size ("12 KB", "1.4 MB"). A
   part left out of the display copy does not get a size label until its
-  file has been fetched. Clicking opens the file with the system's default
-  application.
+  file has been fetched. Clicking an allowed file type opens it with the
+  system's default application, except for attached mail.
+- **Attached mail:** Clicking a `message/rfc822` or `.eml` attachment opens
+  a read-only reader showing the sender, recipients, date, subject, body
+  and attachment chips ([ADR-0089](../adr/0089-read-attached-mail-in-the-desktop-reader.md)).
+  It does not load remote content. Open and Save work on its chips as in the
+  carrying message. Back returns from a nested
+  attachment to the previous attached message; Close returns to the
+  carrying message. The reader reports damaged files and files it cannot
+  open within its [size and nesting limits](../design/rendering.md).
 - **Picture attachments** (the desktop app;
   [#205](https://github.com/frostyard/frostmail/issues/205)): a PNG, JPEG,
   GIF, WebP or BMP attachment shows as a thumbnail in place of its chip,
