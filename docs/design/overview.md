@@ -56,12 +56,13 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
   unread keeps rows that are read while it is open (`ViewFilter.Keep`), so
   a message read in an Unread list stays until the view is reopened.
   Request handlers reach their connection through `api.ConnFrom(ctx)`.
-- **The app** keeps all mail logic in maild: `internal/desktop/conn` and
-  `api.Client` carry the calls, and the reader shows decoded parts from
-  maild's cache, so large data never travels as JSON
-  ([ADR-0005](../adr/0005-html-mail-rendering.md)). The UI lists messages
-  only through views and shows sanitized mail in a frame sandboxed without
-  scripts (`MessageFrame.tsx`) under the app's CSP (`assets.go`)
+- **The app** keeps mailbox state and sync in maild: `internal/desktop/conn` and
+  `api.Client` carry the calls, and the reader uses the parts cache rather
+  than passing attachment files through JSON. The shell reads attached
+  messages locally with the same renderer but without a remote fetcher
+  ([ADR-0090](../adr/0090-read-attached-mail-in-the-desktop-reader.md)).
+  The UI lists messages only through views and shows sanitized mail in a
+  frame sandboxed without scripts (`MessageFrame.tsx`) under the app's CSP (`assets.go`)
   ([desktop design](desktop.md#the-wails-client), [design/rendering.md](rendering.md)).
 
 ## Key patterns

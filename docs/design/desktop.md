@@ -609,8 +609,9 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   that ends under a window, by maild's close or a failed read, is the
   problem record `bridge.socket_lost`.
 - **The service `Shell`** (`shell.go`, `frontend/src/shell/core.ts`): the
-  methods the page calls by name, which open windows, open a link or an
-  attachment after `opener`'s check, save an attachment and make its
+  methods the page calls by name, which open windows, open links and ordinary
+  attachments after `opener`'s check, read an attached message inside the app,
+  save an attachment and make its
   thumbnail, show notifications, read and change
   the close-to-tray choice, leave a saved server selection, write the activity
   entries' lines, and ask GTK for a menu or the window menu.
@@ -698,7 +699,7 @@ path inside the cache (`resolvePart`).
 An attachment's Save is the shell's (`parts.go`, `Shell.SavePart`): the
 page names the part and a file name to suggest, the shell shows GTK's
 save dialog on the calling window, and writes the part to the place the
-user chose, from maild's parts cache.
+user chose, from the parts cache (including files decoded from attached mail).
 The page never names a destination, so no page can write
 a file the user did not choose. The bytes go to a temporary file beside
 the choice, which takes the choice's place once it is whole

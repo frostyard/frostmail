@@ -941,6 +941,50 @@ func TestTrayChoice(t *testing.T) {
 	}
 }
 
+func TestOpenAttachedPartAndSaveOriginal(t *testing.T) {
+	cache, _ := partsCache(t)
+	env := map[string]string{
+		"FROSTMAIL_CACHE_DIR": filepath.Dir(cache), "FROSTMAIL_DATA_DIR": t.TempDir(),
+		"FROSTMAIL_SOCKET": filepath.Join(t.TempDir(), "s"), "XDG_CONFIG_HOME": t.TempDir(),
+		"FROSTMAIL_OPEN_LOG": filepath.Join(t.TempDir(), "opens"),
+	}
+	h := newHost(func(k string) string { return env[k] }, nil)
+	s := Shell{h: h}
+	const path = "m/1/Forward.EML"
+	const raw = "Subject: Forwarded note\r\n\r\nA note.\r\n"
+	if err := os.WriteFile(filepath.Join(cache, path), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := s.OpenPart(t.Context(), path, false) // the extension alone is enough
+	if err != nil || m == nil || m.Text != "A note." {
+		t.Fatalf("open attached mail: %+v, %v", m, err)
+	}
+	for _, refused := range []string{"m/1/x.svg", "m/1/link.txt", "/etc/passwd"} {
+		if _, err := s.OpenPart(t.Context(), refused, false); err == nil {
+			t.Errorf("opened %s", refused)
+		}
+	}
+	if _, err := s.OpenPart(t.Context(), "m/1/link.txt", true); err == nil {
+		t.Error("an attached-message request read past the cache")
+	}
+	if _, err := os.Stat(env["FROSTMAIL_OPEN_LOG"]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the system handler was called, or the log was not testable: %v", err)
+	}
+	if m, err := s.OpenPart(t.Context(), "m/1/doc.pdf", false); err != nil || m != nil {
+		t.Fatalf("open PDF: %+v, %v", m, err)
+	}
+	if got, err := os.ReadFile(env["FROSTMAIL_OPEN_LOG"]); err != nil || !strings.HasSuffix(string(got), "/m/1/doc.pdf\n") {
+		t.Errorf("the PDF did not reach the handler: %q, %v", got, err)
+	}
+	dest := filepath.Join(t.TempDir(), "saved.eml")
+	if err := h.savePart(path, dest); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(dest); err != nil || string(got) != raw {
+		t.Errorf("save changed the original bytes: %q, %v", got, err)
+	}
+}
+
 // A part is copied out of the parts cache to the file the user chose, and
 // nothing outside the cache is: the path is resolved inside it first.
 func TestSavePart(t *testing.T) {

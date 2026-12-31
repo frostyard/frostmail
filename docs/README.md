@@ -108,6 +108,7 @@ spec sections describe the current app.
 - [0087 — Show full width on request](adr/0087-show-full-width-on-request.md) (Proposed)
 - [0088 — Match vCard rows when a contact list shrinks](adr/0088-match-vcard-rows-when-a-contact-list-shrinks.md) (Proposed)
 - [0089 — Install Frostmail Dev beside Frostmail](adr/0089-separate-the-development-flatpak.md) (Proposed)
+- [0090 — Read attached mail in the desktop reader](adr/0090-read-attached-mail-in-the-desktop-reader.md) (Proposed)
 
 ### Design
 

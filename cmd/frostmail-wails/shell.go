@@ -6,7 +6,9 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -19,6 +21,7 @@ import (
 	"github.com/frostyard/frostmail/internal/desktop/mail"
 	"github.com/frostyard/frostmail/internal/desktop/opener"
 	"github.com/frostyard/frostmail/internal/desktop/settings"
+	"github.com/frostyard/frostmail/internal/render"
 )
 
 // Shell is what a page of the app may ask of the Go program: Wails binds
@@ -48,22 +51,46 @@ func (s *Shell) OpenLink(link string) error {
 	return s.h.openTarget(checked, false)
 }
 
-// OpenPart opens a part maild decoded into the parts cache (message.part).
-// It refuses paths outside the cache and file types outside the allowlist.
-func (s *Shell) OpenPart(path string) error {
+// OpenPart opens a cached attachment. Attached mail returns a local reader
+// page; only other allowlisted files go to the system's handler.
+func (s *Shell) OpenPart(ctx context.Context, path string, attachedMail bool) (*render.AttachedMessage, error) {
 	paths, err := config.Resolve(s.h.getenv)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	root := filepath.Join(paths.CacheDir, "parts")
 	full, status := resolvePart(root, path, false)
 	if status != 200 {
-		return fmt.Errorf("cannot open %s (%d)", path, status)
+		return nil, fmt.Errorf("cannot open %s (%d)", path, status)
+	}
+	if attachedMail || strings.EqualFold(filepath.Ext(full), ".eml") {
+		depth := 1
+		if sub, ok := strings.CutPrefix(path, "attached/"); ok {
+			level, _, _ := strings.Cut(sub, "/")
+			parent, err := strconv.Atoi(level)
+			if err != nil || parent < 1 || parent >= render.MaxAttachedDepth {
+				return nil, render.ErrAttachedDeep
+			}
+			depth = parent + 1
+		}
+		info, err := os.Stat(full)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil, errors.New("attached message is not a regular file")
+		}
+		if info.Size() > render.MaxAttachedBytes {
+			return nil, render.ErrAttachedLarge
+		}
+		in, err := os.Open(full)
+		if err != nil {
+			return nil, err
+		}
+		defer in.Close()
+		return render.ReadAttached(ctx, &render.PartsCache{Root: root}, in, depth)
 	}
 	if full, err = mail.AttachmentOpener(root).CheckFile(full); err != nil {
-		return err
+		return nil, err
 	}
-	return s.h.openTarget(full, true)
+	return nil, s.h.openTarget(full, true)
 }
 
 // InFlatpak reports whether the app runs in either Frostmail Flatpak.
