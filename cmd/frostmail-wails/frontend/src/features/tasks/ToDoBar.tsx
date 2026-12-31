@@ -1,16 +1,21 @@
 // The optional Mail pane: small month, upcoming events, tasks and flagged mail.
-import { Check, Flag, Plus } from "lucide-react";
+import { Check, Flag } from "lucide-react";
 import { flagName } from "../../lib/flags";
 import { dueText, isOverdue } from "../../lib/taskText";
 import type { MessageSummary, Task } from "../../rpc/gen/api";
 import { MiniMonth, type MiniMonthProps } from "../calendar/MiniMonth";
 import { UpcomingList, type UpcomingListProps } from "../calendar/UpcomingList";
+import { NewTaskField } from "./NewTaskField";
 
 /** ToDoBarProps are the pane's data and navigation and completion callbacks. */
 export interface ToDoBarProps extends MiniMonthProps, UpcomingListProps {
   tasks: Task[];
   messages: MessageSummary[];
-  onCreate: (title: string) => void;
+  onCreate: (title: string) => Promise<void> | void;
+  /** Task lists are loading, or no default list can be used yet. */
+  createDisabled?: boolean;
+  /** The loaded lists have no writable destination. */
+  noList?: boolean;
   onToggle: (id: number, completed: boolean) => void;
   onClearFlag: (id: number) => void;
   onOpenTask: (task: Task) => void;
@@ -71,21 +76,8 @@ export function ToDoBar(props: ToDoBarProps) {
         )}
       </div>
       <h3 className="mt-4 px-3 text-sidebar-section text-secondary uppercase">Tasks</h3>
-      <div className="flex h-8 items-center gap-[10px] px-3">
-        <Plus size={16} aria-hidden="true" className="shrink-0 text-tertiary" />
-        <input
-          aria-label="New Task"
-          placeholder="New Task"
-          className="h-8 min-w-0 flex-1 border-0 bg-transparent text-[13px] leading-4 outline-none"
-          onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
-            event.preventDefault();
-            event.stopPropagation();
-            const title = event.currentTarget.value.trim();
-            if (title) props.onCreate(title);
-            event.currentTarget.value = "";
-          }}
-        />
+      <div className="px-3">
+        <NewTaskField onCreate={props.onCreate} disabled={props.createDisabled} noList={props.noList} compact />
       </div>
       <ul aria-label="Due">
         {props.tasks.map((task) => (

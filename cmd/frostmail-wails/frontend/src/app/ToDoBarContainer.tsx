@@ -57,6 +57,8 @@ export function ToDoBarContainer({ tasks }: { tasks: TasksData }) {
       }}
       onOpen={(occurrence) => openOccurrence(occurrence, frame.timeZone)}
       onCreate={tasks.createDefault}
+      createDisabled={!tasks.canCreateDefault}
+      noList={tasks.noLists}
       onToggle={tasks.toggle}
       onClearFlag={tasks.clearFlag}
       onOpenTask={(task) => ui.openTask(task.listId, task.id)}

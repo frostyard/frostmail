@@ -39,6 +39,7 @@ function useFlagged(client: Client, active: boolean) {
 function useTaskRecords(client: Client, active: boolean) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [collections, setCollections] = useState<Collection[]>([]);
+  const [collectionsStatus, setCollectionsStatus] = useState<"loading" | "ready" | "failed">("loading");
   const generation = useRef({ tasks: 0, collections: 0 });
   const refresh = useCallback(() => {
     const request = ++generation.current.tasks;
@@ -51,12 +52,19 @@ function useTaskRecords(client: Client, active: boolean) {
   }, [client]);
   const loadCollections = useCallback(() => {
     const request = ++generation.current.collections;
+    // A refresh must not make a ready field flash its loading or no-list state.
+    setCollectionsStatus((current) => (current === "ready" ? "ready" : "loading"));
     void client.account
       .collections({ kind: "tasklist" })
       .then((result) => {
-        if (request === generation.current.collections) setCollections(result.filter((list) => list.enabled));
+        if (request !== generation.current.collections) return;
+        setCollections(result.filter((list) => list.enabled));
+        setCollectionsStatus("ready");
       })
-      .catch((err: unknown) => console.warn("task lists", err));
+      .catch((err: unknown) => {
+        if (request === generation.current.collections) setCollectionsStatus("failed");
+        console.warn("task lists", err);
+      });
   }, [client]);
   useEffect(() => {
     if (!active) return;
@@ -77,7 +85,7 @@ function useTaskRecords(client: Client, active: boolean) {
       off();
     };
   }, [client, active, refresh, loadCollections]);
-  return { tasks, collections, setTasks, refresh, generation };
+  return { tasks, collections, collectionsStatus, setTasks, refresh, generation };
 }
 
 // useDrafts keeps the task pane's drafts, also after the user went to
@@ -127,6 +135,14 @@ export function useTasks() {
     }))
     .filter((section) => section.lists.length > 0);
   const lists = sections.flatMap((section) => section.lists.map((list) => ({ ...list, account: section.title })));
+  const noLists = records.collectionsStatus === "ready" && !lists.some((list) => !list.readOnly);
+  const canCreateDefault =
+    records.collectionsStatus === "failed" || (records.collectionsStatus === "ready" && !noLists);
+  const selectedList = typeof ui.tasksSource === "number" ? lists.find((list) => list.id === ui.tasksSource) : null;
+  const canCreate =
+    ui.tasksSource !== "flagged" &&
+    !selectedList?.readOnly &&
+    (typeof ui.tasksSource === "number" ? records.collectionsStatus !== "loading" && !noLists : canCreateDefault);
   const shown = sourceTasks(tasks, ui.tasksSource, {
     today: frame.today,
     showCompleted: ui.tasksShowCompleted,
@@ -151,15 +167,15 @@ export function useTasks() {
     if (completed) setTicks((previous) => ({ source: ui.tasksSource, ids: new Set([...previous.ids, id]) }));
     void client.tasks.update({ id, completed }).catch((err: unknown) => failed("toggle task", err));
   };
-  const create = (title: string) => {
-    if (ui.tasksSource === "flagged" || lists.find((list) => list.id === ui.tasksSource)?.readOnly) return;
+  const create = async (title: string): Promise<void> => {
+    if (!canCreate) throw new Error(noLists ? "no task list to add to" : "this source cannot accept a task");
     const params =
       typeof ui.tasksSource === "number"
         ? { listId: ui.tasksSource }
         : ui.tasksSource === "today"
           ? { due: frame.today }
           : {};
-    void client.tasks.create({ title, ...params }).catch((err: unknown) => console.warn("create task", err));
+    await client.tasks.create({ title, ...params });
   };
   // A subtask goes in its parent's list. A subtask has none of its own:
   // the servers keep 1 level.
@@ -170,8 +186,9 @@ export function useTasks() {
     if (!parent || parent.readOnly || parent.parentId !== undefined) throw new Error("this task cannot have a subtask");
     await client.tasks.create({ title, listId: parent.listId, parentId });
   };
-  const createDefault = (title: string) => {
-    void client.tasks.create({ title }).catch((err: unknown) => console.warn("create task", err));
+  const createDefault = async (title: string): Promise<void> => {
+    if (!canCreateDefault) throw new Error(noLists ? "no task list to add to" : "task lists are still loading");
+    await client.tasks.create({ title });
   };
   const remove = (id: number) => {
     if (!writable(id)) return;
@@ -209,6 +226,9 @@ export function useTasks() {
     ticked,
     sections,
     lists,
+    noLists,
+    canCreate,
+    canCreateDefault,
     title,
     counts: {
       today: openCount(tasks, "today", frame.today),
