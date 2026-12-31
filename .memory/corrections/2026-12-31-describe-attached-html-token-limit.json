@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail attached-mail reader",
+  "correction": "Clarify the token budget in 2026-12-31-budget-attached-inline-photos-separately.json: it counts tokens seen by the validation tokenizer, not nodes built by the renderer. Describe the file size, decoded MIME leaf size and rendered output limits separately. None of these limits caps HTML parsing memory; hostile markup can still use substantial memory, as when the main mail reader parses the same HTML.",
+  "evidence": "Review of e3f3596c found that HTML within the tokenizer budget could still use substantial memory during tree building.",
+  "promoted_to": "docs/design/rendering.md"
+}

@@ -74,19 +74,23 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   the desktop shell parses a cached `message/rfc822` or `.eml` attachment
   on open and calls the same renderer without a remote fetcher. A message
   attachment is a leaf of the containing MIME tree. Each explicit open
-  checks the file size (80 MiB), the nesting of attached messages (five),
-  and the opened message's own MIME tree (16 levels and 256 entities).
-  The shell bounds decoded MIME data, including charset conversion, to
-  64 MiB. The file and decoded limits leave room for the
-  [sending budget](send.md#attachments) (25 MB of attachments by default,
-  just under 50 MB on large SMTP servers), MIME base64 line wrapping,
-  and ordinary message bodies. Before building an HTML tree, the shell
-  scans decoded HTML body candidates with a shared budget of 131,072 tokens
-  and a 16 MiB tokenizer buffer. Rendered HTML and text are limited to
-  16 MiB combined, excluding base64 bytes the renderer generated for
-  inline images. The separate 16 MiB image embedding budget is measured
-  before base64 encoding. Data URLs already in the HTML count toward the
-  rendered body limit.
+  checks the attachment file size before MIME decoding (80 MiB), the
+  nesting of attached messages (five), and the opened message's own MIME
+  tree (16 levels and 256 entities). The combined size of MIME leaf bodies
+  after transfer and charset decoding is limited to 64 MiB. The file and
+  decoded limits leave room for the [sending budget](send.md#attachments)
+  (25 MB of attachments by default, just under 50 MB on large SMTP servers),
+  MIME base64 line wrapping, and ordinary message bodies.
+  The validation tokenizer accepts up to 131,072 tokens in total across
+  decoded HTML body candidates and uses a 16 MiB buffer limit. This does
+  not limit the renderer's tree size or parsing memory. Hostile markup can
+  still use substantial memory during parsing, as it can when the main
+  mail reader parses the same HTML.
+  After rendering, the shell refuses output with more than 16 MiB of
+  combined HTML and text, excluding base64 bytes generated for inline
+  images. The separate 16 MiB image embedding budget is measured before
+  base64 encoding. Data URLs already in the source HTML are not exempt
+  from the rendered body limit.
   The resulting attachments and inline images use a separate namespace
   in the parts cache; the attached message has no identity in maild.
 - **Sanitizer** (`internal/render/sanitize.go`): parses with

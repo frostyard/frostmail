@@ -12,10 +12,11 @@ mail itself.
 ## Decision
 
 Open cached `message/rfc822` and `.eml` attachments in a read-only reader
-sheet, not through the system's file handler. The shell reads one bounded
-message per open, runs the normal renderer without a remote fetcher and
-uses the same sandboxed frame for the result. Nested attachments open on
-request, with a limit on nesting. Save still copies the original part.
+sheet, not through the system's file handler. The shell reads one message
+per open, checks the attachment file and decoded MIME sizes, runs the
+normal renderer without a remote fetcher and uses the same sandboxed
+frame for the result. Nested attachments open on request, with a limit on
+nesting. Save still copies the original part.
 
 ## Consequences
 

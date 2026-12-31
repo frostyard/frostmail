@@ -27,7 +27,9 @@ const (
 	maxDecodedBytes  = 64 << 20 // MIME leaves after transfer and charset decoding
 	// Count text and markup separately from the image payloads we embed.
 	maxAttachedRenderedBytes = 16 << 20
-	// Bound tree-building work even for a short body with lots of markup.
+	// Limit the standalone tokenizer's token count and buffer, not the
+	// renderer's tree size or parsing memory. Hostile markup can still use
+	// much memory, as when the main reader parses the same HTML.
 	maxAttachedHTMLTokens    = 128 << 10
 	maxAttachedHTMLTokenSize = 16 << 20
 	MaxAttachedDepth         = 5  // attached messages, excluding the carrying mail
@@ -171,8 +173,8 @@ func attachedAddresses(h *messagemail.Header, field string) []api.Address {
 	return out
 }
 
-// scanAttachedHTML checks decoded HTML before the renderer builds trees for
-// it. It consumes the same bounded MIME leaf as the byte-only validation.
+// scanAttachedHTML counts tokens from decoded HTML body candidates across
+// MIME leaves. It consumes the same bounded MIME leaf as byte-only validation.
 func scanAttachedHTML(in io.Reader, tokens *int) error {
 	z := html.NewTokenizer(in)
 	z.SetMaxBuf(maxAttachedHTMLTokenSize)
