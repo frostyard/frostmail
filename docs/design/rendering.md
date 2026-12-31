@@ -80,8 +80,13 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   64 MiB. The file and decoded limits leave room for the
   [sending budget](send.md#attachments) (25 MB of attachments by default,
   just under 50 MB on large SMTP servers), MIME base64 line wrapping,
-  and the message body. The rendered HTML and text returned to the web
-  view are still capped at 16 MiB combined.
+  and ordinary message bodies. Before building an HTML tree, the shell
+  scans decoded HTML body candidates with a shared budget of 131,072 tokens
+  and a 16 MiB tokenizer buffer. Rendered HTML and text are limited to
+  16 MiB combined, excluding base64 bytes the renderer generated for
+  inline images. The separate 16 MiB image embedding budget is measured
+  before base64 encoding. Data URLs already in the HTML count toward the
+  rendered body limit.
   The resulting attachments and inline images use a separate namespace
   in the parts cache; the attached message has no identity in maild.
 - **Sanitizer** (`internal/render/sanitize.go`): parses with

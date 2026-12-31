@@ -12,6 +12,7 @@ import (
 
 	"github.com/emersion/go-message"
 	messagemail "github.com/emersion/go-message/mail"
+	"golang.org/x/net/html"
 
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/mimex"
@@ -24,8 +25,11 @@ const (
 	// 47.7 MiB decoded. Round up to leave room for the body and MIME overhead.
 	MaxAttachedBytes = 80 << 20 // .eml file before MIME decoding
 	maxDecodedBytes  = 64 << 20 // MIME leaves after transfer and charset decoding
-	// Keep the separate limit on the rendered body returned to the web view.
+	// Count text and markup separately from the image payloads we embed.
 	maxAttachedRenderedBytes = 16 << 20
+	// Bound tree-building work even for a short body with lots of markup.
+	maxAttachedHTMLTokens    = 128 << 10
+	maxAttachedHTMLTokenSize = 16 << 20
 	MaxAttachedDepth         = 5  // attached messages, excluding the carrying mail
 	maxMIMEDepth             = 16 // multipart levels within one attached message
 	maxMIMEEntities          = 256
@@ -73,7 +77,7 @@ func ReadAttached(ctx context.Context, cache *PartsCache, in io.Reader, depth in
 		return nil, ErrAttachedBad
 	}
 	header := messagemail.Header{Header: root.Header}
-	entities, remaining := 0, int64(maxDecodedBytes)
+	entities, tokens, remaining := 0, 0, int64(maxDecodedBytes)
 	err = root.Walk(func(path []int, entity *message.Entity, err error) error {
 		entities++
 		if len(path) > maxMIMEDepth || entities > maxMIMEEntities {
@@ -82,14 +86,19 @@ func ReadAttached(ctx context.Context, cache *PartsCache, in io.Reader, depth in
 		if err != nil && !message.IsUnknownCharset(err) {
 			return ErrAttachedBad
 		}
-		typ, _, err := entity.Header.ContentType()
+		typ, params, err := entity.Header.ContentType()
 		if err != nil {
 			return ErrAttachedBad
 		}
 		if !strings.HasPrefix(typ, "multipart/") {
-			n, err := io.Copy(io.Discard, io.LimitReader(entity.Body, remaining+1))
-			remaining -= n
-			if remaining < 0 {
+			limit := &io.LimitedReader{R: entity.Body, N: remaining + 1}
+			if typ == "text/html" && mimex.IsBodyText(typ, params, &entity.Header) {
+				err = scanAttachedHTML(limit, &tokens)
+			} else {
+				_, err = io.Copy(io.Discard, limit)
+			}
+			remaining = limit.N - 1
+			if remaining < 0 || errors.Is(err, ErrAttachedLarge) {
 				return ErrAttachedLarge
 			}
 			if err != nil {
@@ -111,7 +120,7 @@ func ReadAttached(ctx context.Context, cache *PartsCache, in io.Reader, depth in
 	if err != nil {
 		return nil, ErrAttachedBad
 	}
-	if len(body.HTML)+len(body.Text) > maxAttachedRenderedBytes {
+	if len(body.HTML)+len(body.Text)-body.embeddedBytes > maxAttachedRenderedBytes {
 		return nil, ErrAttachedLarge
 	}
 	out := &AttachedMessage{
@@ -160,4 +169,25 @@ func attachedAddresses(h *messagemail.Header, field string) []api.Address {
 		out = append(out, api.Address{Name: a.Name, Address: a.Address})
 	}
 	return out
+}
+
+// scanAttachedHTML checks decoded HTML before the renderer builds trees for
+// it. It consumes the same bounded MIME leaf as the byte-only validation.
+func scanAttachedHTML(in io.Reader, tokens *int) error {
+	z := html.NewTokenizer(in)
+	z.SetMaxBuf(maxAttachedHTMLTokenSize)
+	for z.Next() != html.ErrorToken {
+		*tokens++
+		if *tokens > maxAttachedHTMLTokens {
+			return ErrAttachedLarge
+		}
+	}
+	switch err := z.Err(); {
+	case errors.Is(err, html.ErrBufferExceeded):
+		return ErrAttachedLarge
+	case errors.Is(err, io.EOF):
+		return nil
+	default:
+		return err
+	}
 }

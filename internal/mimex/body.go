@@ -96,7 +96,7 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 	}
 	inlineFile := isInlineFile(mediaType, params, &part.Header)
 	b.later.file = b.later.file || inlineFile
-	if notBodyText(mediaType, params, &part.Header) {
+	if !IsBodyText(mediaType, params, &part.Header) {
 		return nil
 	}
 	switch mediaType {
@@ -130,26 +130,24 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 		b.later.html = !inlineFile || readable(b.plain, false) == ""
 	default:
 		// Text that Body never gives. The reader shows an invitation as a card.
-		if strings.HasPrefix(mediaType, "text/") && mediaType != "text/calendar" && !inlineFile {
+		if mediaType != "text/calendar" && !inlineFile {
 			b.later.lost = true
 		}
 	}
 	return nil
 }
 
-// notBodyText reports whether the part is a multipart container, a
-// forwarded message, or an attachment rather than readable body text. A
-// part is an attachment when its disposition says so, or when it is named
-// but not marked inline.
-func notBodyText(mediaType string, params map[string]string, header *message.Header) bool {
-	if strings.HasPrefix(mediaType, "multipart/") || mediaType == "message/rfc822" {
-		return true
+// IsBodyText reports whether a text part can contribute to the body's text.
+// A part marked attachment, or a named part not marked inline, never does.
+func IsBodyText(mediaType string, params map[string]string, header *message.Header) bool {
+	if !strings.HasPrefix(mediaType, "text/") {
+		return false
 	}
 	disp, dispParams, _ := header.ContentDisposition()
 	if disp == "attachment" {
-		return true
+		return false
 	}
-	return disp != "inline" && (dispParams["filename"] != "" || params["name"] != "")
+	return disp == "inline" || (dispParams["filename"] == "" && params["name"] == "")
 }
 
 // readBody reads a part's decoded body. An unknown charset or encoding

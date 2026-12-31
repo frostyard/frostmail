@@ -1,7 +1,11 @@
 package render_test
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
+	"image"
+	"image/jpeg"
 	"io"
 	"os"
 	"path/filepath"
@@ -106,6 +110,90 @@ func TestReadAttachedLargeForward(t *testing.T) {
 	}
 	if _, err := read(); !errors.Is(err, render.ErrAttachedLarge) {
 		t.Fatalf("over the .eml limit: got %v, want %v", err, render.ErrAttachedLarge)
+	}
+}
+
+func TestReadAttachedInlinePhotos(t *testing.T) {
+	const photoSize = 4 << 20
+	// A JPEG padded to the size of a photo, sent as three independent parts.
+	var small bytes.Buffer
+	if err := jpeg.Encode(&small, image.NewRGBA(image.Rect(0, 0, 16, 16)), nil); err != nil {
+		t.Fatal(err)
+	}
+	photo := make([]byte, photoSize)
+	copy(photo, small.Bytes())
+	msg := compose.Message{
+		From: compose.Address{Addr: "ada@example.test"}, To: []compose.Address{{Addr: "sam@example.test"}},
+		Date: time.Now(), MessageID: "inline@example.test", Subject: "Photos",
+		HTML: "<p>From the coast.</p>",
+	}
+	for _, cid := range []string{"coast@example.test", "pier@example.test", "ferry@example.test"} {
+		msg.HTML += `<img src="cid:` + cid + `">`
+		msg.Inline = append(msg.Inline, compose.Inline{
+			CID: cid, ContentType: "image/jpeg",
+			Open: func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(photo)), nil },
+		})
+	}
+	var wire bytes.Buffer
+	if err := compose.Build(&wire, msg); err != nil {
+		t.Fatal(err)
+	}
+	cache := &render.PartsCache{Root: t.TempDir()}
+	got, err := render.ReadAttached(t.Context(), cache, &wire, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "From the coast." || !strings.Contains(got.HTML, "<p>From the coast.</p>") {
+		t.Fatal("attached message lost its body")
+	}
+	img := `src="data:image/jpeg;base64,` + base64.StdEncoding.EncodeToString(photo) + `"`
+	if n := strings.Count(got.HTML, img); n != len(msg.Inline) {
+		t.Errorf("got %d intact embedded photos, want %d", n, len(msg.Inline))
+	}
+}
+
+func TestReadAttachedRenderedLimit(t *testing.T) {
+	// Large plain text reaches the rendered limit without any HTML parsing
+	// or embedded-image allowance, well inside the wire and decoded limits.
+	const limit = 16 << 20
+	cache := &render.PartsCache{Root: t.TempDir()}
+	for _, tc := range []struct {
+		name string
+		size int
+		want error
+	}{
+		{"at limit", limit, nil},
+		{"over limit", limit + 1, render.ErrAttachedLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := strings.NewReader("Content-Type: text/plain\r\n\r\n" + strings.Repeat("a", tc.size))
+			got, err := render.ReadAttached(t.Context(), cache, in, 1)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+			if err == nil && len(got.Text) != tc.size {
+				t.Errorf("got %d bytes of text, want %d", len(got.Text), tc.size)
+			}
+		})
+	}
+}
+
+func TestReadAttachedHTMLTokenLimit(t *testing.T) {
+	cache := &render.PartsCache{Root: t.TempDir()}
+	const header = "Content-Type: text/html\r\n"
+	body := strings.Repeat("<br>", 128<<10) + "End"
+	if _, err := render.ReadAttached(t.Context(), cache, strings.NewReader(header+"\r\n"+body), 1); !errors.Is(err, render.ErrAttachedLarge) {
+		t.Errorf("over the HTML token limit: got %v, want %v", err, render.ErrAttachedLarge)
+	}
+	// The same HTML can be carried as a file without parsing its markup.
+	raw := "Content-Type: multipart/mixed; boundary=p\r\n\r\n--p\r\n\r\nNote\r\n--p\r\n" +
+		header + "Content-Disposition: attachment; filename=page.html\r\n\r\n" + body + "\r\n--p--\r\n"
+	got, err := render.ReadAttached(t.Context(), cache, strings.NewReader(raw), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Text != "Note" || len(got.Parts) != 1 || got.Parts[0].Size != int64(len(body)) {
+		t.Fatalf("unexpected attached message: %+v", got)
 	}
 }
 

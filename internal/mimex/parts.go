@@ -88,7 +88,7 @@ func WalkParts(raw []byte, fn func(p PartInfo, body io.Reader) error) error {
 
 // IsAttachment reports whether a part is a file of its message: it is marked
 // attachment, or it has a file name and is not an image marked inline.
-// Which text is the message's body is not decided here (notBodyText).
+// Which text is the message's body is not decided here (IsBodyText).
 func IsAttachment(disposition, filename, contentType string) bool {
 	return disposition == "attachment" || (filename != "" && (disposition != "inline" || !strings.HasPrefix(contentType, "image/")))
 }
