@@ -41,6 +41,7 @@ import { UnsubscribeBanner } from "../features/reader/UnsubscribeBanner";
 import { zoned } from "../lib/calendarDates";
 import { whenText } from "../lib/later";
 import { filterMailto } from "../lib/mailto";
+import { readingFont as readingFontChoice } from "../lib/textSize";
 import { isVip, vipSet } from "../lib/vips";
 import type {
   Address,
@@ -508,6 +509,7 @@ function ConversationMessage({
   // The body draws at the user's text size in the desktop app (P-957).
   const scale = useTextScale();
   const fixedWidth = useMail((s) => isDesktop() && s.settings?.plainTextFixedWidth === true);
+  const readingFont = useMail((s) => (isDesktop() ? readingFontChoice(s.settings) : "default"));
   const vips = useMail((s) => s.vips);
   const vipAddresses = useMemo(() => vipSet(vips), [vips]);
   const [message, setMessage] = useState<Message | null>(null);
@@ -861,11 +863,17 @@ function ConversationMessage({
             quoteSource={summary.id}
             scale={scale}
             readerPane={readerPane}
+            readingFont={readingFont}
           />
         ) : (
           <div data-quote-source={summary.id}>
             <div className="text-scale">
-              <PlainText text={rendering.text} onOpenLink={openLink} fixedWidth={fixedWidth} />
+              <PlainText
+                text={rendering.text}
+                onOpenLink={openLink}
+                fixedWidth={fixedWidth}
+                readingFont={readingFont}
+              />
             </div>
           </div>
         ))}
@@ -881,6 +889,7 @@ function ConversationMessage({
           onOpenLink={openLink}
           scale={scale}
           fixedWidth={fixedWidth}
+          readingFont={readingFont}
         />
       )}
       {message && (

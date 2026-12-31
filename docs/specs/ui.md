@@ -48,12 +48,15 @@ local `accents.css`.
 (P-957, `settings.textSize`, kept by maild) is Smaller, Default, Larger
 or Largest: 0.9, 1, 1.15 or 1.3 times the usual size, which is Default and
 what every size in this spec is given at. The message list's summary rows
-take the scale (workspaceui's `SummaryRow.Scale`), and a change shows at
-once. The reader's page zooms by the scale on screen
+take the scale, and a change shows at once. The reader's page zooms by the scale on screen
 (`@layer text-size{@media screen{:root{zoom:…!important}}}`, none at Default;
 the layer keeps a message's own style from undoing it) and not on paper.
-The font family, the fixed-width
-font and the colors are not chosen
+
+**Reading font (desktop app).** Settings → General offers Default, System
+and Serif for mail bodies on screen. Default keeps the app font for plain
+text and the existing fallback in the HTML frame. Fixed width takes
+precedence for plain text; the HTML choice changes the fallback, not the
+sender's fonts. Choosing custom font families and colors remains open
 ([#204](https://github.com/frostyard/frostmail/issues/204)).
 
 **Flags.** `flagColor` 1–7 (the API's numbering, `$MailFlagBit0-2` + 1):
@@ -687,8 +690,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
     not printed takes no room, so a short message is 1 sheet. The print
     dialog's Print to File is Export as PDF. Printing measures the HTML
     body at paper width and grows the frame if it needs more height, but
-    does not shrink it. The reader's zoom does not scale printed text,
-    but a taller screen frame can leave trailing blank pages. Full width
+    does not shrink it. Text size and Reading font are screen-only: neither
+    changes the printed font. A taller screen frame can still leave trailing
+    blank pages. Full width
     does not widen the printed page.
 - **Remote content banner** (between header and body, `--bg-banner`, 12/400):
   "This message contains remote content."; when trackers were blocked,

@@ -531,6 +531,11 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   `:root{zoom:1 !important}` cannot undo it. The rule does not scale
   printed text, but it can change the screen height that printing starts
   with. The page is built again when the scale changes.
+- **Reading font:** maild keeps `settings.readingFont` as `default`, `system`
+  or `serif`. Plain text uses a screen-only CSS rule unless fixed width is
+  on; HTML sets the frame's fallback font family inside `@media screen`.
+  Printing uses the same fonts as at Default and the print-height path
+  below, without a separate measurement for Reading font.
 - **The reader's page height:** at normal width, `MessageFrame` measures
   the document's scroll height on load and on root or body resize, not
   on the frame's own resize. Full width measures height once after
@@ -735,8 +740,8 @@ the list's rows and a plain-text message take it as a CSS zoom (the class
 `text-scale`), the list's virtual rows are measured at the same scale,
 and an HTML message's frame carries the rule `zoomStyle` writes
 (`frontend/src/lib/textSize.ts`), in a layer of its own
-before the message's. Settings → General shows Text size and **Use a
-fixed-width font for plain-text messages** in the desktop app only. The
+before the message's. Settings → General shows Text size, Reading font and
+**Use a fixed-width font for plain-text messages** in the desktop app only. The
 checkbox saves `settings.plainTextFixedWidth` in maild, off by default or
 when absent on an older daemon. On `settings.changed`, open windows read
 the preference again. `PlainText` uses the app's `font-mono` utility when

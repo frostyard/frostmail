@@ -15,6 +15,21 @@ describe("frameDocument", () => {
     expect(frameDocument('<a href="https://example.test">x</a>')).toContain('<base target="_blank">');
   });
 
+  it("keeps the frame's Default fallback and applies reading choices only on screen", () => {
+    const defaultDoc = frameDocument("<p>x</p>");
+    expect(defaultDoc).toContain('font:14px/1.45 "Inter Variable",system-ui,sans-serif');
+    expect(defaultDoc).not.toContain("@media screen{body{font-family:");
+    expect(frameDocument("<p>x</p>", 1, "system")).toContain("@media screen{body{font-family:system-ui,sans-serif}}");
+    expect(frameDocument("<p>x</p>", 1, "serif")).toContain(
+      '@media screen{body{font-family:Georgia,"Times New Roman",serif}}',
+    );
+  });
+
+  it("leaves a mail's own inline font in the body", () => {
+    const doc = frameDocument('<p style="font-family:Courier New,monospace">own</p>', 1, "serif");
+    expect(doc).toContain("font-family:Courier New,monospace");
+  });
+
   it("carries the find bar's 2 highlight rules, which this page's document needs", () => {
     const doc = frameDocument("<p>x</p>");
     expect(doc).toContain("::highlight(frostmail-find){background-color:rgba(255,204,0,.4)}");

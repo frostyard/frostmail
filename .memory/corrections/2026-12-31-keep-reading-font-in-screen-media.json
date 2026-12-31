@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "cmd/frostmail-wails (Reading font and printing)",
+  "correction": "Keep the Reading font overrides in screen media for both plain-text and HTML bodies. Use the existing print-media layout path for HTML; this supersedes the older screen-width measurement correction.",
+  "evidence": "TestReaderPrintIgnoresReadingFont compared PDFs for Default, System and Serif on WebKitGTK 2.54.5. Word bounds matched Default for both fixtures. When only the Reading font rules were allowed in print media, the System and Serif plain-text PDFs and the Serif HTML PDF differed from Default.",
+  "promoted_to": "docs/design/desktop.md (Reading font)"
+}

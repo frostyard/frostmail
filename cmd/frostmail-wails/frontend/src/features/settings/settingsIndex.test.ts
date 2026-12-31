@@ -25,7 +25,7 @@ describe("the settings search", () => {
   });
 
   it("finds a setting by a word that is not on its row, and by its pane's name", () => {
-    expect(labels("font")).toEqual(["Text size", "Use a fixed-width font for plain-text messages"]);
+    expect(labels("font")).toEqual(["Text size", "Reading font", "Use a fixed-width font for plain-text messages"]);
     expect(labels("monospace")).toEqual(["Use a fixed-width font for plain-text messages"]);
     expect(labels("tray")).toEqual(["Keep Frostmail in the tray"]);
     expect(labels("microsoft client")).toEqual(["Microsoft sign-in client"]);
