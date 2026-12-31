@@ -109,10 +109,11 @@ one, when UIDNEXT or the count moved or the window's first day moved since
 the last pass (`internal/mailsync/window.go`). Changing `syncDays` clears
 the mailboxes' sync state, so the fast path does not skip the next pass; a
 pass of the old window still running stores no state over the cleared one.
-Mail outside the window is reached through the server (server search, with
-`X-GM-RAW` on Gmail, is later work); until then, a search's scope bar says
-how far back each searched account's stored mail goes
-(`docs/specs/ui.md`, Search coverage).
+The [server-search RPCs](../specs/search.md#older-mail-on-the-server) use
+standard IMAP to reach older mail with `BEFORE` on the applied window's
+first day, without queuing work on the sync actor. The window still searches
+only local mail and says how far back it looked (`docs/specs/ui.md`, Search
+coverage).
 
 ## The reconcile pass
 
@@ -190,6 +191,12 @@ The decision and every operation's mapping are in
   changes made elsewhere, so every minute (`GmailPoll`) a poll checks All
   Mail, Spam and Trash with `STATUS` and runs a pass when the
   account-wide HIGHESTMODSEQ moved.
+- **Older mail in a label.** The All Mail `SINCE` window determines which
+  server mail can populate local label memberships: their rows come from
+  the `X-GM-LABELS` of All Mail messages. Server search takes the complementary
+  `BEFORE` day from All Mail's completed pass, not from the clock or a
+  label's sync state. It uses the label's own IMAP `EXAMINE` and UIDVALIDITY
+  for its result handles. Spam and Trash keep their independent windows.
 - **Offline actions** (`internal/mailsync/gmailops.go`) act on the message's
   copy in its synced folder. `message.move` takes an optional
   `fromMailboxId`, the label being left; without it a message leaves INBOX

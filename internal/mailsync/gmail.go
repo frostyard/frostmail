@@ -159,8 +159,9 @@ func (a *actor) reconcileGmail(ctx context.Context, conn conn, mb store.Mailbox)
 		return err
 	}
 	server := local
-	if now := a.m.windowNow(); a.mustSearch(ok, st, sel, len(local), now) {
-		if server, err = conn.UIDsSince(ctx, windowAt(a.acct.SyncDays, now)); err != nil {
+	now := a.m.windowNow()
+	if a.mustSearch(ok, st, sel, len(local), now) {
+		if server, err = conn.UIDsSince(ctx, WindowStart(a.acct.SyncDays, now)); err != nil {
 			return err
 		}
 	}
@@ -214,7 +215,7 @@ func (a *actor) reconcileGmail(ctx context.Context, conn conn, mb store.Mailbox)
 	}
 	if err := a.storeSyncState(ctx, mb.ID, store.SyncState{
 		UIDValidity: sel.UIDValidity, UIDNext: sel.UIDNext, HighestModSeq: sel.HighestModSeq,
-		ServerCount: sel.Messages, LastSyncAt: a.m.windowNow(),
+		ServerCount: sel.Messages, LastSyncAt: now,
 	}); err != nil {
 		return err
 	}

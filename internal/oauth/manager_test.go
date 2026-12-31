@@ -1,6 +1,7 @@
 package oauth
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -421,5 +422,75 @@ func TestFinishWithoutAScheme(t *testing.T) {
 	address := strings.TrimPrefix(e.address(t, authURL, "the-code", ""), "http://")
 	if _, err := e.m.Finish(t.Context(), " "+address+" "); err != nil {
 		t.Fatalf("Finish without a scheme = %v", err)
+	}
+}
+
+// An interactive request must be able to time out while sync or another
+// audience is in the middle of redeeming the account's shared grant.
+func TestAccessTokenDeadlineWhileRefreshInFlight(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	if err := e.sec.Set(ctx, secrets.RefreshToken(e.acct), "test-grant"); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case entered <- struct{}{}:
+		case <-r.Context().Done():
+			return
+		}
+		select {
+		case <-release:
+			_, _ = io.WriteString(w, `{"access_token":"fresh","expires_in":3600}`)
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(srv.Close)
+	var releaseOnce sync.Once
+	finish := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(finish)
+	endpoint := e.m.Endpoints["google"]
+	endpoint.TokenURL = srv.URL
+	e.m.Endpoints["google"] = endpoint
+	type reply struct {
+		token string
+		err   error
+	}
+	access := func(ctx context.Context) <-chan reply {
+		out := make(chan reply, 1)
+		go func() {
+			token, err := e.m.AccessToken(ctx, e.acct)
+			out <- reply{token, err}
+		}()
+		return out
+	}
+	guard, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	firstCtx, cancelFirst := context.WithCancel(ctx)
+	defer cancelFirst()
+	first := access(firstCtx)
+	select {
+	case <-entered:
+	case got := <-first:
+		t.Fatalf("first refresh returned early: %+v", got)
+	case <-guard.Done():
+		t.Fatal("first refresh did not reach the token endpoint")
+	}
+	short, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	select {
+	case got := <-access(short):
+		if got.token != "" || !errors.Is(got.err, context.DeadlineExceeded) {
+			t.Fatalf("waiting request = %+v, want deadline exceeded", got)
+		}
+	case <-entered:
+		t.Fatal("waiting request redeemed the grant concurrently")
+	case <-guard.Done():
+		t.Fatal("waiting request missed its deadline while the first refresh was held")
+	}
+	finish()
+	if got := <-first; got.token != "fresh" || got.err != nil {
+		t.Fatalf("the first exchange did not finish normally: %+v", got)
 	}
 }

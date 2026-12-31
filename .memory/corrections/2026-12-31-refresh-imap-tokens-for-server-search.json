@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail server search and open on OAuth accounts",
+  "correction": "Use normal mail-token refresh, including one retry after an IMAP refusal, under the request deadline. Waiting for another exchange must respect cancellation and the deadline.",
+  "evidence": "Blocked review of 0c427551 (ticket 1089): with an expired signed-in Microsoft token, Search returned unavailable without exchanging its valid grant. TestArchiveRefreshesExpiredAndRefusedMicrosoftTokens fails there and now checks the expired and refused token paths in both Search and Open, including the retry limit.",
+  "promoted_to": "docs/specs/search.md; TestArchiveRefreshesExpiredAndRefusedMicrosoftTokens; TestAccessTokenDeadlineWhileRefreshInFlight"
+}

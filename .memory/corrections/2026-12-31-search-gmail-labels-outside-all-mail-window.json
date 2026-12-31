@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail server search in Gmail labels",
+  "correction": "Use All Mail’s applied sync day for the label cutoff, but pin the searched label’s own UIDVALIDITY. Local label memberships come from All Mail, and label folders have no completed sync state of their own.",
+  "evidence": "Blocked review of 0c427551 (ticket 1089): TestArchiveGmailLabelUsesAllMailWindowAndItsOwnGeneration returned unavailable for a label backed by a completed All Mail pass. The guard now reads an older label hit, leaves the boundary-day control local, and refuses a reused label UID after a generation change.",
+  "promoted_to": "docs/specs/search.md; docs/design/sync.md; TestArchiveGmailLabelUsesAllMailWindowAndItsOwnGeneration"
+}

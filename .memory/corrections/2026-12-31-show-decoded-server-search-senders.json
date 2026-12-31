@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail server-search hit summaries",
+  "correction": "Return decoded names as display text. Formatting them as wire addresses re-encodes non-ASCII names that IMAP already decoded.",
+  "evidence": "Blocked review of 0c427551 (ticket 1089): TestServerSearchOverRPC found the right hit but returned an RFC 2047 encoded name instead of José. The same fixture now returns José and the address.",
+  "promoted_to": "docs/specs/search.md; TestServerSearchOverRPC; TestDovecotServerSearch"
+}

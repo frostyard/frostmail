@@ -18,6 +18,7 @@ import (
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/activity"
 	"github.com/frostyard/frostmail/internal/events"
+	"github.com/frostyard/frostmail/internal/serversearch"
 )
 
 // Options configures a Server.
@@ -28,7 +29,9 @@ type Options struct {
 	// Activity serves the activity domain (ADR-0055); nil answers
 	// activity.subscribe with unavailable and activity.recent with nothing.
 	Activity *activity.Hub
-	Logger   *slog.Logger
+	// ServerSearch provides the read-only remote search domain.
+	ServerSearch *serversearch.Service
+	Logger       *slog.Logger
 	// OnAttended, when set, learns when Attended changes.
 	OnAttended func(attended bool)
 	// Build is reported by rpc.hello as build: the Flatpak build maild runs
@@ -79,7 +82,8 @@ type state struct {
 	subscribed bool
 	activity   *feed // activity.subscribe's, until unsubscribe
 	activityOn bool  // the hook that closes activity at the end is set
-	app        bool  // said AppClient in rpc.hello
+	search     serversearch.Scope
+	app        bool // said AppClient in rpc.hello
 }
 
 type stateKey struct{}

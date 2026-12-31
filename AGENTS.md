@@ -56,6 +56,10 @@ the desktop platform.
   `internal/workflowcheck` holds the rule).
   `third_party/go-imap` is a patched fork (Gmail X-GM-EXT-1); see its
   `FROSTMAIL-PATCHES.md` and [ADR-0004](docs/adr/0004-go-imap-fork.md).
+- `internal/serversearch`: older mail in one folder, outside its applied
+  sync window (All Mail's for Gmail labels). It uses disposable read-only
+  IMAP sessions and the shared OAuth manager; search handles are tied to
+  the RPC connection and the searched folder's UID generation.
 - `internal/mimex`: message parsing and normalization helpers.
 - Problem records ([ADR-0049](docs/adr/0049-record-problems-in-the-local-journal.md)):
   `internal/problemrec` makes the recorders of maild and mailctl (std's

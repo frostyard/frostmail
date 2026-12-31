@@ -1,0 +1,54 @@
+domain: serversearch
+doc: Read-only search of one server folder outside its local sync window.
+enums:
+  - name: ServerSearchStatus
+    doc: Outcome, distinct from an invalid request or a busy account.
+    values:
+      - {name: ok}
+      - {name: empty, doc: "No matches."}
+      - {name: limited, doc: "The hit or read limit was reached; results are not exhaustive."}
+      - {name: toobroad, doc: "Narrow the query before trying again."}
+      - {name: timeout}
+      - {name: offline}
+      - {name: failed}
+      - {name: cancelled}
+      - {name: stale, doc: "The result is no longer available; search again."}
+types:
+  - name: ServerSearchHit
+    doc: Header summary, never a stored message or a local message ID.
+    fields:
+      - {name: handle, type: string, doc: "Opaque to the client; valid only on this connection and for this search."}
+      - {name: from, type: string}
+      - {name: subject, type: string}
+      - {name: date, type: time, doc: "The message's date, or its server arrival time if absent."}
+  - name: ServerSearchResult
+    fields:
+      - {name: status, type: ServerSearchStatus}
+      - {name: folder, type: string, doc: "Server folder path, when resolved."}
+      - {name: cutoff, type: time, optional: true, doc: "Exclusive IMAP arrival day; only present once the local cutoff is known."}
+      - {name: hits, type: '[]ServerSearchHit'}
+  - name: ServerSearchText
+    fields:
+      - {name: status, type: ServerSearchStatus}
+      - {name: text, type: string, doc: "Plain text, never HTML or an attachment."}
+methods:
+  - name: search
+    doc: >-
+      Replace this connection's previous server search. Search only before the
+      local sync window in one folder, with words, quoted text, from: and subject:.
+      The answer can differ from local search. At most 50 hits.
+    params:
+      - {name: accountId, type: int}
+      - {name: mailboxId, type: int}
+      - {name: query, type: string}
+    result: ServerSearchResult
+    errors: [invalidParams, notFound, conflict, unavailable]
+  - name: open
+    doc: Return a hit's readable text without storing it or marking it read.
+    params:
+      - {name: handle, type: string}
+    result: ServerSearchText
+    errors: [conflict, unavailable]
+  - name: cancel
+    doc: Cancel this connection's running server search or open and discard its handles.
+    errors: [unavailable]

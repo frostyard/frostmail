@@ -1123,7 +1123,7 @@ func TestGmailWindow(t *testing.T) {
 	g.add(gAll, "Today", 0, `\Inbox`)
 	e.window(365)
 	log := e.pass()
-	since := "UID SEARCH SINCE " + windowAt(365, time.Now()).Format("2-Jan-2006")
+	since := "UID SEARCH SINCE " + WindowStart(365, time.Now()).Format("2-Jan-2006")
 	if !slices.Contains(log, since) {
 		t.Errorf("the pass did not search the window: %q", log)
 	}
