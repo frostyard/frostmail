@@ -31,7 +31,7 @@ const partStyle = "display:flow-root;clip-path:inset(0 -9999px -9999px)"
 // sanitizePart is sanitizeHTML for an HTML part shown with others. Its <style>
 // elements are left out, since their rules would apply to every part.
 func sanitizePart(src string, resolve imageResolver) (string, error) {
-	doc, err := html.Parse(strings.NewReader(src))
+	doc, err := mimex.ParseHTML(src)
 	if err != nil {
 		return "", err
 	}

@@ -3404,10 +3404,12 @@ type Body struct {
 // Rendering: A message prepared for the reader.
 type Rendering struct {
 	// Sanitized HTML for the sandboxed reader frame, or empty for a text-only
-	// message. Parts and loaded remote images are mailpart://localhost/ URLs.
+	// message and one whose HTML is too large to parse
+	// (docs/design/rendering.md). Parts and loaded remote images are
+	// mailpart://localhost/ URLs.
 	HTML string `json:"html"`
 	// The readable text. It can differ from message.body's when html leaves out
-	// the text after an inline file.
+	// the text after an inline file, and when the HTML is too large to parse.
 	Text string `json:"text"`
 	// Remote resources left out: not requested, or requested and failed.
 	Remote int64 `json:"remote"`
