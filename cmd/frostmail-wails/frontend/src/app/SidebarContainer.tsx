@@ -11,10 +11,10 @@ import type { Mailbox, MailboxRole } from "../rpc/gen/api";
 import { ContextMenu, type MenuItem } from "../shell/ContextMenu";
 import { isDesktop } from "../shell/core";
 import { ask } from "../shell/dialog";
-import { copyMessages, DRAG_TYPE } from "./commands";
+import { DRAG_TYPE } from "./commands";
 import { FollowUpContainer } from "./FollowUpContainer";
 import { incomingUnreachable, mailServerUnreachable } from "./MailConnectionStatus";
-import { runMailAction, takeMailDrag } from "./mailActions";
+import { runCopy, runMailAction, takeMailDrag } from "./mailActions";
 import { OutboxSection, SendLaterSection } from "./OutboxContainer";
 import { useSidebarCounts } from "./useSidebarCounts";
 import { useSmartCounts } from "./useSmartCounts";
@@ -230,8 +230,10 @@ export function SidebarContainer({ modules = true }: { modules?: boolean }) {
     const account = accounts.find((a) => a.id === payload.accountId);
     if (!to || !account || account.readOnly) return;
     const selection = takeMailDrag(data);
-    if (copy) void copyMessages(client, payload.ids, to).catch((err: unknown) => console.warn("drop messages", err));
-    else if (selection) void runMailAction(client, selection, { kind: "move", to: to.id });
+    if (copy) {
+      const rows = selection?.targets.flatMap(({ row }) => (row ? [row] : [])) ?? [];
+      void runCopy(client, payload.ids, to, rows);
+    } else if (selection) void runMailAction(client, selection, { kind: "move", to: to.id });
   };
   const counts = useSidebarCounts(vipGroups(vips));
   const smartCounts = useSmartCounts(smarts);

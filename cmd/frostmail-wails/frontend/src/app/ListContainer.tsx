@@ -34,7 +34,6 @@ import {
   archiveMailbox,
   archiveOf,
   compose,
-  copyMessages,
   copyTargets,
   DRAG_TYPE,
   loadSpamTarget,
@@ -53,7 +52,7 @@ import {
 import { DRAFT_OUTBOX_HELP, openCompose, openDraftMessage } from "./compose";
 import { mailConnectionStatusId } from "./MailConnectionStatus";
 import { MailFetchFailure, mailFetchFailures } from "./MailFetchFailure";
-import { endMailDrag, listTargets, runMailAction, runSpamAction, startMailDrag } from "./mailActions";
+import { endMailDrag, listTargets, runCopy, runMailAction, runSpamAction, startMailDrag } from "./mailActions";
 import { useTextScale } from "./useTextScale";
 import { draftsScope, useUnsavedDrafts } from "./useUnsavedDrafts";
 
@@ -693,7 +692,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
           void runMailAction(client, menu.targets, { kind: "move", to: Number(id.slice(5)) });
         } else if (id.startsWith("copy:")) {
           const to = mailboxes.find((mb) => mb.id === Number(id.slice(5)));
-          void copyMessages(client, ids, to);
+          const rows = menu.targets.targets.flatMap(({ row }) => (row ? [row] : []));
+          void runCopy(client, ids, to, rows);
         }
       },
       [menu, client, model, mailboxes, source, reminderChoices],
