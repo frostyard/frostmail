@@ -27,11 +27,12 @@ selection, and its avatars are squares at the theme's corner.
   the pane it last had there in a wide window, or the pane that appears in
   a narrow one. Focus moves there even when a button or tab that had it
   closes with the old module. If a modal is open, a module switch leaves
-  focus alone. A contact being edited keeps the keyboard and its module.
+  focus alone. Returning to People with a contact edit in progress puts
+  the keyboard in the contact details pane.
 - **Keys:** Ctrl+1 shows Mail and selects All Inboxes (as before); Ctrl+2
   Calendar, Ctrl+3 People, Ctrl+4 Tasks. They work in text fields too, but
-  not inside a modal or while a contact is being edited. A module that is
-  not built yet ignores its key.
+  not inside a modal or while People is showing a contact editor. A
+  module that is not built yet ignores its key.
 
 ### Module bar
 
@@ -236,10 +237,13 @@ pane, since a person's contacts live in different address books.
   was not, the error starts `The contact was saved, but not its photo: `. **Cancel** and Escape discard the editor.
 - **While editing,** the People list, sidebar, search field and module
   bar are inert (the `inert` attribute), and Ctrl+1 to Ctrl+4 do
-  nothing: Done or Cancel ends the edit. Nothing is lost by a stray
-  click.
-- **New Contact** (People toolbar, Ctrl+N): clears the selection and
-  shows a block titled "New Contact", whose editor is open and empty.
+  nothing. A mail notification does not switch away, and a tray Compose
+  request does not replace the editor. If a reminder or a link in the
+  person pane switches modules, returning to People shows the same edit,
+  including a chosen photo or a save error. A successful Done or Cancel
+  closes the editor; this isn't a draft saved across window closure.
+- **New Contact** (People toolbar, Ctrl+N): shows a block titled
+  "New Contact", whose editor is open and empty.
   When more than one address book can take a contact, an **address
   book** select comes first; its choices are named as the blocks'
   headings, and it starts on the first writable one. Done sends
@@ -312,8 +316,9 @@ does.
   address, closing the card); **Add to Contacts** when `canAdd` (calls `people.add` and shows
   "Added" in place of the button when it succeeds, or the error under the
   row); **Open in People** when there is a person (switches to People with
-  them selected); **Add to VIPs**, or **Remove from VIPs** when the
-  address is a VIP (M5): `vip.add` or `vip.remove` with the person's ID
+  them selected, or returns to the editor if an edit is still open);
+  **Add to VIPs**, or **Remove from VIPs** when the address is a VIP (M5):
+  `vip.add` or `vip.remove` with the person's ID
   when the card has a person, else the address, the button turning into
   the other when it succeeds.
   Then **Block Contact**, or **Unblock Contact** when the address is
@@ -1073,8 +1078,10 @@ whatever the app shows.
   opens a menu of 5 minutes, 10 minutes, 15 minutes, 1 hour and Tomorrow
   (9:00 the next day), and **Dismiss** (28 × 28, `Check`). Clicking the
   title opens the occurrence in the Calendar module of the main window
-  (and keeps the reminder). If a modal such as the command palette is
-  open there, the switch leaves keyboard focus alone. A row is a `listitem`.
+  (and keeps the reminder). In a narrow window it shows the event, not
+  the calendars sidebar. An open contact edit stays as it was left. If
+  a modal such as the command palette is open there, the switch leaves
+  keyboard focus alone. A row is a `listitem`.
 - **Footer** (44 high, 1px `--separator` top) with **Dismiss All**, shown
   when there are two or more.
 - **When** (`reminderWhen`): timed — "In N minutes" within the hour

@@ -77,6 +77,7 @@ export function watchOccurrenceRequests(): () => void {
     if (stopped) return;
     const ui = useUI.getState();
     ui.setModule("calendar");
+    ui.openCalendars(false);
     ui.selectOccurrence({ eventId: request.eventId, recurrenceId: request.recurrenceId }, request.date);
   };
   const onLocalRequest = (event: Event) => {

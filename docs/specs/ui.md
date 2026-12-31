@@ -946,9 +946,9 @@ desktop window has a larger minimum width.
   into ».
 - **The module tabs,** at the foot of the window wherever the message bar
   is not (Mailboxes, the list without a selection, and every pane of
-  Calendar, People and Tasks but a contact being edited, which ends with
-  its own Save or Cancel): a `toolbar` named "Modules", 52 high plus the bottom safe
-  area, `--bg-toolbar`, 1px `--separator` top, with Mail, Calendar,
+  Calendar, People and Tasks except an open contact editor in People):
+  a `toolbar` named "Modules", 52 high plus the bottom safe area,
+  `--bg-toolbar`, 1px `--separator` top, with Mail, Calendar,
   People and Tasks sharing the width, in module order. Each is a 44-high
   target: its module's icon (22px) over its name (10/12), in `--accent`
   for the module shown and `--text-secondary` for the others, with

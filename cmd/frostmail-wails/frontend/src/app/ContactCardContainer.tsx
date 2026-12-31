@@ -149,9 +149,12 @@ export function ContactCardContainer({ address, at, onClose }: ContactCardContai
       onOpenPerson={(id) => {
         const ui = useUI.getState();
         ui.setModule("people");
-        ui.setPeopleBook("all");
-        ui.clearPeopleSearch();
-        ui.selectPerson(id);
+        // Return to an open draft rather than replacing the person it is on.
+        if (ui.peopleEditing === null) {
+          ui.setPeopleBook("all");
+          ui.clearPeopleSearch();
+          ui.selectPerson(id);
+        }
         onClose();
       }}
       onOpenMessage={(id) => {
