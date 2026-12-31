@@ -26,9 +26,18 @@ func TestMailToolbarPointerKeys(t *testing.T) { checkMailToolbarKeys(t, true) }
 
 func checkMailToolbarKeys(t *testing.T, pointer bool) {
 	ready(t)
-	srv := rpctest.StartWith(t, rpctest.Options{Sync: &mailsync.Config{
-		PollInterval: time.Hour, IdleMax: time.Hour, NoPrefetch: true,
-	}})
+	var checks getMailSyncRPC
+	srv := rpctest.StartWith(t, rpctest.Options{
+		Sync: &mailsync.Config{PollInterval: time.Hour, IdleMax: time.Hour, NoPrefetch: true},
+		Services: func(s *api.Services) {
+			if pointer {
+				// Observe the explicit Get Mail requests, not sync completion,
+				// which also changes during setup and can coalesce requests.
+				checks.SyncService = s.Sync
+				s.Sync = &checks
+			}
+		},
+	})
 	mem := imapxtest.StartMemFull(t)
 	smtp := smtpxtest.Start(t, imapxtest.Password)
 	ctx := t.Context()
@@ -161,24 +170,24 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 		const list = `document.querySelector('[role="listbox"][aria-label="Messages"]')`
 		const sidebar = `document.querySelector('[role="tree"][aria-label="Mailboxes"]')`
 		const todoBar = `document.querySelector('[role="toolbar"] button[aria-label="To-Do Bar"]')`
-		lastSync := func() time.Time {
+		wantCheck := func(via string, want int32) {
 			t.Helper()
-			status, err := mail.Sync().Status(ctx, &api.SyncStatusParams{AccountID: &account.ID})
-			if err != nil {
-				t.Fatal(err)
+			waitFor(t, "Get Mail via "+via, func() bool { return checks.calls.Load() >= want })
+			if got := checks.calls.Load(); got != want {
+				t.Fatalf("Get Mail via %s: got %d cumulative sync.now calls; want %d", via, got, want)
 			}
-			if len(status) == 1 && status[0].Phase == api.SyncPhaseIdle && status[0].LastSyncAt != nil {
-				return *status[0].LastSyncAt
+			if got := checks.accountID.Load(); got != account.ID {
+				t.Fatalf("Get Mail via %s: checked account %d; want %d", via, got, account.ID)
 			}
-			return time.Time{}
 		}
-		waitFor(t, "Get Mail click finished syncing", func() bool { return !lastSync().IsZero() })
+		var wantChecks int32 = 1
+		wantCheck("click", wantChecks)
 		for _, pane := range []string{list, reader, sidebar} {
 			for _, key := range []string{"Return", "space"} {
 				ask(t, `(`+pane+`).focus(); (`+getMail+`).focus();`)
-				before := lastSync()
 				press(key)
-				waitFor(t, "Get Mail via "+key, func() bool { return lastSync().After(before) })
+				wantChecks++
+				wantCheck(key, wantChecks)
 				wantFocus(getMail)
 				ask(t, `(`+pane+`).focus(); (`+todoBar+`).focus();`)
 				const todoPressed = `return (` + todoBar + `).ariaPressed`
@@ -197,7 +206,7 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 				})
 				wantFocus(todoBar)
 			}
-			t.Logf("Enter and Space synced mail and toggled To-Do Bar after %s", pane)
+			t.Logf("Enter and Space requested a mail check and toggled To-Do Bar after %s", pane)
 		}
 		counts("before pointer actions", 15, 0, 0)
 		downThen := func(key string) {

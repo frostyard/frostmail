@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
 import { FIXTURE, mockData } from "../rpc/mock/fixture";
@@ -113,14 +113,22 @@ describe("Mail toolbar keyboard scope", () => {
 
   it("lets ordinary toolbar buttons take Enter and Space but not list shortcuts", async () => {
     const { ids, writes } = await setup();
+    const scope = new AbortController();
+    onTestFinished(() => scope.abort());
+    const windowKeyDown = vi.fn();
+    window.addEventListener("keydown", windowKeyDown, { signal: scope.signal });
     for (const name of ["Get Mail", "To-Do Bar"]) {
       const control = screen.getByRole("button", { name });
       control.focus();
-      // happy-dom doesn't generate button clicks from real keyboard input;
-      // check that the browser default is available only for activation.
+      // happy-dom doesn't generate button clicks from real keyboard input.
       expect(fireEvent.keyDown(control, { key: "Enter" })).toBe(true);
       expect(fireEvent.keyDown(control, { key: " " })).toBe(true);
-      expect(fireEvent.keyDown(control, { key: " ", shiftKey: true })).toBe(false);
+      windowKeyDown.mockClear();
+      // Get Mail keeps native activation without reaching the window's
+      // page-up handler; for To-Do Bar the window cancels Shift+Space.
+      const getMail = name === "Get Mail";
+      expect(fireEvent.keyDown(control, { key: " ", shiftKey: true })).toBe(getMail);
+      expect(windowKeyDown).toHaveBeenCalledTimes(getMail ? 0 : 1);
       expect(fireEvent.keyDown(control, { key: "Delete" })).toBe(false);
       expect(fireEvent.keyDown(control, { key: "a", ctrlKey: true })).toBe(false);
       expect(useUI.getState().selected).toEqual([ids[0]]);
