@@ -154,9 +154,10 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     names accounts whose servers can’t be reached. While any account
     connects, lists or syncs, the button spins and its live description
     says "Checking for mail…".
-    The focused button keeps focus through progress and completion.
-    Space and Enter activate it once per press without running the Mail
-    pane's commands. Holding either key does not repeat the action.
+    A keyboard press leaves focus on the button through progress and
+    completion; a pointer click returns focus to Mail. Space and Enter
+    activate it once per press without running the Mail pane's commands.
+    Holding either key does not repeat the action.
     A new press during a pass still reaches maild, which coalesces
     requests it already holds.
 
@@ -1165,14 +1166,18 @@ desktop window has a larger minimum width.
   message action on release, once; if the selection changes before release,
   it does nothing. Keyboard activation parks focus on the message actions
   group, where Space and Enter do nothing. Use an arrow key to choose a
-  button again, Tab to leave the group, or Escape to return to the reader.
-  A mouse click instead returns focus to the last Mail pane, or to the list
-  if that pane is gone. In the one-pane layout both returns go to the
-  visible pane. After clicking Delete, a held Delete does not act on the
-  next list row; a fresh tap can act on release. The native GTK menus,
-  including » and Move, keep their own keys while open. A menu choice is
-  ignored if the selection changed while the menu was open. Plain Enter and
-  Space press other focused toolbar buttons, such as Get Mail and To-Do Bar.
+  button again, Tab to leave the group, or Escape to return to the reader
+  (the visible pane in the one-pane layout).
+  The native GTK menus, including » and Move, keep their own keys while
+  open. A menu choice is ignored if the selection changed while the menu
+  was open.
+- **Toolbar focus:** A mouse click on a Mail toolbar button, including a
+  message action, returns focus to the last Mail pane, or to the list if
+  that pane is gone. In the one-pane layout the return goes to the visible
+  pane. When focus returns to the list after a click on Delete or on a
+  button outside the message actions, a held Delete does not act; a fresh
+  tap can act on release. Plain Enter and Space press other focused toolbar
+  buttons, such as Get Mail and To-Do Bar, without moving focus back to Mail.
   Other list and selection shortcuts, including Ctrl+A, Delete, and
   Ctrl+Alt+A (Archive), do not run from a focused toolbar button, the actions
   group, or a menu. Window shortcuts still work from the toolbar and the

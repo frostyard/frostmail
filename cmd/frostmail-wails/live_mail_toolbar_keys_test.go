@@ -158,18 +158,13 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 		waitFor(t, "autorepeat of "+xKey, func() bool { return ask(t, `return window.toolbarRepeat`) == strconv.Quote(domKey) })
 	}
 	const getMail = `document.querySelector('[role="toolbar"] button[aria-label="Get Mail"]')`
-	click(getMail)
-	wantFocus(getMail)
-	press("ctrl+alt+f")
-	wantFocus(`document.querySelector('input[aria-label="Search"]')`)
-	t.Log("Ctrl+Alt+F moved focus from the clicked Get Mail button to Search")
-
 	const reader = `document.querySelector('section[aria-label="Message"]')`
 	click("rows[0]")
 	if pointer {
 		const list = `document.querySelector('[role="listbox"][aria-label="Messages"]')`
 		const sidebar = `document.querySelector('[role="tree"][aria-label="Mailboxes"]')`
 		const todoBar = `document.querySelector('[role="toolbar"] button[aria-label="To-Do Bar"]')`
+		const toggleSidebar = `document.querySelector('[role="toolbar"] button[aria-label="Toggle Sidebar"]')`
 		wantCheck := func(via string, want int32) {
 			t.Helper()
 			waitFor(t, "Get Mail via "+via, func() bool { return checks.calls.Load() >= want })
@@ -180,8 +175,31 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 				t.Fatalf("Get Mail via %s: checked account %d; want %d", via, got, account.ID)
 			}
 		}
+		for _, control := range []struct{ name, expr string }{
+			{"Get Mail", getMail}, {"To-Do Bar", todoBar}, {"Toggle Sidebar", toggleSidebar},
+		} {
+			before := openID()
+			next := ask(t, dom+`return Number(rows[rows.indexOf(selected[0])+1].dataset.messageId)`)
+			click(control.expr)
+			hold("Delete", "Delete")
+			xdotool(t, "keyup", "Delete")
+			if got := openID(); got != before {
+				t.Fatalf("held Delete after %s changed selection from %d to %d", control.name, before, got)
+			}
+			press("Down")
+			waitFor(t, "Down after clicking "+control.name+" to select the next mail", func() bool {
+				return ask(t, dom+`return Number(selected[0]?.dataset.messageId)`) == next
+			})
+			wantFocus(list)
+			counts("held Delete after clicking "+control.name, 15, 0, 0)
+		}
 		var wantChecks int32 = 1
 		wantCheck("click", wantChecks)
+		if got := ask(t, `return (`+todoBar+`).ariaPressed === 'true' && !(`+sidebar+`)`); got != "true" {
+			t.Fatalf("pointer click did not open the To-Do Bar and hide the sidebar: %s", got)
+		}
+		click(toggleSidebar) // Reopen it for the keyboard cases below.
+		waitFor(t, "sidebar restored", func() bool { return ask(t, `return !!(`+sidebar+`)`) == "true" })
 		for _, pane := range []string{list, reader, sidebar} {
 			for _, key := range []string{"Return", "space"} {
 				ask(t, `(`+pane+`).focus(); (`+getMail+`).focus();`)
@@ -208,7 +226,10 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 			}
 			t.Logf("Enter and Space requested a mail check and toggled To-Do Bar after %s", pane)
 		}
-		counts("before pointer actions", 15, 0, 0)
+		ask(t, `(`+getMail+`).focus()`)
+		press("ctrl+alt+f")
+		wantFocus(`document.querySelector('input[aria-label="Search"]')`)
+		counts("before pointer message actions", 15, 0, 0)
 		downThen := func(key string) {
 			t.Helper()
 			before := openID()

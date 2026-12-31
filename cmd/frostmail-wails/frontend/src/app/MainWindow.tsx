@@ -488,9 +488,9 @@ function useWindowEvents(
       if (ui.module === "mail" && command === "delete") {
         const pointer = handles.pointerMailFocus.current;
         if (pointer?.protectDelete && pointer.target === event.target && ui.focus === "list") {
-          // A pointer Delete can leave the list on an automatically selected
-          // neighbour. Wait for a fresh tap; the first keydown of a hold is
-          // indistinguishable from a tap until the key repeats or is released.
+          // Restoring focus from the toolbar must not turn a held key into
+          // Delete in the list. Wait for a fresh tap; the first keydown of a
+          // hold looks like a tap until the key repeats or is released.
           event.preventDefault();
           if (!event.repeat) pointer.deletePress = { key: event.key, selection: ui.selected, repeated: false };
           else if (pointer.deletePress) pointer.deletePress.repeated = true;
@@ -884,10 +884,13 @@ export function MainWindow() {
   const narrowToolbar = useNarrowToolbar(narrow, calendar, people, tasks);
   useLayoutEffect(() => {
     const pointer = handles.pointerMailFocus.current;
-    if (!narrow || module !== "mail" || !pointer || pointer.pane === visibleMailPane()) return;
-    // In the one-pane layout, removing the last selected message can hide
-    // the reader after the click. Follow it to the visible pane, unless the
-    // user has already moved focus elsewhere.
+    if (module !== "mail" || !pointer) return;
+    const paneGone = narrow
+      ? pointer.pane !== visibleMailPane()
+      : pointer.pane === "sidebar" && !handles.sidebar.current;
+    if (!paneGone) return;
+    // A toolbar click can hide the pane it returned to. Follow it to a
+    // visible pane, unless the user has already moved focus elsewhere.
     const active = document.activeElement;
     if (active === pointer.target || active === document.body) restoreMailFocus(pointer.protectDelete);
   });
