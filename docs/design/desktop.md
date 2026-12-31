@@ -774,8 +774,11 @@ entries of an earlier run are dropped when the recent ones are all
 older-numbered. An entry holds no text: the page hands the entries to
 `Shell.ActivityLines`, which writes each line with the one formatter of
 every client (`internal/activity/entry`, `Line`), by the names the page
-gives for the accounts and mailboxes. For a kept draft copy, the formatter
-matches the entry's server path to a mailbox and uses its display name. An
+gives for the accounts and mailboxes. A mailbox is named as the sidebar
+shows it: a role's fixed label (`Inbox`, `Sent`, `Trash`), else its name.
+For a kept draft copy, the formatter matches the entry's server path to a
+mailbox and uses that label; if two accounts give one path different
+labels, the path uses the mailbox name. An
 unknown path is shown without control characters; a missing path is "a
 mailbox", and only an explicitly empty path says "a mailbox that no longer
 exists". A maild older than the activity domain shows a line that says so.
