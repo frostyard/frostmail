@@ -5399,6 +5399,28 @@ func (v TextSize) Valid() bool {
 	return false
 }
 
+// ReadingFont: The font family the desktop app uses for mail text
+// (docs/specs/ui.md, Tokens).
+type ReadingFont string
+
+const (
+	// Today's Inter reading font (the default).
+	ReadingFontDefault ReadingFont = "default"
+	// The desktop system font.
+	ReadingFontSystem ReadingFont = "system"
+	// A serif reading font.
+	ReadingFontSerif ReadingFont = "serif"
+)
+
+// Valid reports whether v is one of the declared values.
+func (v ReadingFont) Valid() bool {
+	switch v {
+	case ReadingFontDefault, ReadingFontSystem, ReadingFontSerif:
+		return true
+	}
+	return false
+}
+
 // Settings: Every preference, with its current value.
 type Settings struct {
 	// Seconds a sent message waits in the outbox: 0, 10, 20 or 30.
@@ -5418,6 +5440,8 @@ type Settings struct {
 	PreviewLines *int64 `json:"previewLines,omitzero"`
 	// default when absent.
 	TextSize *TextSize `json:"textSize,omitzero"`
+	// default when absent.
+	ReadingFont *ReadingFont `json:"readingFont,omitzero"`
 	// Use the desktop app’s fixed-width font for plain-text message bodies.
 	// False when absent.
 	PlainTextFixedWidth *bool `json:"plainTextFixedWidth,omitzero"`
@@ -5439,9 +5463,10 @@ type SettingsSetParams struct {
 	Favorites   []int64      `json:"favorites,omitzero"`
 	BlockAction *BlockAction `json:"blockAction,omitzero"`
 	// 0 to 5.
-	PreviewLines        *int64    `json:"previewLines,omitzero"`
-	TextSize            *TextSize `json:"textSize,omitzero"`
-	PlainTextFixedWidth *bool     `json:"plainTextFixedWidth,omitzero"`
+	PreviewLines        *int64       `json:"previewLines,omitzero"`
+	TextSize            *TextSize    `json:"textSize,omitzero"`
+	ReadingFont         *ReadingFont `json:"readingFont,omitzero"`
+	PlainTextFixedWidth *bool        `json:"plainTextFixedWidth,omitzero"`
 }
 
 // SettingsService: Preferences maild keeps for every account, so they hold

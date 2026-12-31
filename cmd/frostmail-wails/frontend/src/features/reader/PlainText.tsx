@@ -4,6 +4,9 @@
 
 import { type ReactNode, useMemo, useState } from "react";
 
+import { readingFontFamily } from "../../lib/textSize";
+import type { ReadingFont } from "../../rpc/gen/api";
+
 /** TextBlock is a run of lines at one quote level, or the signature. */
 export type TextBlock = { kind: "text"; quote: number; lines: string[] } | { kind: "signature"; lines: string[] };
 
@@ -133,8 +136,10 @@ const COLLAPSED_LINES = 2;
 /** PlainTextProps are the body's inputs. */
 export interface PlainTextProps {
   text: string;
-  /** Use the app’s fixed-width font instead of the default reading font. */
+  /** Use the app’s fixed-width font instead of the selected reading font. */
   fixedWidth?: boolean;
+  /** The reading family for text without fixed width: Default, System or Serif. */
+  readingFont?: ReadingFont;
   /** A link was clicked: an http(s) URL or a mailto: URL. */
   onOpenLink: (url: string) => void;
 }
@@ -207,6 +212,11 @@ export function PlainText(props: PlainTextProps) {
   return (
     <div
       className={`select-text whitespace-pre-wrap break-words text-reader-body p-5${props.fixedWidth ? " font-mono" : ""}`}
+      style={
+        !props.fixedWidth && props.readingFont && props.readingFont !== "default"
+          ? { fontFamily: readingFontFamily(props.readingFont) }
+          : undefined
+      }
     >
       {items.map((item) => (
         <BlockView

@@ -109,8 +109,12 @@ container calls maild.
   at 0.9, 1, 1.15 or 1.3 times the usual size at once ([ui.md](ui.md),
   Tokens). Like the others in the group it is
   off while the window is not connected.
+- **Reading font** (desktop app only): a drop-down after Text size: Default,
+  System, Serif. Choosing one calls `settings.set {readingFont}`; open plain-text
+  and HTML readers update at once. Default preserves today's Inter reading font,
+  and a mail's own font in HTML keeps precedence.
 - **Use a fixed-width font for plain-text messages** (P-957, desktop app
-  only): a checkbox after Text size, off by default or when the daemon
+  only): a checkbox after Reading font, off by default or when the daemon
   omits the preference. It calls `settings.set {plainTextFixedWidth}` and
   open readers update without reopening the message.
 - **Flag names:** seven rows, each a 12px filled `flag` in `--flag-<n>`

@@ -7,7 +7,8 @@
 // inside a frame sandboxed without scripts.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toPageParts } from "../../lib/partURL";
-import { zoomStyle } from "../../lib/textSize";
+import { readingFontFamily, zoomStyle } from "../../lib/textSize";
+import type { ReadingFont } from "../../rpc/gen/api";
 import { clippedWidth } from "./clippedWidth";
 
 /** MessageFrameProps are the frame's inputs. */
@@ -22,6 +23,8 @@ export interface MessageFrameProps {
   scale?: number;
   /** The outer reader scroller, whose width is independent of its scrollbars. */
   readerPane?: RefObject<HTMLElement | null>;
+  /** The mail reading font; Default preserves today's Inter page exactly. */
+  readingFont?: ReadingFont;
 }
 
 const OPENABLE = new Set(["http:", "https:", "mailto:"]);
@@ -31,7 +34,7 @@ const OPENABLE = new Set(["http:", "https:", "mailto:"]);
 // not the app, so they are literal.
 const PAGE_STYLE = [
   "html{color-scheme:light}",
-  'body{margin:0;padding:20px;background:#fff;color:#000;font:14px/1.45 "Inter Variable",system-ui,sans-serif;overflow-wrap:anywhere}',
+  "body{margin:0;padding:20px;background:#fff;color:#000;overflow-wrap:anywhere}",
   "img{max-width:100%;height:auto}",
   // The find bar's marks, in this page's own document (ADR-0052): the app's
   // 2 colors, as literals, like the page's other colors.
@@ -40,11 +43,15 @@ const PAGE_STYLE = [
 ].join("");
 
 /** frameDocument wraps sanitized HTML in the frame's page. */
-export function frameDocument(html: string, scale = 1): string {
+export function frameDocument(html: string, scale = 1, readingFont: ReadingFont = "default"): string {
   // The page loads mail parts from its own origin (lib/partURL.ts).
   const body = toPageParts(html);
   // The text size's layer comes first in the page, before any the message has.
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><base target="_blank"><style>${zoomStyle(scale)}${PAGE_STYLE}</style></head><body>${body}</body></html>`;
+  const font =
+    readingFont === "default"
+      ? '14px/1.45 "Inter Variable",system-ui,sans-serif'
+      : `14px/1.45 ${readingFontFamily(readingFont)}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><base target="_blank"><style>${zoomStyle(scale)}${PAGE_STYLE}body{font:${font}}</style></head><body>${body}</body></html>`;
 }
 
 /** linkTarget returns the URL a click should open, or null. */
@@ -62,14 +69,21 @@ export function linkTarget(target: EventTarget | null): string | null {
 }
 
 /** MessageFrame shows sanitized HTML in a sandboxed, content-sized frame. */
-export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1, readerPane }: MessageFrameProps) {
+export function MessageFrame({
+  html,
+  onOpenLink,
+  quoteSource,
+  scale = 1,
+  readerPane,
+  readingFont = "default",
+}: MessageFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
   const [frameVersion, setFrameVersion] = useState(0);
   const [offerWidth, setOfferWidth] = useState(0);
   const [expanded, setExpanded] = useState<{ doc: string; width: number; height?: number }>();
-  const doc = useMemo(() => frameDocument(html, scale), [html, scale]);
+  const doc = useMemo(() => frameDocument(html, scale, readingFont), [html, scale, readingFont]);
   const wide = expanded?.doc === doc ? expanded : undefined;
   const fullWidth = wide?.width ?? 0;
   const openLink = useRef(onOpenLink);

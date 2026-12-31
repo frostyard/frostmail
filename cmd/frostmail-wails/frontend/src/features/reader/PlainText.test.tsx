@@ -97,6 +97,17 @@ describe("PlainText", () => {
     expect(onOpenLink).toHaveBeenCalledWith("https://example.test/a?b=1");
   });
 
+  it("applies Reading font choices and lets fixed width win", () => {
+    const { container, rerender } = render(<PlainText text="A" onOpenLink={() => {}} readingFont="system" />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.style.fontFamily).toBe("system-ui, sans-serif");
+    rerender(<PlainText text="A" onOpenLink={() => {}} readingFont="serif" />);
+    expect(root.style.fontFamily).toBe('Georgia, "Times New Roman", serif');
+    rerender(<PlainText text="A" onOpenLink={() => {}} readingFont="serif" fixedWidth />);
+    expect(root.style.fontFamily).toBe("");
+    expect(root.className).toContain("font-mono");
+  });
+
   it("is selectable reading text", () => {
     const { container } = render(<PlainText text="A" onOpenLink={() => {}} />);
     const root = container.firstElementChild;

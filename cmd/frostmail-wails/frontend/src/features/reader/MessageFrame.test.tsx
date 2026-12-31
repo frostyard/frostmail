@@ -15,6 +15,17 @@ describe("frameDocument", () => {
     expect(frameDocument('<a href="https://example.test">x</a>')).toContain('<base target="_blank">');
   });
 
+  it("changes only the page reading font while keeping the default Inter page exact", () => {
+    expect(frameDocument("<p>x</p>")).toContain('font:14px/1.45 "Inter Variable",system-ui,sans-serif');
+    expect(frameDocument("<p>x</p>", 1, "system")).toContain("font:14px/1.45 system-ui,sans-serif");
+    expect(frameDocument("<p>x</p>", 1, "serif")).toContain('font:14px/1.45 Georgia,"Times New Roman",serif');
+  });
+
+  it("leaves a mail's own inline font in the body", () => {
+    const doc = frameDocument('<p style="font-family:Courier New,monospace">own</p>', 1, "serif");
+    expect(doc).toContain("font-family:Courier New,monospace");
+  });
+
   it("carries the find bar's 2 highlight rules, which this page's document needs", () => {
     const doc = frameDocument("<p>x</p>");
     expect(doc).toContain("::highlight(frostmail-find){background-color:rgba(255,204,0,.4)}");

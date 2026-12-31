@@ -52,9 +52,11 @@ take the scale (workspaceui's `SummaryRow.Scale`), and a change shows at
 once. The reader's page zooms by the scale on screen
 (`@layer text-size{@media screen{:root{zoom:…!important}}}`, none at Default;
 the layer keeps a message's own style from undoing it) and not on paper.
-The font family, the fixed-width
-font and the colors are not chosen
-([#204](https://github.com/frostyard/frostmail/issues/204)).
+Settings' Reading font (`settings.readingFont`) is Default (today's
+Inter), System (the desktop's font), or Serif. It applies at once to plain-text
+mail and to HTML mail that sets no font of its own, survives a restart, and
+does not alter mail that sets its own fonts. The fixed-width font and the colors
+are not chosen ([#204](https://github.com/frostyard/frostmail/issues/204)).
 
 **Flags.** `flagColor` 1–7 (the API's numbering, `$MailFlagBit0-2` + 1):
 
@@ -695,7 +697,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
   plain text 14/21 with 20px padding, `white-space: pre-wrap`, URLs and email
   addresses as links. When `settings.plainTextFixedWidth` is on, the plain
   text (including quotes) uses the app's fixed-width font at the same text
-  size and still wraps long lines. Quoted lines (`>` prefixes) render without the
+  size and still wraps long lines. When fixed width is off, plain text and HTML
+  use Settings' Reading font; fixed width wins for plain text, and a mail's own
+  font wins for HTML. Quoted lines (`>` prefixes) render without the
   prefixes, indented 10px per level with a 2px left bar in `--quote-N`.
   Quoted blocks longer than 4 lines collapse to their first 2 lines with a
   "See More" link. A signature after a line of exactly `-- ` renders in

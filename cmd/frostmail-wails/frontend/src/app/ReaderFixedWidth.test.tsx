@@ -32,7 +32,7 @@ it("updates the open plain-text reader without changing its wrapping or reopenin
   );
   await screen.findByText(/Item\s+Count/);
   await waitFor(() => expect(useMail.getState().settings?.plainTextFixedWidth).toBe(false));
-  const body = container.querySelector(".text-scale > .text-reader-body");
+  const body = container.querySelector(".text-scale > .text-reader-body") as HTMLElement | null;
   const quote = body?.querySelector('[data-quote-level="1"]');
   expect(quote?.textContent).toContain(longWord);
   expect(quote?.textContent).not.toContain("five");
@@ -50,7 +50,50 @@ it("updates the open plain-text reader without changing its wrapping or reopenin
   const before = renderCalls().length;
   await act(() => client.settings.set({ plainTextFixedWidth: true }));
   await waitFor(() => expectBody(true));
+  await act(() => client.settings.set({ readingFont: "serif" }));
+  await waitFor(() => {
+    expect(body?.style.fontFamily).toBe("");
+    expect(body?.classList.contains("font-mono")).toBe(true);
+  });
   await act(() => client.settings.set({ plainTextFixedWidth: false }));
+  await waitFor(() => {
+    expectBody(false);
+    expect(body?.style.fontFamily).toBe('Georgia, "Times New Roman", serif');
+  });
   await waitFor(() => expectBody(false));
   expect(renderCalls()).toHaveLength(before);
+});
+
+it("updates an open HTML reader's reading font without changing the rendered HTML", async () => {
+  const data = mockData({ inbox: 1 });
+  const [message] = data.messages;
+  if (!message) throw new Error("no fixture message");
+  message.summary.threadId = 0;
+  message.summary.flags.seen = true;
+  message.html = '<p style="font-family:Courier New,monospace">Own font</p><p>No own font</p>';
+  useUI.setState({ selected: [message.summary.id] });
+  const mock = new MockTransport(data);
+  const client = new Client(mock);
+  const { container } = render(
+    <Session connect={() => Promise.resolve(mock)} fallback={null}>
+      <ReaderContainer />
+    </Session>,
+  );
+  await waitFor(() =>
+    expect(container.querySelector("iframe")?.getAttribute("srcdoc")?.includes("Own font")).toBe(true),
+  );
+  const frame = container.querySelector("iframe");
+  const before = frame?.getAttribute("srcdoc") ?? "";
+  await act(() => client.settings.set({ readingFont: "system" }));
+  await waitFor(() => {
+    const srcdoc = container.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
+    expect(srcdoc).toContain("font:14px/1.45 system-ui,sans-serif");
+    expect(srcdoc).toContain('style="font-family:Courier New,monospace"');
+  });
+  await act(() => client.settings.set({ readingFont: "serif" }));
+  await waitFor(() => {
+    const srcdoc = container.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
+    expect(srcdoc).toContain('font:14px/1.45 Georgia,"Times New Roman",serif');
+  });
+  expect(before).toContain("Own font");
 });

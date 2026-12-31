@@ -19,6 +19,7 @@ type Settings struct {
 	BlockAction         string  // api.BlockAction: what new mail from a blocked sender does
 	PreviewLines        int     // lines of preview in the message list: 0 to MaxPreviewLines
 	TextSize            string  // api.TextSize: how large the desktop app draws its text
+	ReadingFont         string  // api.ReadingFont: the desktop app's reading font for mail
 	PlainTextFixedWidth bool    // use the app’s fixed-width font for plain-text message bodies
 }
 
@@ -36,7 +37,7 @@ const (
 func DefaultSettings() Settings {
 	return Settings{UndoDelay: 10, NotifyScope: string(api.NotifyScopeInbox), FlagNames: make([]string, FlagColors),
 		Favorites: []int64{}, BlockAction: string(api.BlockActionMark), PreviewLines: DefaultPreviewLines,
-		TextSize: string(api.TextSizeDefault)}
+		TextSize: string(api.TextSizeDefault), ReadingFont: string(api.ReadingFontDefault)}
 }
 
 // fields maps each key of the settings table to its field of s.
@@ -50,6 +51,7 @@ func (s *Settings) fields() map[string]any {
 		"blockAction":         &s.BlockAction,
 		"previewLines":        &s.PreviewLines,
 		"textSize":            &s.TextSize,
+		"readingFont":         &s.ReadingFont,
 		"plainTextFixedWidth": &s.PlainTextFixedWidth,
 	}
 }

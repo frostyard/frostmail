@@ -2822,6 +2822,7 @@ Change the preferences given; the others stay. Returns them all.
 | `blockAction` | `BlockAction` (optional) |  |
 | `previewLines` | `int` (optional) | 0 to 5. |
 | `textSize` | `TextSize` (optional) |  |
+| `readingFont` | `ReadingFont` (optional) |  |
 | `plainTextFixedWidth` | `bool` (optional) |  |
 
 Result: `Settings`.
@@ -2847,6 +2848,7 @@ Every preference, with its current value.
 | `blockAction` | `BlockAction` (optional) | mark when absent. |
 | `previewLines` | `int` (optional) | Lines of a message's preview in the list: 0 to 5. 2 when absent. |
 | `textSize` | `TextSize` (optional) | default when absent. |
+| `readingFont` | `ReadingFont` (optional) | default when absent. |
 | `plainTextFixedWidth` | `bool` (optional) | Use the desktop app’s fixed-width font for plain-text message bodies. False when absent. |
 
 ### Enum `NotifyScope`
@@ -2880,6 +2882,16 @@ How large the desktop app draws its text (docs/specs/ui.md, Tokens).
 | `default` | The usual size (the default). |
 | `larger` | 1.15 times the usual size. |
 | `largest` | 1.3 times the usual size. |
+
+### Enum `ReadingFont`
+
+The font family the desktop app uses for mail text (docs/specs/ui.md, Tokens).
+
+| Value | Meaning |
+| --- | --- |
+| `default` | Today's Inter reading font (the default). |
+| `system` | The desktop system font. |
+| `serif` | A serif reading font. |
 
 ## smart
 

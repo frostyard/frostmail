@@ -8,11 +8,13 @@ import {
   ErrorCode,
   type Event,
   type NotifyScope,
+  type ReadingFont,
   type Rule,
   type RuleAction,
   type Settings,
   type SmartMailbox,
   type Snippet,
+  type TextSize,
   type Vip,
 } from "../gen/api";
 import { RPCError } from "../transport";
@@ -26,6 +28,10 @@ export type MockPersonEmails = (personId: number) => { name: string; emails: str
 const SCOPES: readonly NotifyScope[] = ["inbox", "vips", "contacts", "all", "smart"];
 
 const BLOCK_ACTIONS: readonly BlockAction[] = ["mark", "trash"];
+
+const TEXT_SIZES: readonly TextSize[] = ["smaller", "default", "larger", "largest"];
+
+const READING_FONTS: readonly ReadingFont[] = ["default", "system", "serif"];
 
 const KINDS: readonly RuleAction["kind"][] = ["move", "copy", "read", "flag", "delete", "notify", "stop"];
 
@@ -51,6 +57,8 @@ export class MockOrganize {
     notifyScope: "inbox",
     flagNames: ["", "", "", "", "", "", ""],
     blockAction: "mark",
+    textSize: "default",
+    readingFont: "default",
     plainTextFixedWidth: false,
   };
   /** VIP addresses, lowercased, with the name seen when added. */
@@ -386,6 +394,16 @@ export class MockOrganize {
       const lines = Number(p.previewLines);
       if (!Number.isInteger(lines) || lines < 0 || lines > 5) throw invalid("previewLines must be 0 to 5");
       next.previewLines = lines;
+    }
+    if (p.textSize !== undefined) {
+      const size = p.textSize as TextSize;
+      if (!TEXT_SIZES.includes(size)) throw invalid(`textSize "${String(p.textSize)}" is unknown`);
+      next.textSize = size;
+    }
+    if (p.readingFont !== undefined) {
+      const font = p.readingFont as ReadingFont;
+      if (!READING_FONTS.includes(font)) throw invalid(`readingFont "${String(p.readingFont)}" is unknown`);
+      next.readingFont = font;
     }
     if (p.plainTextFixedWidth !== undefined) {
       if (typeof p.plainTextFixedWidth !== "boolean") throw invalid("plainTextFixedWidth must be a boolean");

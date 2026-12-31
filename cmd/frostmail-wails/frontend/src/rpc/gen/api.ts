@@ -3139,6 +3139,13 @@ export const BlockActionValues: readonly BlockAction[] = ["mark", "trash"];
 export type TextSize = "smaller" | "default" | "larger" | "largest";
 export const TextSizeValues: readonly TextSize[] = ["smaller", "default", "larger", "largest"];
 
+/**
+ * The font family the desktop app uses for mail text (docs/specs/ui.md,
+ * Tokens).
+ */
+export type ReadingFont = "default" | "system" | "serif";
+export const ReadingFontValues: readonly ReadingFont[] = ["default", "system", "serif"];
+
 /** Every preference, with its current value. */
 export interface Settings {
   /** Seconds a sent message waits in the outbox: 0, 10, 20 or 30. */
@@ -3162,6 +3169,8 @@ export interface Settings {
   previewLines?: number;
   /** default when absent. */
   textSize?: TextSize;
+  /** default when absent. */
+  readingFont?: ReadingFont;
   /**
    * Use the desktop app’s fixed-width font for plain-text message bodies.
    * False when absent.
@@ -3187,6 +3196,7 @@ export interface SettingsSetParams {
   /** 0 to 5. */
   previewLines?: number;
   textSize?: TextSize;
+  readingFont?: ReadingFont;
   plainTextFixedWidth?: boolean;
 }
 

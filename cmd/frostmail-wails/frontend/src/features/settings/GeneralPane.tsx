@@ -4,11 +4,12 @@ import { useEffect, useId, useState } from "react";
 
 import { flagName } from "../../lib/flags";
 import { previewLines } from "../../lib/listPreview";
-import { TEXT_SIZES, textSize } from "../../lib/textSize";
+import { READING_FONTS, readingFont, TEXT_SIZES, textSize } from "../../lib/textSize";
 import type {
   BlockAction,
   BlockedSender,
   NotifyScope,
+  ReadingFont,
   Settings,
   SettingsSetParams,
   SmartMailbox,
@@ -168,6 +169,22 @@ export function GeneralPane({
               {TEXT_SIZES.map((size) => (
                 <option key={size.value} value={size.value}>
                   {size.label}
+                </option>
+              ))}
+            </select>
+            <label htmlFor={`${id}-reading-font`} className={LABEL} data-setting="reading-font">
+              Reading font:
+            </label>
+            <select
+              id={`${id}-reading-font`}
+              className={FIELD}
+              disabled={!settings}
+              value={readingFont(settings)}
+              onChange={(event) => onChange({ readingFont: event.target.value as ReadingFont })}
+            >
+              {READING_FONTS.map((font) => (
+                <option key={font.value} value={font.value}>
+                  {font.label}
                 </option>
               ))}
             </select>
