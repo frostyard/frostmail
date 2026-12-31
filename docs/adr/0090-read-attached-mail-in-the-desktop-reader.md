@@ -1,4 +1,4 @@
-# 0089 — Read attached mail in the desktop reader
+# 0090 — Read attached mail in the desktop reader
 
 - **Status:** Proposed
 - **Date:** 2026-12-31

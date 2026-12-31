@@ -723,7 +723,7 @@ message list when it receives keyboard focus. Cached mail remains usable.
   system's default application, except for attached mail.
 - **Attached mail:** Clicking a `message/rfc822` or `.eml` attachment opens
   a read-only reader showing the sender, recipients, date, subject, body
-  and attachment chips ([ADR-0089](../adr/0089-read-attached-mail-in-the-desktop-reader.md)).
+  and attachment chips ([ADR-0090](../adr/0090-read-attached-mail-in-the-desktop-reader.md)).
   It does not load remote content. Open and Save work on its chips as in the
   carrying message. Back returns from a nested
   attachment to the previous attached message; Close returns to the
@@ -861,8 +861,9 @@ A local store with no account opens on account setup
   with the heading “Frostmail now keeps mail on this computer”, a short text on what changed, and the button Use This Computer. It stays
   while the window tries to connect. The button sets the file aside, and
   in the release Flatpak it also starts maild. In a host install and the
-  development bundle it starts nothing: maild is the host's service there. The
-  window connects once maild answers. A failure to set the file aside
+  development bundle it starts nothing: maild is run separately on the host
+  ([ADR-0089](../adr/0089-separate-the-development-flatpak.md)). The window
+  connects once maild answers. A failure to set the file aside
   shows below the button, which works again.
 - Once maild answers and lists no accounts, the main window keeps its
   toolbar and shows a centered Welcome section instead of the modules.
@@ -875,9 +876,8 @@ A local store with no account opens on account setup
   release Flatpak, the welcome also shows, below its buttons (`mt-6`), a
   `div` `role="note"` `aria-label="Mail from another install"`
   (`--bg-banner`, 6 radius, 12px padding, 12/16 text). The shell's
-  `host_import_available` command answers true only in the Flatpak
-  (`FLATPAK_ID`), with `FROSTMAIL_SOCKET` unset (the development bundle
-  sets it, because its maild is the host's). It does not probe host files.
+  `host_import_available` command answers true only in the release Flatpak
+  (`FLATPAK_ID=org.frostyard.Frostmail`), with `FROSTMAIL_SOCKET` unset. It does not probe host files.
   The note changes nothing:
   - a `p`: "If you have mail from a Frostmail installed outside Flatpak,
     you can move it here. Nothing moves automatically. Run these commands

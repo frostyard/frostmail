@@ -70,7 +70,7 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   even without a filename or disposition (`mimex.IsReaderAttachment`). The
   reader leaves out an invitation shown as a card. These rules do not
   decide the body: a text file marked `inline` can be both.
-- **Attached messages** ([ADR-0089](../adr/0089-read-attached-mail-in-the-desktop-reader.md)):
+- **Attached messages** ([ADR-0090](../adr/0090-read-attached-mail-in-the-desktop-reader.md)):
   the desktop shell parses a cached `message/rfc822` or `.eml` attachment
   on open and calls the same renderer without a remote fetcher. A message
   attachment is a leaf of the containing MIME tree. Each explicit open

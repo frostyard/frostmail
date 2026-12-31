@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "standalone maild desktop notifications",
+  "correction": "Omit the desktop-entry hint on new-mail and reminder notifications when no app launcher is configured. Removing the default action alone lets GNOME Shell use the hint to open the released app with a different store.",
+  "evidence": "Blocking review of 1dc0bdea. TestNotificationIdentityAndLauncherActions saw the release desktop-entry hint on both standalone notifications before the fix and checks that both omit it after the fix.",
+  "promoted_to": "internal/notify/desktop_unix.go"
+}

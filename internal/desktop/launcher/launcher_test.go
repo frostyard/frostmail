@@ -114,7 +114,7 @@ func TestUpdateShowsTheCount(t *testing.T) {
 	f := newFake()
 	var n atomic.Int64
 	n.Store(3)
-	e := newEntry(discard(), n.Load, f.emit, nil, nil)
+	e := newEntry(discard(), "org.frostyard.Frostmail", n.Load, f.emit, nil, nil)
 	defer e.Close()
 	e.Changed()
 	c := next(t, f)
@@ -137,7 +137,7 @@ func TestZeroHidesTheCount(t *testing.T) {
 		f := newFake()
 		var c0 atomic.Int64
 		c0.Store(n)
-		e := newEntry(discard(), c0.Load, f.emit, nil, nil)
+		e := newEntry(discard(), "org.frostyard.Frostmail", c0.Load, f.emit, nil, nil)
 		e.Changed()
 		got := next(t, f)
 		if v := count(t, got); v != 0 {
@@ -154,7 +154,7 @@ func TestTheSameCountSendsNothing(t *testing.T) {
 	f := newFake()
 	var n atomic.Int64
 	n.Store(3)
-	e := newEntry(discard(), n.Load, f.emit, nil, nil)
+	e := newEntry(discard(), "org.frostyard.Frostmail", n.Load, f.emit, nil, nil)
 	defer e.Close()
 	e.Changed()
 	if got := count(t, next(t, f)); got != 3 {
@@ -174,7 +174,7 @@ func TestTheSameCountSendsNothing(t *testing.T) {
 func TestTheLatestCountWins(t *testing.T) {
 	f := newFake()
 	var n atomic.Int64
-	e := newEntry(discard(), n.Load, f.emit, nil, nil)
+	e := newEntry(discard(), "org.frostyard.Frostmail", n.Load, f.emit, nil, nil)
 	defer e.Close()
 	var wg sync.WaitGroup
 	for i := range 20 {
@@ -208,7 +208,7 @@ func TestCloseClearsTheBadge(t *testing.T) {
 	var n atomic.Int64
 	n.Store(5)
 	var closed atomic.Int32
-	e := newEntry(discard(), n.Load, f.emit, func() error {
+	e := newEntry(discard(), "org.frostyard.Frostmail", n.Load, f.emit, func() error {
 		closed.Add(1)
 		return nil
 	}, nil)
@@ -244,7 +244,7 @@ func TestFailedEmitsLogOnce(t *testing.T) {
 	var n atomic.Int64
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	e := newEntry(log, n.Load, f.emit, nil, nil)
+	e := newEntry(log, "org.frostyard.Frostmail", n.Load, f.emit, nil, nil)
 	defer e.Close()
 	for i := range 3 {
 		n.Store(int64(i + 1))
@@ -258,7 +258,7 @@ func TestFailedEmitsLogOnce(t *testing.T) {
 
 func TestInertEntryDoesNothing(t *testing.T) {
 	var calls atomic.Int32
-	e := newEntry(discard(), func() int64 { calls.Add(1); return 1 }, nil, nil, nil)
+	e := newEntry(discard(), "org.frostyard.Frostmail", func() int64 { calls.Add(1); return 1 }, nil, nil, nil)
 	e.Changed()
 	e.Close()
 	e.Close()
@@ -273,8 +273,8 @@ func TestPathIsLibunitys(t *testing.T) {
 	if got := strHash("application://org.frostyard.Frostmail.desktop"); got != 3122036172 {
 		t.Errorf("strHash = %d, want 3122036172", got)
 	}
-	if want := dbus.ObjectPath("/com/canonical/unity/launcherentry/3122036172"); entryPath != want {
-		t.Errorf("entryPath = %q, want %q", entryPath, want)
+	if want := dbus.ObjectPath("/com/canonical/unity/launcherentry/3122036172"); entryPath("application://org.frostyard.Frostmail.desktop") != want {
+		t.Errorf("entryPath = %q, want %q", entryPath("application://org.frostyard.Frostmail.desktop"), want)
 	}
 }
 
@@ -322,7 +322,7 @@ func TestCloseIsBoundedWhenTheBusStalls(t *testing.T) {
 		busCalls.Add(1)
 		return nil
 	}
-	e := newEntry(discard(), n.Load, emit, bus, hard)
+	e := newEntry(discard(), "org.frostyard.Frostmail", n.Load, emit, bus, hard)
 	e.limit = 50 * time.Millisecond
 	e.Changed()
 	select {
@@ -386,7 +386,7 @@ func TestCloseSkipsTheBusWhenTheWorkerStaysStuck(t *testing.T) {
 		busCalls.Add(1)
 		return nil
 	}
-	e := newEntry(discard(), n.Load, emit, bus, func() error { return nil })
+	e := newEntry(discard(), "org.frostyard.Frostmail", n.Load, emit, bus, func() error { return nil })
 	e.limit = 20 * time.Millisecond
 	e.Changed()
 	select {
@@ -460,7 +460,7 @@ func TestOpenGivesUpOnASilentBus(t *testing.T) {
 	})
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+sock)
 	opened := make(chan *Entry, 1)
-	go func() { opened <- Open(discard(), func() int64 { return 1 }) }()
+	go func() { opened <- Open(discard(), "org.frostyard.Frostmail", func() int64 { return 1 }) }()
 	var e *Entry
 	select {
 	case e = <-opened:
@@ -477,9 +477,21 @@ func TestOpenGivesUpOnASilentBus(t *testing.T) {
 // No socket at the address: the entry does nothing, at once.
 func TestOpenWithNoSocketIsInert(t *testing.T) {
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "none"))
-	e := Open(discard(), func() int64 { return 1 })
+	e := Open(discard(), "org.frostyard.Frostmail", func() int64 { return 1 })
 	if e.emit != nil {
 		t.Error("Open with no socket made a live entry")
 	}
 	e.Close()
+}
+
+func TestDevelopmentBadgeUsesItsOwnEntry(t *testing.T) {
+	f := newFake()
+	e := newEntry(discard(), "org.frostyard.FrostmailDev", func() int64 { return 1 }, f.emit, nil, nil)
+	t.Cleanup(e.Close)
+	e.Changed()
+	got := next(t, f)
+	const uri = "application://org.frostyard.FrostmailDev.desktop"
+	if got.values[0] != uri || got.path != entryPath(uri) {
+		t.Errorf("development badge sent to %s (%v)", got.path, got.values[0])
+	}
 }

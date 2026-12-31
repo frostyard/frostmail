@@ -93,8 +93,8 @@ func (s *Shell) OpenPart(ctx context.Context, path string, attachedMail bool) (*
 	return nil, s.h.openTarget(full, true)
 }
 
-// InFlatpak reports whether the app runs in its Flatpak (ADR-0046).
-func (s *Shell) InFlatpak() bool { return config.InFlatpak(s.h.getenv) }
+// InFlatpak reports whether the app runs in either Frostmail Flatpak.
+func (s *Shell) InFlatpak() bool { return inAppFlatpak(s.h.getenv) }
 
 // Note is one note of message.announced.
 type Note struct {
@@ -240,7 +240,7 @@ func (s *Shell) StartupMessage() *launch {
 // into the Flatpak's own store. The development bundle uses the host's
 // socket. Neither bundle checks the host's database here.
 func (s *Shell) HostImportAvailable() bool {
-	return s.InFlatpak() && s.h.getenv("FROSTMAIL_SOCKET") == ""
+	return config.InFlatpak(s.h.getenv) && s.h.getenv("FROSTMAIL_SOCKET") == ""
 }
 
 // UseThisComputer leaves a server that app.json still selects, when the user

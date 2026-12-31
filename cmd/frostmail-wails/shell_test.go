@@ -78,7 +78,9 @@ func TestHostImportAvailable(t *testing.T) {
 		want                bool
 	}{
 		{name: "release with no host files to probe", appID: config.AppID, want: true},
-		{name: "development bundle", appID: config.AppID, socket: "/host/maild.sock"},
+		{name: "release with a custom socket", appID: config.AppID, socket: "/host/maild.sock"},
+		{name: "development bundle", appID: devAppID, socket: "/host/maild.sock"},
+		{name: "development bundle without a socket override", appID: devAppID},
 		{name: "host install"},
 		{name: "different Flatpak", appID: "org.other.App"},
 	} {
@@ -543,7 +545,7 @@ func TestUseThisComputer(t *testing.T) {
 	}{
 		{name: "release Flatpak", appID: config.AppID, file: original, wantStarts: 1},
 		{name: "maild does not start", appID: config.AppID, file: original, start: failed, wantStarts: 1},
-		{name: "development bundle", appID: config.AppID, socket: "/host/maild.sock", file: original},
+		{name: "development bundle", appID: devAppID, socket: "/host/maild.sock", file: original},
 		{name: "host install", file: original},
 		{name: "no server selected", appID: config.AppID, file: `{}`},
 	} {
@@ -1063,5 +1065,29 @@ func TestPartThumbnail(t *testing.T) {
 		if url, err := h.partThumbnail(path); err == nil {
 			t.Errorf("%q has a thumbnail: %.40q", path, url)
 		}
+	}
+}
+
+func TestDesktopIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		flatpak, id, name string
+		inFlatpak         bool
+	}{
+		{"", "org.frostyard.Frostmail", "Frostmail", false},
+		{"org.other.App", "org.frostyard.Frostmail", "Frostmail", false},
+		{"org.frostyard.Frostmail", "org.frostyard.Frostmail", "Frostmail", true},
+		{"org.frostyard.FrostmailDev", "org.frostyard.FrostmailDev", "Frostmail Dev", true},
+	} {
+		t.Run(tc.flatpak, func(t *testing.T) {
+			env := map[string]string{"FLATPAK_ID": tc.flatpak}
+			getenv := func(key string) string { return env[key] }
+			if id, name := desktopIdentity(getenv); id != tc.id || name != tc.name {
+				t.Errorf("desktop identity = %q, %q, want %q, %q", id, name, tc.id, tc.name)
+			}
+			s := Shell{h: newHost(getenv, nil)}
+			if got := s.InFlatpak(); got != tc.inFlatpak {
+				t.Errorf("InFlatpak = %v, want %v", got, tc.inFlatpak)
+			}
+		})
 	}
 }

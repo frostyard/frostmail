@@ -154,11 +154,11 @@ tasks are not Mail's and are not listed; their parity is
 
 | ID | Mail.app | Frostmail | Status | Test | Desktop test |
 | --- | --- | --- | --- | --- | --- |
-| P-801 | New mail notifications; clicking opens the message | Same; one per message, a group for four or more | Have | `TestDesktopAnnouncesAndOpens`, `TestNotesGroupFourOrMore` | `TestOpenMessageRevealsIt` (the click; maild notifies) |
+| P-801 | New mail notifications; clicking opens the message | Same with an app launcher; one per message, a group for four or more | Have | `TestDesktopAnnouncesAndOpens`, `TestNotesGroupFourOrMore` | `TestOpenMessageRevealsIt` (the click; maild notifies) |
 | P-802 | Notify for Inbox only, VIPs, Contacts or All Mailboxes | A scope chosen in Settings | Have | `TestNotifyScope`, `GeneralPane.test.tsx` | `TestGeneralNotifyScope` |
 | P-803 | Notify for a smart mailbox | The scope may be one | Have | `TestNotifySmartScope`, `GeneralPane.smart.test.tsx`, `SettingsWindow.smart.test.tsx` | `TestGeneralNotifiesForASmartMailbox` |
 | P-804 | Per account on or off | Same | Have | `TestNotifyOffAnnouncesNothing`, `TestNewMailIsAnnounced` | maild only: no desktop code |
-| P-805 | Archive, Trash and Reply on the notification | Reply, Archive and Trash on a one-message notification of maild's (Linux, D-Bus); the buttons only move a message, never erase one. | Have | `TestMailNoteButtons`, `TestNotificationButtonsMoveTheMessage`, `TestNotificationButtonsNeedTheirMailboxes`, `TestMailActions` | `TestReplyToStartsAReply`, `TestMessageArgs` |
+| P-805 | Archive, Trash and Reply on the notification | Reply when a launcher is configured, and Archive and Trash when their mailboxes exist (Linux, D-Bus, one-message notes). Archive and Trash only move a message, never erase one. | Have | `TestMailNoteButtons`, `TestNotificationButtonsMoveTheMessage`, `TestNotificationButtonsNeedTheirMailboxes`, `TestMailActions` | `TestReplyToStartsAReply`, `TestMessageArgs` |
 
 ## Categories
 

@@ -60,7 +60,7 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
   `api.Client` carry the calls, and the reader uses the parts cache rather
   than passing attachment files through JSON. The shell reads attached
   messages locally with the same renderer but without a remote fetcher
-  ([ADR-0089](../adr/0089-read-attached-mail-in-the-desktop-reader.md)).
+  ([ADR-0090](../adr/0090-read-attached-mail-in-the-desktop-reader.md)).
   The UI lists messages only through views and shows sanitized mail in a
   frame sandboxed without scripts (`MessageFrame.tsx`) under the app's CSP (`assets.go`)
   ([desktop design](desktop.md#the-wails-client), [design/rendering.md](rendering.md)).
@@ -95,7 +95,8 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
 | `FROSTMAIL_SECRETS=file` | unset | maild: keep secrets in a plain file, not the Secret Service (development, CI), with a warning |
 | `FROSTMAIL_SECRETS=sealed` | unset | maild on a server: seal the secrets in `secrets.sealed` with the key of the systemd credential `frostmail-secrets-key`, never a fallback (Linux only; [ADR-0044](../adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md)) |
 | `FROSTMAIL_INSTANCE=dev` | unset | the desktop app: a single-instance identity of its own, so a development run (`scripts/dev-app.sh`) never hands its arguments to the installed app |
-| `FROSTMAIL_APP` | `frostmail` on `PATH` | maild: the app a notification's click runs |
+| `FROSTMAIL_APP` | `frostmail` on `PATH` | maild: the app a notification's Open or Reply runs; `off` omits those actions and the `desktop-entry` hint |
+| `FROSTMAIL_NOTIFICATION_APP_ID` | `org.frostyard.Frostmail` | maild: `org.frostyard.FrostmailDev` selects Frostmail Dev’s notification name and icon, and its `desktop-entry` hint when a launcher is configured; other values use the release identity |
 | `FROSTMAIL_WEBKIT_SAFE=1` | unset | the app: WebKitGTK CPU-rendering workarounds |
 | `FROSTMAIL_OPEN_LOG` | unset | the app: append what it would open to this file instead (the live window tests) |
 | `FROSTMAIL_INSECURE_TLS=1` | unset | maild: accept any IMAP certificate (test servers only) |
@@ -106,6 +107,9 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
 socket directory must be private (0700, owned by the user); the socket is
 0600
 ([rpc-protocol.md](../specs/rpc-protocol.md#transport)).
+
+The [Frostmail Dev bundle](desktop.md#installing-frostmail-dev) uses its own
+Flatpak state and a separate host maild with development paths.
 
 ## Status
 
