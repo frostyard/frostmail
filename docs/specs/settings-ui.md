@@ -42,8 +42,9 @@ this spec adds no tokens.
   Settings does not apply its window-level wrap from the document body or
   while a modal sheet is open. Shift+Tab is handled also when WebKitGTK
   reports it with key `Unidentified` and code `Tab`.
-  The [rule sheet](organize-ui.md#the-rule-sheet) keeps its own focus on a
-  backdrop click and wraps Tab and Shift+Tab within the sheet.
+  The [rule sheet](organize-ui.md#the-rule-sheet) keeps focus on a
+  backdrop click and handles its own Tab and Shift+Tab wrap at the ends
+  of its enabled controls.
 - **Toolbar (52, `--bg-toolbar`, 1px `--separator` bottom, drag region):**
   the pane tabs centered, the Close button (`X`, as in the main toolbar) at
   the right. A tab is a `button` 72 × 44, rounded 6, an 18px Lucide icon

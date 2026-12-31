@@ -27,7 +27,7 @@ selection, and its avatars are squares at the theme's corner.
   the pane it last had there in a wide window, or the pane that appears in
   a narrow one. Focus moves there even when a button or tab that had it
   closes with the old module. If a modal is open, a module switch leaves
-  focus alone. A contact being edited keeps the keyboard and its module.
+  focus alone.
 - **Keys:** Ctrl+1 shows Mail and selects All Inboxes (as before); Ctrl+2
   Calendar, Ctrl+3 People, Ctrl+4 Tasks. They work in text fields too, but
   not inside a modal or while a contact is being edited. A module that is
