@@ -15,13 +15,13 @@ NOTICE = re.compile(r"^(notice|patents)([._-].*)?$", re.I)
 EXTRA_NOTICE_DIR = Path(__file__).resolve().parent / "licences" / "go"
 # Supplemental notices audited for the shipped module and toolchain versions.
 EXTRA_NOTICES = {
-    "github.com/wailsapp/wails/v3@v3.1.0": (
+    "github.com/wailsapp/wails/v3@v3.2.0": (
         "NOTICE-ringqueue",
         "NOTICE-systray",
     ),
     "github.com/charmbracelet/x/ansi@v0.11.8": ("NOTICE-tmux-colour",),
     "github.com/rivo/uniseg@v0.4.7": ("NOTICE-unicode-15.0.0",),
-    "golang.org/x/net@v0.64.0": ("NOTICE-public-suffix-list",),
+    "golang.org/x/net@v0.65.0": ("NOTICE-public-suffix-list",),
     "go1.27.5": (
         "NOTICE-inferno-memmove",
         "NOTICE-fiat-crypto",

@@ -58,7 +58,7 @@ function licenceNotices(): Plugin {
               const key = `${name}@${version}`;
               if (seen.has(key)) break;
               // This tarball omits the upstream licence. No version wildcard.
-              const texts = key === "@wailsio/runtime@3.1.0" ? "licences/wails-runtime-3.1.0" : dir;
+              const texts = key === "@wailsio/runtime@3.2.0" ? "licences/wails-runtime-3.2.0" : dir;
               const files = readdirSync(texts, { withFileTypes: true })
                 .filter(
                   (entry) =>
