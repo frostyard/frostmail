@@ -27,9 +27,8 @@ const (
 	maxDecodedBytes  = 64 << 20 // MIME leaves after transfer and charset decoding
 	// Count text and markup separately from the image payloads we embed.
 	maxAttachedRenderedBytes = 16 << 20
-	// Limit the standalone tokenizer's token count and buffer, not the
-	// renderer's tree size or parsing memory. Hostile markup can still use
-	// much memory, as when the main reader parses the same HTML.
+	// Limit the standalone tokenizer's token count and buffer. The tree has
+	// the limit of mimex.ParseHTML, as in the main reader.
 	maxAttachedHTMLTokens    = 128 << 10
 	maxAttachedHTMLTokenSize = 16 << 20
 	MaxAttachedDepth         = 5  // attached messages, excluding the carrying mail

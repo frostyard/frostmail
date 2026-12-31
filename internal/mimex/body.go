@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -52,6 +53,37 @@ func (b *bodyParts) text() string {
 	return tidyLines(b.plain)
 }
 
+// LargeBodyText is the text to show for a message whose HTML part is too large
+// to parse (ErrHTMLSize): its plain text, or text made from the HTML when that
+// is blank. A plain part that is not the HTML's alternative says something
+// else, so then the text has both. It is "" when neither has any.
+func LargeBodyText(raw []byte) (string, error) {
+	b, err := readBodyParts(raw)
+	if err != nil {
+		return "", err
+	}
+	texts := []string{tidyLines(b.plain), tidyLines(largeHTMLToText(b.html))}
+	switch {
+	case texts[0] == "":
+		return texts[1], nil
+	case texts[1] == "" || b.isAlternative():
+		return texts[0], nil
+	case slices.Compare(b.htmlPath, b.plainPath) < 0:
+		slices.Reverse(texts)
+	}
+	return strings.Join(texts, "\n\n"), nil
+}
+
+// isAlternative reports whether the plain and the HTML part are in the same
+// multipart/alternative.
+func (b *bodyParts) isAlternative() bool {
+	return slices.ContainsFunc(b.alternatives, func(path []int) bool {
+		n := len(path)
+		return len(b.plainPath) > n && len(b.htmlPath) > n &&
+			slices.Equal(b.plainPath[:n], path) && slices.Equal(b.htmlPath[:n], path)
+	})
+}
+
 // BodyText returns the text JoinedBody gives for a raw RFC 5322 message, and
 // whether the message carries an HTML part. Attachments and forwarded
 // messages are never the body.
@@ -81,6 +113,9 @@ type bodyParts struct {
 	hasHTML  bool
 	visited  bool
 	later    laterParts
+	// Where the 2 parts are, and every multipart/alternative.
+	plainPath, htmlPath []int
+	alternatives        [][]int
 }
 
 // visit records one walked part. Parts go-message could not decode are
@@ -93,6 +128,9 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 	mediaType, params, _ := part.Header.ContentType()
 	if strings.HasPrefix(mediaType, "multipart/") {
 		b.later.multipart(path, mediaType)
+		if mediaType == "multipart/alternative" {
+			b.alternatives = append(b.alternatives, slices.Clone(path))
+		}
 	}
 	inlineFile := isInlineFile(mediaType, params, &part.Header)
 	b.later.file = b.later.file || inlineFile
@@ -112,7 +150,7 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 		if err != nil {
 			return err
 		}
-		b.plain, b.hasPlain = text, true
+		b.plain, b.hasPlain, b.plainPath = text, true, slices.Clone(path)
 		b.later.plain = !inlineFile || readable(b.html, true) == ""
 	case "text/html":
 		if b.hasHTML {
@@ -126,7 +164,7 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 		if err != nil {
 			return err
 		}
-		b.html, b.hasHTML = text, true
+		b.html, b.hasHTML, b.htmlPath = text, true, slices.Clone(path)
 		b.later.html = !inlineFile || readable(b.plain, false) == ""
 	default:
 		// Text that Body never gives. The reader shows an invitation as a card.

@@ -25,7 +25,7 @@ type Source struct {
 	MessageID  string   // without angle brackets
 	References []string // without angle brackets
 	Date       time.Time
-	HTML       string // the sanitized rendering; "" for a text-only message
+	HTML       string // the sanitized rendering; "" when the message is shown as text
 	Text       string
 	Selected   string // plain text selected for a reply; blank quotes the whole message; forwards ignore it
 }

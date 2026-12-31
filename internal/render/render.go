@@ -67,6 +67,10 @@ func (e *embedder) url(rel string) string {
 	return "data:" + mime + ";base64," + encoded
 }
 
+// noLargeText is the text of a message whose HTML is too large to parse when
+// it has no text either.
+const noLargeText = "This message is too large to show, and Frostmail found no text in it."
+
 // ErrNoPart means a message has no part with the requested path.
 var ErrNoPart = errors.New("render: no such part")
 
@@ -127,6 +131,8 @@ var dataImage = regexp.MustCompile(`^data:image/(png|gif|jpeg|webp);base64,[A-Za
 // later one has text left and the result fits in a reply. Else the first is
 // shown alone (mimex.Body). It is rendered before the others are, so that
 // they change nothing in it, and no remote image is asked for twice.
+//
+// A message with HTML too large to parse (mimex.ErrHTMLSize) has only text.
 func (r *Renderer) Render(ctx context.Context, messageID int64, raw []byte, remote bool) (Rendering, error) {
 	return r.renderMessage(ctx, fmt.Sprintf("m/%d", messageID), raw, remote)
 }
@@ -222,6 +228,12 @@ func (r *Renderer) render(ctx context.Context, prefix string, raw []byte, text s
 		sanitize = sanitizePart
 	}
 	html, err := sanitize(docs[0], resolve)
+	if len(docs) == 1 && errors.Is(err, mimex.ErrHTMLSize) {
+		if out.Text, err = mimex.LargeBodyText(raw); out.Text == "" {
+			out.Text = noLargeText
+		}
+		return out, r.parseFailed(err)
+	}
 	if err != nil {
 		return Rendering{}, err
 	}

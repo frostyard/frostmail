@@ -53,7 +53,7 @@ export interface MockMessage {
   cc: Address[];
   parts: Part[];
   text: string;
-  /** Sanitized HTML as maild would return it; "" for text-only messages. */
+  /** Sanitized HTML as maild would return it; "" for messages shown as text. */
   html: string;
   /** Remote images left out until render is called with remote. */
   remote: number;

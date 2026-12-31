@@ -7,6 +7,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"github.com/frostyard/frostmail/internal/mimex"
 )
 
 // keptElements are rebuilt with their allowed attributes; the rest of the tree
@@ -53,9 +55,9 @@ type imageResolver func(raw string, tracker bool) string
 
 // sanitizeHTML parses a message's HTML and returns the allowlisted fragment
 // to put in the reader frame's body. The body's own presentation attributes
-// survive on a wrapping div.
+// survive on a wrapping div. HTML too large to parse is mimex.ErrHTMLSize.
 func sanitizeHTML(src string, resolve imageResolver) (string, error) {
-	doc, err := html.Parse(strings.NewReader(src))
+	doc, err := mimex.ParseHTML(src)
 	if err != nil {
 		return "", err
 	}

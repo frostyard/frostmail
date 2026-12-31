@@ -1,6 +1,7 @@
 package mimex
 
 import (
+	"errors"
 	"strings"
 	"unicode"
 
@@ -10,15 +11,31 @@ import (
 // HTMLToText renders an HTML message part as plain text for previews and the
 // search index. Task T-0007 implements it; the stub only pins the x/net
 // dependency it uses.
-func HTMLToText(s string) string {
-	z := html.NewTokenizer(strings.NewReader(s))
+func HTMLToText(s string) string { return htmlText(s, isSkipped) }
+
+// largeHTMLToText is HTMLToText for a document too large to parse. It also
+// gives the text after a <head> without its end tag: whether there is any
+// takes the parsed document to tell.
+func largeHTMLToText(s string) string {
+	return htmlText(s, func(name string) bool { return name != "head" && isSkipped(name) })
+}
+
+func htmlText(s string, skipped func(name string) bool) string {
+	src := &htmlSource{src: s, check: longTag}
+	z := html.NewTokenizer(src)
 	skip := 0
 	var b strings.Builder
 	for {
 		tt := z.Next()
 		if tt == html.ErrorToken {
-			break
+			if !errors.Is(z.Err(), ErrHTMLSize) {
+				break
+			}
+			src = src.withoutAttributes()
+			z = html.NewTokenizer(src)
+			continue
 		}
+		src.took(z.Raw())
 		switch tt {
 		case html.TextToken:
 			if skip > 0 {
@@ -28,7 +45,7 @@ func HTMLToText(s string) string {
 		case html.StartTagToken, html.SelfClosingTagToken:
 			name, _ := z.TagName()
 			n := string(name)
-			if isSkipped(n) {
+			if skipped(n) {
 				skip++
 			} else if skip == 0 {
 				startTag(&b, n)
@@ -36,7 +53,7 @@ func HTMLToText(s string) string {
 		case html.EndTagToken:
 			name, _ := z.TagName()
 			n := string(name)
-			if isSkipped(n) {
+			if skipped(n) {
 				if skip > 0 {
 					skip--
 				}

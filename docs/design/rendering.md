@@ -31,6 +31,23 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
 
 - **Choosing the body.** The HTML part `mimex.Body` returns is rendered. A message
   without one returns `html: ""` and the app shows `text` itself.
+- **HTML too large to parse** ([ADR-0091](../adr/0091-bound-the-tree-of-a-mails-html.md)):
+  `mimex.ParseHTML` counts what the parser's tree takes while the parser
+  makes it, and stops when the count passes 192 MiB. It counts 112 bytes for
+  a node, 48 for an attribute and the length of the source. For a formatting
+  element that the parser opens again, it counts the node and its attributes
+  again, with 16 times the length of the attributes. A tag of 1 MiB or more with
+  more than about a million separators between attributes is too large too.
+  Such a message returns `html: ""`, and no remote image is counted or
+  fetched for it.
+  - Its `text` is the plain part, or text made from the HTML with a tokenizer
+    when that is blank. When the plain part is not in one
+    `multipart/alternative` with the HTML, `text` has both. When there is no
+    text at all, a sentence says so.
+  - A message whose parts would be shown together (below) returns the text of
+    all of them when one HTML part is too large.
+  - Text that does not fit in a reply (16 MiB as JSON) is an error, as for
+    every message.
 - **Text after an inline file** (`mimex.JoinedBody`), such as a PDF or a
   photo in the middle of a letter, is shown and quoted too in some messages:
   a `multipart/mixed` with no other multipart in it, whose text parts are all
@@ -82,10 +99,8 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   (25 MB of attachments by default, just under 50 MB on large SMTP servers),
   MIME base64 line wrapping, and ordinary message bodies.
   The validation tokenizer accepts up to 131,072 tokens in total across
-  decoded HTML body candidates and uses a 16 MiB buffer limit. This does
-  not limit the renderer's tree size or parsing memory. Hostile markup can
-  still use substantial memory during parsing, as it can when the main
-  mail reader parses the same HTML.
+  decoded HTML body candidates and uses a 16 MiB buffer limit. The tree has
+  the limit of the main mail reader: HTML too large to parse is shown as text.
   After rendering, the shell refuses output with more than 16 MiB of
   combined HTML and text, excluding base64 bytes generated for inline
   images. The separate 16 MiB image embedding budget is measured before
@@ -94,7 +109,7 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   The resulting attachments and inline images use a separate namespace
   in the parts cache; the attached message has no identity in maild.
 - **Sanitizer** (`internal/render/sanitize.go`): parses with
-  `golang.org/x/net/html` and rebuilds the tree from an allowlist.
+  `golang.org/x/net/html` (through `mimex.ParseHTML`) and rebuilds the tree from an allowlist.
   - Kept elements: structure and text (`div span p br hr h1–h6 blockquote
     pre code ul ol li dl dt dd table thead tbody tfoot tr td th caption col
     colgroup center font b strong i em u s strike sub sup small big tt

@@ -109,6 +109,7 @@ spec sections describe the current app.
 - [0088 — Match vCard rows when a contact list shrinks](adr/0088-match-vcard-rows-when-a-contact-list-shrinks.md) (Proposed)
 - [0089 — Install Frostmail Dev beside Frostmail](adr/0089-separate-the-development-flatpak.md) (Proposed)
 - [0090 — Read attached mail in the desktop reader](adr/0090-read-attached-mail-in-the-desktop-reader.md) (Proposed)
+- [0091 — Bound the tree of a mail's HTML](adr/0091-bound-the-tree-of-a-mails-html.md) (Proposed)
 
 ### Design
 

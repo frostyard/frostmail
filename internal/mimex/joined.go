@@ -1,6 +1,7 @@
 package mimex
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"unicode"
@@ -21,6 +22,9 @@ const maxJoined = 1 << 20
 // the later ones that have text. Which text and HTML files marked inline count
 // as text parts is in docs/design/rendering.md.
 //
+// When one of the HTML parts is too large to parse (ErrHTMLSize), docs is empty
+// and text still has the text of every part.
+//
 // Any other message gives what Body gives. So does one whose first HTML part
 // is empty, and one that sets laterParts.lost.
 //
@@ -38,12 +42,18 @@ func JoinedBody(raw []byte) (text string, docs []string, hasHTML bool, err error
 		}
 		return b.text(), docs, b.hasHTML, nil
 	}
-	if b.later.html {
+	toText := HTMLToText
+	if b.later.large {
+		toText = largeHTMLToText
+	} else if b.later.html {
 		docs = joined
 	}
 	var texts []string
 	for _, s := range joined {
-		if s = readable(s, b.later.html); s != "" {
+		if b.later.html {
+			s = toText(s)
+		}
+		if s = tidyLines(s); s != "" {
 			texts = append(texts, s)
 		}
 	}
@@ -58,6 +68,7 @@ type laterParts struct {
 	plain     bool     // a plain part counts as body text (bodyParts.visit)
 	html      bool     // an HTML part counts as body text
 	lost      bool     // text would be missing with nothing to show for it
+	large     bool     // an HTML part with text is too large to parse
 	file      bool     // an inline file was seen
 	afterFile bool     // one of texts comes after an inline file
 	texts     []string // the later parts that have text, as valid UTF-8
@@ -82,15 +93,20 @@ func (l *laterParts) add(part *message.Entity, isHTML bool) {
 	data, err := io.ReadAll(io.LimitReader(part.Body, int64(maxJoined-l.size)+1))
 	l.size += len(data)
 	s := strings.ToValidUTF8(string(data), "\uFFFD")
-	if err != nil && !isDecodingError(err) || part.Header.Get(OmittedHeader) != "" || isHTML && losesText(s) {
+	var lost, large bool
+	if isHTML {
+		lost, large = losesText(s)
+	}
+	if err != nil && !isDecodingError(err) || part.Header.Get(OmittedHeader) != "" || lost {
 		l.lost = true
 		return
 	}
 	// Known limit: a list item with only an image counts as text, since
 	// HTMLToText writes a dash for it.
-	if readable(s, isHTML) == "" {
+	if large && tidyLines(largeHTMLToText(s)) == "" || !large && readable(s, isHTML) == "" {
 		return
 	}
+	l.large = l.large || large
 	l.texts = append(l.texts, s)
 	l.afterFile = l.afterFile || l.file
 }
@@ -112,8 +128,12 @@ func (b *bodyParts) joined() []string {
 		return l.texts
 	}
 	first = strings.ToValidUTF8(first, "\uFFFD")
-	if l.html && losesText(first) {
-		return nil
+	if l.html {
+		lost, large := losesText(first)
+		if lost {
+			return nil
+		}
+		b.later.large = l.large || large
 	}
 	return append([]string{first}, l.texts...)
 }
@@ -121,9 +141,13 @@ func (b *bodyParts) joined() []string {
 // losesText reports whether HTMLToText gives less text than the parsed
 // document has, as for a <head> without its end tag, or whether the document
 // cannot be parsed. Dashes do not count, since HTMLToText adds them to lists.
-func losesText(src string) bool {
-	doc, err := html.Parse(strings.NewReader(src))
-	return err != nil || textSize(doc) > runes(HTMLToText(src))
+// large reports instead that the document is too large to tell.
+func losesText(src string) (lost, large bool) {
+	doc, err := ParseHTML(src)
+	if errors.Is(err, ErrHTMLSize) {
+		return false, true
+	}
+	return err != nil || textSize(doc) > runes(HTMLToText(src)), false
 }
 
 // textSize is runes of the text in n, without the elements HTMLToText skips.
