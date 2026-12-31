@@ -202,7 +202,8 @@ the desktop platform.
   `github.com/wailsapp/wails/v3` v3.2.0, which frostyard does not own, and
   needs cgo with GTK 4 and WebKitGTK 6.0. Its UI
   (`cmd/frostmail-wails/frontend/package.json`) takes `@wailsio/runtime`
-  3.2.0. The UI's primitives
+  3.2.0 and `@types/node` in the Node major the workflows' `NODE_VERSION`
+  names. The UI's primitives
   and theme are local ([ADR-0073](docs/adr/0073-own-the-web-ui-primitives.md)).
 - The Wails UI is the only npm package.
 - The generated `packaging/flatpak/go-sources.json` (`make flatpak-sources`) mirrors
@@ -283,6 +284,8 @@ The repository follows core's baseline (frostyard/core ADR-0071, its spec
   entry. Each entry has 1 group with `patterns: ["*"]`, no `group-by`
   and no `applies-to`.
   Groups take only minor and patch updates; a major comes as its own PR.
+  The npm entry ignores major updates of `@types/node`, which must keep the
+  Node major the workflows' `NODE_VERSION` names; its 24.x updates still arrive.
   A gomod PR
   fails the Flatpak sources check until the owner runs
   `make flatpak-sources` on its branch and pushes the result during triage.
