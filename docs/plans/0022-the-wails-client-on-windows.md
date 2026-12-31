@@ -2012,12 +2012,25 @@ namespace setup. These counts do not cover other engines, other inputs,
 other resolver configurations or lookups after the observation window.
 An assertion of zero for all four names failed on the app hint. The
 kept test records that count without gating on it, and the next run
-recorded the same counts. No app setting changed. A follow-up should
-test whether
-`X-DNS-Prefetch-Control: off` on the app's asset response prevents the
-app-document lookup on this origin, retaining both the negative probes
-and the unproxied control. Linux mitigation and the Windows observation
-stay open in #527.
+recorded the same counts. No app setting changed.
+
+### App asset response header trial
+
+On 2026-12-31, on the same Linux stack, the live test asserted zero
+questions for the app document's hint. The test inserted the hint into
+the app's own page; it did not come from a message. The assertion failed
+both without the header and with `X-DNS-Prefetch-Control: off` set by the
+app asset middleware. A same-page fetch confirmed the header value
+in the latter trial. In each trial the resolver counted 2 questions for
+the app hint, 0 each for the reader hint, reader link and unactivated app
+link, and 4 for the unproxied WebKit control. Each count covers the
+probe through the three-second observation window.
+
+The header was removed. The test still reports the app-hint count without
+asserting zero; the control and the other probe assertions are unchanged.
+No engine setting or [sink policy](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
+changed. This trial did not run on Windows or in the Flatpak. Linux
+mitigation and the Windows observation stay open in #527.
 
 ## References
 
