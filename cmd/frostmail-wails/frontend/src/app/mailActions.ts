@@ -1,10 +1,18 @@
-// In-app Archive, Delete and Move (docs/specs/ui.md, Behavior).
+// In-app Archive, Delete, Move and Copy (docs/specs/ui.md, Behavior).
 import { create } from "zustand";
 import { MESSAGE_BATCH as BATCH, messageSummaries as summaries } from "../data/messageSummaries";
 import { listQuery, type Source, useMail, useUI } from "../data/stores";
 import type { ViewModel } from "../data/view";
-import type { AwaitingThread, Client, Mailbox, MessageSummary, ViewQuery } from "../rpc/gen/api";
-import { archiveOf, toggleSpam } from "./commands";
+import {
+  type AwaitingThread,
+  type Client,
+  ErrorCode,
+  type Mailbox,
+  type MessageSummary,
+  type ViewQuery,
+} from "../rpc/gen/api";
+import { CodeNotConnected, RPCError } from "../rpc/session";
+import { archiveOf, copyMessages, toggleSpam } from "./commands";
 import { rememberMove, type UndoCall, UndoMailError, undo, undoableDismissal, useUndo } from "./undo";
 
 export type MailAction = { kind: "archive" | "delete" } | { kind: "move"; to: number };
@@ -362,6 +370,59 @@ export function runMailAction(client: Client, selection: Selection, action: Mail
     pendingDeletes.set(client, pending);
   }
   return lastAction;
+}
+
+/** copyRefusal tells maild's refusal of a copy from an answer the app did not get. */
+function copyRefusal(err: unknown): boolean {
+  // An internal error or a lost connection can follow a copy maild queued;
+  // maild's own error code settles that nothing was copied.
+  return err instanceof RPCError && err.code !== CodeNotConnected && err.code !== ErrorCode.internal;
+}
+
+/**
+ * runCopy copies messages to a mailbox and reports a failed or unconfirmed
+ * copy in the mail action toast, as a move does. A successful copy says
+ * nothing; a lost reply says nothing only when message.summaries still
+ * answers and every message already holds the destination.
+ */
+export async function runCopy(
+  client: Client,
+  ids: number[],
+  to: Mailbox | undefined,
+  rows: Pick<MessageSummary, "id" | "subject">[] = [],
+): Promise<void> {
+  if (!to || ids.length === 0) return;
+  try {
+    await copyMessages(client, ids, to);
+  } catch (err) {
+    console.warn("copy messages", err);
+    const refused = copyRefusal(err);
+    // As a move's result is verified: on Gmail the destination label is
+    // stored at once, so a lost reply may still have filed the copy. If the
+    // connection is closed, message.summaries fails and nothing is verified.
+    let copied: number[] = [];
+    if (!refused) {
+      try {
+        const now = await summaries(client, ids);
+        copied = ids.filter((id) => now.get(id)?.mailboxIds.includes(to.id));
+      } catch (readErr) {
+        console.warn("verify copy", readErr);
+      }
+    }
+    const unreached = ids.filter((id) => !copied.includes(id));
+    if (unreached.length === 0) return;
+    const problems = unreached.map((id) => ({
+      row: rows.find((row) => row.id === id) ?? { id, subject: "" },
+      reason: refused ? "The action was not applied." : "The result could not be verified.",
+    }));
+    const text =
+      copied.length > 0
+        ? `Copied ${messageCount(copied.length)}.`
+        : refused
+          ? `Could not copy ${messageCount(unreached.length)}.`
+          : "The copy was not confirmed; check the destination.";
+    useMailAction.setState({ notice: { text, problems } });
+  }
 }
 
 /** Report spam failures in the same place as Archive and Delete failures. */

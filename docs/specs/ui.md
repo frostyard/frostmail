@@ -317,7 +317,13 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   selection when the row is in it, else the row. Dropping them on a
   mailbox row (an account's or a favorite) of their own account moves
   them there, as Move to does; with Alt held (as in Mail.app) or Ctrl
-  (the Linux habit) it copies them, as Copy to does. A row under a drag that would take them shows
+  (the Linux habit) it copies them, as Copy to does. A copy that succeeds,
+  or whose failed request is verified as applied, says nothing. Otherwise a
+  failed copy request shows the mail action toast, naming each message and
+  why it was not applied or could not be verified. A message maild skips
+  while answering success (a Gmail copy from Trash onto a label) shows only
+  the refusal notice "A mail change could not be safely applied or
+  confirmed." A row under a drag that would take them shows
   `--selection-inactive`. Nothing happens on a mailbox of another account
   or of a read-only account.
 - **Counts of built-in sources:** one `view.count` for VIPs, each VIP row,
@@ -1044,7 +1050,8 @@ desktop window has a larger minimum width.
     needed for the action.
   - Move to ▸ and Copy to ▸, each the account's mailboxes except those
     holding the first message (Copy to on a Gmail account: only labels, and
-    not Starred), by path; disabled when empty.
+    not Starred), by path; disabled when empty. A Copy to whose request
+    fails shows the mail action toast as drag-to-copy does.
   - Flag or Unflag (as Toggle Flag), Flag Color ▸ the 7 colors (the first
     message's checked) and Clear Flag, then Mark as Read or Mark as Unread.
     It reads Mark as Read when a row of the menu's set shows the unread
