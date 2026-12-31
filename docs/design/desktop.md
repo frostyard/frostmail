@@ -527,8 +527,9 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   `!important` in a layer of its own, which comes before any layer the
   message has (the sanitizer renames those): a layered important
   declaration beats an unlayered one, so a message's own
-  `:root{zoom:1 !important}` cannot undo it. Print keeps its size (the rule
-  is for the screen). The page is built again when the scale changes.
+  `:root{zoom:1 !important}` cannot undo it. The rule does not scale
+  printed text, but it can change the screen height that printing starts
+  with. The page is built again when the scale changes.
 - **The reader's page height:** at normal width, `MessageFrame` measures
   the document's scroll height on load and on root or body resize, not
   on the frame's own resize. Full width measures height once after
