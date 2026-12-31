@@ -528,8 +528,9 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   `!important` in a layer of its own, which comes before any layer the
   message has (the sanitizer renames those): a layered important
   declaration beats an unlayered one, so a message's own
-  `:root{zoom:1 !important}` cannot undo it. Print keeps its size (the rule
-  is for the screen). The page is built again when the scale changes.
+  `:root{zoom:1 !important}` cannot undo it. The rule does not scale
+  printed text, but it can change the screen height that printing starts
+  with. The page is built again when the scale changes.
 - **The reader's page height:** at normal width, `MessageFrame` measures
   the document's scroll height on load and on root or body resize, not
   on the frame's own resize. Full width measures height once after
@@ -537,6 +538,14 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   width and measures it on load, without carrying over a height. While Full
   width is on, a change in the reader pane's border-box width takes that
   same path. A scrollbar or a height-only change does not turn it off.
+- **The HTML body's print height:** `beforeprint` appends an empty app-owned
+  frame, after the reader's sandboxed frames. WebKitGTK delivers the empty
+  frame's print media change synchronously, after measuring the mail at the
+  paper width and applying print media in the mail document. The reader reads
+  that layout's scroll height and grows a too-short frame in print CSS only.
+  It does not shrink the viewport, which could hide mail positioned relative
+  to it. `afterprint` removes the temporary frame and height overrides. No
+  mail is loaded into the empty frame and nothing changes the mail sandbox.
 - **Opt-in full width** ([ADR-0087](../adr/0087-show-full-width-on-request.md)):
   at Larger and Largest, the reader inspects the existing same-origin
   `srcdoc` for text cut off by a horizontal overflow clip at the page

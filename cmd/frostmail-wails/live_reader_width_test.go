@@ -12,6 +12,7 @@ import (
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/rpctest"
 	"github.com/frostyard/frostmail/internal/store"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // The synthetic notice from the viewport-root regression, as cited in the
@@ -65,7 +66,7 @@ const widthGeometry = `
 func TestReaderFullWidth(t *testing.T) {
 	ready(t)
 	mail, ids := seedReaderWidth(t, clippedNotice, normalWidthMail, bottomOverflow, clippedReceipt, responsiveReceipt, scrollingReceipt)
-	wid := strings.Fields(xdotool(t, "search", "--sync", "--onlyvisible", "--name", "^Frostmail$"))[0]
+	_, wid := prepareReaderWindow(t)
 	xdotool(t, "windowactivate", "--sync", wid)
 	const list = `const list=document.querySelector('[aria-label="Resize message list"]').previousElementSibling;`
 	original := ask(t, list+`return list.style.width;`)
@@ -322,7 +323,48 @@ func TestReaderFullWidth(t *testing.T) {
 	})
 }
 
+// prepareReaderWindow gives layout tests a visible, wide reader even after
+// a previous live case left other panes open or changed the window width.
+func prepareReaderWindow(t *testing.T) (application.Window, string) {
+	t.Helper()
+	w, ok := live.host.window(mainWindow)
+	if !ok {
+		t.Fatal("no main window")
+	}
+	width, height := w.Size()
+	t.Cleanup(func() { w.SetSize(width, height) })
+	wid := strings.Fields(xdotool(t, "search", "--sync", "--onlyvisible", "--name", "^Frostmail$"))[0]
+	// Prior live cases may leave the To-Do Bar open. Start wide enough
+	// to reach its toolbar button and keep it out of the width matrix,
+	// but leave room for the Full width test to grow the window by 50px.
+	xdotool(t, "windowsize", wid, "1200", "780")
+	const todoToggle = `const todo=document.querySelector('[role="toolbar"] button[aria-label="To-Do Bar"]');`
+	waitFor(t, "the wide toolbar", func() bool {
+		return ask(t, todoToggle+`return innerWidth>1150 && innerWidth<1230 && !!todo;`) == "true"
+	})
+	if ask(t, todoToggle+`return todo.ariaPressed==='true';`) == "true" {
+		ask(t, todoToggle+`todo.click();`)
+		waitFor(t, "the To-Do Bar to close", func() bool {
+			return ask(t, todoToggle+`return todo?.ariaPressed==='false';`) == "true"
+		})
+		t.Cleanup(func() { ask(t, todoToggle+`if(todo?.ariaPressed==='false') todo.click();`) })
+	}
+	return w, wid
+}
+
 func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {
+	t.Helper()
+	subjects := [...]string{"Direct debit notice", "Ordinary message", "Bottom overflow", "Clipped receipt", "Responsive receipt", "Scrolling receipt"}
+	messages := make([]readerFixture, len(bodies))
+	for i, body := range bodies {
+		messages[i] = readerFixture{subjects[i], "text/html", body}
+	}
+	return seedReader(t, messages...)
+}
+
+type readerFixture struct{ subject, mime, body string }
+
+func seedReader(t *testing.T, messages ...readerFixture) (*api.Client, []int64) {
 	t.Helper()
 	srv := rpctest.Start(t)
 	mail := srv.Dial(t)
@@ -338,14 +380,13 @@ func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {
 	}
 	var blobs []string
 	var headers []store.MessageHeader
-	for i, body := range bodies {
-		subject := []string{"Direct debit notice", "Ordinary message", "Bottom overflow", "Clipped receipt", "Responsive receipt", "Scrolling receipt"}[i]
-		blob, err := srv.Blobs.Put(ctx, strings.NewReader("From: Notices <notices@mailtest.test>\r\nSubject: "+subject+"\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"+body))
+	for i, message := range messages {
+		blob, err := srv.Blobs.Put(ctx, strings.NewReader("From: Notices <notices@mailtest.test>\r\nSubject: "+message.subject+"\r\nContent-Type: "+message.mime+"; charset=UTF-8\r\n\r\n"+message.body))
 		if err != nil {
 			t.Fatal(err)
 		}
 		blobs = append(blobs, blob)
-		headers = append(headers, store.MessageHeader{UID: uint32(i + 1), Subject: subject, InternalDate: time.Date(2026, 11, 19, 10, 0, i, 0, time.UTC), MessageID: fmt.Sprintf("width-%d@mailtest.test", i), From: store.Address{Name: "Notices", Addr: "notices@mailtest.test"}, Flags: store.Flags{Seen: true}})
+		headers = append(headers, store.MessageHeader{UID: uint32(i + 1), Subject: message.subject, InternalDate: time.Date(2026, 11, 19, 10, 0, i, 0, time.UTC), MessageID: fmt.Sprintf("width-%d@mailtest.test", i), From: store.Address{Name: "Notices", Addr: "notices@mailtest.test"}, Flags: store.Flags{Seen: true}})
 	}
 	var ids []int64
 	if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {
