@@ -410,7 +410,7 @@ func patchDAV(obj *store.Object, row *store.TaskRow, c store.TaskChange, now tim
 	if err != nil {
 		return store.PIMOp{}, fmt.Errorf("task %d's source: %w", row.ObjectID, err)
 	}
-	todo, err := calendar.ParseTodo(raw, calendar.Options{})
+	todo, err := calendar.ParseTodo(raw, calendar.Options{Local: calendar.LocalZone()})
 	if err != nil {
 		return store.PIMOp{}, err
 	}
