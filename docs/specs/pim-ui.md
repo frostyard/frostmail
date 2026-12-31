@@ -795,11 +795,12 @@ in Mail.app's panes, with Outlook's keys.
   input 13/18 named "New Task" with that placeholder. Enter with text
   creates the task (the title trimmed): in the selected list; for Today
   and All Tasks in the default list, due today for Today. The field keeps
-  the text and focus until maild answers, and empties on success only when
-  nothing was typed meanwhile. One create is pending at a time: another
+  the text until maild answers. On success it empties only when nothing was
+  typed meanwhile, and keeps focus. One create is pending at a time: another
   Enter while it waits adds nothing and removes nothing, and the answer
-  never clears later typing. Escape still empties the field intentionally
-  and focuses the list.
+  never clears later typing. A repeated Enter from a held key, or Enter
+  while an input method is composing, creates nothing. Escape in Tasks
+  still empties the field intentionally and focuses the list.
 - **Unavailable destination:** the field is disabled while the task lists
   load, without a no-list message. Once they have loaded, if none can take
   a task (including when every list is read-only), the field is replaced by
@@ -809,7 +810,10 @@ in Mail.app's panes, with Outlook's keys.
   beside the field says `The task was not added: <maild's reason>`. If the
   answer was lost or maild reports an internal error, so the create may have
   committed, it says `Frostmail couldn't confirm that the task was added.
-  Check your tasks before adding it again: <reason>`. There is no automatic
+  Check your tasks before adding it again: <reason>`. The title, pending
+  request and warning live outside the window that `Session` removes while
+  reconnecting. A connection lost during a create therefore leaves the same
+  title and unconfirmed warning after reconnecting. There is no automatic
   retry. Typing clears the old message; a later Enter is a new, explicit
   attempt.
 - **List headers** in Today and All Tasks: before each list's first
@@ -999,11 +1003,13 @@ next in the calendar, and what is due.
 - **Tasks:** a heading, a New Task field (32 high, into the default
   list), then up to 10 open tasks due within seven days or earlier, by
   due date and then list order, and up to 5 flagged messages, newest
-  first. This field follows the Task list's loading, no-list, pending and
-  failure rules above, with its reason under the field. Rows are 32 high: a
-  16px check circle (completes the task, or clears the flag), the title or
-  subject 13/16 truncated, and at the
-  right the due text 12/16 (`--flag-1` when overdue) or a 12px `Flag`
+  first. This field follows the Task list's loading, no-list, pending,
+  reconnect and failure rules above, with its reason under the field.
+  Escape is different here, as on the old field: it keeps the title and any
+  warning and falls through to Mail, which clears an active mail search.
+  Rows are 32 high: a 16px check circle (completes the task, or clears the
+  flag), the title or subject 13/16 truncated, and at the right the due text
+  12/16 (`--flag-1` when overdue) or a 12px `Flag`
   in the flag's color. "Nothing Due" 12/16 `--text-tertiary` when there
   are neither. Clicking a task's title opens it in Tasks; a message's
   subject shows it in Mail.

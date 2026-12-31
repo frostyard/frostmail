@@ -10,7 +10,7 @@ import { today } from "../lib/calendarDates";
 import { ErrorCode } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { type MockData, MockTransport } from "../rpc/mock/mock";
-import { CodeNotConnected, RPCError } from "../rpc/session";
+import { RPCError } from "../rpc/session";
 import { MainWindow } from "./MainWindow";
 
 type Placement = "tasks" | "todo";
@@ -36,15 +36,25 @@ function withoutWritableLists(readOnly: boolean): MockData {
   return data;
 }
 
-async function renderWindow(placement: Placement, data = mockData({ inbox: 3, now: new Date() })) {
-  const mock = new MockTransport(data);
+async function renderWindow(
+  placement: Placement,
+  data = mockData({ inbox: 3, now: new Date() }),
+  connections?: MockTransport[],
+) {
+  const mock = connections?.[0] ?? new MockTransport(data);
+  let next = 0;
+  const connect = () => {
+    const connection = connections ? connections[Math.min(next, connections.length - 1)] : mock;
+    next += 1;
+    return Promise.resolve(connection ?? mock);
+  };
   useUI.setState({
     ...useUI.getInitialState(),
     module: placement === "tasks" ? "tasks" : "mail",
     todoBar: placement === "todo",
   });
   render(
-    <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
+    <Session connect={connect} fallback={<div>connecting</div>}>
       <MainWindow />
     </Session>,
   );
@@ -53,8 +63,8 @@ async function renderWindow(placement: Placement, data = mockData({ inbox: 3, no
   return mock;
 }
 
-async function setup(placement: Placement, data?: MockData) {
-  const mock = await renderWindow(placement, data);
+async function setup(placement: Placement, data?: MockData, connections?: MockTransport[]) {
+  const mock = await renderWindow(placement, data, connections);
   await waitFor(() => expect(listCalls(mock).length).toBeGreaterThan(0));
   await act(async () => {});
   await waitFor(() => expect(field().disabled).toBe(false));
@@ -131,7 +141,7 @@ describe.each<Placement>(["tasks", "todo"])("New Task in %s", (placement) => {
     expect(screen.getByText(NO_LIST)).toBeTruthy();
   });
 
-  it("holds one create through repeated Enter and preserves text typed while it waits", async () => {
+  it("holds one create through another Enter and preserves text typed while it waits", async () => {
     const user = userEvent.setup();
     const mock = await setup(placement);
     const resolve = holdCreate(mock);
@@ -145,6 +155,39 @@ describe.each<Placement>(["tasks", "todo"])("New Task in %s", (placement) => {
     await resolve();
     expect(input.value).toBe("Call Ann after lunch");
     expect(createCalls(mock)).toHaveLength(1);
+  });
+
+  it("ignores repeated and input-method Enter without losing the title", async () => {
+    const mock = await setup(placement);
+    const input = field();
+    fireEvent.change(input, { target: { value: "Call Ann" } });
+    fireEvent.keyDown(input, { key: "Enter", repeat: true });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+    expect(createCalls(mock)).toHaveLength(0);
+    expect(input.value).toBe("Call Ann");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(createCalls(mock)).toHaveLength(1));
+  });
+
+  it("keeps the title and unconfirmed warning through a real reconnect", async () => {
+    const first = new MockTransport(mockData({ inbox: 3, now: new Date() }));
+    const second = new MockTransport(mockData({ inbox: 3, now: new Date() }));
+    await setup(placement, undefined, [first, second]);
+    const input = field();
+    fireEvent.change(input, { target: { value: "Call Ann" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(createCalls(first)).toHaveLength(1);
+    act(() => first.close("network drop"));
+    expect(screen.queryByRole("textbox", { name: "New Task" })).toBeNull();
+    const restored = (await screen.findByRole("textbox", { name: "New Task" }, { timeout: 5000 })) as HTMLInputElement;
+    expect(restored.value).toBe("Call Ann");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Frostmail couldn't confirm that the task was added. Check your tasks before adding it again: the connection closed: network drop",
+    );
+    expect(createCalls(second)).toHaveLength(0);
+    await act(async () => {});
+    expect(createCalls(second)).toHaveLength(0);
   });
 
   it("empties only after success and keeps the source's create parameters", async () => {
@@ -196,22 +239,37 @@ it("does not flash the no-list reason or accept typing while lists load", async 
   expect(screen.getByText(NO_LIST)).toBeTruthy();
 });
 
-it("says when a dropped connection leaves the create's outcome unknown", async () => {
-  const user = userEvent.setup();
-  const mock = await setup("tasks");
-  refuseCreate(mock, new RPCError(CodeNotConnected, "the connection closed: test"));
+it("leaves Escape to Mail in the To-Do bar without clearing typed or refused text", async () => {
+  const mock = await setup("todo");
   const input = field();
-  await user.type(input, "Call Ann{Enter}");
-  await waitFor(() => expect(createCalls(mock)).toHaveLength(1));
+  fireEvent.change(input, { target: { value: "Call Ann" } });
+  act(() => {
+    useUI.getState().setSearchDraft("Ann");
+    useUI.getState().commitSearch("Ann");
+  });
+  fireEvent.keyDown(input, { key: "Escape" });
   expect(input.value).toBe("Call Ann");
-  expect((await screen.findByRole("alert")).textContent).toBe(
-    "Frostmail couldn't confirm that the task was added. Check your tasks before adding it again: the connection closed: test",
+  expect(useUI.getState().search).toBe("");
+  expect(useUI.getState().searchDraft).toBe("");
+
+  refuseCreate(mock, new RPCError(ErrorCode.conflict, "the task list is read-only on the server"));
+  fireEvent.keyDown(input, { key: "Enter" });
+  await screen.findByRole("alert");
+  act(() => {
+    useUI.getState().setSearchDraft("Ann");
+    useUI.getState().commitSearch("Ann");
+  });
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(input.value).toBe("Call Ann");
+  expect(useUI.getState().search).toBe("");
+  expect(useUI.getState().searchDraft).toBe("");
+  expect(screen.getByRole("alert").textContent).toBe(
+    "The task was not added: the task list is read-only on the server",
   );
-  await act(async () => {});
   expect(createCalls(mock)).toHaveLength(1);
 });
 
-it("keeps Escape as an intentional clear", async () => {
+it("keeps Escape as an intentional clear in Tasks", async () => {
   const mock = await setup("tasks");
   const input = field();
   fireEvent.change(input, { target: { value: "Discard this" } });

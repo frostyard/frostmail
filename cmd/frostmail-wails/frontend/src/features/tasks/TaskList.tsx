@@ -131,6 +131,7 @@ export function TaskList(props: TaskListProps) {
       {canCreate && (
         <div className="shrink-0 border-b border-separator px-3">
           <NewTaskField
+            placement="tasks"
             inputRef={newTaskRef}
             onCreate={onCreate}
             onEscape={() => box.current?.focus()}

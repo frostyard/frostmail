@@ -77,7 +77,13 @@ export function ToDoBar(props: ToDoBarProps) {
       </div>
       <h3 className="mt-4 px-3 text-sidebar-section text-secondary uppercase">Tasks</h3>
       <div className="px-3">
-        <NewTaskField onCreate={props.onCreate} disabled={props.createDisabled} noList={props.noList} compact />
+        <NewTaskField
+          placement="todo"
+          onCreate={props.onCreate}
+          disabled={props.createDisabled}
+          noList={props.noList}
+          compact
+        />
       </div>
       <ul aria-label="Due">
         {props.tasks.map((task) => (

@@ -1,15 +1,18 @@
 // The New Task input shared by the Tasks module and Mail's To-Do bar.
 import { Plus } from "lucide-react";
-import { type Ref, useId, useRef, useState } from "react";
+import { type Ref, useId } from "react";
+import { type NewTaskPlacement, updateNewTaskDraft, useNewTaskDrafts } from "../../data/newTaskDrafts";
 import { taskCreateError } from "../../lib/taskCreate";
 
 export const NO_TASK_LIST = "No task list can accept a new task.";
 
 interface NewTaskFieldProps {
+  /** The placement's own draft, which survives Session's reconnect remount. */
+  placement: NewTaskPlacement;
   inputRef?: Ref<HTMLInputElement>;
   /** Creates one task. Its promise settles when maild has answered. */
   onCreate: (title: string) => Promise<void> | void;
-  /** Focus moves here after Escape, when the placement has a list. */
+  /** Tasks clears on Escape and moves focus here; the To-Do bar leaves Escape to Mail. */
   onEscape?: () => void;
   /** Lists are still loading, so typing cannot start yet. */
   disabled?: boolean;
@@ -23,9 +26,11 @@ interface NewTaskFieldProps {
  * NewTaskField keeps the title until the create succeeds. One request flies at
  * a time, and an edit made while it waits is a new draft the answer cannot
  * clear. A refusal stays beside the title; an unknown outcome says to check
- * before adding it again. Nothing retries on its own.
+ * before adding it again. The draft and its warning live outside Session's
+ * removable window. Nothing retries on its own.
  */
 export function NewTaskField({
+  placement,
   inputRef,
   onCreate,
   onEscape,
@@ -33,31 +38,32 @@ export function NewTaskField({
   noList = false,
   compact = false,
 }: NewTaskFieldProps) {
-  const [title, setTitle] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState("");
-  const pendingRef = useRef(false);
-  const editVersion = useRef(0);
+  const draft = useNewTaskDrafts((state) => state[placement]);
   const errorId = useId();
 
   const add = (trimmed: string) => {
-    if (pendingRef.current) return;
-    const version = editVersion.current;
-    pendingRef.current = true;
-    setPending(true);
-    setError("");
-    const done = () => {
-      pendingRef.current = false;
-      setPending(false);
-    };
+    const current = useNewTaskDrafts.getState()[placement];
+    if (current.pending) return;
+    const revision = current.revision;
+    const request = current.request + 1;
+    updateNewTaskDraft(placement, (state) => ({ ...state, pending: true, request, error: "" }));
     const succeeded = () => {
-      // Compare editions, not strings: even retyping the same title is new text.
-      if (editVersion.current === version) setTitle("");
-      done();
+      updateNewTaskDraft(placement, (state) => {
+        if (state.request !== request) return state;
+        return {
+          ...state,
+          // Compare editions, not strings: even retyping the same title is new text.
+          title: state.revision === revision ? "" : state.title,
+          pending: false,
+          error: "",
+        };
+      });
     };
     const failed = (err: unknown) => {
-      setError(taskCreateError(err));
-      done();
+      const error = taskCreateError(err);
+      updateNewTaskDraft(placement, (state) =>
+        state.request === request ? { ...state, pending: false, error } : state,
+      );
     };
     try {
       const result = onCreate(trimmed);
@@ -85,45 +91,56 @@ export function NewTaskField({
           <input
             ref={inputRef}
             aria-label="New Task"
-            aria-invalid={error !== ""}
-            aria-busy={pending}
-            aria-describedby={error === "" ? undefined : errorId}
+            aria-invalid={draft.error !== ""}
+            aria-busy={draft.pending}
+            aria-describedby={draft.error === "" ? undefined : errorId}
             placeholder="New Task"
             disabled={disabled}
-            value={title}
+            value={draft.title}
             className={`min-w-0 flex-1 border-0 bg-transparent outline-none disabled:opacity-50 ${compact ? "h-8 text-[13px] leading-4" : "text-list-subject"}`}
             onChange={(event) => {
-              editVersion.current++;
-              setTitle(event.currentTarget.value);
-              setError("");
+              const title = event.currentTarget.value;
+              updateNewTaskDraft(placement, (state) => ({
+                ...state,
+                title,
+                error: "",
+                revision: state.revision + 1,
+              }));
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
                 event.stopPropagation();
-                const trimmed = title.trim();
+                // A held key and an input method's confirming Enter are not new creates.
+                if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                const trimmed = draft.title.trim();
                 if (trimmed === "") {
-                  if (!pendingRef.current) setTitle("");
+                  if (!draft.pending) {
+                    updateNewTaskDraft(placement, (state) => ({ ...state, title: "" }));
+                  }
                 } else add(trimmed);
-              } else if (event.key === "Escape") {
+              } else if (event.key === "Escape" && onEscape) {
                 event.preventDefault();
                 event.stopPropagation();
-                editVersion.current++;
-                setTitle("");
-                setError("");
-                onEscape?.();
+                updateNewTaskDraft(placement, (state) => ({
+                  ...state,
+                  title: "",
+                  error: "",
+                  revision: state.revision + 1,
+                }));
+                onEscape();
               }
             }}
           />
         </div>
       )}
-      {error !== "" && (
+      {draft.error !== "" && (
         <p
           id={errorId}
           role="alert"
           className={`text-[12px] leading-4 text-flag-1 ${compact ? "mt-1 pl-[26px]" : "pb-2 pl-7"}`}
         >
-          {error}
+          {draft.error}
         </p>
       )}
     </>
