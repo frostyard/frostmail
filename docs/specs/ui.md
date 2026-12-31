@@ -1285,6 +1285,9 @@ finds a menu command by name (parity P-958).
   (Redirect… on a read-only account, Select All outside the list).
 ### Keyboard map
 
+Archive, Junk, Read/Unread and Flag act once per press, like Delete; their
+repeated keydowns are cancelled. Navigation keys still repeat.
+
 In the native mail list, Delete holds each selected row until the list
 reflects the operation. If the connection ends before maild answers, an
 unchanged read on the next connection does not release that hold: the old
