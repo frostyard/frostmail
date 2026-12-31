@@ -1,4 +1,4 @@
-# maild as a user service (docs/design/desktop.md, Installing for one user).
+# maild as a user service (docs/design/desktop.md, Installing maild as a host service).
 # make install puts it in ~/.config/systemd/user/ and maild in ~/.local/bin/.
 [Unit]
 Description=Frostmail mail engine (maild)
@@ -7,8 +7,8 @@ Documentation=https://github.com/frostyard/frostmail/blob/main/docs/design/deskt
 [Service]
 Type=simple
 ExecStart=%h/.local/bin/maild
-# What a notification click runs (packaging/flatpak/frostmail).
-Environment=FROSTMAIL_APP=%h/.local/bin/frostmail
+# Neither Flatpak uses this service’s store. Do not launch an app from its notifications.
+Environment=FROSTMAIL_APP=off
 Restart=on-failure
 RestartSec=2
 

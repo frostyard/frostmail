@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "development Flatpak migration",
+  "correction": "Retire the old development app, host daemon and launcher before opening its replacement; preserve the stores. A notification from the old host daemon can carry a message ID belonging to a different store.",
+  "evidence": "Blocking review of 8a1dbc7e. TestLegacyBundleRetirementStopsHostBeforeReplacingFlatpak checks the documented shutdown and launcher cleanup before the bundle replacement; the old guide fails the check.",
+  "promoted_to": "docs/design/desktop.md"
+}

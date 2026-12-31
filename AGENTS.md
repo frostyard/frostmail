@@ -114,7 +114,8 @@ the desktop platform.
   `stamp-version.sh` first stamps the version (without `-rc.N`) into the
   manifest, for maild's, mailctl's and the clients' builds, and the
   metainfo, which keep `flatpak` and 0.0.0 in git. `install.sh`
-  is the wrapper for the development bundle, with a host maild.
+  installs Frostmail Dev (`org.frostyard.FrostmailDev`, ADR-0089);
+  `dev-mail.sh` runs its separate host maild.
 - `packaging/icons`: the app's icons.
 - `dev/`: the nsl machine (`dev/nsl/provision.sh`) and the incus test mail
   server (`dev/incus/mailtest.sh`).

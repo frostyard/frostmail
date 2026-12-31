@@ -19,6 +19,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/frostyard/frostmail/internal/config"
 	"github.com/frostyard/frostmail/internal/desktop/icons"
 	"github.com/frostyard/frostmail/internal/problemrec"
 )
@@ -29,7 +30,23 @@ var version = "dev"
 
 // appID is the app's id on the desktop: its GTK application id, the name of
 // its desktop entry, and the Flatpak's id.
-const appID = "org.frostyard.Frostmail"
+const appID = config.AppID
+
+// devAppID matches the local installer's separate Flatpak and desktop file.
+const devAppID = "org.frostyard.FrostmailDev"
+
+func desktopIdentity(getenv func(string) string) (id, name string) {
+	if getenv("FLATPAK_ID") == devAppID {
+		return devAppID, "Frostmail Dev"
+	}
+	return appID, "Frostmail"
+}
+
+// inAppFlatpak is true for both sandboxes for operations on window-side
+// files. config.InFlatpak is release-only (its maild and store are bundled).
+func inAppFlatpak(getenv func(string) string) bool {
+	return config.InFlatpak(getenv) || getenv("FLATPAK_ID") == devAppID
+}
 
 // codeSocketLost is the problem record of maild's local socket ending under
 // a window (ADR-0049), as every client before this one recorded it.
@@ -137,8 +154,13 @@ func builtUI(embedded fs.FS) (fs.FS, error) {
 func newApp(h *host, dist fs.FS, more func(*application.Options)) (*application.App, error) {
 	notes := notifications.New()
 	h.notes = notes
+	id, name := desktopIdentity(h.getenv)
+	instanceID := id
+	if id != devAppID {
+		instanceID += instanceSuffix(h.getenv)
+	}
 	options := application.Options{
-		Name:        "Frostmail",
+		Name:        name,
 		Description: "Mail, calendar, contacts and tasks",
 		Icon:        icons.Tray(),
 		Services: []application.Service{
@@ -150,15 +172,15 @@ func newApp(h *host, dist fs.FS, more func(*application.Options)) (*application.
 			Middleware: h.middleware,
 		},
 		Linux: application.LinuxOptions{
-			ApplicationID: appID + instanceSuffix(h.getenv),
-			ProgramName:   appID,
+			ApplicationID: instanceID,
+			ProgramName:   id,
 			// Compose and reminder windows outlive the main window, and the
 			// tray keeps the app when the user chose it (ADR-0060): the app
 			// decides when the last window's closing ends it (host.closed).
 			DisableQuitOnLastWindowClosed: true,
 		},
 		SingleInstance: &application.SingleInstanceOptions{
-			UniqueID:               appID + instanceSuffix(h.getenv),
+			UniqueID:               instanceID,
 			OnSecondInstanceLaunch: func(d application.SecondInstanceData) { h.secondLaunch(d.Args) },
 		},
 		KeyBindings: h.keyBindings(),

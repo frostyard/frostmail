@@ -34,6 +34,7 @@ type fakeCall struct {
 	summary, body    string
 	actions          []string
 	entry, icon, app string
+	hasEntry         bool
 	category         string
 }
 
@@ -41,10 +42,11 @@ func (f *fakeServer) Notify(app string, replaces uint32, icon, summary, body str
 	hints map[string]dbus.Variant, _ int32) (uint32, *dbus.Error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	entry, _ := hints["desktop-entry"].Value().(string)
+	hint, hasEntry := hints["desktop-entry"]
+	entry, _ := hint.Value().(string)
 	category, _ := hints["category"].Value().(string)
 	f.calls = append(f.calls, fakeCall{replaces: replaces, summary: summary, body: body, actions: actions, entry: entry, icon: icon,
-		app: app, category: category})
+		app: app, hasEntry: hasEntry, category: category})
 	if replaces != 0 {
 		return replaces, nil
 	}
@@ -75,7 +77,7 @@ func startFake(t *testing.T) (*fakeServer, string) {
 func TestDesktopAnnouncesAndOpens(t *testing.T) {
 	f, addr := startFake(t)
 	opened := make(chan int64, 4)
-	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), func(id int64) { opened <- id })
+	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), "", func(id int64) { opened <- id })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +159,7 @@ func TestMailNoteButtons(t *testing.T) {
 	}
 	acted := make(chan act, 8)
 	opened := make(chan int64, 4)
-	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), func(id int64) { opened <- id })
+	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), "", func(id int64) { opened <- id })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,5 +220,55 @@ func TestMailNoteButtons(t *testing.T) {
 	case id := <-opened:
 		t.Errorf("a button opened message %d", id)
 	default:
+	}
+}
+
+func TestNotificationIdentityAndLauncherActions(t *testing.T) {
+	for _, tc := range []struct {
+		name, appID, wantName, wantID, wantEntry string
+		open                                     func(int64)
+		mail, reminder                           []string
+	}{
+		{
+			name: "development", appID: "org.frostyard.FrostmailDev",
+			wantName: "Frostmail Dev", wantID: "org.frostyard.FrostmailDev", wantEntry: "org.frostyard.FrostmailDev", open: func(int64) {},
+			mail:     []string{"default", "Open", "reply", "Reply", "archive", "Archive", "trash", "Trash"},
+			reminder: []string{"default", "Open", "snooze", "Snooze", "dismiss", "Dismiss"},
+		},
+		{
+			name: "standalone service", wantName: "Frostmail", wantID: "org.frostyard.Frostmail",
+			mail:     []string{"archive", "Archive", "trash", "Trash"},
+			reminder: []string{"snooze", "Snooze", "dismiss", "Dismiss"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, addr := startFake(t)
+			ctx := t.Context()
+			d, err := NewDesktop(ctx, dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), tc.appID, tc.open)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d.OnMail(func(int64, string) {})
+			if err := d.Announce(ctx, 1, []Mail{{ID: 41, FromName: "Ann", Archive: true, Trash: true}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.Remind(ctx, []Reminder{{ID: "r1", Summary: "Standup"}}); err != nil {
+				t.Fatal(err)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if len(f.calls) != 2 {
+				t.Fatalf("calls = %+v", f.calls)
+			}
+			for i, wantActions := range [][]string{tc.mail, tc.reminder} {
+				got := f.calls[i]
+				if got.hasEntry != (tc.wantEntry != "") || got.entry != tc.wantEntry {
+					t.Errorf("note %d desktop-entry = %q (present: %t); want %q (present: %t)", i, got.entry, got.hasEntry, tc.wantEntry, tc.wantEntry != "")
+				}
+				if got.app != tc.wantName || got.icon != tc.wantID || !slices.Equal(got.actions, wantActions) {
+					t.Errorf("note %d = %+v; want name %q, icon %q, actions %q", i, got, tc.wantName, tc.wantID, wantActions)
+				}
+			}
+		})
 	}
 }

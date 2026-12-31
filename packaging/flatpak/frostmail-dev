@@ -1,0 +1,3 @@
+#!/bin/sh
+# Open Frostmail Dev, including clicks on notifications from its host maild.
+exec flatpak run --user org.frostyard.FrostmailDev "$@"
