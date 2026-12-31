@@ -1,2 +1,2 @@
 ### Added
-- While writing a new email, choose a From address from another account without retyping the message or attaching the files again. Any signature already in the text stays as it was, so check it before sending.
+- While writing a new email, choose a From address from another account without retyping the message or attaching the files again. The signature follows From in an untouched new message. Once the editor records a body edit, changing From no longer replaces the signature.

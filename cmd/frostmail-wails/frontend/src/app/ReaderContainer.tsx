@@ -472,6 +472,7 @@ function ConversationMessage({
   const client = useClient();
   // The body draws at the user's text size in the desktop app (P-957).
   const scale = useTextScale();
+  const fixedWidth = useMail((s) => isDesktop() && s.settings?.plainTextFixedWidth === true);
   const vips = useMail((s) => s.vips);
   const vipAddresses = useMemo(() => vipSet(vips), [vips]);
   const [message, setMessage] = useState<Message | null>(null);
@@ -806,7 +807,7 @@ function ConversationMessage({
         ) : (
           <div data-quote-source={summary.id}>
             <div className="text-scale">
-              <PlainText text={rendering.text} onOpenLink={openLink} />
+              <PlainText text={rendering.text} onOpenLink={openLink} fixedWidth={fixedWidth} />
             </div>
           </div>
         ))}

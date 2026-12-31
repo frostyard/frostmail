@@ -120,6 +120,9 @@ func (s settingsService) Set(ctx context.Context, p *api.SettingsSetParams) (*ap
 			}
 			st.TextSize = string(*p.TextSize)
 		}
+		if p.PlainTextFixedWidth != nil {
+			st.PlainTextFixedWidth = *p.PlainTextFixedWidth
+		}
 		out = st
 		return tx.SetSettings(ctx, st)
 	})
@@ -160,6 +163,7 @@ func toAPISettings(s store.Settings) *api.Settings {
 	out.PreviewLines = &lines
 	size := api.TextSize(s.TextSize)
 	out.TextSize = &size
+	out.PlainTextFixedWidth = &s.PlainTextFixedWidth
 	return out
 }
 

@@ -42,6 +42,7 @@ types:
       - {name: accountId, type: int}
       - {name: content, type: DraftContent}
       - {name: attachments, type: "[]DraftAttachment"}
+      - {name: attachmentLimitBytes, type: int, optional: true, doc: "Total raw attachment budget in bytes, including zero for a very small server limit. Set by draft.get and draft.copyToAccount."}
       - {name: sourceId, type: int, optional: true, doc: "The message this draft replies to or forwards."}
       - {name: kind, type: DraftKind}
       - {name: updatedAt, type: time}
@@ -63,6 +64,7 @@ methods:
     doc: >-
       Store a new draft from a locally saved version of a new message, using
       another writable account's identity and the same attachment blobs.
+      Returns the destination's attachment budget without removing any files.
       Marks the new draft for normal server upload; does not discard or send
       either draft. Refuses when the source has any outbox row.
     params:
@@ -78,7 +80,7 @@ methods:
     result: Draft
     errors: [notFound, unavailable]
   - name: get
-    doc: One draft.
+    doc: One draft, with its current account's total raw attachment budget.
     params:
       - {name: id, type: int}
     result: Draft
@@ -123,7 +125,10 @@ methods:
     result: Draft
     errors: [notFound, invalidParams]
   - name: attach
-    doc: Attach a local file; maild copies it, so later changes to the file do not matter.
+    doc: >-
+      Attach a local file; maild copies it, so later changes to the file do
+      not matter. Refuses if the draft's total would exceed its account's
+      attachment budget.
     params:
       - {name: id, type: int}
       - {name: path, type: string, doc: "An absolute path on this machine."}
@@ -136,14 +141,15 @@ methods:
       order. The first chunk (offset 0, without uploadId) starts an upload
       of size bytes named filename; each later one names the upload and
       the offset it continues at. The chunk that completes size attaches
-      the file as draft.attach does, and the result carries it. maild
+      the file as draft.attach does, checking the total attachment budget
+      again at commit. The result carries the attachment. maild
       checks the name and the size, names the type from the name and the
       bytes, and discards an upload its connection leaves unfinished, or
       that sends nothing for 10 minutes.
     params:
       - {name: id, type: int}
       - {name: filename, type: string, doc: "The file's name, without a directory."}
-      - {name: size, type: int, doc: "The whole file's bytes; the draft's attachments may total 25 MB."}
+      - {name: size, type: int, doc: "The whole file's bytes, subject to the draft's total attachment budget."}
       - {name: offset, type: int, doc: "Where this chunk starts: 0, then the last result's received."}
       - {name: data, type: string, doc: "The chunk's bytes, base64 (standard alphabet, padded), 1 byte to 4 MiB decoded."}
       - {name: uploadId, type: string, optional: true, doc: "The upload, for every chunk after the first."}
@@ -165,7 +171,8 @@ methods:
     doc: >-
       Queue a draft for sending after the undo delay, or at sendAt (Send
       Later). Fails with invalidParams when it has no recipients, an address
-      does not parse, or it is too large. Use outbox.retry or outbox.dismiss
+      does not parse, the attachments exceed their budget, or the built
+      message exceeds a known SMTP SIZE limit. Use outbox.retry or outbox.dismiss
       for an unchanged draft whose previous send is unconfirmed.
     params:
       - {name: id, type: int}

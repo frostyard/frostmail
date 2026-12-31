@@ -90,7 +90,7 @@ func TestDraftSendKnownSMTPSize(t *testing.T) {
 }
 
 func TestDraftSendAttachmentSizeFallback(t *testing.T) {
-	for _, limit := range []int64{0, 10_000_000} {
+	for _, limit := range []int64{0, 42_100_000} {
 		name := "unknown"
 		if limit > 0 {
 			name = "known"
@@ -119,7 +119,7 @@ func TestDraftSendAttachmentSizeFallback(t *testing.T) {
 					t.Errorf("draft.send = %v, want the 25 MB attachment error", err)
 				}
 			} else if err != nil {
-				t.Errorf("known SIZE must replace the attachment fallback: %v", err)
+				t.Errorf("known SIZE may permit more than the attachment fallback: %v", err)
 			}
 		})
 	}

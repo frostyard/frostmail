@@ -147,25 +147,29 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
     segments give up width without changing the panes below. This leaves
     room for the menu button, search, To-Do Bar, Settings and window controls
     at the desktop window's minimum width of 800.
-  - Over the list, beside the primary Compose button, Get Mail is a
-    secondary 28 × 28 icon button (`refresh-cw`) with the accessible name
-    "Get Mail". It asks every account for a sync, once each in the
-    account's order, and keeps asking the rest after one fails. The
-    [incoming mail status](#incoming-mail-status) names accounts whose
-    servers can’t be reached. While any account connects, lists or syncs,
-    the slot shows a spinner and the button stays pressable: a press
-    during a pass still reaches maild. When an account
-    is offline, unauthorized or failed, the slot shows an alert icon and
-    the tooltip names that account and its available error. A spinner
-    wins the slot while an error stays in the tooltip. At rest the tooltip
-    is "Get Mail (Ctrl+Shift+N) · Last synced <time>", using the oldest
-    last successful sync over all accounts, and plain "Get Mail
-    (Ctrl+Shift+N)" before any succeeds. The palette's Sync accounts and
-    Ctrl+Shift+N call the same action. A press during a pass asks again
-    rather than being disabled, and asks alongside every other toolbar
-    action; maild coalesces the requests it already holds. A window under 720 wide keeps the
-    Compose icon and the More menu, and Get Mail is an item of that menu
-    for Mail.
+  - Get Mail is a secondary 28 × 28 icon button (`refresh-cw`) beside
+    Toggle Sidebar, with the accessible name "Get Mail". It asks every
+    account for a sync, once each in account order, and keeps asking
+    the rest after one fails. The [incoming mail status](#incoming-mail-status)
+    names accounts whose servers can’t be reached. While any account
+    connects, lists or syncs, the button spins and its live description
+    says "Checking for mail…".
+    The focused button keeps focus through progress and completion.
+    Space and Enter activate it once per press without running the Mail
+    pane's commands. Holding either key does not repeat the action.
+    A new press during a pass still reaches maild, which coalesces
+    requests it already holds.
+
+    The tooltip starts with "Get Mail (Ctrl+Shift+N)". With no account
+    errors, it adds " · Last synced <time>" only when there is at least
+    one current account and every current account has a successful check.
+    It shows the oldest of those accounts' last successful checks in
+    local date and time. For accounts that are offline, unauthorized or
+    failed, the tooltip names each account and its available error instead.
+    The button shows an alert in that case unless another account is still
+    working, when the spinner wins.
+    The palette's Get Mail and Ctrl+Shift+N still call the same action.
+    The narrow Mailboxes button has the same behavior.
   - Buttons are 28 × 28 with 16px Lucide icons in `--text-secondary`;
     hover background `--selection-inactive`; disabled at 40% opacity. Every
     button has a tooltip naming it and its shortcut.
@@ -537,8 +541,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
     when open, even if its send is queued or scheduled. Drafts don't count
     toward the delivered-message limit and aren't marked read. A saved or
     failed draft with `editableDraft` offers “Continue Writing” to open
-    the same draft in Compose. A copy queued, sending, or lingering after
-    acceptance doesn't offer ordinary editing. Over a copy whose row has
+    the same draft in Compose, where [the attachment strip](compose-ui.md#attachments)
+    warns if the saved files exceed the sending account's budget. A copy
+    queued, sending, or lingering after acceptance doesn't offer ordinary editing. Over a copy whose row has
     the badge “Newer on This Computer”, a line under “Draft” says “This is
     an older copy. A newer version of this draft is on this computer.” The
     reader follows changes to the copy and its Outbox state without
@@ -674,12 +679,14 @@ message list when it receives keyboard focus. Cached mail remains usable.
 - **Body:** HTML in the sandboxed frame on a white page with 20px padding,
   in both color schemes, sized to its content (no inner scroll); otherwise
   plain text 14/21 with 20px padding, `white-space: pre-wrap`, URLs and email
-  addresses as links. Quoted lines (`>` prefixes) render without the
+  addresses as links. When `settings.plainTextFixedWidth` is on, the plain
+  text (including quotes) uses the app's fixed-width font at the same text
+  size and still wraps long lines. Quoted lines (`>` prefixes) render without the
   prefixes, indented 10px per level with a 2px left bar in `--quote-N`.
   Quoted blocks longer than 4 lines collapse to their first 2 lines with a
   "See More" link. A signature after a line of exactly `-- ` renders in
   `--text-secondary`.
-- **Full width** ([ADR-0086](../adr/0086-show-full-width-on-request.md)):
+- **Full width** ([ADR-0087](../adr/0087-show-full-width-on-request.md)):
   at Larger and Largest, if the reader detects text cut off by a wrapper
   at the page's right edge, a **Full width** toggle appears directly above
   that HTML body. It is not offered at Default or Smaller. The body still

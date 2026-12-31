@@ -1,6 +1,7 @@
 // The draft, outbox, identity and address domains of MockTransport:
 // drafts kept in memory, and sends that go out when the undo delay ends,
 // with the events maild emits (docs/design/send.md).
+import { newMessageBody } from "../draftBody";
 import {
   type Account,
   type Address,
@@ -319,6 +320,10 @@ export class MockCompose {
     const acct = accountId ?? src?.accountId ?? this.accounts[0]?.id;
     if (acct === undefined) throw new RPCError(ErrorCode.invalidParams, "there is no account to write from");
     const content: DraftContent = { identityId: acct, to: [], cc: [], bcc: [], subject: "", html: "<p><br></p>" };
+    if (kind === "new") {
+      const identity = this.identityList.find((i) => i.accountId === acct && i.isDefault);
+      content.html = newMessageBody(identity?.signatureHtml ?? "");
+    }
     if (src) {
       const escaped = selected
         .replaceAll("&", "&amp;")

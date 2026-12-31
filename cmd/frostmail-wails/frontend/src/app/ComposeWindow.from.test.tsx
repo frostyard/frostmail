@@ -1,17 +1,28 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { Editor } from "@tiptap/react";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { Session } from "../data/session";
 import { Client, type Draft, ErrorCode } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { RPCError } from "../rpc/transport";
-import { ComposeWindow } from "./ComposeWindow";
+import { ComposeWindow, SAVE_MS } from "./ComposeWindow";
 
 const recipient = { name: "Ann", address: "ann@mailtest.test" };
 const from = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "From" });
 const send = () => screen.getByRole<HTMLButtonElement>("button", { name: "Send" });
+const body = () => screen.getByLabelText<HTMLElement & { editor: Editor }>("Message body");
 const b = 40;
+const blank = "<p><br></p>";
+const personal = "<p>Personal</p>";
+const work = "<p>Work</p>";
+
+function insertLetter() {
+  // Deliver an editor transaction even if its DOM is now inert, as with
+  // input already handed to the editor when the account change began.
+  act(() => expect(body().editor.commands.insertContentAt(1, "x")).toBe(true));
+}
 
 function deferred() {
   let resolve = () => {};
@@ -22,7 +33,21 @@ function deferred() {
   return { promise, resolve };
 }
 
-async function setup({ inReplyTo, signedBody }: { inReplyTo?: string; signedBody?: string } = {}) {
+async function setup({
+  inReplyTo,
+  signedBody,
+  fromSignature = signedBody === undefined ? "" : personal,
+  toSignature = signedBody === undefined ? "" : work,
+  alias = false,
+  fresh = true,
+}: {
+  inReplyTo?: string;
+  signedBody?: string;
+  fromSignature?: string;
+  toSignature?: string;
+  alias?: boolean;
+  fresh?: boolean;
+} = {}) {
   const data = mockData({ inbox: 3 });
   const [first] = data.accounts;
   if (!first) throw new Error("missing fixture account");
@@ -32,12 +57,15 @@ async function setup({ inReplyTo, signedBody }: { inReplyTo?: string; signedBody
   );
   const mock = new MockTransport(data);
   const client = new Client(mock);
+  if (fromSignature !== "") await client.identity.update({ id: first.id, signatureHtml: fromSignature });
+  if (toSignature !== "") await client.identity.update({ id: b, signatureHtml: toSignature });
+  const aliasId = alias
+    ? (await client.identity.create({ accountId: first.id, name: "Alias", email: "alias@mailtest.test" })).id
+    : undefined;
+  if (aliasId !== undefined) await client.identity.update({ id: aliasId, signatureHtml: work });
   const draft = await client.draft.create({ kind: "new", to: [recipient] });
-  if (signedBody !== undefined) {
-    await client.identity.update({ id: draft.content.identityId, signatureHtml: "<p>Personal</p>" });
-    await client.identity.update({ id: b, signatureHtml: "<p>Work</p>" });
+  if (signedBody !== undefined)
     await client.draft.update({ id: draft.id, content: { ...draft.content, html: signedBody } });
-  }
   const orig = mock.call.bind(mock);
   const stub = vi.spyOn(mock, "call").mockImplementation(async (method, params) => {
     const answer = await orig(method, params);
@@ -45,12 +73,12 @@ async function setup({ inReplyTo, signedBody }: { inReplyTo?: string; signedBody
   });
   render(
     <Session connect={() => Promise.resolve(mock)} fallback={<div>Connecting</div>}>
-      <ComposeWindow draftId={draft.id} fresh={true} />
+      <ComposeWindow draftId={draft.id} fresh={fresh} />
     </Session>,
   );
   if (inReplyTo) await waitFor(() => expect(send().disabled).toBe(false));
   else await screen.findByRole("option", { name: "Work <work@mailtest.test>" });
-  return { mock, client, draft, orig, stub };
+  return { mock, client, draft, orig, stub, aliasId };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -69,7 +97,10 @@ describe("changing From to another account", () => {
         const attachment = await orig("draft.attach", { id: draft.id, path: "/tmp/keep.txt" });
         return { attachment };
       }
-      if (method === "draft.copyToAccount") await copy.promise;
+      if (method === "draft.copyToAccount") {
+        await copy.promise;
+        return { ...((await orig(method, params)) as Draft), attachmentLimitBytes: 500 };
+      }
       return orig(method, params);
     });
     expect(screen.queryByRole("option", { name: /readonly@mailtest.test/ })).toBeNull();
@@ -90,10 +121,160 @@ describe("changing From to another account", () => {
     await waitFor(() => expect(from().value).toBe(String(b)));
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Subject" }).value).toBe("Keep these words");
     expect(screen.getByText("keep.txt")).toBeTruthy();
+    expect(screen.getByText("1 file, 1 KB — over the 500 bytes limit")).toBeTruthy();
     const drafts = await client.draft.list({});
     expect(drafts).toMatchObject([{ accountId: b, content: { subject: "Keep these words", to: [recipient] } }]);
     expect(drafts[0]?.id).not.toBe(draft.id);
     expect(mock.calls.filter((c) => c.method === "draft.send")).toHaveLength(0);
+  });
+
+  it.each([
+    [personal, work, blank + blank + work],
+    [personal, "", blank],
+    ["", work, blank + blank + work],
+  ])("replaces only the untouched starter (%s → %s) and can switch back", async (fromSignature, toSignature, html) => {
+    const user = userEvent.setup();
+    const { client, draft } = await setup({ fromSignature, toSignature });
+    await user.selectOptions(from(), String(b));
+    await waitFor(() => expect(from().value).toBe(String(b)));
+    expect(body().textContent).toBe(toSignature === "" ? "" : "Work");
+    await waitFor(async () => expect(await client.draft.list({})).toMatchObject([{ accountId: b, content: { html } }]));
+    await user.selectOptions(from(), String(draft.content.identityId));
+    await waitFor(() => expect(from().value).toBe(String(draft.content.identityId)));
+    expect(body().textContent).toBe(fromSignature === "" ? "" : "Personal");
+    await waitFor(async () =>
+      expect(await client.draft.list({})).toMatchObject([{ content: { html: draft.content.html } }]),
+    );
+  });
+
+  it("keeps a reopened draft even if its entire body is the same as the starter", async () => {
+    const user = userEvent.setup();
+    const html = blank + blank + personal;
+    const { client } = await setup({ fresh: false, signedBody: html });
+    await user.selectOptions(from(), String(b));
+    await waitFor(() => expect(from().value).toBe(String(b)));
+    expect(body().textContent).toBe("Personal");
+    expect(await client.draft.list({})).toMatchObject([{ accountId: b, content: { html } }]);
+  });
+
+  it("keeps the body after a letter is typed and removed even if the whole starter matches again", async () => {
+    const user = userEvent.setup();
+    const html = blank + blank + personal;
+    const { client } = await setup({ fromSignature: personal, toSignature: work });
+    insertLetter();
+    expect(body().textContent).toBe("xPersonal");
+    act(() => expect(body().editor.commands.deleteRange({ from: 1, to: 2 })).toBe(true));
+    expect(body().textContent).toBe("Personal");
+    await user.selectOptions(from(), String(b));
+    await waitFor(() => expect(from().value).toBe(String(b)));
+    expect(body().textContent).toBe("Personal");
+    expect(await client.draft.list({})).toMatchObject([{ accountId: b, content: { html } }]);
+  });
+
+  it.each(["draft.update", "draft.copyToAccount", "draft.delete"])(
+    "keeps a body edit delivered while %s is in flight",
+    async (held) => {
+      const user = userEvent.setup();
+      const { client, orig, stub } = await setup({ fromSignature: personal, toSignature: work });
+      const started = deferred();
+      const release = deferred();
+      stub.mockImplementation(async (method, params) => {
+        if (method === held) {
+          started.resolve();
+          await release.promise;
+        }
+        return orig(method, params);
+      });
+      if (held === "draft.update") await user.type(screen.getByRole("textbox", { name: "Subject" }), "Subject");
+      await user.selectOptions(from(), String(b));
+      await started.promise;
+      insertLetter();
+      expect(body().textContent).toBe("xPersonal");
+      release.resolve();
+      await waitFor(() => expect(from().value).toBe(String(b)));
+      expect(body().textContent).toBe("xPersonal");
+      await waitFor(async () => {
+        const [draft] = await client.draft.list({});
+        expect(draft?.content).toMatchObject({ identityId: b, html: `<p>x</p>${blank}${personal}` });
+      });
+    },
+  );
+
+  it("waits for an autosave already queued behind the first save before copying", async () => {
+    const user = userEvent.setup();
+    const { client, orig, stub } = await setup({ fromSignature: personal, toSignature: work });
+    const first = deferred();
+    const second = deferred();
+    const startFirst = deferred();
+    const startSecond = deferred();
+    const methods: string[] = [];
+    let writes = 0;
+    stub.mockImplementation(async (method, params) => {
+      if (method === "draft.update") {
+        writes++;
+        if (writes === 1) {
+          startFirst.resolve();
+          await first.promise;
+        } else if (writes === 2) {
+          startSecond.resolve();
+          await second.promise;
+        }
+      }
+      const reply = await orig(method, params);
+      methods.push(method);
+      return reply;
+    });
+    await user.type(screen.getByRole("textbox", { name: "Subject" }), "Subject");
+    await user.selectOptions(from(), String(b));
+    await startFirst.promise;
+    vi.useFakeTimers();
+    try {
+      insertLetter();
+      await act(() => vi.advanceTimersByTimeAsync(SAVE_MS));
+    } finally {
+      vi.useRealTimers();
+    }
+    await act(async () => {
+      first.resolve();
+      await startSecond.promise;
+    });
+    expect(methods).not.toContain("draft.copyToAccount");
+    second.resolve();
+    await waitFor(() => expect(from().value).toBe(String(b)));
+    expect(body().textContent).toBe("xPersonal");
+    expect(await client.draft.list({})).toMatchObject([
+      { accountId: b, content: { html: `<p>x</p>${blank}${personal}` } },
+    ]);
+  });
+
+  it("switches aliases in place and saves typing after the signature change behind an in-flight autosave", async () => {
+    const user = userEvent.setup();
+    const { client, draft, aliasId, orig, stub } = await setup({ fromSignature: personal, alias: true });
+    await screen.findByRole("option", { name: "Alias <alias@mailtest.test>" });
+    const started = deferred();
+    const release = deferred();
+    stub.mockImplementation(async (method, params) => {
+      if (method === "draft.update") {
+        started.resolve();
+        await release.promise;
+      }
+      return orig(method, params);
+    });
+    await user.type(screen.getByRole("textbox", { name: "Subject" }), "Keep subject");
+    await started.promise;
+    await user.selectOptions(from(), String(aliasId));
+    expect(body().textContent).toBe("Work");
+    expect(body().editor.state.selection.from).toBe(1);
+    act(() => expect(body().editor.commands.insertContent("x")).toBe(true));
+    release.resolve();
+    await waitFor(async () => {
+      const saved = await client.draft.get({ id: draft.id });
+      expect(saved.content).toMatchObject({
+        identityId: aliasId,
+        subject: "Keep subject",
+        html: `<p>x</p>${blank}${work}`,
+      });
+    });
   });
 
   it("leaves the saved and visible body unchanged when the accounts have different signatures", async () => {

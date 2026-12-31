@@ -11,14 +11,15 @@ import (
 // Settings are maild's preferences (ADR-0026, docs/design/organize.md,
 // Settings); a setting without a row has its default.
 type Settings struct {
-	UndoDelay     int    // seconds a sent message waits: 0, 10, 20 or 30
-	NotifyScope   string // api.NotifyScope
-	NotifySmartID int64  // the smart mailbox of scope smart; 0 otherwise
-	FlagNames     []string
-	Favorites     []int64 // mailboxes in the sidebar's Favorites, in order
-	BlockAction   string  // api.BlockAction: what new mail from a blocked sender does
-	PreviewLines  int     // lines of preview in the message list: 0 to MaxPreviewLines
-	TextSize      string  // api.TextSize: how large the desktop app draws its text
+	UndoDelay           int    // seconds a sent message waits: 0, 10, 20 or 30
+	NotifyScope         string // api.NotifyScope
+	NotifySmartID       int64  // the smart mailbox of scope smart; 0 otherwise
+	FlagNames           []string
+	Favorites           []int64 // mailboxes in the sidebar's Favorites, in order
+	BlockAction         string  // api.BlockAction: what new mail from a blocked sender does
+	PreviewLines        int     // lines of preview in the message list: 0 to MaxPreviewLines
+	TextSize            string  // api.TextSize: how large the desktop app draws its text
+	PlainTextFixedWidth bool    // use the app’s fixed-width font for plain-text message bodies
 }
 
 // FlagColors is how many flag colors there are, and so flag names.
@@ -41,14 +42,15 @@ func DefaultSettings() Settings {
 // fields maps each key of the settings table to its field of s.
 func (s *Settings) fields() map[string]any {
 	return map[string]any{
-		"undoDelay":     &s.UndoDelay,
-		"notifyScope":   &s.NotifyScope,
-		"notifySmartId": &s.NotifySmartID,
-		"flagNames":     &s.FlagNames,
-		"favorites":     &s.Favorites,
-		"blockAction":   &s.BlockAction,
-		"previewLines":  &s.PreviewLines,
-		"textSize":      &s.TextSize,
+		"undoDelay":           &s.UndoDelay,
+		"notifyScope":         &s.NotifyScope,
+		"notifySmartId":       &s.NotifySmartID,
+		"flagNames":           &s.FlagNames,
+		"favorites":           &s.Favorites,
+		"blockAction":         &s.BlockAction,
+		"previewLines":        &s.PreviewLines,
+		"textSize":            &s.TextSize,
+		"plainTextFixedWidth": &s.PlainTextFixedWidth,
 	}
 }
 

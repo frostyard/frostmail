@@ -13,12 +13,22 @@ import sys
 LICENCE = re.compile(r"^(licen[cs]e|copying)([._-].*)?$", re.I)
 NOTICE = re.compile(r"^(notice|patents)([._-].*)?$", re.I)
 EXTRA_NOTICE_DIR = Path(__file__).resolve().parent / "licences" / "go"
-# These notices cover code or data inside the module, not its root licence.
+# Supplemental notices audited for the shipped module and toolchain versions.
 EXTRA_NOTICES = {
-    # Copied code in internal/assetserver/ringqueue.go.
-    "github.com/wailsapp/wails/v3@v3.1.0": "NOTICE-ringqueue",
-    # Embedded data in publicsuffix/table.go.
-    "golang.org/x/net@v0.64.0": "NOTICE-public-suffix-list",
+    "github.com/wailsapp/wails/v3@v3.1.0": (
+        "NOTICE-ringqueue",
+        "NOTICE-systray",
+    ),
+    "github.com/charmbracelet/x/ansi@v0.11.8": ("NOTICE-tmux-colour",),
+    "github.com/rivo/uniseg@v0.4.7": ("NOTICE-unicode-15.0.0",),
+    "golang.org/x/net@v0.64.0": ("NOTICE-public-suffix-list",),
+    "go1.27.5": (
+        "NOTICE-inferno-memmove",
+        "NOTICE-fiat-crypto",
+        "NOTICE-sun-cbrt",
+        "NOTICE-cephes-sin-atan",
+        "NOTICE-unicode-17.0.0",
+    ),
 }
 
 
@@ -30,6 +40,11 @@ def copy_texts(source, target, name):
     target.mkdir(parents=True, exist_ok=True)
     for file in licences + [f for f in files if NOTICE.fullmatch(f.name)]:
         (target / file.name).write_bytes(file.read_bytes())
+    for extra in EXTRA_NOTICES.get(name, ()):
+        text = (EXTRA_NOTICE_DIR / name / extra).read_bytes()
+        if not text.strip():
+            raise ValueError(f"{name}: empty {extra}")
+        (target / extra).write_bytes(text)
 
 
 def go_json(*args):
@@ -57,13 +72,7 @@ def main(output, *binaries):
                 escaped = re.sub(r"[A-Z]", lambda c: "!" + c[0].lower(), name)
                 directory = Path(env["GOMODCACHE"], escaped)
             if name not in installed:
-                target = Path(output, name)
-                copy_texts(directory, target, name)
-                if extra := EXTRA_NOTICES.get(name):
-                    text = (EXTRA_NOTICE_DIR / name / extra).read_bytes()
-                    if not text.strip():
-                        raise ValueError(f"{name}: empty {extra}")
-                    (target / extra).write_bytes(text)
+                copy_texts(directory, Path(output, name), name)
                 installed.add(name)
     copy_texts(Path(env["GOROOT"]), Path(output, toolchain), toolchain)
 

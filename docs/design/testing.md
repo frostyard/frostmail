@@ -14,6 +14,21 @@
 | Wails client, shell | `cmd/frostmail-wails/shell_test.go`: the navigation policy, the parts cache and its policies, the windows' roles, the line bridge on a socket, refusal of a legacy server selection (`TestLegacyServerSelectionBlocksBridge`) and the choice that leaves it (`TestUseThisComputer`), the desktop's settings as the page reads them, and the page's and the shell's lists of calls | `make wails-test` |
 | Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files in the reader's frame, raw and as maild's renderer writes them (`internal/render`, which the test imports), against a canary; a page that asks its window to go elsewhere; 5 links pressed with the X server's pointer (`xdotool`), with what the web view's handlers received for each; hints and presses that would connect, against the web view's proxy ([the observer at the sink](#the-observer-at-the-sink)). 4 lines of the output begin "check 1" to "check 4", each with what it observed (plan 0022, Phase 2) | `make wails-live`, under Xvfb |
 
+## Automated accessibility faults
+
+The Wails UI tests run axe-core on the rendered app DOM with made-up RPC
+fixtures. They scan the main window with plain-text and HTML messages open,
+a populated compose draft, Accounts and General in Settings, and Calendar,
+People and Tasks with a record open. A serious or critical violation fails
+with its rule and selector. There are no per-element exceptions. Axe's
+moderate `region` findings (content outside landmarks) are below this gate's
+threshold.
+
+The test comments explain the rules left out of the happy-dom scan. It checks
+an HTML message's iframe element, not the sandboxed message document. It
+does not check the real WebKit layout, keyboard navigation or screen-reader
+behavior.
+
 ## The observer at the sink
 
 The Wails client's live tests see what a web view starts in 2 places

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Get Mail last synced tooltip",
+  "correction": "Show Last synced only when every current account has a successful check and no account reports a problem. Use the oldest of the current accounts’ last successful checks.",
+  "evidence": "Blocking review of 9c2c7496 found that the tooltip shows Last synced after only one of two accounts reports success. GetMail.test.tsx fails on that head after the first account checks, and with the fix shows the time only after the second checks.",
+  "promoted_to": "docs/specs/ui.md"
+}

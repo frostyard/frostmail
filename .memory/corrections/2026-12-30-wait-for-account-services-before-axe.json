@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Wails rendered-window accessibility tests",
+  "correction": "Wait for the UI that each independent request renders before scanning it. The account's email field does not show that account.services has drawn the Contacts, Calendars and Tasks section.",
+  "evidence": "Blocking review of 760d6b22 identified the missing wait. With the wait in place, a temporary unnamed button in ServicesSection failed the Accounts scan with critical button-name in 20 of 20 runs. The scan passed without the button.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/accessibility.test.tsx"
+}

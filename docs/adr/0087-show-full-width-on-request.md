@@ -1,4 +1,4 @@
-# 0086 — Show full width on request
+# 0087 — Show full width on request
 
 - **Status:** Proposed
 - **Date:** 2026-12-30

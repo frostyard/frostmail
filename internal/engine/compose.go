@@ -29,10 +29,6 @@ import (
 // Drafts live in the store; the sync engine saves their server copies and
 // sends what the outbox holds.
 
-// AttachmentLimit is the most attachment data a draft may carry when the
-// SMTP server's own limit is not known.
-const AttachmentLimit = 25_000_000
-
 // undoDelay is how long a sent message waits in the outbox: the undoDelay
 // setting, unless Deps.UndoDelay overrides it.
 func (d Deps) undoDelay(ctx context.Context) (time.Duration, error) {
@@ -316,6 +312,7 @@ func (d drafts) insertDraft(ctx context.Context, dr store.Draft, attach []mimePa
 // are left alone until the caller can use the ordinary discard path.
 func (d drafts) CopyToAccount(ctx context.Context, p *api.DraftCopyToAccountParams) (*api.Draft, error) {
 	var out store.Draft
+	var limit int64
 	err := d.DB.Tx(ctx, func(tx *store.Tx) error {
 		src, err := tx.GetDraft(ctx, p.ID)
 		if err != nil {
@@ -334,13 +331,14 @@ func (d drafts) CopyToAccount(ctx context.Context, p *api.DraftCopyToAccountPara
 		if ident.AccountID == src.AccountID {
 			return api.InvalidParams("Choose an address from another account.")
 		}
-		readOnly, err := tx.AccountReadOnly(ctx, ident.AccountID)
+		acct, err := tx.GetAccount(ctx, ident.AccountID)
 		if err != nil {
 			return err
 		}
-		if readOnly {
+		if acct.ReadOnly {
 			return api.Conflict("You cannot write from a read-only account.")
 		}
+		limit = attachmentLimit(acct.SMTPMaxSize)
 		content := src.Content
 		content.IdentityID = ident.ID
 		created, err := tx.CreateDraft(ctx, store.Draft{
@@ -368,6 +366,7 @@ func (d drafts) CopyToAccount(ctx context.Context, p *api.DraftCopyToAccountPara
 	}
 	d.draftsChanged(out.AccountID)
 	r := toAPIDraft(out)
+	r.AttachmentLimitBytes = &limit
 	return &r, nil
 }
 
@@ -543,7 +542,13 @@ func (d drafts) Get(ctx context.Context, p *api.DraftGetParams) (*api.Draft, err
 	if err != nil {
 		return nil, apiError(err, fmt.Sprintf("draft %d", p.ID))
 	}
+	acct, err := d.DB.GetAccount(ctx, dr.AccountID)
+	if err != nil {
+		return nil, apiError(err, fmt.Sprintf("account %d", dr.AccountID))
+	}
+	limit := attachmentLimit(acct.SMTPMaxSize)
 	r := toAPIDraft(dr)
+	r.AttachmentLimitBytes = &limit
 	return &r, nil
 }
 
@@ -659,8 +664,15 @@ func (d drafts) Attach(ctx context.Context, p *api.DraftAttachParams) (*api.Draf
 	if !st.Mode().IsRegular() {
 		return nil, api.InvalidParams("%s is not a regular file", p.Path)
 	}
-	if st.Size() > AttachmentLimit {
-		return nil, api.InvalidParams("%s is larger than the %d MB limit", filepath.Base(p.Path), AttachmentLimit/1_000_000)
+	acct, err := d.DB.GetAccount(ctx, dr.AccountID)
+	if err != nil {
+		return nil, apiError(err, fmt.Sprintf("account %d", dr.AccountID))
+	}
+	limit := attachmentLimit(acct.SMTPMaxSize)
+	room := attachmentRoom(dr, limit)
+	name := filepath.Base(p.Path)
+	if st.Size() > room {
+		return nil, attachTooLarge(name, limit)
 	}
 	f, err := os.Open(p.Path)
 	if err != nil {
@@ -672,28 +684,23 @@ func (d drafts) Attach(ctx context.Context, p *api.DraftAttachParams) (*api.Draf
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return nil, err
 	}
-	blobID, err := d.Blobs.Put(ctx, f)
+	// Count the bytes copied, not the earlier stat: the file may change
+	// while it is read. Stop after one byte more than would fit.
+	r := &io.LimitedReader{R: f, N: room + 1}
+	blobID, err := d.Blobs.Put(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	a := store.DraftAttachment{
-		BlobID: blobID, Filename: filepath.Base(p.Path), ContentType: contentTypeOf(p.Path, head[:n]), Size: st.Size(),
+	if r.N == 0 {
+		return nil, attachTooLarge(name, limit)
 	}
-	err = d.DB.Tx(ctx, func(tx *store.Tx) error {
-		if a, err = tx.AddDraftAttachment(ctx, dr.ID, a); err != nil {
-			return err
-		}
-		if err := tx.TouchDraft(ctx, dr.ID); err != nil {
-			return err
-		}
-		return tx.Emit(ctx, api.DraftChanged{ID: dr.ID, AccountID: dr.AccountID})
+	a, err := d.addAttachment(ctx, dr.ID, store.DraftAttachment{
+		BlobID: blobID, Filename: name, ContentType: contentTypeOf(p.Path, head[:n]), Size: room + 1 - r.N,
 	})
 	if err != nil {
-		return nil, apiError(err, fmt.Sprintf("draft %d", p.ID))
+		return nil, err
 	}
-	d.draftsChanged(dr.AccountID)
-	r := toAPIAttachment(a)
-	return &r, nil
+	return &a, nil
 }
 
 // contentTypeOf names a file's type from its extension, else from its
@@ -879,14 +886,10 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time, message
 	if acct.ReadOnly {
 		return built{}, api.Conflict("account %d is read-only", dr.AccountID)
 	}
-	if acct.SMTPMaxSize == 0 {
-		var size int64
-		for _, a := range dr.Attachments {
-			size += a.Size
-		}
-		if size > AttachmentLimit {
-			return built{}, api.InvalidParams("the attachments are larger than the %d MB limit", AttachmentLimit/1_000_000)
-		}
+	budget := attachmentLimit(acct.SMTPMaxSize)
+	overBudget := attachmentRoom(dr, budget) < 0
+	if acct.SMTPMaxSize == 0 && overBudget {
+		return built{}, api.InvalidParams("the attachments are larger than the %s limit", attachmentLimitText(budget))
 	}
 	// The draft's ID identifies the server Drafts copy, not a submission.
 	// Never let a newly built send match a previous submission's Sent copy.
@@ -901,7 +904,7 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time, message
 	} else if err != nil {
 		return built{}, err
 	}
-	// The server's SIZE when known, else 25 MB of attachments (send.md).
+	// Prefer the built-message error when the server's SIZE is exceeded.
 	size, limit := int64(buf.Len()), acct.SMTPMaxSize
 	if limit > 0 && size > limit {
 		messageSize, serverLimit := formatSMTPSize(size), formatSMTPSize(limit)
@@ -911,6 +914,9 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time, message
 		}
 		return built{}, api.InvalidParams("the message is %s, larger than the server's %s limit", messageSize, serverLimit)
 	}
+	if overBudget {
+		return built{}, api.InvalidParams("the attachments are larger than the %s limit", attachmentLimitText(budget))
+	}
 	blobID, err := d.Blobs.PutDurable(ctx, &buf)
 	if err != nil {
 		return built{}, err
@@ -919,7 +925,6 @@ func (d Deps) build(ctx context.Context, dr store.Draft, date time.Time, message
 }
 
 func formatSMTPSize(size int64) string {
-	const megabyte = 1_000_000
 	if size < megabyte {
 		return fmt.Sprintf("%d B", size)
 	}

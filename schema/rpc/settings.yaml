@@ -35,6 +35,7 @@ types:
       - {name: blockAction, type: BlockAction, optional: true, doc: "mark when absent."}
       - {name: previewLines, type: int, optional: true, doc: "Lines of a message's preview in the list: 0 to 5. 2 when absent."}
       - {name: textSize, type: TextSize, optional: true, doc: "default when absent."}
+      - {name: plainTextFixedWidth, type: bool, optional: true, doc: "Use the desktop app’s fixed-width font for plain-text message bodies. False when absent."}
 methods:
   - name: get
     doc: The current preferences.
@@ -50,6 +51,7 @@ methods:
       - {name: blockAction, type: BlockAction, optional: true}
       - {name: previewLines, type: int, optional: true, doc: "0 to 5."}
       - {name: textSize, type: TextSize, optional: true}
+      - {name: plainTextFixedWidth, type: bool, optional: true}
     result: Settings
     errors: [invalidParams, notFound]
 events:

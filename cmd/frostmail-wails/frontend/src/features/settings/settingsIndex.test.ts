@@ -18,14 +18,15 @@ describe("the settings search", () => {
   it("finds a setting by the start of its words, in any order", () => {
     expect(labels("size")).toEqual(["Text size"]);
     expect(labels("size text")).toEqual(["Text size"]);
-    // A word 2 settings have finds both, in the panes' order.
-    expect(labels("text")).toEqual(["Text size", "Snippets"]);
+    // A word shared by settings finds them in the panes' order.
+    expect(labels("text")).toEqual(["Text size", "Use a fixed-width font for plain-text messages", "Snippets"]);
     expect(labels("undo")).toEqual(["Undo send delay"]);
     expect(labels("UNDO SE")).toEqual(["Undo send delay"]);
   });
 
   it("finds a setting by a word that is not on its row, and by its pane's name", () => {
-    expect(labels("font")).toEqual(["Text size"]);
+    expect(labels("font")).toEqual(["Text size", "Use a fixed-width font for plain-text messages"]);
+    expect(labels("monospace")).toEqual(["Use a fixed-width font for plain-text messages"]);
     expect(labels("tray")).toEqual(["Keep Frostmail in the tray"]);
     expect(labels("microsoft client")).toEqual(["Microsoft sign-in client"]);
     expect(labels("sign-in").sort()).toEqual(
@@ -55,6 +56,7 @@ describe("the settings search", () => {
     // The text size is the desktop app's, the tray row needs a tray, and an
     // account's sync window, erasing and signature need an account.
     expect(labels("text size", SETTINGS_PANES, { ...ALL, desktop: false })).toEqual([]);
+    expect(labels("monospace", SETTINGS_PANES, { ...ALL, desktop: false })).toEqual([]);
     expect(labels("tray", SETTINGS_PANES, { ...ALL, tray: false })).toEqual([]);
     const none = { ...ALL, accounts: 0 };
     expect(labels("keep mail", SETTINGS_PANES, none)).toEqual([]);
