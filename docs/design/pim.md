@@ -729,10 +729,14 @@ it (`dismissed`), so that the change is not told again while it waits.
   its insert names it; its subtasks and later changes follow the new ID.
   CalDAV tasks change through `put` and `delete` ops whose source
   `internal/calendar` patches (`SUMMARY`, `DESCRIPTION`, `DUE`, `STATUS`,
-  `COMPLETED`, `PERCENT-COMPLETE`), with golden tests; a new one is
-  `<uid>.ics` in its list, with `RELATED-TO` for a parent. A put waiting
-  for an object writes its source as it is when it runs, so edits made
-  before the pass add no ops. Deleting a task deletes its subtasks: Google
+  `COMPLETED`, `PERCENT-COMPLETE`), with golden tests. Rescheduling keeps a
+  timed due's clock and zone, and picks the date in maild's zone. It
+  moves `DTSTART` if necessary to keep it before `DUE` and replaces any
+  `DURATION` with the explicit due. An edit that would move the start of
+  a repeating task is refused rather than shifting its recurrence.
+  A new task is `<uid>.ics` in its list, with `RELATED-TO` for a parent. A
+  put waiting for an object writes its source as it is when it runs, so
+  edits made before the pass add no ops. Deleting a task deletes its subtasks: Google
   takes them with the parent's `tasks.delete`; CalDAV gets a delete per
   object, on its ETag. A task the server never had is only dropped, with
   its waiting ops.

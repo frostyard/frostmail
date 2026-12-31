@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "CalDAV task due-date documentation",
+  "correction": "Do not describe rescheduling a CalDAV task as replacing its unseen due time; the patch keeps a readable timed due when compatible with the start.",
+  "evidence": "Review of 582bf9c0 found that ADR-0081 still described the old behavior, although TestRescheduleSyncedTask checks that the due time and zone survive rescheduling across a clock change.",
+  "promoted_to": "docs/adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md and internal/engine/tasks_reschedule_test.go TestRescheduleSyncedTask"
+}

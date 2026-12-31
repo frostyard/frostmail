@@ -14,7 +14,7 @@ import (
 type TodoChange struct {
 	Summary     *string
 	Description *string // "" removes DESCRIPTION
-	Due         *string // YYYY-MM-DD, or "" to remove DUE
+	Due         *string // YYYY-MM-DD in the local zone, or "" to remove DUE
 	Completed   *bool
 }
 
@@ -25,11 +25,11 @@ func PatchTodo(src []byte, c TodoChange, now time.Time) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("patch todo: %w", err)
 	}
-	for _, calendar := range components {
-		if calendar.Name != "VCALENDAR" {
+	for _, cal := range components {
+		if cal.Name != "VCALENDAR" {
 			continue
 		}
-		todos := calendar.ChildrenNamed("VTODO")
+		todos := cal.ChildrenNamed("VTODO")
 		if len(todos) == 0 {
 			return nil, errors.New("patch todo: no VTODO")
 		}
@@ -37,8 +37,22 @@ func PatchTodo(src []byte, c TodoChange, now time.Time) ([]byte, error) {
 		eol := contentline.LineEnding(src)
 		at := todoEndStart(src, todo.End)
 		var edits []contentline.Edit
+		due := c.Due
+		c.Due = nil // an existing task's due edit depends on its source
 		for _, field := range todoFields(c, now) {
-			edits = append(edits, todoFieldEdits(todo, field, at, eol)...)
+			text := ""
+			if field.line != "" {
+				text = contentline.Fold(field.line, eol)
+			}
+			edits = append(edits, todoFieldEdits(todo, field.name, text, at)...)
+		}
+		if due != nil {
+			reader := timeReader{calendar: cal, local: LocalZone()}
+			changed, err := todoDueEdits(reader, todo, *due, at, eol)
+			if err != nil {
+				return nil, fmt.Errorf("patch todo: %w", err)
+			}
+			edits = append(edits, changed...)
 		}
 		out, err := contentline.Apply(src, edits...)
 		if err != nil {
@@ -119,12 +133,8 @@ func todoFields(c TodoChange, now time.Time) []todoField {
 	return fields
 }
 
-func todoFieldEdits(todo *contentline.Component, field todoField, at int, eol string) []contentline.Edit {
-	text := ""
-	if field.line != "" {
-		text = contentline.Fold(field.line, eol)
-	}
-	props := todo.PropsNamed(field.name)
+func todoFieldEdits(todo *contentline.Component, name, text string, at int) []contentline.Edit {
+	props := todo.PropsNamed(name)
 	if len(props) == 0 {
 		if text == "" {
 			return nil

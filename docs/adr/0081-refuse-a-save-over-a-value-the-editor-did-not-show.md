@@ -55,8 +55,9 @@ task pane replaced what the user was typing when the task changed.
 - The task pane saves field by field, so it sends one save of a field at a
   time, each made over the one before.
 - For an event or a task only the values the API gives are compared. The time
-  of day of a CalDAV task's due date, and an alert's sound or text, are not
-  shown, and a save of the due date or the alerts still replaces them unseen.
+  of day of a CalDAV task's due date is not shown; rescheduling keeps the
+  existing time when it is compatible with the task's start. An alert's
+  sound or text is not shown, and a save of the alerts still replaces it unseen.
 - No photo can be picked until the contact editor shows the one there is.
 
 ## Alternatives considered

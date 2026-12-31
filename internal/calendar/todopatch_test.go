@@ -94,7 +94,8 @@ func TestPatchCompleteAndReopen(t *testing.T) {
 }
 
 func TestPatchDue(t *testing.T) {
-	moved := patch(t, reminders, TodoChange{Due: ptrTo("2026-10-20")})
+	dateOnly := strings.Replace(reminders, "DUE;TZID=Europe/Berlin:20261012T180000", "DUE;VALUE=DATE:20261012", 1)
+	moved := patch(t, dateOnly, TodoChange{Due: ptrTo("2026-10-20")})
 	if !strings.Contains(moved, "DUE;VALUE=DATE:20261020\r\n") || strings.Contains(moved, "TZID=Europe/Berlin") {
 		t.Errorf("moved due:\n%s", moved)
 	}
