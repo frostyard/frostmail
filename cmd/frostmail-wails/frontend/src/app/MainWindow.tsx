@@ -24,7 +24,7 @@ import { watchAnnouncements } from "./announce";
 import { type CalendarHandle, CalendarModule } from "./CalendarModule";
 import { compose, getMail, toggleFlag, toggleRead } from "./commands";
 import { useComposeOpening } from "./compose";
-import { watchBadge, watchShellCommands } from "./desktop";
+import { watchBadge, watchMainWindowClose, watchShellCommands } from "./desktop";
 import { watchDraftSelection } from "./draftSelection";
 import { FirstRun, useOpenSettingsOnFirstRun } from "./FirstRun";
 import { KeptCopies } from "./KeptCopies";
@@ -492,6 +492,7 @@ function useWindowEvents(
     [client, calendarHandle, taskHandle, calendarUndoPending],
   );
   useEffect(() => watchAnnouncements(client), [client]);
+  useLayoutEffect(() => watchMainWindowClose(handles.people), [handles.people]);
   useEffect(() => watchReminders(client), [client]);
   useEffect(() => watchRestores(), []);
   useEffect(() => watchBadge(), []);

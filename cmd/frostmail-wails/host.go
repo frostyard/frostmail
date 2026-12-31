@@ -46,8 +46,11 @@ type host struct {
 	stopped     atomic.Bool
 	// keeper keeps the main window's size between runs (windowstate.go).
 	keeper *windowKeeper
-	// quitting is the Quit that waits for the compose windows' saves, if
-	// one does (quit.go).
+	// mainCloseWatching says the main page has registered its close handler;
+	// a connecting page does not hold up Quit.
+	mainCloseWatching atomic.Bool
+	// quitting is the Quit that waits for the main and compose windows'
+	// answers, if one does (quit.go).
 	quitting *quitWait
 	// sink is the proxy every web view is given, which sends nothing on
 	// (sink.go). newApp opens it; a developer's run has none.

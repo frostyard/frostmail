@@ -672,8 +672,38 @@ func TestWebKitWorkarounds(t *testing.T) {
 	}
 }
 
-// Quit waits for every compose window's answer, however late, and quits
-// only when each said its draft is saved.
+// Quit waits for every participating window's answer, however late, and quits
+// only when each said its edits were saved or deliberately discarded.
+func TestQuitWindowsIncludeMainAndCompose(t *testing.T) {
+	h := newHost(nil, nil)
+	for _, name := range []string{mainWindow, "compose-2", "event-1", settingsWindow} {
+		h.open[name] = nil // only the registry's names are needed
+	}
+	if got := h.quitWindows(); !slices.Equal(got, []string{"compose-2"}) {
+		t.Fatalf("a connecting main page held Quit: %v", got)
+	}
+	h.mainCloseWatching.Store(true)
+	names := h.quitWindows()
+	if !slices.Equal(names, []string{"compose-2", mainWindow}) {
+		t.Fatalf("Quit windows = %v, want compose and main", names)
+	}
+
+	// Both rules hold one Quit: a saved compose draft does not override a
+	// contact edit the person kept, and a later Quit can succeed.
+	q := newQuitWait(names)
+	q.answer("compose-2", true)
+	q.answer(mainWindow, false)
+	if ok, held := q.result(nil); ok || !slices.Equal(held, []string{mainWindow}) {
+		t.Errorf("Keep editing with a saved compose draft: quit %v, held %v", ok, held)
+	}
+	q = newQuitWait(names)
+	q.answer("compose-2", true)
+	q.answer(mainWindow, true)
+	if ok, held := q.result(nil); !ok || len(held) != 0 {
+		t.Errorf("the later Quit: quit %v, held %v", ok, held)
+	}
+}
+
 func TestQuitWaitsForEverySave(t *testing.T) {
 	never := make(chan time.Time)
 

@@ -1,5 +1,5 @@
 import { MinusCircle } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { forwardRef, type ReactNode, useId, useImperativeHandle, useRef, useState } from "react";
 import {
   type Birthday,
   type ContactDraft,
@@ -10,6 +10,7 @@ import {
   LABELS,
   type ListKind,
   nextLabel,
+  sameDraft,
   validate,
 } from "../../lib/contactDraft";
 import type { ContactFields, PostalAddress } from "../../rpc/gen/api";
@@ -19,6 +20,12 @@ import { BUTTON, FIELD, PRIMARY_BUTTON } from "../settings/labels";
 export interface BookChoice {
   id: number;
   label: string;
+}
+
+/** ContactEditorHandle reads the local draft for the native close handler. */
+export interface ContactEditorHandle {
+  /** hasUnsaved reports changes in the page's draft, including a new book choice. */
+  hasUnsaved: () => boolean;
 }
 
 /** ContactEditorProps supplies a contact and callbacks without data access. */
@@ -276,23 +283,36 @@ function BirthdayRow({
 }
 
 /** ContactEditor edits a local draft and submits only the fields that changed. */
-export function ContactEditor({
-  contact,
-  books = [],
-  photo,
-  busy,
-  error,
-  onSave,
-  onCancel,
-  onDelete,
-}: ContactEditorProps) {
+export const ContactEditor = forwardRef<ContactEditorHandle, ContactEditorProps>(function ContactEditor(
+  { contact, books = [], photo, busy, error, onSave, onCancel, onDelete },
+  ref,
+) {
   const [draft, setDraft] = useState(() => draftOf(contact));
   const [errors, setErrors] = useState<DraftErrors>({});
   const [validated, setValidated] = useState(false);
   const [bookId, setBookId] = useState(books[0]?.id);
   const id = useId();
+  const initialBookId = useRef(bookId);
+  // Native Close can arrive between React renders. Keep the values the next
+  // close will read current at the same time as the controlled inputs.
+  const latest = useRef({ draft, contact, bookId });
+  latest.current = { draft, contact, bookId };
+  useImperativeHandle(
+    ref,
+    () => ({
+      hasUnsaved: () => {
+        const current = latest.current;
+        return (
+          !sameDraft(current.draft, draftOf(current.contact)) ||
+          (current.contact === null && current.bookId !== initialBookId.current)
+        );
+      },
+    }),
+    [],
+  );
   function change<K extends keyof ContactDraft>(key: K, value: ContactDraft[K]) {
     const next = { ...draft, [key]: value };
+    latest.current = { ...latest.current, draft: next };
     setDraft(next);
     if (validated) setErrors(validate(next, contact === null));
   }
@@ -328,7 +348,11 @@ export function ContactEditor({
               id={`${id}-book`}
               className={INPUT}
               value={bookId}
-              onChange={(event) => setBookId(Number(event.target.value))}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                latest.current = { ...latest.current, bookId: next };
+                setBookId(next);
+              }}
             >
               {books.map((book) => (
                 <option key={book.id} value={book.id}>
@@ -414,4 +438,4 @@ export function ContactEditor({
       )}
     </form>
   );
-}
+});

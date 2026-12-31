@@ -296,9 +296,9 @@ func (s *Shell) ContextMenu(ctx context.Context, items []MenuEntry, x, y int) (s
 	return s.h.popupMenu(ctx, w, items, x, y)
 }
 
-// QuitSaved is the calling compose window's answer to a Quit: whether
-// maild holds what the window shows. The app quits when every compose
-// window answered that it does (quit.go).
+// QuitSaved is the calling window's answer to a Quit: whether its draft is
+// saved or its contact edit was deliberately discarded. The app quits when
+// every participating window answered that its edits are settled (quit.go).
 func (s *Shell) QuitSaved(ctx context.Context, saved bool) error {
 	w, err := window(ctx)
 	if err != nil {

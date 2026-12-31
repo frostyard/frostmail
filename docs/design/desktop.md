@@ -211,7 +211,8 @@ The Flatpak runs its own maild.
   opens the account's dialog over the welcome itself, once
   (`cmd/frostmail-wails/frontend/src/app/FirstRun.tsx`;
   [ui.md](../specs/ui.md#first-run-m6)).
-  Closing the main window ends the app unless it closes to the tray.
+  Closing the main window ends the app unless it closes to the tray or the
+  person keeps editing a contact.
 - **Secrets.** maild keeps them in the Secret Service
   (`--talk-name=org.freedesktop.secrets`), in a namespace of its own:
   `application=org.frostyard.Frostmail`, `store=<store id>`, the id kept in
@@ -610,16 +611,23 @@ The first module the page loads reads it. A window starts hidden and
 shows when its page has rendered, or after 1.5 s. Settings closes with
 the main window; the others outlive it, and the app ends with its last
 window. With the tray chosen and hosted (ADR-0060), closing the main
-window hides it.
+window hides it without asking the contact editor. With tray closing off,
+a main-window close gives its page the first chance to protect a contact
+edit: Keep editing leaves the draft and window intact, while Discard throws
+away the local edits without a server write. An unchanged editor closes as
+before, and an unanswered page is closed after three seconds with tray
+closing off (`main_close.go`).
 
-Quit, from the tray or Ctrl+Q, first asks each compose window whether
-maild holds what it shows (`quit.go`). A window answers when its saves
-are done, the one in flight and any edit queued behind it, and the app
-quits when every window answered that its draft is saved. A window whose
-save failed, or that says nothing for 30 s, keeps the app open and comes
-forward with its edits and the error. Send, Send Later and Close wait for
-the same answer: nothing is sent from a draft maild did not take, and
-Close asks before it loses one.
+Quit, from the tray or Ctrl+Q, first asks the main window for its contact
+editor and each compose window whether maild holds what it shows
+(`quit.go`). A compose window answers when its saves are done, the one in
+flight and any edit queued behind it; the main window answers after the
+contact question. The app quits when every window answered that its edits
+are saved or deliberately discarded. A window whose save failed, whose
+contact edit was kept, or that says nothing for 30 s keeps the app open and
+comes forward with its edits and any save error. Send, Send Later and Close wait
+for the same compose answer: nothing is sent from a draft maild did not
+take, and Close asks before it loses one.
 
 Every window draws its own title bar. The shell gives the window GTK's
 client-side frame with a hidden title bar, so the desktop draws the

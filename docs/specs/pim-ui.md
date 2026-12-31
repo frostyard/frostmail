@@ -235,6 +235,16 @@ pane, since a person's contacts live in different address books.
   fields being saved, or the photo, changed since, maild refuses it and the
   editor stays open with the draft. When the contact was saved and the photo
   was not, the error starts `The contact was saved, but not its photo: `. **Cancel** and Escape discard the editor.
+  Closing the main window or quitting while the editor holds changes asks
+  `Discard the unsaved changes to this contact?` with **Keep editing** and
+  **Discard**. Keep editing leaves the window, text, photo and error intact,
+  and a later close asks again. Discard throws away only the local editor's
+  unsaved changes; it does not create a contact draft or write to the server.
+  An unchanged editor closes without a question, and Close to tray still only
+  hides the window. The same question protects an editor kept offscreen by a
+  module switch. With tray closing off, if the page does not answer a native
+  close within three seconds, the window closes as it does for an
+  unresponsive compose editor.
 - **While editing,** the People list, sidebar, search field and module
   bar are inert (the `inert` attribute), and Ctrl+1 to Ctrl+4 do
   nothing. A mail notification does not switch away, and a tray Compose

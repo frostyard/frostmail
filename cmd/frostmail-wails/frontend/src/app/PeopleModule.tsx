@@ -1,11 +1,21 @@
 // People panes share Mail's column widths and splitters.
 
 import { defaultRangeExtractor, type Range, useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
-import { forwardRef, type Ref, type RefObject, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import {
+  forwardRef,
+  type Ref,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useClient } from "../data/session";
 import { type Pane, useUI } from "../data/stores";
 import { UpcomingList } from "../features/calendar/UpcomingList";
-import { ContactEditor, type ContactEditorProps } from "../features/people/ContactEditor";
+import { ContactEditor, type ContactEditorHandle, type ContactEditorProps } from "../features/people/ContactEditor";
 import { PeopleSidebar } from "../features/people/PeopleSidebar";
 import { PersonPane } from "../features/people/PersonPane";
 import { IndexHeader, PersonRow, personRowId } from "../features/people/PersonRow";
@@ -30,6 +40,12 @@ import { type PeopleData, writeToPerson } from "./usePeople";
 /** PeopleHandle lets MainWindow cycle focus through the People panes. */
 export interface PeopleHandle {
   focus: (pane: Pane) => void;
+  /** requestClose asks before discarding an edited contact; true permits closing. */
+  requestClose: () => Promise<boolean>;
+}
+
+interface PeopleEditorHandle {
+  requestClose: () => Promise<boolean>;
 }
 
 /** peopleCommand moves the single selection through the people list. */
@@ -232,7 +248,14 @@ type SavedContact = ContactValues &
     opened?: Pick<Contact, "collectionId" | "displayName">;
   };
 
-function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "books"> & { contact: Contact | null }) {
+function PeopleEditor({
+  contact: current,
+  books,
+  editorRef,
+}: Pick<ContactEditorProps, "books"> & {
+  contact: Contact | null;
+  editorRef: RefObject<PeopleEditorHandle | null>;
+}) {
   const client = useClient();
   const [contact, setContact] = useState<SavedContact | null>(() => (current ? { ...current, opened: current } : null));
   const [busy, setBusy] = useState(false);
@@ -241,6 +264,22 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "boo
   const [photo, setPhoto] = useState<PhotoChange>();
   const [scaling, setScaling] = useState(false);
   const photoRequest = useRef(0);
+  const editor = useRef<ContactEditorHandle>(null);
+  const latest = useRef({ busy, scaling, photo });
+  latest.current = { busy, scaling, photo };
+  const updateBusy = (value: boolean) => {
+    latest.current = { ...latest.current, busy: value };
+    setBusy(value);
+  };
+  const updateScaling = (value: boolean) => {
+    latest.current = { ...latest.current, scaling: value };
+    setScaling(value);
+  };
+  const updatePhoto = (value: PhotoChange | undefined) => {
+    latest.current = { ...latest.current, photo: value };
+    setPhoto(value);
+  };
+  const closeAnswer = useRef<Promise<boolean> | null>(null);
   useEffect(
     () => () => {
       photoRequest.current++;
@@ -250,25 +289,64 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "boo
   const pick = async (file: File) => {
     if (busy || !ownPhoto) return;
     const request = ++photoRequest.current;
-    setScaling(true);
+    updateScaling(true);
     setError(undefined);
     try {
       const scaled = await scalePhoto(file);
-      if (request === photoRequest.current) setPhoto(scaled);
+      if (request === photoRequest.current) updatePhoto(scaled);
     } catch (err: unknown) {
       if (request === photoRequest.current) setError(err instanceof Error ? err.message : String(err));
     } finally {
-      if (request === photoRequest.current) setScaling(false);
+      if (request === photoRequest.current) updateScaling(false);
     }
   };
-  const cancel = () => useUI.getState().editContact(null);
+  const cancel = useCallback(() => useUI.getState().editContact(null), []);
+  const requestClose = useCallback((): Promise<boolean> => {
+    // A repeated native Close or Quit shares the question already open. In
+    // particular, Wails broadcasts Quit once for every window taking part.
+    if (closeAnswer.current) return closeAnswer.current;
+    const answer = (async () => {
+      // Do not discard a draft while its save or photo scaling is in flight.
+      // The next Close tries again after that work has settled.
+      if (latest.current.busy || latest.current.scaling) return false;
+      if (!editor.current?.hasUnsaved() && latest.current.photo === undefined) return true;
+      const text = "Discard the unsaved changes to this contact?";
+      try {
+        const discard = isDesktop()
+          ? await ask(text, {
+              title: "Discard Contact Changes?",
+              kind: "warning",
+              okLabel: "Discard",
+              cancelLabel: "Keep editing",
+            })
+          : window.confirm(text);
+        if (!discard) return false;
+        cancel();
+        return true;
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : String(err));
+        return false;
+      }
+    })();
+    closeAnswer.current = answer;
+    void answer.then(
+      () => {
+        if (closeAnswer.current === answer) closeAnswer.current = null;
+      },
+      () => {
+        if (closeAnswer.current === answer) closeAnswer.current = null;
+      },
+    );
+    return answer;
+  }, [cancel]);
+  useImperativeHandle(editorRef, () => ({ requestClose }), [requestClose]);
   const save: ContactEditorProps["onSave"] = async (fields, bookId) => {
     if (busy || scaling) return;
     if (contact && Object.keys(fields).length === 0 && photo === undefined) {
       cancel();
       return;
     }
-    setBusy(true);
+    updateBusy(true);
     setError(undefined);
     let saved = false;
     try {
@@ -328,12 +406,12 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "boo
       const why = err instanceof Error ? err.message : String(err);
       setError(saved ? `The contact was saved, but not its photo: ${why}` : why);
     } finally {
-      setBusy(false);
+      updateBusy(false);
     }
   };
   const deleteContact = async () => {
     if (!contact?.opened || busy || scaling) return;
-    setBusy(true);
+    updateBusy(true);
     setError(undefined);
     try {
       const { collectionId, displayName } = contact.opened;
@@ -350,12 +428,13 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "boo
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(false);
+      updateBusy(false);
     }
   };
   const shownPhoto = photo === undefined ? ownPhoto?.photo : photo;
   return (
     <ContactEditor
+      ref={editor}
       contact={contact}
       books={books}
       busy={busy || scaling}
@@ -373,10 +452,10 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "boo
           onRemove={() => {
             if (busy) return;
             photoRequest.current++;
-            setScaling(false);
+            updateScaling(false);
             // A new card did not have a photo: drop the pending pick,
             // not the photo of an existing card.
-            setPhoto(contact?.opened ? null : undefined);
+            updatePhoto(contact?.opened ? null : undefined);
           }}
         />
       }
@@ -384,7 +463,7 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "boo
   );
 }
 
-function PeopleDetail({ data }: { data: PeopleData }) {
+function PeopleDetail({ data, editorRef }: { data: PeopleData; editorRef: RefObject<PeopleEditorHandle | null> }) {
   const editing = useUI((state) => state.peopleEditing);
   const editContact = useUI((state) => state.editContact);
   const contact = data.person?.contacts.find((item) => item.id === editing);
@@ -403,7 +482,7 @@ function PeopleDetail({ data }: { data: PeopleData }) {
       onEdit={editContact}
       editor={
         editing !== null && (editing === "new" || contact) ? (
-          <PeopleEditor key={editing} contact={contact ?? null} books={data.writableBooks} />
+          <PeopleEditor editorRef={editorRef} key={editing} contact={contact ?? null} books={data.writableBooks} />
         ) : undefined
       }
       person={data.person}
@@ -475,6 +554,7 @@ export const PeopleModule = forwardRef<PeopleHandle, PeopleModuleProps>(function
   const sidebar = useRef<HTMLFieldSetElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const reader = useRef<HTMLElement>(null);
+  const editorRef = useRef<PeopleEditorHandle>(null);
   useImperativeHandle(
     ref,
     () => ({
@@ -483,6 +563,7 @@ export const PeopleModule = forwardRef<PeopleHandle, PeopleModuleProps>(function
         else if (pane === "list") list.current?.querySelector<HTMLElement>("[role='listbox']")?.focus();
         else reader.current?.focus();
       },
+      requestClose: () => editorRef.current?.requestClose() ?? Promise.resolve(true),
     }),
     [],
   );
@@ -539,7 +620,7 @@ export const PeopleModule = forwardRef<PeopleHandle, PeopleModuleProps>(function
           onFocus={() => ui.setPeopleFocus("reader")}
           className={narrow ? "absolute inset-0 z-10 bg-window outline-none" : "h-full min-w-0 flex-1 outline-none"}
         >
-          <PeopleDetail data={props.data} />
+          <PeopleDetail data={props.data} editorRef={editorRef} />
         </section>
       )}
     </div>
