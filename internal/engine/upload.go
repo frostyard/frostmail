@@ -172,12 +172,18 @@ func (d drafts) AttachData(ctx context.Context, p *api.DraftAttachDataParams) (*
 	if err != nil {
 		return nil, err
 	}
-	var held int64
-	for _, a := range dr.Attachments {
-		held += a.Size
+	if p.Size < 1 {
+		return nil, api.InvalidParams("the file must contain at least one byte")
 	}
-	if p.Size < 1 || held+p.Size > AttachmentLimit {
-		return nil, api.InvalidParams("%s would take the draft's attachments past the %d MB limit", name, AttachmentLimit/1_000_000)
+	if p.UploadID == nil {
+		acct, err := d.DB.GetAccount(ctx, dr.AccountID)
+		if err != nil {
+			return nil, apiError(err, fmt.Sprintf("account %d", dr.AccountID))
+		}
+		limit := attachmentLimit(acct.SMTPMaxSize)
+		if p.Size > attachmentRoom(dr, limit) {
+			return nil, attachTooLarge(name, limit)
+		}
 	}
 	if base64.StdEncoding.DecodedLen(len(p.Data)) > MaxUploadChunk+2 {
 		return nil, api.InvalidParams("a chunk carries at most %d bytes", MaxUploadChunk)
@@ -220,7 +226,7 @@ func (d drafts) AttachData(ctx context.Context, p *api.DraftAttachDataParams) (*
 		d.uploads.put(u)
 		return &api.DraftUpload{UploadID: u.id, Received: u.received}, nil
 	}
-	a, err := d.attachUpload(ctx, dr, u)
+	a, err := d.attachUpload(ctx, u)
 	u.end()
 	if err != nil {
 		return nil, err
@@ -229,7 +235,7 @@ func (d drafts) AttachData(ctx context.Context, p *api.DraftAttachDataParams) (*
 }
 
 // attachUpload stores a finished upload as the draft's attachment.
-func (d drafts) attachUpload(ctx context.Context, dr store.Draft, u *upload) (api.DraftAttachment, error) {
+func (d drafts) attachUpload(ctx context.Context, u *upload) (api.DraftAttachment, error) {
 	if _, err := u.f.Seek(0, io.SeekStart); err != nil {
 		return api.DraftAttachment{}, err
 	}
@@ -242,19 +248,7 @@ func (d drafts) attachUpload(ctx context.Context, dr store.Draft, u *upload) (ap
 	if err != nil {
 		return api.DraftAttachment{}, err
 	}
-	a := store.DraftAttachment{BlobID: blobID, Filename: u.filename, ContentType: contentTypeOf(u.filename, head[:n]), Size: u.size}
-	err = d.DB.Tx(ctx, func(tx *store.Tx) error {
-		if a, err = tx.AddDraftAttachment(ctx, dr.ID, a); err != nil {
-			return err
-		}
-		if err := tx.TouchDraft(ctx, dr.ID); err != nil {
-			return err
-		}
-		return tx.Emit(ctx, api.DraftChanged{ID: dr.ID, AccountID: dr.AccountID})
+	return d.addAttachment(ctx, u.draft, store.DraftAttachment{
+		BlobID: blobID, Filename: u.filename, ContentType: contentTypeOf(u.filename, head[:n]), Size: u.size,
 	})
-	if err != nil {
-		return api.DraftAttachment{}, apiError(err, fmt.Sprintf("draft %d", dr.ID))
-	}
-	d.draftsChanged(dr.AccountID)
-	return toAPIAttachment(a), nil
 }

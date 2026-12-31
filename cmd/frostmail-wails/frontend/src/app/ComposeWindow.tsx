@@ -47,9 +47,6 @@ import { useSnippets } from "./useSnippets";
 /** SAVE_MS is how long edits wait before draft.update. */
 export const SAVE_MS = 500;
 
-/** ATTACHMENT_LIMIT is the attachment size the strip warns about (maild's limit). */
-const ATTACHMENT_LIMIT = 25_000_000;
-
 /** A switch's editor state must survive a reconnect to maild. */
 export interface ComposeHandoff {
   draftId?: number;
@@ -147,6 +144,7 @@ function Composer(props: {
   const newMessage = initial.kind === "new" && !initial.inReplyTo && initial.sourceId === undefined;
   const [content, setContent] = useState<DraftContent>(() => handoff.current.recovery ?? initial.content);
   const [attachments, setAttachments] = useState<DraftAttachment[]>(initial.attachments);
+  const [attachmentLimit, setAttachmentLimit] = useState(initial.attachmentLimitBytes);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [identitiesSettled, setIdentitiesSettled] = useState(false);
@@ -288,6 +286,26 @@ function Composer(props: {
     const off = win.onResized(update);
     return () => void off.then((f) => f());
   }, []);
+
+  // Learning SMTP SIZE does not emit a change event. Refresh only the
+  // budget on focus, never the editor or the locally tracked attachments.
+  useEffect(() => {
+    let request = 0;
+    const refresh = () => {
+      const current = ++request;
+      void client.draft
+        .get({ id })
+        .then((draft) => {
+          if (current === request) setAttachmentLimit(draft.attachmentLimitBytes);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("focus", refresh);
+    return () => {
+      request++;
+      window.removeEventListener("focus", refresh);
+    };
+  }, [client, id]);
 
   // The sending identity's signature, for the Snippets menu's Signature.
   const signatureHtml = identities.find((i) => i.id === content.identityId)?.signatureHtml ?? "";
@@ -838,7 +856,7 @@ function Composer(props: {
         <ComposeAttachments
           attachments={attachments}
           pending={pending}
-          limit={ATTACHMENT_LIMIT}
+          limit={attachmentLimit}
           onRemove={(attachmentId) => {
             if (closing.current) return;
             touched.current = true;

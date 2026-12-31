@@ -106,7 +106,8 @@ alone.
     instead of the icon, its name, no size and no Remove.
   - The total reads "1 file, 1.2 MB" or "3 files, 4.6 MB" in 12/16
     `--text-secondary`; over the size limit it is `--flag-1` and adds
-    " — over the 25 MB limit" (the limit as given).
+    " — over the … limit" using the limit maild returned. If none was
+    returned, the strip shows the total without a warning.
 - **Undo toast (`UndoToast`, main window):** fixed 16px above the bottom
   edge, centered, 36 high, rounded 8, `--bg-toolbar`, 1px `--separator`
   border, shadow, 12px horizontal padding, 12px gaps, 13/18: "Sending
@@ -365,6 +366,11 @@ Named pieces of text kept by maild
   whose chooser goes through the file chooser portal; the editor sends
   the chosen files' bytes. Outside the Flatpak the desktop dialog still
   attaches by path.
+- maild checks the sum of the files against the [sending account's budget](../design/send.md#attachments)
+  and reports the limit if an addition is too large. Forward, reopen and a
+  From switch keep existing files even if the total is over budget. The strip
+  warns and maild refuses Send; remove files to bring the total within budget.
+  The window refreshes the budget when it gets focus, without reloading edits.
 - Remove takes the file off the draft (`draft.detach`).
 
 ### Entry points

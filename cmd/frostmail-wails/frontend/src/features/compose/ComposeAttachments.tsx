@@ -20,8 +20,8 @@ export interface PendingAttachment {
 export interface ComposeAttachmentsProps {
   attachments: DraftAttachment[];
   pending: PendingAttachment[];
-  /** The size limit in bytes; the total turns red above it. */
-  limit: number;
+  /** The daemon’s size limit in bytes, if provided; the total turns red above it. */
+  limit: number | undefined;
   onRemove: (id: number) => void;
 }
 
@@ -90,7 +90,7 @@ export function ComposeAttachments({ attachments, pending, limit, onRemove }: Co
     return null;
   }
   const total = attachments.reduce((sum, attachment) => sum + attachment.size, 0);
-  const over = total > limit;
+  const over = limit !== undefined && total > limit;
   const count = attachments.length;
   return (
     <section
