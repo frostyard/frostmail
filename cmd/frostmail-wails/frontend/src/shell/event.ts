@@ -21,7 +21,7 @@ export async function emitTo(_window: string, name: string, payload: unknown): P
   await Events.Emit(name, payload);
 }
 
-/** QUITTING is the shell's event that the app is about to quit: a window saves what it holds. */
+/** QUITTING asks each compose window to settle its draft before the app quits. */
 export const QUITTING = "frostmail:quitting";
 
 /** FILES_DROPPED is the shell's event of files dropped on the window, with their paths. */
@@ -30,7 +30,18 @@ export const FILES_DROPPED = "frostmail:files-dropped";
 /** COMPOSE_CLOSE asks the draft's editor to handle a native close request. */
 export const COMPOSE_CLOSE = "frostmail:compose-close";
 
+/** MAIN_QUITTING asks the main page to protect its contact draft before the app quits. */
+export const MAIN_QUITTING = "frostmail:main-quitting";
+
+/** MAIN_CLOSE asks the main window's page to handle a native close request. */
+export const MAIN_CLOSE = "frostmail:main-close";
+
 /** A number acknowledges a close request; other states change the calling editor's handling. */
 export async function composeCloseState(state: "watch" | "unwatch" | "finish" | number): Promise<void> {
   await Events.Emit("frostmail:compose-close-state", state);
+}
+
+/** mainCloseState answers the main window's native close watcher. */
+export async function mainCloseState(state: "watch" | "unwatch" | "keep" | "finish" | number): Promise<void> {
+  await Events.Emit("frostmail:main-close-state", state);
 }

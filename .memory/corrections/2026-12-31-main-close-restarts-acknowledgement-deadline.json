@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Native main-window close",
+  "correction": "After the page acknowledges Close, a later Close must start a fresh acknowledgement deadline. If the page does not acknowledge the later request, the window can close.",
+  "evidence": "Blocking review of 0e95762d, point 2; TestNativeCloseRestartsDeadlineAfterAcknowledgement acknowledges the first Close, drops later Close events and checks the window closes.",
+  "promoted_to": "cmd/frostmail-wails/main_close.go, cmd/frostmail-wails/live_main_close_test.go and docs/specs/pim-ui.md"
+}

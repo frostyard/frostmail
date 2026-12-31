@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -175,8 +176,24 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 	if s.role.Compose != nil {
 		composeClose = h.watchComposeClose(w, *s.role.Compose)
 	}
+	var mainClose func(*application.WindowEvent)
+	var mainClosePending atomic.Bool
+	if s.name == mainWindow {
+		mainClose = h.watchMainClose(w, &mainClosePending)
+	}
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if e.IsCancelled() {
+			return
+		}
+		if s.keeper != nil {
+			s.keeper.flush()
+		}
+		// Close to tray is only a hide, so it must not ask the contact
+		// editor to discard anything. A close already approved by the page
+		// (or forced after no answer) is not a hide.
+		if s.name == mainWindow && h.keepInTray() && !mainClosePending.Load() {
+			e.Cancel()
+			w.Hide()
 			return
 		}
 		if composeClose != nil {
@@ -185,14 +202,13 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 				return
 			}
 		}
-		if s.keeper != nil {
-			s.keeper.flush()
+		if mainClose != nil && !h.stopped.Load() {
+			mainClose(e)
+			if e.IsCancelled() {
+				return
+			}
 		}
-		if s.name == mainWindow && h.keepInTray() {
-			e.Cancel()
-			w.Hide()
-			return
-		}
+		mainClosePending.Store(false)
 		h.closed(s.name)
 	})
 	time.AfterFunc(showAfter, func() { h.show(s.name) })
@@ -228,6 +244,9 @@ func (h *host) keepInTray() bool {
 // closed forgets a window that is closing, closes the windows that go with
 // it, and quits the app with its last window.
 func (h *host) closed(name string) {
+	if name == mainWindow {
+		h.mainCloseWatching.Store(false)
+	}
 	h.mu.Lock()
 	delete(h.open, name)
 	delete(h.ready, name)

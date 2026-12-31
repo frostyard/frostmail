@@ -127,6 +127,22 @@ function sameRows<T extends LabeledValue | PostalAddress>(left: T[], right: T[])
   );
 }
 
+/** sameDraft compares the editable values exactly, including empty rows and labels. */
+export function sameDraft(left: ContactDraft, right: ContactDraft): boolean {
+  return (
+    (["givenName", "familyName", "nickname", "organization", "title", "note"] as const).every(
+      (key) => left[key] === right[key],
+    ) &&
+    sameRows(left.emails, right.emails) &&
+    sameRows(left.phones, right.phones) &&
+    sameRows(left.addresses, right.addresses) &&
+    sameRows(left.urls, right.urls) &&
+    left.birthday.month === right.birthday.month &&
+    left.birthday.day === right.birthday.day &&
+    left.birthday.year === right.birthday.year
+  );
+}
+
 /** changedFields builds a trimmed patch, preserving the note's whitespace. */
 export function changedFields(contact: ContactValues | null, draft: ContactDraft): ContactFields {
   const fields: ContactFields = {};

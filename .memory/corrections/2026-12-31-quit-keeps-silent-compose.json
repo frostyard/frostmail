@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Quit with silent compose windows",
+  "correction": "A missing compose save answer must still veto Quit at the compose deadline, even if the main window already answered.",
+  "evidence": "Blocking review of 46967516, point 1; TestQuitRaisesSilentComposeInsteadOfQuitting checks that the result names the silent compose window first and does not permit Quit, for both main-page decisions.",
+  "promoted_to": "cmd/frostmail-wails/quit.go and docs/design/desktop.md"
+}

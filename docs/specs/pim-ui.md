@@ -235,6 +235,18 @@ pane, since a person's contacts live in different address books.
   fields being saved, or the photo, changed since, maild refuses it and the
   editor stays open with the draft. When the contact was saved and the photo
   was not, the error starts `The contact was saved, but not its photo: `. **Cancel** and Escape discard the editor.
+  When the main window is actually closing or the app is quitting, an idle
+  editor with unsaved changes asks `Discard the unsaved changes to this contact?`
+  with **Keep editing** and **Discard**, even if the editor is offscreen.
+  Keep editing leaves the draft intact and a later Close or Quit asks again.
+  Discard drops the local edits without saving them. An unchanged editor
+  does not ask. Neither Close nor Quit waits for a contact save, delete, or
+  photo scaling in progress.
+  If the main page doesn't acknowledge Close within three seconds, the
+  window closes. Quit stops waiting for the main page after the same
+  acknowledgement deadline, not for lack of an answer to the question.
+  After an acknowledgement, trying Close or Quit again starts a fresh
+  deadline for that action.
 - **While editing,** the People list, sidebar, search field and module
   bar are inert (the `inert` attribute), and Ctrl+1 to Ctrl+4 do
   nothing. A mail notification does not switch away, and a tray Compose
