@@ -1,6 +1,7 @@
 package oauth
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -424,22 +425,72 @@ func TestFinishWithoutAScheme(t *testing.T) {
 	}
 }
 
-func TestCachedMailTokenDoesNotRefreshOrUseAnotherAudience(t *testing.T) {
-	now := time.Now()
-	// Missing DB and Secrets are deliberate: this path must only read memory.
-	m := &Manager{Now: func() time.Time { return now }}
-	key := tokenKey{account: 1}
-	m.remember(tokenKey{account: 1, audience: AudienceGraph}, Token{Access: "other", Expiry: now.Add(time.Hour)})
-	if token, ok := m.CachedMailToken(1); token != "" || ok {
-		t.Fatalf("missing mail token: (%q, %v)", token, ok)
+// An interactive request must be able to time out while sync or another
+// audience is in the middle of redeeming the account's shared grant.
+func TestAccessTokenDeadlineWhileRefreshInFlight(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	if err := e.sec.Set(ctx, secrets.RefreshToken(e.acct), "test-grant"); err != nil {
+		t.Fatal(err)
 	}
-	// Inside the refresh margin, but still good for a new IMAP login.
-	m.remember(key, Token{Access: "current", Expiry: now.Add(time.Minute)})
-	if token, ok := m.CachedMailToken(1); token != "current" || !ok {
-		t.Fatalf("unexpired mail token: (%q, %v)", token, ok)
+	entered, release := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case entered <- struct{}{}:
+		case <-r.Context().Done():
+			return
+		}
+		select {
+		case <-release:
+			_, _ = io.WriteString(w, `{"access_token":"fresh","expires_in":3600}`)
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(srv.Close)
+	var releaseOnce sync.Once
+	finish := func() { releaseOnce.Do(func() { close(release) }) }
+	t.Cleanup(finish)
+	endpoint := e.m.Endpoints["google"]
+	endpoint.TokenURL = srv.URL
+	e.m.Endpoints["google"] = endpoint
+	type reply struct {
+		token string
+		err   error
 	}
-	now = now.Add(time.Minute)
-	if token, ok := m.CachedMailToken(1); token != "" || ok {
-		t.Fatalf("expired mail token: (%q, %v)", token, ok)
+	access := func(ctx context.Context) <-chan reply {
+		out := make(chan reply, 1)
+		go func() {
+			token, err := e.m.AccessToken(ctx, e.acct)
+			out <- reply{token, err}
+		}()
+		return out
+	}
+	guard, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	firstCtx, cancelFirst := context.WithCancel(ctx)
+	defer cancelFirst()
+	first := access(firstCtx)
+	select {
+	case <-entered:
+	case got := <-first:
+		t.Fatalf("first refresh returned early: %+v", got)
+	case <-guard.Done():
+		t.Fatal("first refresh did not reach the token endpoint")
+	}
+	short, cancel := context.WithTimeout(ctx, 250*time.Millisecond)
+	defer cancel()
+	select {
+	case got := <-access(short):
+		if got.token != "" || !errors.Is(got.err, context.DeadlineExceeded) {
+			t.Fatalf("waiting request = %+v, want deadline exceeded", got)
+		}
+	case <-entered:
+		t.Fatal("waiting request redeemed the grant concurrently")
+	case <-guard.Done():
+		t.Fatal("waiting request missed its deadline while the first refresh was held")
+	}
+	finish()
+	if got := <-first; got.token != "fresh" || got.err != nil {
+		t.Fatalf("the first exchange did not finish normally: %+v", got)
 	}
 }

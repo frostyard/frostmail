@@ -118,12 +118,15 @@ server. See the [RPC contract](rpc-api.md#serversearch) for the wire types.
 
 - **Scope.** Search one selectable server folder by account and mailbox
   ID. The result names its server path and exclusive cutoff day when known.
-  The cutoff is the same day that the last completed pass used for the
-  folder's inclusive IMAP `SINCE`; the server search uses `BEFORE` on that
-  day. Both use IMAP arrival days, not the Date header or a comparison of
-  UTC timestamps. If the folder hasn't finished syncing its window (also
-  after changing the window), wait for it; an account that keeps every day
-  has nothing outside its window to search.
+  The cutoff is the applied sync window's first day. Sync uses inclusive
+  IMAP `SINCE`; server search uses `BEFORE` on the same day. Both use IMAP
+  arrival days, not the Date header or a comparison of UTC timestamps. For
+  Gmail labels (including Inbox, Sent, Drafts, Starred and Important), local
+  memberships come from All Mail, so search uses All Mail's applied cutoff
+  but searches only the selected label folder. All Mail, Spam and Trash
+  each use their own cutoff. If the applicable window hasn't finished
+  syncing (also after changing the window), wait for it. An account that
+  keeps every day has nothing outside its window to search.
 - **Query.** Space-separated words, quoted text, `from:` and `subject:`
   (case-insensitive names). Quote a term to include literal spaces or a
   leading operator. All predicates must match. The limit is 4,096 bytes and
@@ -133,23 +136,28 @@ server. See the [RPC contract](rpc-api.md#serversearch) for the wire types.
   `TEXT`, `FROM` and `SUBJECT` match substrings; results can differ from
   local search. No provider-specific search language is accepted.
 - **Limits and outcomes.** One running operation per account (a second
-  client gets `conflict`), a ten-second deadline per search or open, and a
-  2 MiB read budget per operation. The byte limit before header fetching
-  is 64 KiB; more than 4,096 candidate UIDs or an over-budget SEARCH reply
-  is `toobroad`. Return at most 50 hits, newest UIDs first. `empty` means
+  client gets `conflict`) and a ten-second deadline per search or open.
+  Each disposable IMAP connection has a 2 MiB read budget. For search, the
+  byte limit before header fetching is 64 KiB; more than 4,096 candidate UIDs
+  or an over-budget SEARCH reply is `toobroad`. Return at most 50 hits, newest UIDs first. `empty` means
   no hits; `limited` means the hit or read budget was reached, and is not
   proof that no other mail matched. Timeout, unreachable server, and
-  other failure are separate outcomes. For OAuth, search only uses a
-  still-valid mail access token already in memory. If none is available,
-  the call answers `unavailable`; it never refreshes a token or changes
-  the account's sign-in state.
+  other failure are separate outcomes. For OAuth, search and open use
+  maild's normal mail token refresh within the same ten-second deadline,
+  including any wait for another exchange. If IMAP rejects the token,
+  maild invalidates it, refreshes once and retries the login. If a usable
+  sign-in is missing or IMAP rejects the retry, the call answers
+  `unavailable`. The OAuth manager can save a rotated grant or mark an
+  account for sign-in again, just as when sync asks for a token.
 - **Lifetime and opening.** Only the requesting connection can open its
   current search's handles. They expire five minutes after starting the
   search, and a new search (even if refused), `cancel`, or disconnect
   discards them and stops outstanding work. A client ignores replies to
   requests it has already cancelled or replaced. The handle identifies
-  no stored message. On a new, separate IMAP session, `open` uses `EXAMINE`,
-  checks UIDVALIDITY and fetches the exact UID with `PEEK`. A stale handle,
+  no stored message. Hit summaries contain decoded sender display text.
+  Search records the UIDVALIDITY of the folder it actually searched, even
+  for a Gmail label. On a new, separate IMAP session, `open` uses `EXAMINE`,
+  checks that UIDVALIDITY and fetches the exact UID with `PEEK`. A stale handle,
   reset folder, or missing UID tells the client to search again. Open
   returns only readable plain text. A large read can return `limited`
   without text. The daemon does not retain the returned text.

@@ -287,7 +287,7 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	}
 	var sched *reminders.Scheduler // the app coming or going checks reminders
 	srv := rpcserver.New(rpcserver.Options{Name: "maild " + version, Broker: broker, Activity: hub, Logger: logger,
-		ServerSearch: serversearch.New(db, sec, tokens.CachedMailToken, syncCfg.InsecureSkipVerify),
+		ServerSearch: serversearch.New(db, sec, tokens, syncCfg.InsecureSkipVerify),
 		OnAttended:   func(bool) { sched.Kick() }, Build: serverBuild(logger), Shutdown: shutdown})
 	eng := engine.New(engine.Deps{
 		DB: db, Secrets: sec, Log: logger, Sync: syncer, Blobs: blobs, Views: views, Render: renderer, UndoDelay: undo, Activity: hub,

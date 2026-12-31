@@ -1,5 +1,6 @@
 // Package serversearch keeps read-only IMAP search independent of the sync
-// actor. The service has no path to the store writer, blobs, or notifications.
+// actor. It shares the normal OAuth token source, but never writes mail,
+// blobs, or arrival notifications.
 package serversearch
 
 import (
@@ -13,6 +14,7 @@ import (
 	"github.com/frostyard/frostmail/internal/activity"
 	"github.com/frostyard/frostmail/internal/imapx"
 	"github.com/frostyard/frostmail/internal/mailsync"
+	"github.com/frostyard/frostmail/internal/oauth"
 	"github.com/frostyard/frostmail/internal/secrets"
 	"github.com/frostyard/frostmail/internal/store"
 )
@@ -25,12 +27,12 @@ const (
 // Service shares only an in-flight job limit across connections. Search
 // handles are kept in the connection's own Scope, never in this map.
 type Service struct {
-	db        *store.DB
-	secrets   credentialReader
-	mailToken func(int64) (string, bool)
-	insecure  bool
-	mu        sync.Mutex
-	active    map[int64]*job
+	db       *store.DB
+	secrets  credentialReader
+	tokens   mailsync.TokenSource
+	insecure bool
+	mu       sync.Mutex
+	active   map[int64]*job
 }
 
 type job struct {
@@ -43,8 +45,8 @@ type credentialReader interface {
 	Get(context.Context, string) (string, error)
 }
 
-func New(db *store.DB, sec credentialReader, mailToken func(int64) (string, bool), insecure bool) *Service {
-	return &Service{db: db, secrets: sec, mailToken: mailToken, insecure: insecure, active: make(map[int64]*job)}
+func New(db *store.DB, sec credentialReader, tokens mailsync.TokenSource, insecure bool) *Service {
+	return &Service{db: db, secrets: sec, tokens: tokens, insecure: insecure, active: make(map[int64]*job)}
 }
 
 // Scope belongs to one RPC connection. Cancel works for both a running
@@ -64,6 +66,7 @@ type search struct {
 type result struct {
 	accountID, mailboxID int64
 	folder               store.SearchFolder
+	uidValidity          uint32 // generation of the EXAMINEd folder, never of a different window source
 	uids                 map[string]uint32
 }
 
@@ -176,6 +179,9 @@ func (v *Service) Search(conn context.Context, sc *Scope, p *api.ServersearchSea
 		return nil, api.InvalidParams("this account keeps mail from every day; it has no older window to search")
 	}
 	if folder.LastSync.IsZero() {
+		if folder.GmailLabel {
+			return nil, api.Unavailable("wait for All Mail's local sync window to be applied")
+		}
 		return nil, api.Unavailable("wait for this folder's local sync window to be applied")
 	}
 	cutoff := mailsync.WindowStart(folder.SyncDays, folder.LastSync)
@@ -190,7 +196,7 @@ func (v *Service) Search(conn context.Context, sc *Scope, p *api.ServersearchSea
 	}
 	defer release()
 
-	hits, limited, err := v.searchOlder(ctx, p.AccountID, folder, cutoff, terms)
+	hits, limited, generation, err := v.searchOlder(ctx, p.AccountID, folder, cutoff, terms)
 	if err == nil && ctx.Err() == nil {
 		// Reject a changed scope, not a routine pass that left this day
 		// and folder generation unchanged.
@@ -210,7 +216,7 @@ func (v *Service) Search(conn context.Context, sc *Scope, p *api.ServersearchSea
 	case len(hits) == 0:
 		answer.Status = api.ServerSearchStatusEmpty
 	}
-	r := &result{accountID: p.AccountID, mailboxID: p.MailboxID, folder: folder, uids: make(map[string]uint32, len(hits))}
+	r := &result{accountID: p.AccountID, mailboxID: p.MailboxID, folder: folder, uidValidity: generation, uids: make(map[string]uint32, len(hits))}
 	for _, h := range hits {
 		handle := rand.Text()
 		r.uids[handle] = h.UID
@@ -224,16 +230,19 @@ func (v *Service) Search(conn context.Context, sc *Scope, p *api.ServersearchSea
 	return answer, nil
 }
 
-func (v *Service) searchOlder(ctx context.Context, accountID int64, folder store.SearchFolder, cutoff time.Time, terms []imapx.ArchiveTerm) ([]imapx.ArchiveHit, bool, error) {
+func (v *Service) searchOlder(ctx context.Context, accountID int64, folder store.SearchFolder, cutoff time.Time, terms []imapx.ArchiveTerm) ([]imapx.ArchiveHit, bool, uint32, error) {
 	s, selected, err := v.examine(ctx, accountID, folder, true)
 	if err != nil {
-		return nil, false, err
+		return nil, false, 0, err
 	}
 	defer s.Disconnect()
-	if selected.UIDValidity == 0 || selected.UIDValidity != folder.UIDValidity {
-		return nil, false, errStale
+	// A Gmail label has no synced UID membership to compare with. Pin
+	// the label generation from this session, not All Mail's generation.
+	if selected.UIDValidity == 0 || !folder.GmailLabel && selected.UIDValidity != folder.WindowUIDValidity {
+		return nil, false, 0, errStale
 	}
-	return s.SearchOlder(ctx, cutoff, terms)
+	hits, limited, err := s.SearchOlder(ctx, cutoff, terms)
+	return hits, limited, selected.UIDValidity, err
 }
 
 func (v *Service) Open(sc *Scope, p *api.ServersearchOpenParams) (*api.ServerSearchText, error) {
@@ -276,7 +285,7 @@ func (v *Service) openText(ctx context.Context, r *result, uid uint32) (string, 
 		return "", err
 	}
 	defer s.Disconnect()
-	if selected.UIDValidity != r.folder.UIDValidity {
+	if selected.UIDValidity != r.uidValidity {
 		return "", errStale
 	}
 	return s.ArchiveText(ctx, uid)
@@ -291,7 +300,8 @@ func (v *Service) checkFolder(ctx context.Context, accountID, mailboxID int64, o
 		return err
 	}
 	if f.Path != old.Path || f.IMAP != old.IMAP || f.Auth != old.Auth || f.SyncDays != old.SyncDays ||
-		f.UIDValidity != old.UIDValidity || f.LastSync.IsZero() ||
+		f.GmailLabel != old.GmailLabel || f.WindowMailboxID != old.WindowMailboxID ||
+		f.WindowUIDValidity != old.WindowUIDValidity || f.LastSync.IsZero() ||
 		(sameDay && !mailsync.WindowStart(f.SyncDays, f.LastSync).Equal(mailsync.WindowStart(old.SyncDays, old.LastSync))) {
 		return errStale
 	}
@@ -306,27 +316,32 @@ var (
 func (v *Service) examine(ctx context.Context, accountID int64, folder store.SearchFolder, search bool) (*imapx.Session, imapx.Selected, error) {
 	cfg := folder.IMAP
 	opts := imapx.DialOptions{Host: cfg.Host, Port: cfg.Port, TLS: cfg.TLS, Username: cfg.Username, InsecureSkipVerify: v.insecure}
-	if folder.Auth == api.AuthKindOAuth2 {
-		if v.mailToken == nil {
-			return nil, imapx.Selected{}, errCredential
-		}
-		var ok bool
-		opts.Password, ok = v.mailToken(accountID)
-		if !ok {
-			return nil, imapx.Selected{}, errCredential
-		}
-		opts.OAuth = true
+	opts.OAuth = folder.Auth == api.AuthKindOAuth2
+	var err error
+	if opts.OAuth {
+		opts.Password, err = v.accessToken(ctx, accountID)
 	} else {
-		var err error
 		opts.Password, err = v.secrets.Get(ctx, secrets.AccountPassword(accountID))
 		if errors.Is(err, secrets.ErrNotFound) {
-			return nil, imapx.Selected{}, errCredential
-		}
-		if err != nil {
-			return nil, imapx.Selected{}, err
+			err = errCredential
 		}
 	}
+	if err != nil {
+		return nil, imapx.Selected{}, err
+	}
 	s, err := imapx.OpenArchive(ctx, opts, search)
+	if opts.OAuth && errors.Is(err, imapx.ErrAuth) && ctx.Err() == nil {
+		// As in sync, a server can refuse a token before its stated
+		// expiry. The one refresh and retry share the request deadline.
+		v.tokens.Invalidate(accountID)
+		if opts.Password, err = v.accessToken(ctx, accountID); err != nil {
+			return nil, imapx.Selected{}, err
+		}
+		s, err = imapx.OpenArchive(ctx, opts, search)
+		if errors.Is(err, imapx.ErrAuth) {
+			err = errCredential
+		}
+	}
 	if err != nil {
 		return nil, imapx.Selected{}, err
 	}
@@ -339,6 +354,17 @@ func (v *Service) examine(ctx context.Context, accountID int64, folder store.Sea
 		return nil, imapx.Selected{}, err
 	}
 	return s, sel, nil
+}
+
+func (v *Service) accessToken(ctx context.Context, accountID int64) (string, error) {
+	if v.tokens == nil {
+		return "", errCredential
+	}
+	token, err := v.tokens.AccessToken(ctx, accountID)
+	if errors.Is(err, oauth.ErrReauth) || errors.Is(err, oauth.ErrNoClient) || errors.Is(err, oauth.ErrNoScope) {
+		return "", errCredential
+	}
+	return token, err
 }
 
 // Never return the server's error text to the RPC runtime or a logger: it

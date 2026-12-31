@@ -3,7 +3,6 @@ package imapx
 import (
 	"context"
 	"errors"
-	"net/mail"
 	"slices"
 	"strings"
 	"time"
@@ -161,7 +160,13 @@ func archiveHit(uid uint32, msg *imapclient.FetchMessageBuffer) ArchiveHit {
 		var from []string
 		for _, a := range e.From[:min(len(e.From), 8)] {
 			if addr := a.Addr(); addr != "" {
-				from = append(from, (&mail.Address{Name: boundedUTF8(a.Name, 256), Address: boundedUTF8(addr, 320)}).String())
+				display := boundedUTF8(addr, 320)
+				// IMAP already decoded the name. This is display text,
+				// not a wire header that needs RFC 2047 encoding again.
+				if name := boundedUTF8(a.Name, 256); name != "" {
+					display = name + " <" + display + ">"
+				}
+				from = append(from, display)
 			}
 		}
 		h.From = boundedUTF8(strings.Join(from, ", "), 1024)

@@ -191,7 +191,7 @@ func StartWith(t testing.TB, o Options) *Server {
 	// rpc.shutdown ends Serve, as it does maild's.
 	rpc := rpcserver.New(rpcserver.Options{Name: Name, Broker: broker, Activity: srv.Activity, Logger: log, OnAttended: o.OnAttended,
 		Build: o.Build, Shutdown: cancel,
-		ServerSearch: serversearch.New(db, sec, srv.OAuth.CachedMailToken, o.Sync != nil && o.Sync.InsecureSkipVerify)})
+		ServerSearch: serversearch.New(db, sec, srv.OAuth, o.Sync != nil && o.Sync.InsecureSkipVerify)})
 	srv.RPC = rpc
 	eng := engine.New(deps)
 	services := api.Services{

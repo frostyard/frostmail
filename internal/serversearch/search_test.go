@@ -194,7 +194,9 @@ func proveSearch(t *testing.T, upstream imapx.DialOptions, reset bool) {
 	cutoff := mailsync.WindowStart(7, now)
 	writer := opened(t, upstream)
 	check(t, writer.Create(ctx, fold))
-	oldUID := imapxtest.AppendAt(t, upstream, fold, message("sender", "old", true), cutoff.Add(-time.Second))
+	old := strings.Replace(message("sender", "old", true), "From: sender@mailtest.test",
+		"From: =?UTF-8?Q?Jos=C3=A9?= <sender@mailtest.test>", 1)
+	oldUID := imapxtest.AppendAt(t, upstream, fold, old, cutoff.Add(-time.Second))
 	imapxtest.AppendAt(t, upstream, fold, message("sender", "boundary", false), cutoff)
 	imapxtest.AppendAt(t, upstream, fold, message("other", "not-a-hit", false), cutoff.Add(-48*time.Hour))
 	observerOpts := upstream
@@ -209,7 +211,7 @@ func proveSearch(t *testing.T, upstream imapx.DialOptions, reset bool) {
 	}
 	out, err := p.c.Serversearch().Search(ctx, &p.query)
 	if out = must(t, out, err); out.Status != api.ServerSearchStatusOk || out.Folder != fold || out.Cutoff == nil || !out.Cutoff.Equal(cutoff) ||
-		len(out.Hits) != 1 || !strings.Contains(out.Hits[0].From, "sender@mailtest.test") || out.Hits[0].Subject != subject {
+		len(out.Hits) != 1 || out.Hits[0].From != "José <sender@mailtest.test>" || out.Hits[0].Subject != subject {
 		t.Fatalf("wrong archive hit or scope: %+v", out)
 	}
 	hit := &api.ServersearchOpenParams{Handle: out.Hits[0].Handle}

@@ -84,7 +84,7 @@ type Manager struct {
 	tokens     map[tokenKey]Token
 	flows      map[int64]*flow  // the waiting sign-in of each account
 	byState    map[string]*flow // the same waiting sign-ins, by state
-	refreshing map[int64]*sync.Mutex
+	refreshing map[int64]chan struct{}
 }
 
 const refreshMargin = 5 * time.Minute
@@ -560,9 +560,16 @@ func (m *Manager) AccessTokenFor(ctx context.Context, accountID int64, audience 
 	if tok, ok := m.cached(key); ok {
 		return tok, nil
 	}
-	lock := m.refreshLock(accountID)
-	lock.Lock()
-	defer lock.Unlock()
+	gate := m.refreshGate(accountID)
+	select {
+	case gate <- struct{}{}:
+		defer func() { <-gate }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	if tok, ok := m.cached(key); ok { // refreshed while we waited
 		return tok, nil
 	}
@@ -612,18 +619,6 @@ func (m *Manager) AccessTokenFor(ctx context.Context, accountID int64, audience 
 	return tok.Access, nil
 }
 
-// CachedMailToken returns the still-valid mail token without refreshing it,
-// touching account state or waiting for an in-flight token exchange.
-func (m *Manager) CachedMailToken(accountID int64) (string, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	tok, ok := m.tokens[tokenKey{account: accountID}]
-	if !ok || !tok.Expiry.After(m.now()) {
-		return "", false
-	}
-	return tok.Access, true
-}
-
 func (m *Manager) cached(key tokenKey) (string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -634,15 +629,17 @@ func (m *Manager) cached(key tokenKey) (string, bool) {
 	return tok.Access, true
 }
 
-func (m *Manager) refreshLock(accountID int64) *sync.Mutex {
+// refreshGate serializes exchanges for an account without making a
+// request wait past its deadline for someone else's exchange.
+func (m *Manager) refreshGate(accountID int64) chan struct{} {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.refreshing == nil {
-		m.refreshing = map[int64]*sync.Mutex{}
+		m.refreshing = make(map[int64]chan struct{})
 	}
 	l := m.refreshing[accountID]
 	if l == nil {
-		l = &sync.Mutex{}
+		l = make(chan struct{}, 1)
 		m.refreshing[accountID] = l
 	}
 	return l

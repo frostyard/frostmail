@@ -135,7 +135,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-601 | Search all mailboxes or the current one | The search language and scope bar | Have | `TestViewSearchLanguage`, `TestParseTerms`, `SearchField.test.tsx` | `TestSearchNarrowsAndClears`, `TestListQuery` |
 | P-602 | Save a search as a smart mailbox | Same | Have | `TestSearchAsConditions`, `TestSmartMailboxes`, `SmartMailboxes.test.tsx` | `TestSaveSearchAsSmartMailbox` |
 | P-603 | Search suggestions as tokens (People, Subjects) | | Later | The language covers the operators |  |
-| P-604 | Search the server beyond what is stored | | Later | Plan 0006 Later: mail outside the sync window, on demand ([#163](https://github.com/frostyard/frostmail/issues/163)). The line that says how far a search looked is built (`ui.md`, Search coverage); server search waits for its spec |  |
+| P-604 | Search the server beyond what is stored | | Later | Plan 0006 Later: mail outside the sync window, on demand ([#163](https://github.com/frostyard/frostmail/issues/163)). The line that says how far a search looked is built (`ui.md`, Search coverage); [maild's server-search RPCs](search.md#older-mail-on-the-server) exist, but the window does not use them yet |  |
 
 ## Rules
 
