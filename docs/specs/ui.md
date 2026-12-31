@@ -1141,8 +1141,28 @@ desktop window has a larger minimum width.
   - Calls with the same method and params but the messages are made once,
     with the messages together. An action that changed nothing is not
     remembered, and Ctrl+Z with nothing to undo does nothing.
-- **Focus:** Tab and Shift+Tab move between sidebar, list and reader. The
-  focused pane shows its selection in `--accent`.
+- **Focus:** Tab and Shift+Tab move between the sidebar, list, reader and
+  message actions, in that order. Within the actions, both Tab and the arrow
+  keys move between the visible, enabled buttons; each button has an
+  accessible name. In the one-pane layout, Tab moves between the visible
+  Mail pane and the message bar when it is shown. The focused pane shows its
+  selection in `--accent`.
+- **Message action keys and clicks:** Space or Enter activates the focused
+  message action on release, once; if the selection changes before release,
+  it does nothing. Keyboard activation parks focus on the message actions
+  group, where Space and Enter do nothing. Use an arrow key to choose a
+  button again, Tab to leave the group, or Escape to return to the reader.
+  A mouse click instead returns focus to the last Mail pane, or to the list
+  if that pane is gone. In the one-pane layout both returns go to the
+  visible pane. After clicking Delete, a held Delete does not act on the
+  next list row; a fresh tap can act on release. The native GTK menus,
+  including » and Move, keep their own keys while open. A menu choice is
+  ignored if the selection changed while the menu was open. Plain Enter and
+  Space press other focused toolbar buttons, such as Get Mail and To-Do Bar.
+  Other list and selection shortcuts, including Ctrl+A, Delete, and
+  Ctrl+Alt+A (Archive), do not run from a focused toolbar button, the actions
+  group, or a menu. Window shortcuts still work from the toolbar and the
+  actions group, including Ctrl+Z for the action just taken.
 
 ### Times (M5)
 
@@ -1262,31 +1282,39 @@ hold, since maild has finished that request.
 | Ctrl+A | select all | list |
 | Space / Shift+Space | page the reader down / up | list, reader |
 | Delete, Backspace | delete selection | list |
-| Ctrl+Alt+A | archive selection | anywhere |
-| Ctrl+Shift+U | toggle read | anywhere with a selection |
-| Ctrl+Shift+L | toggle flag (red when setting) | anywhere with a selection |
-| Ctrl+Shift+J | mark as spam, or not spam in the junk mailbox | anywhere with a selection |
+| Ctrl+Alt+A | archive selection | with a selection (see below) |
+| Ctrl+Shift+U | toggle read | with a selection (see below) |
+| Ctrl+Shift+L | toggle flag (red when setting) | with a selection (see below) |
+| Ctrl+Shift+J | mark as spam, or not spam in the junk mailbox | with a selection (see below) |
 | Ctrl+Alt+F | focus the search field | anywhere |
 | Ctrl+F | [find in the message](#find-in-the-message); with no message shown, focus the search field | anywhere |
 | Enter / Shift+Enter | next / previous match | the find bar |
-| Escape | clear search, close a menu, close the find bar | search field, menus, the find bar |
+| Escape | clear search, close a menu or the find bar, or leave the message actions | search field, menus, find bar, message actions |
 | Ctrl+Shift+N | get new mail | anywhere |
 | Ctrl+1 | All Inboxes | anywhere |
 | Ctrl+Alt+S | toggle sidebar | anywhere |
-| Tab / Shift+Tab | next / previous pane | anywhere |
+| Tab / Shift+Tab | next / previous pane or enabled message action | main window |
+| Arrow keys | next / previous enabled action | message actions |
+| Space / Enter | activate the focused button (once on release for message actions) | toolbar buttons |
 | Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | anywhere but a text field |
-| Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | Ctrl+R: not in a text field |
-| Ctrl+Shift+F | forward the selection | anywhere |
+| Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | see below; Ctrl+R: not in a text field |
+| Ctrl+Shift+F | forward the selection | with a selection (see below) |
 | Ctrl+, | open the settings window ([settings-ui.md](settings-ui.md)) | anywhere |
 | Ctrl+Shift+P | the [command palette](#command-palette) | anywhere |
 | Ctrl+K | the command palette (native app; plan 0015, shared rule 1) | anywhere but a text editor |
 | Ctrl+J | show or hide Activity (native app) | anywhere |
 | Ctrl+Z | undo the newest move, delete, flag change or dismissal from Follow Up (M5) | anywhere but a text field |
-| Ctrl+Shift+E | Redirect… the selection's last message (M5) | anywhere with a selection, writable account |
-| Ctrl+P | print the message shown (M5) | anywhere with one message selected |
-| Ctrl+Alt+U | Raw Source… of the message selected (M5) | anywhere with one message selected |
-| Ctrl+Shift+H | show or hide all headers of the message selected (M5) | anywhere with one message selected |
+| Ctrl+Shift+E | Redirect… the selection's last message (M5) | writable account with a selection (see below) |
+| Ctrl+P | print the message shown (M5) | with one message selected (see below) |
+| Ctrl+Alt+U | Raw Source… of the message selected (M5) | with one message selected (see below) |
+| Ctrl+Shift+H | show or hide all headers of the message selected (M5) | with one message selected (see below) |
+
+Plain Space and Enter activate toolbar buttons rather than running Mail
+commands. Other list and selection shortcuts are suspended while focus is on
+a toolbar button, the message actions group, or a menu. Window shortcuts such
+as Search, the command palette, module switching and Undo still work from
+toolbar focus. An open native GTK menu has the keyboard.
 
 A press with AltGr is the press of the character it writes, and never a
 Ctrl+Alt binding. The map binds Ctrl+Alt with letters and digits even

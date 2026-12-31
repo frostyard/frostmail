@@ -84,20 +84,7 @@ func TestMailToolbarAtMinimumWidth(t *testing.T) {
 		return ask(t, fmt.Sprintf(`return innerWidth <= %d && innerHeight <= %d`, mainMinWidth, mainMinHeight)) == "true"
 	})
 
-	// Wails binds main.Shell in the executable but uses the full import path
-	// in a Go test binary. Forward this call under its test name, with the
-	// same arguments, through Wails to the real Shell.ContextMenu.
-	ask(t, fmt.Sprintf(`
-		const fetch = window.fetch;
-		window.restoreLiveMenuFetch = () => { window.fetch = fetch; };
-		window.fetch = (url, options) => {
-			if (new URL(url, location.href).pathname === '/wails/runtime' &&
-				typeof options?.body === 'string' && options.body.includes('"main.Shell.ContextMenu"')) {
-				options = {...options, body: options.body.replace('"main.Shell.ContextMenu"', JSON.stringify(%q))};
-			}
-			return fetch(url, options);
-		};`, reflect.TypeFor[Shell]().PkgPath()+".Shell.ContextMenu"))
-	t.Cleanup(func() { ask(t, `window.restoreLiveMenuFetch(); delete window.restoreLiveMenuFetch`) })
+	bindLiveToolbarMenu(t)
 	check := func(t *testing.T) {
 		t.Helper()
 		// A resize can precede the toolbar's ResizeObserver delivery.
@@ -137,6 +124,24 @@ func TestMailToolbarAtMinimumWidth(t *testing.T) {
 		})
 		check(t)
 	})
+}
+
+func bindLiveToolbarMenu(t *testing.T) {
+	t.Helper()
+	// Wails binds main.Shell in the executable but uses the full import path
+	// in a Go test binary. Forward this call under its test name, with the
+	// same arguments, through Wails to the real Shell.ContextMenu.
+	ask(t, fmt.Sprintf(`
+		const fetch = window.fetch;
+		window.restoreLiveMenuFetch = () => { window.fetch = fetch; };
+		window.fetch = (url, options) => {
+			if (new URL(url, location.href).pathname === '/wails/runtime' &&
+				typeof options?.body === 'string' && options.body.includes('"main.Shell.ContextMenu"')) {
+				options = {...options, body: options.body.replace('"main.Shell.ContextMenu"', JSON.stringify(%q))};
+			}
+			return fetch(url, options);
+		};`, reflect.TypeFor[Shell]().PkgPath()+".Shell.ContextMenu"))
+	t.Cleanup(func() { ask(t, `window.restoreLiveMenuFetch(); delete window.restoreLiveMenuFetch`) })
 }
 
 // getMailSyncRPC counts sync.now without letting the engine's timing decide

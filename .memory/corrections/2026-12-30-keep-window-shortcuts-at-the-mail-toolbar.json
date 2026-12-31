@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Mail toolbar shortcut scope",
+  "correction": "Keep list and selection shortcuts off focused toolbar controls and menus without blocking window shortcuts. Park focus after acting so Space, Enter, and Delete cannot act on the next message; Ctrl+Z still uses the action history.",
+  "evidence": "Review of 5137e599 found Ctrl+Z could not undo a pointer Delete and Ctrl+Alt+F did not reach Search with Get Mail focused. Both new MailToolbarKeys.test.tsx cases fail on that commit. TestMailToolbarKeysActOnce checks both chords in GTK/WebKit and verifies held Delete and Ctrl+Alt+A leave the next message alone.",
+  "promoted_to": "docs/specs/ui.md"
+}

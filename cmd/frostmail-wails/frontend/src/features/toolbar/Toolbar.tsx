@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import {
   type DOMAttributes,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -94,6 +95,8 @@ export interface MoveTarget {
 
 /** ToolbarSelection describes the selected messages. */
 export interface ToolbarSelection {
+  /** Identity of the selection while an activation key is down. */
+  ids?: readonly number[];
   count: number;
   /** Every selected message is seen. */
   seen: boolean;
@@ -165,18 +168,14 @@ export interface ToolbarProps {
   /** The search field, placed before the window controls. */
   search: ReactNode;
   onCommand: (cmd: ToolbarCommand) => void;
+  messageActionsRef?: RefObject<HTMLDivElement | null>;
+  restoreMailFocus?: (protectDelete: boolean) => void;
   /** Capture input before a control moves focus out of the reader. */
   onPointerDownCapture?: DOMAttributes<HTMLDivElement>["onPointerDownCapture"];
   onKeyDownCapture?: DOMAttributes<HTMLDivElement>["onKeyDownCapture"];
 }
 
 type MenuKind = "flag" | "move";
-
-interface MenuState {
-  kind: MenuKind;
-  x: number;
-  y: number;
-}
 
 const BUTTON_CLASS =
   "flex size-7 shrink-0 items-center justify-center rounded-md text-secondary hover:bg-selection-inactive disabled:opacity-40";
@@ -467,10 +466,12 @@ function commandFor(id: string): ToolbarCommand | null {
 interface MessageActionsProps {
   /** The narrow window's bar: touch-sized buttons sharing its width. */
   bar?: boolean;
+  shown?: MenuKind | "more";
   selection: ToolbarSelection;
   canArchive: boolean;
   moveTargets: MoveTarget[];
   onCommand: (command: ToolbarCommand) => void;
+  leaveButton: (event: MouseEvent<HTMLButtonElement>, protectDelete?: boolean) => void;
   onOpenMenu: (kind: MenuKind) => (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
@@ -492,7 +493,11 @@ function actionDisabled(
 }
 
 function MessageActionButton(props: MessageActionsWithCountProps & { kind: MessageActionKind }) {
-  const { kind, bar, selection, canArchive, moveTargets, onCommand, onOpenMenu } = props;
+  const { kind, bar, shown, selection, canArchive, moveTargets, onCommand, onOpenMenu, leaveButton } = props;
+  const act = (command: ToolbarCommand) => (event: MouseEvent<HTMLButtonElement>) => {
+    leaveButton(event, command.kind === "delete");
+    onCommand(command);
+  };
   const size = bar ? 20 : 16;
   const className = bar ? BAR_CLASS : undefined;
   const disabled = actionDisabled(kind, selection, canArchive, moveTargets);
@@ -511,7 +516,7 @@ function MessageActionButton(props: MessageActionsWithCountProps & { kind: Messa
           className={className}
           icon={<Icon size={size} />}
           disabled={disabled}
-          onClick={() => onCommand(messageCommand(kind))}
+          onClick={act(messageCommand(kind))}
         />
       ) : (
         <IconButton
@@ -519,7 +524,7 @@ function MessageActionButton(props: MessageActionsWithCountProps & { kind: Messa
           keys={action.keys}
           icon={Icon}
           disabled={disabled}
-          onClick={() => onCommand(messageCommand(kind))}
+          onClick={act(messageCommand(kind))}
         />
       );
     }
@@ -532,6 +537,7 @@ function MessageActionButton(props: MessageActionsWithCountProps & { kind: Messa
           icon={<Flag size={size} />}
           disabled={disabled}
           hasMenu
+          expanded={shown === kind}
           onClick={onOpenMenu("flag")}
         />
       );
@@ -545,7 +551,7 @@ function MessageActionButton(props: MessageActionsWithCountProps & { kind: Messa
           className={className}
           icon={<Icon size={size} />}
           disabled={disabled}
-          onClick={() => onCommand({ kind: "toggleRead" })}
+          onClick={act({ kind: "toggleRead" })}
         />
       ) : (
         <IconButton
@@ -553,7 +559,7 @@ function MessageActionButton(props: MessageActionsWithCountProps & { kind: Messa
           keys="Ctrl+Shift+U"
           icon={Icon}
           disabled={disabled}
-          onClick={() => onCommand({ kind: "toggleRead" })}
+          onClick={act({ kind: "toggleRead" })}
         />
       );
     }
@@ -565,6 +571,7 @@ function MessageActionButton(props: MessageActionsWithCountProps & { kind: Messa
           icon={<FolderInput size={size} />}
           disabled={disabled}
           hasMenu
+          expanded={shown === kind}
           onClick={onOpenMenu("move")}
         />
       );
@@ -573,11 +580,13 @@ function MessageActionButton(props: MessageActionsWithCountProps & { kind: Messa
 
 function MessageActions({
   bar,
+  shown,
   selection,
   canArchive,
   moveTargets,
   onCommand,
   onOpenMenu,
+  leaveButton,
   count = MESSAGE_ACTION_ORDER.length,
 }: MessageActionsWithCountProps) {
   return (
@@ -587,11 +596,13 @@ function MessageActions({
           key={kind}
           kind={kind}
           bar={bar}
+          shown={shown}
           selection={selection}
           canArchive={canArchive}
           moveTargets={moveTargets}
           onCommand={onCommand}
           onOpenMenu={onOpenMenu}
+          leaveButton={leaveButton}
         />
       ))}
     </>
@@ -627,6 +638,115 @@ function overflowItems(
       }
     }
   });
+}
+
+/** messageActionButtons skips the disabled controls and the hidden measuring row. */
+export function messageActionButtons(group: HTMLElement) {
+  return [...group.querySelectorAll<HTMLButtonElement>("button[aria-label]:enabled")];
+}
+
+function activationKey(event: KeyboardEvent) {
+  return (
+    (event.key === "Enter" || event.key === " ") && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+  );
+}
+
+// Both layouts move focus off the action before it can change the selection.
+// Activate on release so the press that opened a GTK menu (or a permanent-
+// delete confirmation) cannot also choose from it. A release over a new
+// selection is not a press on that selection.
+function useMessageControls(
+  selection: ToolbarSelection,
+  onCommand: ToolbarProps["onCommand"],
+  restoreMailFocus: ToolbarProps["restoreMailFocus"],
+  bar = false,
+) {
+  const press = useRef<{ key: string; button: HTMLButtonElement; ids: ToolbarSelection["ids"] } | null>(null);
+  const [menu, setMenu] = useState<{
+    kind: MenuKind | "more";
+    items: MenuItem[];
+    x: number;
+    y: number;
+    onSelect: (id: string) => void;
+  } | null>(null);
+  const leaveButton = (event: MouseEvent<HTMLButtonElement>, protectDelete = false) => {
+    // The click from key release has no click count. Only pointer clicks
+    // give focus back to Mail; keyboard users can choose another action.
+    if (event.detail > 0 && restoreMailFocus) restoreMailFocus(protectDelete);
+    else event.currentTarget.closest<HTMLElement>("[data-message-actions]")?.focus({ preventScroll: true });
+  };
+  const openMenu = (kind: MenuKind | "more", items: MenuItem[]) => (event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    const rect = button.getBoundingClientRect();
+    const pointer = event.detail > 0;
+    leaveButton(event);
+    setMenu({
+      kind,
+      items,
+      x: rect.left,
+      y: bar ? rect.top : rect.bottom,
+      onSelect: (id) => {
+        const command = commandFor(id);
+        if (!command || !button.isConnected) return;
+        if (pointer && command.kind === "delete") restoreMailFocus?.(true);
+        onCommand(command);
+      },
+    });
+  };
+  const keys: DOMAttributes<HTMLDivElement> = {
+    onBlur: () => {
+      press.current = null;
+    },
+    onKeyDown: (event) => {
+      const { target, currentTarget, key } = event;
+      if (!(target instanceof HTMLElement) || !currentTarget.contains(target)) return;
+      const arrow =
+        (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey;
+      // This group owns its arrows and activation, not window shortcuts.
+      // Tab and Escape leave the group unless its menu is still open.
+      if (!arrow && key !== "Enter" && key !== " " && !(menu && (key === "Tab" || key === "Escape"))) return;
+      event.stopPropagation();
+      event.preventDefault();
+      if (menu) return;
+      if (arrow) {
+        const buttons = messageActionButtons(currentTarget);
+        const index = target instanceof HTMLButtonElement ? buttons.indexOf(target) : -1;
+        const forward = key === "ArrowRight" || key === "ArrowDown";
+        const next = index === -1 ? (forward ? 0 : buttons.length - 1) : index + (forward ? 1 : -1);
+        buttons[(next + buttons.length) % buttons.length]?.focus();
+        return;
+      }
+      if (!event.repeat) {
+        press.current =
+          activationKey(event) && target instanceof HTMLButtonElement && !target.disabled
+            ? { key, button: target, ids: selection.ids }
+            : null;
+      }
+    },
+    onKeyUp: (event) => {
+      const { key, target, currentTarget } = event;
+      if (!(target instanceof HTMLElement) || !currentTarget.contains(target) || (key !== "Enter" && key !== " "))
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      const started = press.current;
+      press.current = null;
+      if (started && started.key === key && started.button === target && started.ids === selection.ids) {
+        started.button.click();
+      }
+    },
+  };
+  return {
+    keys,
+    leaveButton,
+    openMenu,
+    shown: menu?.kind,
+    popup: menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />,
+  };
 }
 
 // MoreButton is the » that opens the actions that no longer fit. It is the
@@ -736,8 +856,8 @@ function ReaderSegment({
   maximized,
   search,
   onCommand,
-  onOpenMenu,
-  onSelect,
+  messageActionsRef,
+  restoreMailFocus,
   paneWidth,
   todoBar,
   windowControls,
@@ -755,12 +875,12 @@ function ReaderSegment({
   maximized: boolean;
   search: ReactNode;
   onCommand: (cmd: ToolbarCommand) => void;
-  onOpenMenu: (kind: MenuKind) => (event: MouseEvent<HTMLButtonElement>) => void;
-  onSelect: (id: string) => void;
+  messageActionsRef?: RefObject<HTMLDivElement | null>;
+  restoreMailFocus?: (protectDelete: boolean) => void;
 }) {
   const fixedPane = mode === "calendar" || mode === "tasks";
   const { box, row, fit } = useActionFit(mode === "mail");
-  const [more, setMore] = useState<{ x: number; y: number } | null>(null);
+  const controls = useMessageControls(selection, onCommand, restoreMailFocus);
   const count = fit ? fitItems(fit.available, fit.widths, fit.more, fit.gap) : MESSAGE_ACTION_ORDER.length;
   const hidden = MESSAGE_ACTION_ORDER.slice(count);
   // The actions' natural width, so the container never takes its width from
@@ -779,8 +899,16 @@ function ReaderSegment({
         // Keep a button's width for » even when no action fits beside it.
         // The zero preferred width leaves only this minimum in the reader
         // segment's intrinsic width, not the width of the complete action row.
+        // biome-ignore lint/a11y/useSemanticElements: this is a group of actions, not form fields.
         <div
-          ref={box}
+          ref={(node) => {
+            box.current = node;
+            if (messageActionsRef) messageActionsRef.current = node;
+          }}
+          {...controls.keys}
+          role="group"
+          aria-label="Message Actions"
+          tabIndex={-1}
           data-message-actions
           data-drag-region
           className="relative flex w-0 min-w-7 shrink items-center gap-1 overflow-hidden"
@@ -788,31 +916,24 @@ function ReaderSegment({
         >
           <MeasuringRow row={row} />
           <MessageActions
+            shown={controls.shown}
             selection={selection}
             canArchive={canArchive}
             moveTargets={moveTargets}
             onCommand={onCommand}
-            onOpenMenu={onOpenMenu}
+            leaveButton={controls.leaveButton}
+            onOpenMenu={(kind) =>
+              controls.openMenu(kind, kind === "flag" ? flagItems(selection, flagNames) : moveItems(moveTargets))
+            }
             count={count}
           />
           {hidden.length > 0 && (
             <MoreButton
-              expanded={more !== null}
-              onClick={(event) => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setMore({ x: rect.left, y: rect.bottom });
-              }}
+              expanded={controls.shown === "more"}
+              onClick={controls.openMenu("more", overflowItems(hidden, selection, canArchive, moveTargets, flagNames))}
             />
           )}
-          {more && (
-            <ContextMenu
-              items={overflowItems(hidden, selection, canArchive, moveTargets, flagNames)}
-              x={more.x}
-              y={more.y}
-              onSelect={onSelect}
-              onClose={() => setMore(null)}
-            />
-          )}
+          {controls.popup}
         </div>
       )}
       <div data-drag-region className="flex-1" />
@@ -969,15 +1090,7 @@ function TasksSegment({ tasks, onCommand }: { tasks: ToolbarTasks; onCommand: To
   );
 }
 
-function ToolbarSegments({
-  props,
-  onOpenMenu,
-  onSelect,
-}: {
-  props: ToolbarProps;
-  onOpenMenu: MessageActionsProps["onOpenMenu"];
-  onSelect: (id: string) => void;
-}) {
+function ToolbarSegments({ props }: { props: ToolbarProps }) {
   return (
     <>
       <SidebarSegment
@@ -1019,8 +1132,8 @@ function ToolbarSegments({
         maximized={props.maximized}
         search={props.search}
         onCommand={props.onCommand}
-        onOpenMenu={onOpenMenu}
-        onSelect={onSelect}
+        messageActionsRef={props.messageActionsRef}
+        restoreMailFocus={props.restoreMailFocus}
         windowControls={props.windowControls ?? true}
         palette={props.palette ?? false}
       />
@@ -1145,7 +1258,15 @@ function NarrowToolbar({ props, narrow }: { props: ToolbarProps; narrow: Toolbar
 /** MessageBarProps are the narrow window's message bar's inputs. */
 export type MessageBarProps = Pick<
   ToolbarProps,
-  "selection" | "canArchive" | "moveTargets" | "flagNames" | "onCommand" | "onPointerDownCapture" | "onKeyDownCapture"
+  | "selection"
+  | "canArchive"
+  | "moveTargets"
+  | "flagNames"
+  | "onCommand"
+  | "onPointerDownCapture"
+  | "onKeyDownCapture"
+  | "messageActionsRef"
+  | "restoreMailFocus"
 >;
 
 // BAR_WIDTHS are the bar's buttons at their minimum: each is a touch target.
@@ -1155,7 +1276,7 @@ const BAR_WIDTHS: readonly number[] = MESSAGE_ACTION_ORDER.map(() => BAR_WIDTH);
 export function MessageBar(props: MessageBarProps) {
   const bar = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ available: number; gap: number } | null>(null);
-  const [menu, setMenu] = useState<{ kind: MenuKind | "more"; x: number; y: number } | null>(null);
+  const controls = useMessageControls(props.selection, props.onCommand, props.restoreMailFocus, true);
   // The bar's buttons are all 44 wide, so only its own width has to be
   // measured. available <= 0 (no layout yet) shows every action.
   useLayoutEffect(() => {
@@ -1182,24 +1303,15 @@ export function MessageBar(props: MessageBarProps) {
   }, []);
   const count = fit ? fitItems(fit.available, BAR_WIDTHS, BAR_WIDTH, fit.gap) : MESSAGE_ACTION_ORDER.length;
   const hidden = MESSAGE_ACTION_ORDER.slice(count);
-  const openMenu = (kind: MenuKind | "more") => (event: MouseEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setMenu({ kind, x: rect.left, y: rect.top });
-  };
-  const choose = (id: string) => {
-    const command = commandFor(id);
-    if (command) props.onCommand(command);
-  };
-  const items = menu
-    ? menu.kind === "flag"
-      ? flagItems(props.selection, props.flagNames)
-      : menu.kind === "move"
-        ? moveItems(props.moveTargets)
-        : overflowItems(hidden, props.selection, props.canArchive, props.moveTargets, props.flagNames)
-    : [];
   return (
     <div
-      ref={bar}
+      ref={(node) => {
+        bar.current = node;
+        if (props.messageActionsRef) props.messageActionsRef.current = node;
+      }}
+      {...controls.keys}
+      data-message-actions
+      tabIndex={-1}
       role="toolbar"
       onPointerDownCapture={props.onPointerDownCapture}
       onKeyDownCapture={props.onKeyDownCapture}
@@ -1208,33 +1320,38 @@ export function MessageBar(props: MessageBarProps) {
     >
       <MessageActions
         bar
+        shown={controls.shown}
         selection={props.selection}
         canArchive={props.canArchive}
         moveTargets={props.moveTargets}
         onCommand={props.onCommand}
-        onOpenMenu={openMenu}
+        leaveButton={controls.leaveButton}
+        onOpenMenu={(kind) =>
+          controls.openMenu(
+            kind,
+            kind === "flag" ? flagItems(props.selection, props.flagNames) : moveItems(props.moveTargets),
+          )
+        }
         count={count}
       />
-      {hidden.length > 0 && <MoreButton bar expanded={menu?.kind === "more"} onClick={openMenu("more")} />}
-      {menu && <ContextMenu items={items} x={menu.x} y={menu.y} onSelect={choose} onClose={() => setMenu(null)} />}
+      {hidden.length > 0 && (
+        <MoreButton
+          bar
+          expanded={controls.shown === "more"}
+          onClick={controls.openMenu(
+            "more",
+            overflowItems(hidden, props.selection, props.canArchive, props.moveTargets, props.flagNames),
+          )}
+        />
+      )}
+      {controls.popup}
     </div>
   );
 }
 
 /** Toolbar is the window's top strip, split into segments for the panes. */
 export function Toolbar(props: ToolbarProps) {
-  const [menu, setMenu] = useState<MenuState | null>(null);
   if (props.narrow) return <NarrowToolbar props={props} narrow={props.narrow} />;
-
-  const openMenu = (kind: MenuKind) => (event: MouseEvent<HTMLButtonElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setMenu({ kind, x: rect.left, y: rect.bottom });
-  };
-
-  const choose = (id: string) => {
-    const command = commandFor(id);
-    if (command) props.onCommand(command);
-  };
 
   return (
     <div
@@ -1245,16 +1362,7 @@ export function Toolbar(props: ToolbarProps) {
       data-drag-region
       className="flex h-[52px] shrink-0 items-center border-b border-separator bg-toolbar"
     >
-      <ToolbarSegments props={props} onOpenMenu={openMenu} onSelect={choose} />
-      {menu && (props.mode ?? "mail") === "mail" ? (
-        <ContextMenu
-          items={menu.kind === "flag" ? flagItems(props.selection, props.flagNames) : moveItems(props.moveTargets)}
-          x={menu.x}
-          y={menu.y}
-          onSelect={choose}
-          onClose={() => setMenu(null)}
-        />
-      ) : null}
+      <ToolbarSegments props={props} />
     </div>
   );
 }

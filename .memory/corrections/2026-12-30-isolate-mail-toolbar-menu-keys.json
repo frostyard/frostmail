@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Mail toolbar menus and list shortcuts",
+  "correction": "Keep the desktop toolbar menus in GTK. If a menu is drawn in the page, its keys still belong to the menu, not to Mail’s list: Ctrl+A in a menu must not select the mailbox.",
+  "evidence": "A blocked toolbar review used Ctrl+A in a page-drawn menu followed by Delete and trashed all 15 messages. TestMailToolbarKeysActOnce observes no menu keys delivered to the page by the native Move and overflow menus and unchanged counts. MailToolbarKeys.test.tsx exercises Ctrl+A and Delete in the page fallback with the list as the last focused pane.",
+  "promoted_to": "docs/specs/ui.md"
+}

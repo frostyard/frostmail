@@ -12,7 +12,7 @@ import { type QuoteSelection, readQuoteSelection } from "../features/reader/quot
 import { searchCoverage, searchedAccounts } from "../features/search/coverage";
 import { ScopeBar } from "../features/search/SearchField";
 import { ModuleTabs } from "../features/sidebar/ModuleTabs";
-import type { ToolbarNarrow } from "../features/toolbar/Toolbar";
+import { messageActionButtons, type ToolbarNarrow } from "../features/toolbar/Toolbar";
 import { addDays, appLocale, step } from "../lib/calendarDates";
 import { flagLabel } from "../lib/flags";
 import { type Command, commandFor } from "../lib/keymap";
@@ -68,6 +68,13 @@ function inTextField(target: EventTarget | null): boolean {
   return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA";
 }
 
+interface PointerMailFocus {
+  target: Element;
+  pane: Pane;
+  protectDelete: boolean;
+  deletePress?: { key: string; selection: readonly number[]; repeated: boolean };
+}
+
 interface WindowHandles {
   undoCalendar: () => void;
   list: RefObject<ListHandle | null>;
@@ -77,6 +84,21 @@ interface WindowHandles {
   tasks: RefObject<TasksHandle | null>;
   search: RefObject<HTMLInputElement | null>;
   sidebar: RefObject<HTMLDivElement | null>;
+  messageActions: RefObject<HTMLDivElement | null>;
+  pointerMailFocus: RefObject<PointerMailFocus | null>;
+}
+
+function focusMailPane(handles: WindowHandles, pane: Pane) {
+  useUI.getState().setFocus(pane);
+  if (pane === "reader") handles.reader.current?.focus();
+  else if (pane === "list") handles.list.current?.focus();
+  else handles.sidebar.current?.querySelector<HTMLElement>("[tabindex='0'],button")?.focus();
+}
+
+function visibleMailPane(): Pane {
+  const ui = useUI.getState();
+  const pane = narrowPane(ui.mailboxesOpen, ui.selected);
+  return pane === "mailboxes" ? "sidebar" : pane;
 }
 
 function focusPane(handles: WindowHandles, direction: 1 | -1) {
@@ -91,7 +113,29 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
           ? ui.peopleFocus
           : ui.focus;
   const index = panes.indexOf(focus);
-  const next = panes[(index + direction + panes.length) % panes.length] ?? "list";
+  let next = panes[(index + direction + panes.length) % panes.length] ?? "list";
+  const actions = ui.module === "mail" ? handles.messageActions.current : null;
+  if (actions) {
+    const narrow = isNarrow();
+    const active = document.activeElement;
+    const buttons = messageActionButtons(actions);
+    const inside = actions.contains(active);
+    if (inside) {
+      const at = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
+      const sibling = at === -1 ? undefined : buttons[at + direction];
+      if (sibling) {
+        sibling.focus();
+        return;
+      }
+      next = narrow ? visibleMailPane() : direction === 1 ? (panes[0] ?? "list") : "reader";
+    } else if (narrow || (direction === 1 ? focus === "reader" : focus === panes[0])) {
+      const entry = direction === 1 ? buttons[0] : buttons.at(-1);
+      if (entry) {
+        entry.focus();
+        return;
+      }
+    }
+  }
   if (ui.module === "tasks") {
     ui.setTasksFocus(next);
     handles.tasks.current?.focus(next);
@@ -102,12 +146,37 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
     ui.setPeopleFocus(next);
     handles.people.current?.focus(next);
   } else {
-    ui.setFocus(next);
-    if (next === "list") handles.list.current?.focus();
-    else if (next === "reader") handles.reader.current?.focus();
-    else handles.sidebar.current?.querySelector<HTMLElement>("[tabindex='0'],button")?.focus();
+    focusMailPane(handles, next);
   }
 }
+
+// A toolbar control or menu does not lend its keys to the last Mail pane
+// or the current selection. Undo isn't selection-based: it uses history.
+const MAIL_PANE_COMMANDS: ReadonlySet<Command> = new Set([
+  "previous",
+  "next",
+  "extendPrevious",
+  "extendNext",
+  "first",
+  "last",
+  "selectAll",
+  "pageDown",
+  "pageUp",
+  "delete",
+  "open",
+  "contextMenu",
+  "archive",
+  "junk",
+  "toggleRead",
+  "toggleFlag",
+  "reply",
+  "replyAll",
+  "forward",
+  "redirect",
+  "print",
+  "rawSource",
+  "allHeaders",
+]);
 
 function mailCommand(
   command: Command,
@@ -391,7 +460,44 @@ function useWindowEvents(
           ),
       );
       if (!command) return;
-      if (event.repeat && ui.module === "mail" && command === "delete") return;
+      if (ui.module === "mail" && event.target instanceof Element) {
+        const inMenu = event.target.closest('[role="menu"]') !== null;
+        const inActions = handles.messageActions.current?.contains(event.target);
+        // The page menu already handled its own navigation and activation.
+        if (inMenu && event.defaultPrevented) return;
+        if (inActions && command === "escape") {
+          focusMailPane(handles, isNarrow() ? visibleMailPane() : "reader");
+          event.preventDefault();
+          return;
+        }
+        const toolbarButton = event.target.closest("button")?.closest('[role="toolbar"][aria-label="Toolbar"]');
+        if (MAIL_PANE_COMMANDS.has(command) && (inMenu || inActions || toolbarButton)) {
+          // Plain Enter and Space are native button activation, not Mail commands.
+          if (
+            !inMenu &&
+            !inActions &&
+            (command === "open" || command === "pageDown") &&
+            !event.ctrlKey &&
+            !event.altKey
+          )
+            return;
+          event.preventDefault();
+          return;
+        }
+      }
+      if (ui.module === "mail" && command === "delete") {
+        const pointer = handles.pointerMailFocus.current;
+        if (pointer?.protectDelete && pointer.target === event.target && ui.focus === "list") {
+          // A pointer Delete can leave the list on an automatically selected
+          // neighbour. Wait for a fresh tap; the first keydown of a hold is
+          // indistinguishable from a tap until the key repeats or is released.
+          event.preventDefault();
+          if (!event.repeat) pointer.deletePress = { key: event.key, selection: ui.selected, repeated: false };
+          else if (pointer.deletePress) pointer.deletePress.repeated = true;
+          return;
+        }
+        if (event.repeat) return;
+      }
       if (ui.module === "people" && ui.peopleEditing !== null) {
         // Keep native editing, form submission and Tab navigation in the editor.
         if (command !== "undo" && (event.ctrlKey || event.metaKey || event.altKey)) event.preventDefault();
@@ -399,11 +505,47 @@ function useWindowEvents(
       }
       if (runCommand(command, client, handles, model, people, calendar, tasks)) event.preventDefault();
     };
-    const guarded = (event: KeyboardEvent) => {
-      onKey(event);
+    const onKeyUp = (event: KeyboardEvent) => {
+      const pointer = handles.pointerMailFocus.current;
+      const press = pointer?.deletePress;
+      if (!pointer || !press || event.key !== press.key) return;
+      pointer.deletePress = undefined;
+      const ui = useUI.getState();
+      if (
+        !press.repeated &&
+        commandFor(event, false) === "delete" &&
+        event.target === pointer.target &&
+        ui.module === "mail" &&
+        ui.focus === "list" &&
+        press.selection === ui.selected &&
+        !ui.palette &&
+        !ui.smartSheet &&
+        !useMailAction.getState().confirm
+      ) {
+        pointer.protectDelete = false;
+        if (mailCommand("delete", client, model, handles)) event.preventDefault();
+      }
     };
-    window.addEventListener("keydown", guarded);
-    return () => window.removeEventListener("keydown", guarded);
+    const onFocus = (event: FocusEvent) => {
+      const pointer = handles.pointerMailFocus.current;
+      if (pointer && event.target !== pointer.target && event.target instanceof Element) {
+        // The page menu borrows the pane's focus while it's open.
+        if (!event.target.closest('[role="menu"]')) handles.pointerMailFocus.current = null;
+      }
+    };
+    const onBlur = () => {
+      if (handles.pointerMailFocus.current) handles.pointerMailFocus.current.deletePress = undefined;
+    };
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("focusin", onFocus);
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("focusin", onFocus);
+    };
   }, [client, handles, model, people, calendar, tasks]);
   // The tray's menu asks for commands as the keys do.
   useEffect(
@@ -727,10 +869,28 @@ export function MainWindow() {
     tasks: useRef<TasksHandle>(null),
     search: useRef<HTMLInputElement>(null),
     sidebar: useRef<HTMLDivElement>(null),
+    messageActions: useRef<HTMLDivElement>(null),
+    pointerMailFocus: useRef<PointerMailFocus>(null),
+  };
+  const restoreMailFocus = (protectDelete: boolean) => {
+    const { focus } = useUI.getState();
+    const pane = isNarrow() ? visibleMailPane() : focus === "sidebar" && !handles.sidebar.current ? "list" : focus;
+    focusMailPane(handles, pane);
+    const target = document.activeElement;
+    handles.pointerMailFocus.current = target && target !== document.body ? { target, pane, protectDelete } : null;
   };
   const widths = usePaneWidths();
   const narrow = useNarrow();
   const narrowToolbar = useNarrowToolbar(narrow, calendar, people, tasks);
+  useLayoutEffect(() => {
+    const pointer = handles.pointerMailFocus.current;
+    if (!narrow || module !== "mail" || !pointer || pointer.pane === visibleMailPane()) return;
+    // In the one-pane layout, removing the last selected message can hide
+    // the reader after the click. Follow it to the visible pane, unless the
+    // user has already moved focus elsewhere.
+    const active = document.activeElement;
+    if (active === pointer.target || active === document.body) restoreMailFocus(pointer.protectDelete);
+  });
   const editingContact = useUI((state) => state.module === "people" && state.peopleEditing !== null);
   // The message bar acts on the selection: the message shown, or the list's.
   const selectedCount = useUI((state) => state.selected.length);
@@ -752,6 +912,8 @@ export function MainWindow() {
         calendarSearch={calendar.search}
         model={model}
         searchRef={handles.search}
+        messageActionsRef={handles.messageActions}
+        restoreMailFocus={restoreMailFocus}
         narrow={narrowToolbar}
       />
       {firstRun ? (
@@ -770,7 +932,15 @@ export function MainWindow() {
           ) : (
             <MailPanes tasks={tasks} handles={handles} model={model} widths={widths} />
           )}
-          {messageBar && <ToolbarContainer part="bar" model={model} searchRef={handles.search} />}
+          {messageBar && (
+            <ToolbarContainer
+              part="bar"
+              model={model}
+              searchRef={handles.search}
+              messageActionsRef={handles.messageActions}
+              restoreMailFocus={restoreMailFocus}
+            />
+          )}
           {/* A narrow window's modules: tabs at its foot, where no message bar is. */}
           {narrow && !messageBar && !editingContact && (
             <ModuleTabs modules={MODULES} current={module} onSelect={(m) => useUI.getState().setModule(m)} />

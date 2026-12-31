@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Mail message action focus",
+  "correction": "Park keyboard activation on the actions group, but return pointer activation to the last visible Mail pane, including when opening a menu. The next list row must not take a held Delete after a pointer Delete.",
+  "evidence": "Review of a70580fb found that pointer activation left Mail arrows and selection commands on the actions group. The pointer Delete and Move assertions in MailToolbarKeys.test.tsx fail on group focus with the fix reverted; the live pointer test checks navigation and the Trash count.",
+  "promoted_to": "docs/specs/ui.md"
+}

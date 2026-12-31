@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Mail toolbar activation",
+  "correction": "Let focused toolbar buttons outside the message actions handle plain Enter and Space natively. Keep list and selection shortcuts blocked on those buttons, including Ctrl+A and Delete.",
+  "evidence": "Review of a70580fb found that the list shortcut guard cancelled native button activation. MailToolbarKeys.test.tsx fails on the cancelled Enter with the fix reverted; the live pointer test checks Enter and Space on Get Mail and To-Do Bar after using each Mail pane.",
+  "promoted_to": "docs/specs/ui.md"
+}

@@ -31,9 +31,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function setup(narrow = true) {
+async function setup(narrow = true, singleInbox = false) {
   stubWidth(narrow);
-  const mock = new MockTransport(mockData({ inbox: 5, now: new Date("2026-10-08T12:00:00Z") }));
+  const data = mockData({ inbox: 5, now: new Date("2026-10-08T12:00:00Z") });
+  if (singleInbox) {
+    const first = data.messages.find((message) => message.summary.mailboxIds.includes(FIXTURE.inbox));
+    data.messages = data.messages.filter(
+      (message) => message === first || !message.summary.mailboxIds.includes(FIXTURE.inbox),
+    );
+  }
+  const mock = new MockTransport(data);
   const { container } = render(
     <Session connect={() => Promise.resolve(mock)} fallback={<div>connecting</div>}>
       <MainWindow />
@@ -89,6 +96,23 @@ describe("a narrow window's Mail", () => {
     expect(useUI.getState().selected).toEqual([]);
     expect(pane()).toBe("list");
     expect(list.closest("[inert]")).toBeNull();
+  });
+
+  it("returns a pointer action to the visible pane, including when the last message is gone", async () => {
+    const { list, row, pane } = await setup(true, true);
+    fireEvent.click(row);
+    await waitFor(() => expect(pane()).toBe("reader"));
+    const reader = screen.getByRole("region", { name: "Message" });
+    const bar = within(screen.getByRole("toolbar", { name: "Message Actions" }));
+    const mark = bar.getByRole("button", { name: /^Mark as / });
+    mark.focus();
+    fireEvent.click(mark, { detail: 1 });
+    expect(document.activeElement).toBe(reader);
+    const trash = bar.getByRole("button", { name: "Delete" });
+    trash.focus();
+    fireEvent.click(trash, { detail: 1 });
+    await waitFor(() => expect(pane()).toBe("list"));
+    expect(document.activeElement).toBe(list);
   });
 
   it("shows Mailboxes, with the module tabs rather than the sidebar's bar, until a mailbox is chosen", async () => {

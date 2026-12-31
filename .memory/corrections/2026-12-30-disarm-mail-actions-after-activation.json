@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "Mail toolbar activation and focus",
+  "correction": "Move focus off the active button before dispatching a message command or opening its menu. Space and Enter activate on release, only for the same focused button and selection. A menu answer for a changed selection does nothing.",
+  "evidence": "A blocked toolbar review found that Space and repeated Enter after a pointer Delete acted on newly opened mail. TestMailToolbarKeysActOnce sends physical keys and checks the affected IDs, focus and counts after Delete, Archive and Move. MailToolbarKeys.test.tsx also covers a selection change before key release or a Move answer.",
+  "promoted_to": "docs/specs/ui.md"
+}
