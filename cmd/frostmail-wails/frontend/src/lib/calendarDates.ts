@@ -119,6 +119,24 @@ export function appLocale(language: string): string {
   }
 }
 
+/** offsetOf is a zone's offset from UTC in milliseconds at an instant. */
+function offsetOf(instant: number, timeZone: string): number {
+  const wall = zoned(new Date(instant), timeZone);
+  return Date.parse(`${wall.date}T00:00:00.000Z`) + wall.minutes * 60_000 - instant;
+}
+
+/** wallTimeExists reports whether a wall time (minutes after midnight) exists on a date in a zone. */
+export function wallTimeExists(date: string, minutes: number, timeZone: string): boolean {
+  const wall = Date.parse(`${date}T00:00:00.000Z`) + minutes * 60_000;
+  const offsets = new Set<number>();
+  for (const hours of [-48, -24, 0, 24, 48]) offsets.add(offsetOf(wall + hours * 3_600_000, timeZone));
+  for (const offset of offsets) {
+    const local = zoned(new Date(wall - offset), timeZone);
+    if (local.date === date && local.minutes === minutes) return true;
+  }
+  return false;
+}
+
 /** instantAt is the instant of a wall time (minutes after midnight) on a date in a zone. */
 export function instantAt(date: string, minutes: number, timeZone: string): Date {
   const target = new Date(date).getTime() + minutes * 60_000;

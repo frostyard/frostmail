@@ -598,7 +598,10 @@ and draws its own 32-high title strip with a Close button.
     - **all-day**: a checkbox;
     - **starts** and **ends**: a date input, and a time input unless
       all-day. Moving the start keeps the duration; an end before the
-      start marks the field invalid;
+      start marks the field invalid. A time that does not exist that day
+      (a clock change) marks its field invalid with "This time doesn't
+      exist on this day" and stays as typed. Times are read in the
+      event's own time zone;
     - **time zone**: a select (timed events only), the app's zone first,
       then the event's own, then every IANA zone the webview knows, by
       name;

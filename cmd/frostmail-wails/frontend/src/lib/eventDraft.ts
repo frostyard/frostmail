@@ -3,7 +3,7 @@
 // save sends (ADR-0030, ADR-0033).
 import type { AttendeeRole, CalendarEvent, EventFields, PartStat } from "../rpc/gen/api";
 import { isValidAddress } from "./addressParse";
-import { addDays, instantAt, zoned } from "./calendarDates";
+import { addDays, instantAt, wallTimeExists, zoned } from "./calendarDates";
 import { followStart } from "./repeat";
 
 /** DraftInvitee is an invitee's editable address and role, with their current answer. */
@@ -134,6 +134,14 @@ function validateTimes(d: EventDraft): DraftErrors {
   }
   if (!d.allDay && !d.timeZone) return { timeZone: "Choose a time zone" };
   if (d.allDay) return d.endDate < d.startDate ? { end: "The end is before the start" } : {};
+  const errors: DraftErrors = {};
+  if (!wallTimeExists(d.startDate, minutesOf(d.startTime), d.timeZone)) {
+    errors.start = "This time doesn't exist on this day";
+  }
+  if (!wallTimeExists(d.endDate, minutesOf(d.endTime), d.timeZone)) {
+    errors.end = "This time doesn't exist on this day";
+  }
+  if (Object.keys(errors).length > 0) return errors;
   const { start, end } = instants(d);
   return end <= start ? { end: "The end is before the start" } : {};
 }
