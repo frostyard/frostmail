@@ -97,13 +97,16 @@ describe("PlainText", () => {
     expect(onOpenLink).toHaveBeenCalledWith("https://example.test/a?b=1");
   });
 
-  it("applies Reading font choices and lets fixed width win", () => {
+  it("applies Reading font choices through screen-only data and lets fixed width win", () => {
     const { container, rerender } = render(<PlainText text="A" onOpenLink={() => {}} readingFont="system" />);
     const root = container.firstElementChild as HTMLElement;
-    expect(root.style.fontFamily).toBe("system-ui, sans-serif");
+    expect(root.dataset.readingFont).toBe("system");
+    expect(root.style.fontFamily).toBe("");
     rerender(<PlainText text="A" onOpenLink={() => {}} readingFont="serif" />);
-    expect(root.style.fontFamily).toBe('Georgia, "Times New Roman", serif');
+    expect(root.dataset.readingFont).toBe("serif");
+    expect(root.style.fontFamily).toBe("");
     rerender(<PlainText text="A" onOpenLink={() => {}} readingFont="serif" fixedWidth />);
+    expect(root.dataset.readingFont).toBeUndefined();
     expect(root.style.fontFamily).toBe("");
     expect(root.className).toContain("font-mono");
   });

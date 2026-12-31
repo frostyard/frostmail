@@ -497,6 +497,13 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   declaration beats an unlayered one, so a message's own
   `:root{zoom:1 !important}` cannot undo it. Print keeps its size (the rule
   is for the screen). The page is built again when the scale changes.
+- **Reading font:** maild keeps `settings.readingFont` as `default`, `system`
+  or `serif`. Plain-text mail applies it through a screen-only data rule;
+  HTML mail applies it with `@media screen` in the sandboxed frame. Default
+  leaves HTML in the frame's existing desktop/system fallback, while plain
+  text keeps the app's default font. Fixed width wins for plain text, and a
+  mail's own HTML font wins for HTML. Print keeps the existing page and font,
+  without the reading-font choice.
 - **The reader's page height:** at normal width, `MessageFrame` measures
   the document's scroll height on load and on root or body resize, not
   on the frame's own resize. Full width measures height once after
@@ -687,7 +694,10 @@ checkbox saves `settings.plainTextFixedWidth` in maild, off by default or
 when absent on an older daemon. On `settings.changed`, open windows read
 the preference again. `PlainText` uses the app's `font-mono` utility when
 on, with the same text scale and wrapping for the body and its quotes.
-The HTML frame and compose editor do not use this preference.
+The HTML frame and compose editor do not use this preference. Settings →
+General also shows Reading font (Default, System, Serif); it is screen-only,
+while Default leaves HTML mail in the sandbox frame's existing system fallback
+and plain text in the app font.
 
 The main window opens as it was left: its size, and maximized if it was
 (`windowstate.go`). The shell reads the size GTK would open the window at

@@ -150,6 +150,7 @@ by `settings.get` and `settings.set`; `settings.changed` after a change.
 | `blockAction` | `mark`, `trash` | `mark` |
 | `previewLines` | 0 to 5 (lines of preview in the message list) | 2 |
 | `textSize` | `smaller`, `default`, `larger`, `largest` (the desktop app's text size) | `default` |
+| `readingFont` | `default`, `system`, `serif` (the desktop app's reading font) | `default` |
 | `plainTextFixedWidth` | `true` or `false` (fixed-width font in the desktop plain-text reader) | `false` |
 
 ## Notifications

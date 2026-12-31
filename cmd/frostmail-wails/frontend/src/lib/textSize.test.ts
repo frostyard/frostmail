@@ -6,7 +6,7 @@ import { readingFont, readingFontFamily, textScale, textSize, zoomStyle } from "
 const settings = (size: unknown) => ({ textSize: size }) as unknown as Settings;
 
 describe("the desktop app's reading font", () => {
-  it("defaults to Inter and maps the three choices to CSS families", () => {
+  it("defaults to Default and maps the three choices to PlainText CSS families", () => {
     expect(readingFont(null)).toBe("default");
     expect(readingFont(undefined)).toBe("default");
     expect(readingFont({ readingFont: "huge" } as unknown as Settings)).toBe("default");

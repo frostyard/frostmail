@@ -7,7 +7,7 @@
 // inside a frame sandboxed without scripts.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toPageParts } from "../../lib/partURL";
-import { readingFontFamily, zoomStyle } from "../../lib/textSize";
+import { zoomStyle } from "../../lib/textSize";
 import type { ReadingFont } from "../../rpc/gen/api";
 import { clippedWidth } from "./clippedWidth";
 
@@ -23,7 +23,7 @@ export interface MessageFrameProps {
   scale?: number;
   /** The outer reader scroller, whose width is independent of its scrollbars. */
   readerPane?: RefObject<HTMLElement | null>;
-  /** The mail reading font; Default preserves today's Inter page exactly. */
+  /** The mail reading font; Default keeps the frame's existing font fallback. */
   readingFont?: ReadingFont;
 }
 
@@ -34,7 +34,7 @@ const OPENABLE = new Set(["http:", "https:", "mailto:"]);
 // not the app, so they are literal.
 const PAGE_STYLE = [
   "html{color-scheme:light}",
-  "body{margin:0;padding:20px;background:#fff;color:#000;overflow-wrap:anywhere}",
+  'body{margin:0;padding:20px;background:#fff;color:#000;font:14px/1.45 "Inter Variable",system-ui,sans-serif;overflow-wrap:anywhere}',
   "img{max-width:100%;height:auto}",
   // The find bar's marks, in this page's own document (ADR-0052): the app's
   // 2 colors, as literals, like the page's other colors.
@@ -46,12 +46,15 @@ const PAGE_STYLE = [
 export function frameDocument(html: string, scale = 1, readingFont: ReadingFont = "default"): string {
   // The page loads mail parts from its own origin (lib/partURL.ts).
   const body = toPageParts(html);
-  // The text size's layer comes first in the page, before any the message has.
-  const font =
-    readingFont === "default"
-      ? '14px/1.45 "Inter Variable",system-ui,sans-serif'
-      : `14px/1.45 ${readingFontFamily(readingFont)}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><base target="_blank"><style>${zoomStyle(scale)}${PAGE_STYLE}body{font:${font}}</style></head><body>${body}</body></html>`;
+  // Reading-font overrides are screen-only. PAGE_STYLE keeps the frame's
+  // existing default stack (and thus the print page) unchanged.
+  const screenFont =
+    readingFont === "system"
+      ? "@media screen{body{font:14px/1.45 system-ui,sans-serif}}"
+      : readingFont === "serif"
+        ? '@media screen{body{font:14px/1.45 Georgia,"Times New Roman",serif}}'
+        : "";
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><base target="_blank"><style>${zoomStyle(scale)}${PAGE_STYLE}${screenFont}</style></head><body>${body}</body></html>`;
 }
 
 /** linkTarget returns the URL a click should open, or null. */

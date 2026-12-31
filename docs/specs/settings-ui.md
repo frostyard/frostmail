@@ -111,8 +111,9 @@ container calls maild.
   off while the window is not connected.
 - **Reading font** (desktop app only): a drop-down after Text size: Default,
   System, Serif. Choosing one calls `settings.set {readingFont}`; open plain-text
-  and HTML readers update at once. Default preserves today's Inter reading font,
-  and a mail's own font in HTML keeps precedence.
+  and HTML readers update at once. Default uses plain text's app font and leaves
+  HTML in the sandbox frame's existing desktop/system fallback; a mail's own
+  font in HTML keeps precedence. Reading font rules apply on screen, not paper.
 - **Use a fixed-width font for plain-text messages** (P-957, desktop app
   only): a checkbox after Reading font, off by default or when the daemon
   omits the preference. It calls `settings.set {plainTextFixedWidth}` and

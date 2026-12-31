@@ -5404,7 +5404,8 @@ func (v TextSize) Valid() bool {
 type ReadingFont string
 
 const (
-	// Today's Inter reading font (the default).
+	// The app default: Inter-backed for plain text and the sandboxed HTML frame's
+	// existing desktop/system fallback.
 	ReadingFontDefault ReadingFont = "default"
 	// The desktop system font.
 	ReadingFontSystem ReadingFont = "system"

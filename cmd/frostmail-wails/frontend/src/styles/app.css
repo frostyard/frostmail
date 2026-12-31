@@ -106,6 +106,14 @@
     .text-scale {
       zoom: var(--text-scale, 1);
     }
+
+    [data-reading-font="system"] {
+      font-family: system-ui, sans-serif;
+    }
+
+    [data-reading-font="serif"] {
+      font-family: Georgia, "Times New Roman", serif;
+    }
   }
 
   body {

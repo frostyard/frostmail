@@ -26,7 +26,7 @@ enums:
   - name: ReadingFont
     doc: The font family the desktop app uses for mail text (docs/specs/ui.md, Tokens).
     values:
-      - {name: default, doc: "Today's Inter reading font (the default)."}
+      - {name: default, doc: "The app default: Inter-backed for plain text and the sandboxed HTML frame's existing desktop/system fallback."}
       - {name: system, doc: "The desktop system font."}
       - {name: serif, doc: "A serif reading font."}
 types:

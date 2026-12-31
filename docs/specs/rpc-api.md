@@ -2889,7 +2889,7 @@ The font family the desktop app uses for mail text (docs/specs/ui.md, Tokens).
 
 | Value | Meaning |
 | --- | --- |
-| `default` | Today's Inter reading font (the default). |
+| `default` | The app default: Inter-backed for plain text and the sandboxed HTML frame's existing desktop/system fallback. |
 | `system` | The desktop system font. |
 | `serif` | A serif reading font. |
 

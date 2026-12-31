@@ -52,13 +52,15 @@ it("updates the open plain-text reader without changing its wrapping or reopenin
   await waitFor(() => expectBody(true));
   await act(() => client.settings.set({ readingFont: "serif" }));
   await waitFor(() => {
+    expect(body?.dataset.readingFont).toBeUndefined();
     expect(body?.style.fontFamily).toBe("");
     expect(body?.classList.contains("font-mono")).toBe(true);
   });
   await act(() => client.settings.set({ plainTextFixedWidth: false }));
   await waitFor(() => {
     expectBody(false);
-    expect(body?.style.fontFamily).toBe('Georgia, "Times New Roman", serif');
+    expect(body?.dataset.readingFont).toBe("serif");
+    expect(body?.style.fontFamily).toBe("");
   });
   await waitFor(() => expectBody(false));
   expect(renderCalls()).toHaveLength(before);
@@ -87,13 +89,13 @@ it("updates an open HTML reader's reading font without changing the rendered HTM
   await act(() => client.settings.set({ readingFont: "system" }));
   await waitFor(() => {
     const srcdoc = container.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
-    expect(srcdoc).toContain("font:14px/1.45 system-ui,sans-serif");
+    expect(srcdoc).toContain("@media screen{body{font:14px/1.45 system-ui,sans-serif}}");
     expect(srcdoc).toContain('style="font-family:Courier New,monospace"');
   });
   await act(() => client.settings.set({ readingFont: "serif" }));
   await waitFor(() => {
     const srcdoc = container.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
-    expect(srcdoc).toContain('font:14px/1.45 Georgia,"Times New Roman",serif');
+    expect(srcdoc).toContain('@media screen{body{font:14px/1.45 Georgia,"Times New Roman",serif}}');
   });
   expect(before).toContain("Own font");
 });
