@@ -1,4 +1,7 @@
-import type { Contact, ContactFields, LabeledValue, PostalAddress } from "../rpc/gen/api";
+import type { ContactFields, LabeledValue, PostalAddress } from "../rpc/gen/api";
+
+/** ContactValues is the complete set of editable values, not a patch. */
+export type ContactValues = Required<ContactFields>;
 
 /** ListKind identifies a contact's labeled lists. */
 export type ListKind = "email" | "phone" | "address" | "url";
@@ -37,7 +40,7 @@ export interface ContactDraft {
 export type DraftErrors = Record<string, string>;
 
 /** draftOf makes an independent editable copy, or an empty new contact. */
-export function draftOf(contact: Contact | null): ContactDraft {
+export function draftOf(contact: ContactValues | null): ContactDraft {
   const birthday = contact?.birthday ?? "";
   const [year = "", month = "", day = ""] = birthday.startsWith("--")
     ? ["", ...birthday.slice(2).split("-")]
@@ -125,7 +128,7 @@ function sameRows<T extends LabeledValue | PostalAddress>(left: T[], right: T[])
 }
 
 /** changedFields builds a trimmed patch, preserving the note's whitespace. */
-export function changedFields(contact: Contact | null, draft: ContactDraft): ContactFields {
+export function changedFields(contact: ContactValues | null, draft: ContactDraft): ContactFields {
   const fields: ContactFields = {};
   for (const key of ["givenName", "familyName", "nickname", "organization", "title", "note"] as const) {
     const value = key === "note" ? draft[key] : draft[key].trim();
@@ -144,7 +147,7 @@ export function changedFields(contact: Contact | null, draft: ContactDraft): Con
 
 /** shownFields is what the editor showed of contact for the fields a save sets, which maild compares with the contact it
  *  has (ADR-0081). */
-export function shownFields(contact: Contact, fields: ContactFields): ContactFields {
+export function shownFields(contact: ContactValues, fields: ContactFields): ContactFields {
   const keys = Object.keys(fields) as (keyof ContactFields)[];
   return Object.fromEntries(keys.map((key) => [key, contact[key]]));
 }
