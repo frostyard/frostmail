@@ -44,7 +44,7 @@ func TestDevelopmentFlatpakInstallerAndHostMaild(t *testing.T) {
 printf '%s\n' call "$@" >> "$HOME/flatpak-args"
 `)
 	write("build/maild", `#!/bin/sh
-printf '%s\n' "$FROSTMAIL_SOCKET" "$FROSTMAIL_CACHE_DIR" "$FROSTMAIL_DATA_DIR" "$FROSTMAIL_SECRETS" "$FROSTMAIL_APP" "$@"
+printf '%s\n' "$FROSTMAIL_SOCKET" "$FROSTMAIL_CACHE_DIR" "$FROSTMAIL_DATA_DIR" "$FROSTMAIL_SECRETS" "$FROSTMAIL_APP" "$FROSTMAIL_NOTIFICATION_APP_ID" "$@"
 `)
 	cache := filepath.Join(root, "cache with spaces", "frostmail-flatpak-dev")
 	socket := filepath.Join(root, "run", "frostmail-flatpak-dev", "maild.sock")
@@ -60,6 +60,7 @@ printf '%s\n' "$FROSTMAIL_SOCKET" "$FROSTMAIL_CACHE_DIR" "$FROSTMAIL_DATA_DIR" "
 	for key, value := range map[string]string{
 		"FROSTMAIL_SOCKET": "/release/maild.sock", "FROSTMAIL_CACHE_DIR": "/release/cache",
 		"FROSTMAIL_DATA_DIR": "/release/data", "FROSTMAIL_APP": "/release/frostmail", "FROSTMAIL_SECRETS": "secret-service",
+		"FROSTMAIL_NOTIFICATION_APP_ID": "org.frostyard.Frostmail",
 	} {
 		t.Setenv(key, value)
 	}
@@ -100,7 +101,32 @@ printf '%s\n' "$FROSTMAIL_SOCKET" "$FROSTMAIL_CACHE_DIR" "$FROSTMAIL_DATA_DIR" "
 	if got := read(filepath.Join(root, "flatpak-args")); !strings.HasSuffix(got, "call\nrun\n--user\norg.frostyard.FrostmailDev\n--open-message\n42\n") {
 		t.Errorf("wrapper did not target Frostmail Dev:\n%s", got)
 	}
-	if got, want := run("packaging/flatpak/dev-mail.sh", "maild", "-version"), strings.Join([]string{socket, cache, data, "file", filepath.Join(root, wrapper), "-version", ""}, "\n"); got != want {
+	if got, want := run("packaging/flatpak/dev-mail.sh", "maild", "-version"), strings.Join([]string{socket, cache, data, "file", filepath.Join(root, wrapper), "org.frostyard.FrostmailDev", "-version", ""}, "\n"); got != want {
 		t.Errorf("host maild got %q, want %q", got, want)
+	}
+}
+
+func TestLegacyBundleRetirementStopsHostBeforeReplacingFlatpak(t *testing.T) {
+	data, err := os.ReadFile("../docs/design/desktop.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, migration, found := strings.Cut(string(data), "### Retiring the old development bundle\n")
+	if !found {
+		t.Fatal("missing legacy bundle retirement instructions")
+	}
+	migration, _, _ = strings.Cut(migration, "\n##")
+	for _, step := range []string{
+		"`systemctl --user disable --now maild.service`",
+		"`rm ~/.local/bin/frostmail`",
+		"`--reinstall`",
+		"`flatpak uninstall --user org.frostyard.Frostmail`",
+		"**Do not use\n   `--delete-data`.**",
+	} {
+		_, rest, found := strings.Cut(migration, step)
+		if !found {
+			t.Fatalf("migration guide is missing %q in order", step)
+		}
+		migration = rest
 	}
 }

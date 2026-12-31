@@ -75,7 +75,7 @@ func startFake(t *testing.T) (*fakeServer, string) {
 func TestDesktopAnnouncesAndOpens(t *testing.T) {
 	f, addr := startFake(t)
 	opened := make(chan int64, 4)
-	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), func(id int64) { opened <- id })
+	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), "", func(id int64) { opened <- id })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestMailNoteButtons(t *testing.T) {
 	}
 	acted := make(chan act, 8)
 	opened := make(chan int64, 4)
-	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), func(id int64) { opened <- id })
+	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), "", func(id int64) { opened <- id })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,5 +218,52 @@ func TestMailNoteButtons(t *testing.T) {
 	case id := <-opened:
 		t.Errorf("a button opened message %d", id)
 	default:
+	}
+}
+
+func TestNotificationIdentityAndLauncherActions(t *testing.T) {
+	for _, tc := range []struct {
+		name, appID, wantName, wantID string
+		open                          func(int64)
+		mail, reminder                []string
+	}{
+		{
+			name: "development", appID: "org.frostyard.FrostmailDev",
+			wantName: "Frostmail Dev", wantID: "org.frostyard.FrostmailDev", open: func(int64) {},
+			mail:     []string{"default", "Open", "reply", "Reply", "archive", "Archive", "trash", "Trash"},
+			reminder: []string{"default", "Open", "snooze", "Snooze", "dismiss", "Dismiss"},
+		},
+		{
+			name: "standalone service", wantName: "Frostmail", wantID: "org.frostyard.Frostmail",
+			mail:     []string{"archive", "Archive", "trash", "Trash"},
+			reminder: []string{"snooze", "Snooze", "dismiss", "Dismiss"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, addr := startFake(t)
+			ctx := t.Context()
+			d, err := NewDesktop(ctx, dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), tc.appID, tc.open)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d.OnMail(func(int64, string) {})
+			if err := d.Announce(ctx, 1, []Mail{{ID: 41, FromName: "Ann", Archive: true, Trash: true}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.Remind(ctx, []Reminder{{ID: "r1", Summary: "Standup"}}); err != nil {
+				t.Fatal(err)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if len(f.calls) != 2 {
+				t.Fatalf("calls = %+v", f.calls)
+			}
+			for i, wantActions := range [][]string{tc.mail, tc.reminder} {
+				got := f.calls[i]
+				if got.app != tc.wantName || got.entry != tc.wantID || got.icon != tc.wantID || !slices.Equal(got.actions, wantActions) {
+					t.Errorf("note %d = %+v; want name %q, entry and icon %q, actions %q", i, got, tc.wantName, tc.wantID, wantActions)
+				}
+			}
+		})
 	}
 }

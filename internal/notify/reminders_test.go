@@ -15,7 +15,7 @@ type reminderClick struct{ id, action string }
 
 func TestReminderNotes(t *testing.T) {
 	f, addr := startFake(t)
-	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), func(int64) {})
+	d, err := NewDesktop(t.Context(), dbustest.Connect(t, addr), slog.New(slog.DiscardHandler), "", func(int64) {})
 	if err != nil {
 		t.Fatal(err)
 	}

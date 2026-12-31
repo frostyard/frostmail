@@ -7,8 +7,8 @@ Documentation=https://github.com/frostyard/frostmail/blob/main/docs/design/deskt
 [Service]
 Type=simple
 ExecStart=%h/.local/bin/maild
-# The launcher for this host service, not the Frostmail Dev wrapper.
-Environment=FROSTMAIL_APP=%h/.local/bin/frostmail
+# Neither Flatpak uses this service’s store. Do not launch an app from its notifications.
+Environment=FROSTMAIL_APP=off
 Restart=on-failure
 RestartSec=2
 

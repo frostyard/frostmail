@@ -64,14 +64,14 @@ func (d *Desktop) sendReminder(ctx context.Context, replaces uint32, r Reminder)
 	ctx, cancel := context.WithTimeout(ctx, callLimit)
 	defer cancel()
 	hints := map[string]dbus.Variant{
-		"desktop-entry": dbus.MakeVariant(appID),
+		"desktop-entry": dbus.MakeVariant(d.appID),
 		"category":      dbus.MakeVariant("x-frostmail.reminder"),
 		"urgency":       dbus.MakeVariant(byte(1)),
 	}
-	actions := []string{"default", "Open", ActionSnooze, "Snooze", ActionDismiss, "Dismiss"}
+	actions := append(d.openActions(), ActionSnooze, "Snooze", ActionDismiss, "Dismiss")
 	var id uint32
 	err := d.conn.Object(busName, busPath).CallWithContext(ctx, busIface+".Notify", 0,
-		appName, replaces, appID, r.Summary, r.Body, actions, hints, int32(0)).Store(&id)
+		d.appName, replaces, d.appID, r.Summary, r.Body, actions, hints, int32(0)).Store(&id)
 	if err != nil {
 		return 0, fmt.Errorf("notify: %w", err)
 	}

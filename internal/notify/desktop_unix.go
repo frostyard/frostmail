@@ -20,17 +20,18 @@ const (
 	busName   = "org.freedesktop.Notifications"
 	busPath   = dbus.ObjectPath("/org/freedesktop/Notifications")
 	busIface  = "org.freedesktop.Notifications"
-	appName   = "Frostmail"
-	appID     = "org.frostyard.Frostmail" // the desktop entry and icon (ADR-0013)
 	callLimit = 5 * time.Second
 )
 
 // Desktop sends notifications over a session bus and runs open with the
-// message of a clicked one (0 for a group note).
+// message of a clicked one (0 for a group note). A nil open disables
+// actions that launch the app.
 type Desktop struct {
-	conn *dbus.Conn
-	log  *slog.Logger
-	open func(messageID int64)
+	conn    *dbus.Conn
+	log     *slog.Logger
+	open    func(messageID int64)
+	appName string
+	appID   string // desktop entry and icon name
 
 	mu     sync.Mutex
 	groups map[int64]uint32 // account → its last group note, which the next replaces
@@ -43,8 +44,14 @@ type Desktop struct {
 }
 
 // NewDesktop sends over conn and watches it for clicks until ctx ends.
-func NewDesktop(ctx context.Context, conn *dbus.Conn, log *slog.Logger, open func(messageID int64)) (*Desktop, error) {
-	d := &Desktop{conn: conn, log: log, open: open, groups: map[int64]uint32{}, opens: map[uint32]int64{},
+func NewDesktop(ctx context.Context, conn *dbus.Conn, log *slog.Logger, appID string, open func(messageID int64)) (*Desktop, error) {
+	name := "Frostmail"
+	if appID == "org.frostyard.FrostmailDev" {
+		name = "Frostmail Dev"
+	} else {
+		appID = "org.frostyard.Frostmail"
+	}
+	d := &Desktop{conn: conn, log: log, open: open, appName: name, appID: appID, groups: map[int64]uint32{}, opens: map[uint32]int64{},
 		reminders: map[uint32]string{}, reminderNotes: map[string]uint32{}}
 	for _, member := range []string{"ActionInvoked", "NotificationClosed"} {
 		if err := conn.AddMatchSignalContext(ctx, dbus.WithMatchSender(busName), dbus.WithMatchObjectPath(busPath),
@@ -59,12 +66,12 @@ func NewDesktop(ctx context.Context, conn *dbus.Conn, log *slog.Logger, open fun
 }
 
 // OpenDesktop connects to the session bus.
-func OpenDesktop(ctx context.Context, log *slog.Logger, open func(messageID int64)) (*Desktop, error) {
+func OpenDesktop(ctx context.Context, log *slog.Logger, appID string, open func(messageID int64)) (*Desktop, error) {
 	conn, err := dbus.ConnectSessionBus(dbus.WithContext(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("session bus: %w", err)
 	}
-	d, err := NewDesktop(ctx, conn, log, open)
+	d, err := NewDesktop(ctx, conn, log, appID, open)
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -77,7 +84,7 @@ func (d *Desktop) Close() error { return d.conn.Close() }
 
 // OnMail sets what a button of a message's notification does: action is
 // ActionReply, ActionArchive or ActionTrash. Without it the notes have no
-// buttons.
+// Reply, Archive or Trash buttons.
 func (d *Desktop) OnMail(f func(messageID int64, action string)) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -119,27 +126,34 @@ func (d *Desktop) send(ctx context.Context, replaces uint32, n Note, buttons []s
 	ctx, cancel := context.WithTimeout(ctx, callLimit)
 	defer cancel()
 	hints := map[string]dbus.Variant{
-		"desktop-entry": dbus.MakeVariant(appID),
+		"desktop-entry": dbus.MakeVariant(d.appID),
 		"category":      dbus.MakeVariant("email.arrived"),
 	}
-	actions := []string{"default", "Open"}
+	actions := d.openActions()
 	d.mu.Lock()
 	offer := d.onMail != nil && n.MessageID != 0
 	d.mu.Unlock()
 	if offer {
 		for _, key := range buttons {
-			if label := mailLabels[key]; label != "" {
+			if label := mailLabels[key]; label != "" && (key != ActionReply || d.open != nil) {
 				actions = append(actions, key, label)
 			}
 		}
 	}
 	var id uint32
 	err := d.conn.Object(busName, busPath).CallWithContext(ctx, busIface+".Notify", 0,
-		appName, replaces, appID, n.Summary, n.Body, actions, hints, int32(-1)).Store(&id)
+		d.appName, replaces, d.appID, n.Summary, n.Body, actions, hints, int32(-1)).Store(&id)
 	if err != nil {
 		return 0, fmt.Errorf("notify: %w", err)
 	}
 	return id, nil
+}
+
+func (d *Desktop) openActions() []string {
+	if d.open == nil {
+		return nil
+	}
+	return []string{"default", "Open"}
 }
 
 // watch runs open for clicked notifications and forgets closed ones.
@@ -180,10 +194,10 @@ func (d *Desktop) handle(s *dbus.Signal) {
 		return
 	}
 	switch {
-	case action == "default":
+	case action == "default" && d.open != nil:
 		d.log.Debug("notification clicked", "message", msg)
 		d.open(msg)
-	case mailLabels[action] != "" && msg != 0 && onMail != nil:
+	case mailLabels[action] != "" && msg != 0 && onMail != nil && (action != ActionReply || d.open != nil):
 		// A group note has no buttons, so msg is a message's.
 		d.log.Debug("notification button", "message", msg, "action", action)
 		onMail(msg, action)

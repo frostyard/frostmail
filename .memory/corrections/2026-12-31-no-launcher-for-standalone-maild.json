@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "host maild user service notifications",
+  "correction": "A packaged daemon with no matching app must not offer notification actions that launch an app. Keep the actions the daemon can perform itself.",
+  "evidence": "Blocking review of 8a1dbc7e. TestHostMaildUnitHasNoNotificationLauncher fails with the old launcher in the unit. TestNotificationIdentityAndLauncherActions checks the actions sent over D-Bus.",
+  "promoted_to": "packaging/systemd/maild.service"
+}

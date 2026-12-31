@@ -31,15 +31,31 @@ for decoded parts. Install and run it from the same desktop environment:
 the installer records these socket and cache paths. The bundle does not
 use the regular host maild service or the release daemon.
 
-If the old development bundle is still installed, it occupies the release
-ID as a user install. Reinstall the user release from its intended remote
-with `--reinstall`, or, to reveal an existing system release (or keep no
-user release), remove just the old user bundle with
-`flatpak uninstall --user org.frostyard.Frostmail`. **Do not use
-`--delete-data`.** Do not open a store with an older release if an
-incompatible newer release already opened it. If the release is already
-back in place, there is nothing to restore. The new bundle starts fresh:
-it does not move the old bundle’s state or rewrite `~/.local/bin/frostmail`.
+### Retiring the old development bundle
+
+Before opening the release or Frostmail Dev, retire the old setup even if
+its Flatpak has already been replaced:
+
+1. Quit the old development app, including from the tray if needed. If
+   `make install` or a manual setup installed the host service for it, stop
+   and disable it with `systemctl --user disable --now maild.service`. If
+   you ran its host maild by hand, stop that process too. Dismiss old
+   notifications without opening or replying: their message IDs refer to
+   the host store and can select unrelated mail in the release.
+2. If `~/.local/bin/frostmail` is the old bundle’s wrapper, remove it with
+   `rm ~/.local/bin/frostmail` (use the actual install prefix if different).
+   Keep any launcher you installed separately.
+3. If the old bundle still occupies the release ID as a user install,
+   reinstall the user release from its intended remote with `--reinstall`,
+   or remove just the old user bundle with
+   `flatpak uninstall --user org.frostyard.Frostmail` to reveal an existing
+   system release or to leave no app installed under that ID. **Do not use
+   `--delete-data`.** Do not open a store with an older release if an
+   incompatible newer release already opened it.
+
+These steps leave both stores on disk. To move host mail into a fresh
+release store, see [Moving from a host maild](#the-flatpaks-own-maild).
+Frostmail Dev starts fresh and does not migrate either store.
 
 ### Installing maild as a host service
 
@@ -47,7 +63,9 @@ it does not move the old bundle’s state or rewrite `~/.local/bin/frostmail`.
 and mailctl under `~/.local/bin`, CLI licences under
 `~/.local/share/licenses/frostmail-cli/`, and enables and restarts the
 usual `maild.service`. `make uninstall` reverses it and leaves the data.
-The service’s notification clicks still invoke `~/.local/bin/frostmail`.
+Neither Flatpak uses this service’s store. Its notifications omit Open
+and Reply (`FROSTMAIL_APP=off`); Archive, Trash, Snooze and Dismiss still
+work where offered.
 
 ## The Flatpak in CI
 
@@ -374,17 +392,20 @@ desktop icon.
   stopped is announced at its next start. Announcements go out when a pass
   settles (`internal/mailsync/announce.go`).
 - One notification per message: the sender's name as the summary, the
-  subject and the start of the preview as the body, the app icon, and a
-  default action. Four or more in one pass become one notification:
+  subject and the start of the preview as the body and the app icon.
+  Frostmail Dev’s host daemon uses the Frostmail Dev name, desktop entry
+  and icon. A daemon with an app launcher also offers a default action.
+  Four or more in one pass become one notification:
   "N new messages" with the first senders' names.
 - A group notification replaces the account's previous group notification
   (`replaces_id`), so a busy inbox does not fill the shade; one-message
   notifications stay until dismissed.
 - Clicking one (`ActionInvoked`, action `default`) runs
   `frostmail --open-message <id>` (a group runs `frostmail`);
-  `FROSTMAIL_APP` names another binary.
-- **Buttons** (parity P-805): a one-message notification also has Reply,
-  Archive and Trash (`Desktop.OnMail`; the D-Bus actions `reply`, `archive`
+  `FROSTMAIL_APP` names another binary. With `FROSTMAIL_APP=off`, mail
+  and reminder notifications omit Open, and mail notifications omit Reply.
+- **Buttons** (parity P-805): a one-message notification can also have
+  Reply, Archive and Trash (`Desktop.OnMail`; the D-Bus actions `reply`, `archive`
   and `trash`). A group notification has none.
   - Reply runs `frostmail --reply-message <id>` (through `FROSTMAIL_APP`,
     as a click does): the app starts a reply to the message in its compose

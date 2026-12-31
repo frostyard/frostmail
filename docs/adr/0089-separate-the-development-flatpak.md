@@ -28,7 +28,12 @@ released Flatpak still starts its own maild, as in ADR-0046.
 Both bundles can be installed together. The new bundle starts with fresh
 state. It neither migrates old development state nor restores a release
 that the old bundle replaced. The developer starts the separate host
-maild before opening the window.
+maild before opening the window. That daemon uses Frostmail Dev’s name,
+desktop entry and icon for notifications and runs `frostmail-dev` for Open
+and Reply. The standalone service installed by `make install` has no
+matching app and omits those actions. Users must retire the old host
+service and wrapper before launching the replacement (see the desktop
+guide); installing the new bundle does not change either of them.
 
 ## Alternatives considered
 

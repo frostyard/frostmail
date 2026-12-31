@@ -361,9 +361,10 @@ query flagged messages alongside tasks, and completing one clears the flag.
     `calendar.reminders {count}` and the app raises its reminder window.
     Otherwise each reminder is a desktop notification (`internal/notify`):
     the title as the summary, the time and place as the body, the actions
-    Snooze (10 minutes) and Dismiss, and clicking it opens the app on its
-    reminder window. Dismissing or snoozing in either place closes the
-    notification.
+    Snooze (10 minutes) and Dismiss. When maild has an app launcher,
+    clicking Open raises the app’s reminder window (see
+    [Notifications](desktop.md#notifications)). Dismissing or snoozing
+    in either place closes the notification.
   - *State.* `calendar.reminders` lists the fired reminders neither
     dismissed nor snoozed past now, oldest due first; `calendar.snooze`
     and `calendar.dismiss` change them.

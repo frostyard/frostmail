@@ -14,6 +14,7 @@ fi
 export FROSTMAIL_DATA_DIR=$dev_data FROSTMAIL_CACHE_DIR=$dev_cache FROSTMAIL_SOCKET=$dev_socket
 export FROSTMAIL_SECRETS=file FROSTMAIL_APP="${PREFIX:-$HOME/.local}/bin/frostmail-dev"
 if [[ $bin == maild ]]; then
+	export FROSTMAIL_NOTIFICATION_APP_ID=org.frostyard.FrostmailDev
 	# The cache bind mount must exist when Flatpak starts, even before maild
 	# has decoded any parts. The socket directory is also private by default.
 	(umask 077; mkdir -p "$dev_cache" "${dev_socket%/*}")
