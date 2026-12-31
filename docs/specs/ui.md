@@ -674,7 +674,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
 - **Body:** HTML in the sandboxed frame on a white page with 20px padding,
   in both color schemes, sized to its content (no inner scroll); otherwise
   plain text 14/21 with 20px padding, `white-space: pre-wrap`, URLs and email
-  addresses as links. Quoted lines (`>` prefixes) render without the
+  addresses as links. When `settings.plainTextFixedWidth` is on, the plain
+  text (including quotes) uses the app's fixed-width font at the same text
+  size and still wraps long lines. Quoted lines (`>` prefixes) render without the
   prefixes, indented 10px per level with a 2px left bar in `--quote-N`.
   Quoted blocks longer than 4 lines collapse to their first 2 lines with a
   "See More" link. A signature after a line of exactly `-- ` renders in

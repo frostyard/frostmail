@@ -59,6 +59,13 @@ export const SETTINGS: readonly SettingEntry[] = [
     words: "font larger smaller zoom",
     when: (facts) => facts.desktop,
   },
+  {
+    label: "Use a fixed-width font for plain-text messages",
+    pane: "general",
+    targets: ["plain-text-fixed-width"],
+    words: "monospace",
+    when: (facts) => facts.desktop,
+  },
   { label: "Flag names", pane: "general", targets: ["flag-names"], words: "colors colours red orange" },
   { label: "Blocked mail", pane: "general", targets: ["block-action"], words: "block trash" },
   { label: "Blocked senders", pane: "general", targets: ["blocked-senders"], words: "unblock block list" },

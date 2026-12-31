@@ -2741,6 +2741,7 @@ Change the preferences given; the others stay. Returns them all.
 | `blockAction` | `BlockAction` (optional) |  |
 | `previewLines` | `int` (optional) | 0 to 5. |
 | `textSize` | `TextSize` (optional) |  |
+| `plainTextFixedWidth` | `bool` (optional) |  |
 
 Result: `Settings`.
 Errors: `invalidParams`, `notFound`.
@@ -2765,6 +2766,7 @@ Every preference, with its current value.
 | `blockAction` | `BlockAction` (optional) | mark when absent. |
 | `previewLines` | `int` (optional) | Lines of a message's preview in the list: 0 to 5. 2 when absent. |
 | `textSize` | `TextSize` (optional) | default when absent. |
+| `plainTextFixedWidth` | `bool` (optional) | Use the desktop app’s fixed-width font for plain-text message bodies. False when absent. |
 
 ### Enum `NotifyScope`
 

@@ -1,5 +1,4 @@
-// The Text size row of the General pane (docs/specs/settings-ui.md; P-957):
-// the desktop app's alone, after List preview.
+// The General pane’s desktop text appearance rows (docs/specs/settings-ui.md; P-957).
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -32,5 +31,39 @@ describe("GeneralPane's Text size", () => {
   it("is off while the window has no settings", () => {
     render(<GeneralPane settings={null} onChange={() => {}} textSize />);
     expect((screen.getByRole("combobox", { name: "Text size:" }) as HTMLSelectElement).disabled).toBe(true);
+  });
+});
+
+describe("GeneralPane's fixed-width font preference", () => {
+  const name = "Use a fixed-width font for plain-text messages";
+  const checkbox = () => screen.getByRole<HTMLInputElement>("checkbox", { name });
+
+  it("is not shown outside the desktop app", () => {
+    render(<GeneralPane settings={settings()} onChange={() => {}} />);
+    expect(screen.queryByRole("checkbox", { name })).toBeNull();
+  });
+
+  it("is unchecked for an older daemon that omits the setting and for an explicit false", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<GeneralPane settings={settings()} onChange={onChange} textSize />);
+    expect(checkbox().checked).toBe(false);
+    expect(checkbox().disabled).toBe(false);
+    rerender(<GeneralPane settings={settings({ plainTextFixedWidth: false })} onChange={onChange} textSize />);
+    expect(checkbox().checked).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("edits only the fixed-width preference and shows the saved choice", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <GeneralPane settings={settings({ plainTextFixedWidth: false })} onChange={onChange} textSize />,
+    );
+    await user.click(checkbox());
+    expect(onChange).toHaveBeenNthCalledWith(1, { plainTextFixedWidth: true });
+    rerender(<GeneralPane settings={settings({ plainTextFixedWidth: true })} onChange={onChange} textSize />);
+    expect(checkbox().checked).toBe(true);
+    await user.click(checkbox());
+    expect(onChange).toHaveBeenNthCalledWith(2, { plainTextFixedWidth: false });
   });
 });

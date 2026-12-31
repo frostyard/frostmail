@@ -133,6 +133,8 @@ const COLLAPSED_LINES = 2;
 /** PlainTextProps are the body's inputs. */
 export interface PlainTextProps {
   text: string;
+  /** Use the app’s fixed-width font instead of the default reading font. */
+  fixedWidth?: boolean;
   /** A link was clicked: an http(s) URL or a mailto: URL. */
   onOpenLink: (url: string) => void;
 }
@@ -203,7 +205,9 @@ export function PlainText(props: PlainTextProps) {
     });
 
   return (
-    <div className="select-text whitespace-pre-wrap break-words text-reader-body p-5">
+    <div
+      className={`select-text whitespace-pre-wrap break-words text-reader-body p-5${props.fixedWidth ? " font-mono" : ""}`}
+    >
       {items.map((item) => (
         <BlockView
           key={item.key}

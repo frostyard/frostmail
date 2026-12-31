@@ -51,6 +51,7 @@ export class MockOrganize {
     notifyScope: "inbox",
     flagNames: ["", "", "", "", "", "", ""],
     blockAction: "mark",
+    plainTextFixedWidth: false,
   };
   /** VIP addresses, lowercased, with the name seen when added. */
   private readonly vips = new Map<string, string>();
@@ -383,6 +384,10 @@ export class MockOrganize {
       const lines = Number(p.previewLines);
       if (!Number.isInteger(lines) || lines < 0 || lines > 5) throw invalid("previewLines must be 0 to 5");
       next.previewLines = lines;
+    }
+    if (p.plainTextFixedWidth !== undefined) {
+      if (typeof p.plainTextFixedWidth !== "boolean") throw invalid("plainTextFixedWidth must be a boolean");
+      next.plainTextFixedWidth = p.plainTextFixedWidth;
     }
     this.settings = next;
     this.emit({ event: "settings.changed", data: {} });
