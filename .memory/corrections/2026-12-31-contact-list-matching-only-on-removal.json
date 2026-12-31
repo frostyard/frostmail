@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail contact list patches",
+  "correction": "Supersede the contact-list-removal-identity and contact-list-mixed-edit-matching records for this change: only try matching rows when the list shrinks. Keep positional edits and adds, including when a displayed email list has not shrunk despite duplicate source lines. ADR-0030 was not changed.",
+  "evidence": "TestPatchListNotShorterKeepsPositionalEdits shows that a value equal to a later source row could steal that row's metadata in a same-length edit or an edit with an append. TestPatchListNotShorterWithDuplicateEmailKeepsPositionalEdits guards the displayed email count.",
+  "promoted_to": "internal/vcardx/patchlist_metadata_test.go and docs/design/pim.md"
+}

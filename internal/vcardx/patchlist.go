@@ -99,11 +99,30 @@ func nextListGroup(card *contentline.Component) int {
 
 func (p *listPatcher) patchList(field listField, at int) {
 	old := p.card.PropsNamed(field.name)
-	rows := p.listRows(old, field)
-	if slices.EqualFunc(rows, field.values, func(row listRow, value listValue) bool { return row.value == value }) {
+	if len(field.values) >= len(old) {
+		p.patchListByPosition(old, field, at)
+		return
+	}
+	rows, count := p.listRows(old, field)
+	// Duplicate EMAIL lines do not count as separate rows in the editor.
+	if len(field.values) >= count {
+		p.patchListByPosition(old, field, at)
 		return
 	}
 	matched := matchList(rows, field.values, field.name)
+	// Rewriting lines in place cannot apply a reorder. Keep the original
+	// positional behavior if the matches would leave rows out of order.
+	last := -1
+	for _, index := range matched {
+		if index < 0 {
+			continue
+		}
+		if index < last {
+			p.patchListByPosition(old, field, at)
+			return
+		}
+		last = index
+	}
 	for i, oldIndex := range matched {
 		if oldIndex >= 0 {
 			p.rewrite(old[oldIndex], field.values[i])
@@ -125,26 +144,40 @@ func (p *listPatcher) patchList(field listField, at int) {
 			i++
 		}
 		insert := at
-		for j := i; j < len(matched); j++ {
-			if matched[j] >= 0 {
-				insert = old[matched[j]].Start
-				break
-			}
+		if i < len(matched) {
+			insert = old[matched[i]].Start
+		} else if start > 0 {
+			insert = p.afterListProp(old[matched[start-1]])
 		}
-		if i == len(field.values) {
-			for j := start - 1; j >= 0; j-- {
-				if matched[j] >= 0 {
-					insert = p.afterListProp(old[matched[j]])
-					break
-				}
-			}
-		}
-		var added strings.Builder
-		for _, value := range field.values[start:i] {
-			added.WriteString(p.newLine(field.name, value))
-		}
-		p.edits = append(p.edits, contentline.Edit{Start: insert, End: insert, Text: added.String()})
+		p.insertList(field.name, field.values[start:i], insert)
 	}
+}
+
+// patchListByPosition keeps the original update path for edits and adds.
+func (p *listPatcher) patchListByPosition(old []contentline.Prop, field listField, at int) {
+	for i, prop := range old {
+		if i < len(field.values) {
+			p.rewrite(prop, field.values[i])
+		} else {
+			p.remove(prop)
+			p.removeGroup(prop.Group, false)
+		}
+	}
+	if len(field.values) <= len(old) {
+		return
+	}
+	if len(old) > 0 {
+		at = p.afterListProp(old[len(old)-1])
+	}
+	p.insertList(field.name, field.values[len(old):], at)
+}
+
+func (p *listPatcher) insertList(name string, values []listValue, at int) {
+	var added strings.Builder
+	for _, value := range values {
+		added.WriteString(p.newLine(name, value))
+	}
+	p.edits = append(p.edits, contentline.Edit{Start: at, End: at, Text: added.String()})
 }
 
 type listRow struct {
@@ -154,7 +187,7 @@ type listRow struct {
 
 func emailListKey(value string) string { return strings.ToLower(strings.TrimSpace(value)) }
 
-func (p *listPatcher) listRows(old []contentline.Prop, field listField) []listRow {
+func (p *listPatcher) listRows(old []contentline.Prop, field listField) ([]listRow, int) {
 	var rows []listRow
 	// Mirror people.uniqueEmails for keys the request doesn't explicitly
 	// repeat: keep the first line, borrowing a later label only if needed.
@@ -185,7 +218,10 @@ func (p *listPatcher) listRows(old []contentline.Prop, field listField) []listRo
 		}
 		rows = append(rows, listRow{index: i, value: value})
 	}
-	return rows
+	if field.name == "EMAIL" {
+		return rows, len(first)
+	}
+	return rows, len(rows)
 }
 
 func sameListValue(name string, a, b listValue) bool {
@@ -300,13 +336,7 @@ func (p *listPatcher) rewrite(old contentline.Prop, value listValue) {
 		if label != "" {
 			p.edits = append(p.edits, contentline.Edit{Start: old.End, End: old.End, Text: label})
 		}
-		if old.Group != "" {
-			for _, label := range p.card.PropsNamed("X-ABLABEL") {
-				if strings.EqualFold(old.Group, label.Group) {
-					p.remove(label)
-				}
-			}
-		}
+		p.removeGroup(old.Group, true)
 	}
 	sameParams := slices.EqualFunc(old.Params, prop.Params, func(a, b contentline.Param) bool {
 		return a.Name == b.Name && slices.Equal(a.Values, b.Values)
@@ -320,6 +350,20 @@ func (p *listPatcher) remove(prop contentline.Prop) {
 	if !p.removed[prop.Start] {
 		p.removed[prop.Start] = true
 		p.edits = append(p.edits, contentline.Edit{Start: prop.Start, End: prop.End})
+	}
+}
+
+func (p *listPatcher) removeGroup(group string, labelsOnly bool) {
+	if group == "" {
+		return
+	}
+	for _, prop := range p.card.Props {
+		if labelsOnly && prop.Name != "X-ABLABEL" {
+			continue
+		}
+		if strings.EqualFold(prop.Group, group) && strings.HasPrefix(prop.Name, "X-AB") {
+			p.remove(prop)
+		}
 	}
 }
 

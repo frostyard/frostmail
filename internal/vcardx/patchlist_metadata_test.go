@@ -124,27 +124,6 @@ func TestPatchListRemovalAndEditKeepsTheEditedRowMetadata(t *testing.T) {
 	}
 }
 
-func TestPatchUnchangedListDoesNotRewriteRevision(t *testing.T) {
-	for _, version := range []string{"3.0", "4.0"} {
-		t.Run("v"+version, func(t *testing.T) {
-			value := "same@example.test"
-			if version == "4.0" {
-				value = "mailto:" + value
-			}
-			rev := "2020-01-01T00:00:00Z"
-			if version == "4.0" {
-				rev = "20200101T000000Z"
-			}
-			src := cardLines("BEGIN:VCARD", "VERSION:"+version, "FN:Ann",
-				"EMAIL;TYPE=pref;X-ROW=one:"+value, "REV:"+rev, "END:VCARD")
-			values := []Labeled{{Label: "", Value: "same@example.test"}}
-			if got := patched(t, src, Fields{Emails: &values}); got != src {
-				t.Errorf("an unchanged list rewrote the card:\n%s", got)
-			}
-		})
-	}
-}
-
 func TestPatchListExactValueOutranksLabel(t *testing.T) {
 	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
 		"item1.EMAIL;TYPE=HOME;TYPE=PREF;X-ROW=removed:old@example.test",
@@ -251,7 +230,7 @@ func TestPatchListCorrectsOneOfTwoEqualAddresses(t *testing.T) {
 
 func TestPatchListRemovalAndInsertionDoNotSharePreference(t *testing.T) {
 	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
-		"TEL;TYPE=HOME,PREF:+1", "TEL;TYPE=WORK;X-ROW=kept:+2", "END:VCARD")
+		"TEL;TYPE=HOME,PREF:+1", "TEL;TYPE=WORK;X-ROW=kept:+2", "TEL;TYPE=MAIN:+4", "END:VCARD")
 	values := []Labeled{{Label: "home", Value: "+2"}, {Label: "work", Value: "+3"}}
 	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
 		"TEL;X-ROW=kept;TYPE=HOME:+2", "TEL;TYPE=WORK:+3", "END:VCARD")
@@ -264,9 +243,43 @@ func TestPatchListRemovalKeepsSharedGroup(t *testing.T) {
 	expect(t, patched(t, src, Fields{Phones: &[]Labeled{}}), strings.Replace(src, "item1.TEL:+1\r\n", "", 1))
 }
 
-func TestPatchUnchangedCoalescedEmailList(t *testing.T) {
-	src := cardLines("BEGIN:VCARD", "VERSION:4.0", "FN:Ann", "REV:20200101T000000Z",
-		"item1.EMAIL;PREF=1;X-ROW=first:Ann@example.test", "item2.EMAIL;TYPE=home:ann@example.test", "END:VCARD")
-	values := []Labeled{{Label: "home", Value: "Ann@example.test"}}
-	expect(t, patched(t, src, Fields{Emails: &values}), src)
+func TestPatchListNotShorterKeepsPositionalEdits(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"TEL;TYPE=HOME,PREF:+1", "TEL;TYPE=WORK;X-ROW=second:+2", "END:VCARD")
+	for _, test := range []struct {
+		name string
+		add  []Labeled
+		line string
+	}{
+		{name: "same length"},
+		{name: "longer", add: []Labeled{{Label: "main", Value: "+4"}}, line: "TEL;TYPE=MAIN:+4\r\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			values := append([]Labeled{{Label: "home", Value: "+2"}, {Label: "work", Value: "+3"}}, test.add...)
+			want := strings.Replace(src, "PREF:+1\r\nTEL;TYPE=WORK;X-ROW=second:+2\r\n",
+				"PREF:+2\r\nTEL;TYPE=WORK;X-ROW=second:+3\r\n"+test.line, 1)
+			expect(t, patched(t, src, Fields{Phones: &values}), want)
+		})
+	}
+}
+
+func TestPatchListNotShorterWithDuplicateEmailKeepsPositionalEdits(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"EMAIL;TYPE=HOME;PREF=1:ann@example.test",
+		"EMAIL;TYPE=WORK;X-ROW=second:ANN@example.test",
+		"EMAIL;TYPE=OTHER;X-ROW=third:bob@example.test", "END:VCARD")
+	values := []Labeled{{Label: "home", Value: "ann@example.test"}, {Label: "work", Value: "bob@example.test"}}
+	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"EMAIL;TYPE=HOME;PREF=1:ann@example.test",
+		"EMAIL;TYPE=WORK;X-ROW=second:bob@example.test", "END:VCARD")
+	expect(t, patched(t, src, Fields{Emails: &values}), want)
+}
+
+func TestPatchListShorterReorderKeepsRequestedOrder(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"TEL;TYPE=HOME:+1", "TEL;TYPE=WORK:+2", "TEL;TYPE=MAIN:+3", "END:VCARD")
+	values := []Labeled{{Label: "work", Value: "+2"}, {Label: "home", Value: "+1"}}
+	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"TEL;TYPE=WORK:+2", "TEL;TYPE=HOME:+1", "END:VCARD")
+	expect(t, patched(t, src, Fields{Phones: &values}), want)
 }

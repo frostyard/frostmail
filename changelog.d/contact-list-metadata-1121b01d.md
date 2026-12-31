@@ -1,2 +1,2 @@
 ### Fixed
-- Removing a contact's phone number, email, address, or web address keeps the remaining entries' labels and preferences.
+- Removing a phone number, email, address, or web address no longer shifts labels and preferences between distinct surviving entries.
