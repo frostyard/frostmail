@@ -250,12 +250,12 @@ Dates and counts use `font-variant-numeric: tabular-nums`.
   narrow window the click closes Mailboxes. The Dismiss button takes the
   row away and calls `message.dismissFollowUp` for its message
   ([organize.md](../design/organize.md#follow-up)). The section has no
-  context menu, and the Menu key and Shift+F10 in it do not open the
-  message list's; in the Linux app the web view's own edit menu still opens
-  on these keys. Until the call has answered, no refresh brings the message back, under a new row ID either
-  (by Message-ID; a message without one that gets a new row can come
-  back). Then the list is asked for again. When the call failed, the row is
-  back at once, from the last list, whether that refresh succeeds or not;
+  context menu: neither the Menu key nor Shift+F10 opens one here.
+  Until the call has answered, no refresh brings the message back, under
+  a new row ID either (by Message-ID; a message without one that gets a
+  new row can come back). Then the list is asked for again. When the call
+  failed, the row is back at once, from the last list, whether that
+  refresh succeeds or not;
   when it succeeded, the row stays away. A notice says "Dismissed from
   Follow Up." with Undo, or that the call failed. When the message was
   dismissed already, by another client while this list still had it, the
