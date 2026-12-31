@@ -2933,7 +2933,7 @@ The conditions that list what a search lists, for Save as Smart Mailbox; save th
 | `role` | `MailboxRole` (optional) | A search scoped to one unified mailbox role. |
 
 Result: `Conditions`.
-Errors: `notFound`.
+Errors: `notFound`, `invalidParams`.
 
 ### `smart.delete`
 

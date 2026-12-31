@@ -46,7 +46,7 @@ methods:
       - {name: mailboxId, type: int, optional: true, doc: "A search scoped to one mailbox."}
       - {name: role, type: MailboxRole, optional: true, doc: "A search scoped to one unified mailbox role."}
     result: Conditions
-    errors: [notFound]
+    errors: [notFound, invalidParams]
   - name: delete
     doc: Remove a smart mailbox; a notification scope that named it becomes inbox.
     params:

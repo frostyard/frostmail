@@ -116,8 +116,8 @@ mailbox (`ViewQuery.smartMailboxId`) reads its row at every recompute, so
 an edit shows at once, and `smart.list` counts its unread messages.
 `smart.fromSearch {text, mailboxId, role}` is `search.ToConditions`, with
 `mailbox is` for a search scoped to one mailbox or `role is` for All Inboxes
-or a unified role source, for Save as Smart Mailbox. A role or mailbox already
-named in the search stays in the conditions alongside the source restriction.
+or a unified role source, for Save as Smart Mailbox. A role already named
+in the search stays in the conditions alongside the source restriction.
 Deleting the smart mailbox that is the notification scope makes
 the scope Inbox only.
 
