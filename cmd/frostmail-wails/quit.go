@@ -5,32 +5,44 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// quitAckTimeout is how long Quit waits for a page to acknowledge its
-// request. Acknowledgement comes before saving or prompting, so neither is
-// bounded by this deadline.
-const quitAckTimeout = composeCloseTimeout
+const (
+	// A silent compose window vetoes Quit; it may hold the only copy of a draft.
+	quitTimeout = 30 * time.Second
+	// Only the main page has an acknowledgement deadline. Once it answers
+	// that it received the request, its contact question can stay open.
+	quitAckTimeout    = mainCloseTimeout
+	eventMainQuitting = "frostmail:main-quitting"
+)
 
-// quitWait is one Quit that waits for the windows to say whether their
-// edits are safe. A compose window saves a moment after the last key, behind
-// any save still in flight, so a Quit that only waited a fixed time could end
-// the app before the newest edit was sent. The main window answers for its
-// contact editor. A page that never acknowledges does not hold Quit; once a
-// page acknowledges, its final answer has no deadline.
+// quitWait waits for the main window's contact decision and for compose
+// windows to settle their drafts, including any edits queued behind a save.
 type quitWait struct {
+	id           int // identifies this Quit to the main page
 	mu           sync.Mutex
-	waiting      map[string]bool // the windows that have not given a final answer
-	acknowledged map[string]bool // the waiting windows whose pages acknowledged Quit
-	failed       []string        // the windows whose edits were not settled
-	done         chan struct{}   // closed when no window is waited for
+	waiting      map[string]bool // windows that have not given a final answer
+	failed       []string        // windows whose edits were not settled
+	mainDeadline *time.Timer
+	composeLeft  int
+	composeDone  chan struct{}
+	done         chan struct{}
+	finished     bool
 }
 
 // newQuitWait waits for the named windows. With none it is done at once.
 func newQuitWait(names []string) *quitWait {
-	q := &quitWait{waiting: map[string]bool{}, acknowledged: map[string]bool{}, done: make(chan struct{})}
+	q := &quitWait{waiting: map[string]bool{}, composeDone: make(chan struct{}), done: make(chan struct{})}
 	for _, name := range names {
 		q.waiting[name] = true
+		if name != mainWindow {
+			q.composeLeft++
+		}
+	}
+	if q.composeLeft == 0 {
+		close(q.composeDone)
 	}
 	if len(q.waiting) == 0 {
 		close(q.done)
@@ -38,26 +50,63 @@ func newQuitWait(names []string) *quitWait {
 	return q
 }
 
-// acknowledge records that a window's page received Quit and started handling
-// it. Its save or question may now take as long as it needs.
-func (q *quitWait) acknowledge(name string) {
+// requestMain asks the main page to acknowledge Quit. A later Quit after an
+// acknowledgement starts a fresh deadline without asking compose again.
+func (q *quitWait) requestMain(w application.Window) {
 	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.waiting[name] {
-		q.acknowledged[name] = true
+	if q.finished || !q.waiting[mainWindow] || q.mainDeadline != nil {
+		q.mu.Unlock()
+		return
+	}
+	var deadline *time.Timer
+	deadline = time.AfterFunc(quitAckTimeout, func() {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		if q.mainDeadline == deadline {
+			q.answerLocked(mainWindow, true)
+		}
+	})
+	q.mainDeadline = deadline
+	q.mu.Unlock()
+	w.EmitEvent(eventMainQuitting, q.id)
+}
+
+func (q *quitWait) stopMainDeadline() { // q.mu must be held
+	if q.mainDeadline != nil {
+		q.mainDeadline.Stop()
+		q.mainDeadline = nil
 	}
 }
 
-// answer records a window's answer: its edits are settled, or not. A window
-// that is not waited for, or answers twice, changes nothing.
+func (q *quitWait) acknowledge(name string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if name == mainWindow {
+		q.stopMainDeadline()
+	}
+}
+
+// answer records whether a window's edits are settled. An unwaited window
+// or a second answer changes nothing.
 func (q *quitWait) answer(name string, saved bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if !q.waiting[name] {
+	q.answerLocked(name, saved)
+}
+
+func (q *quitWait) answerLocked(name string, saved bool) {
+	if q.finished || !q.waiting[name] {
 		return
 	}
 	delete(q.waiting, name)
-	delete(q.acknowledged, name)
+	if name == mainWindow {
+		q.stopMainDeadline()
+	} else {
+		q.composeLeft--
+		if q.composeLeft == 0 {
+			close(q.composeDone)
+		}
+	}
 	if !saved {
 		q.failed = append(q.failed, name)
 	}
@@ -66,38 +115,47 @@ func (q *quitWait) answer(name string, saved bool) {
 	}
 }
 
-// result waits for every acknowledged window's final answer. At the
-// acknowledgement deadline it stops waiting for silent pages, then reports
-// whether the app may quit. When it may not, held names the windows whose
-// edits were not settled, in answer order.
+// result keeps the app open on a failed answer or a missing compose answer.
+// A compose veto does not have to wait for the main window's contact answer.
 func (q *quitWait) result(timeout <-chan time.Time) (quit bool, held []string) {
 	select {
-	case <-q.done:
+	case <-q.composeDone:
 	case <-timeout:
-		q.mu.Lock()
-		for name := range q.waiting {
-			if !q.acknowledged[name] {
-				delete(q.waiting, name)
-			}
-		}
-		waiting := len(q.waiting) != 0
-		q.mu.Unlock()
-		if waiting {
-			<-q.done
-		}
 	}
 	q.mu.Lock()
+	if q.composeLeft == 0 && len(q.failed) == 0 {
+		q.mu.Unlock()
+		<-q.done
+		q.mu.Lock()
+	}
 	defer q.mu.Unlock()
-	held = slices.Clone(q.failed)
+	q.finished = true
+	q.stopMainDeadline()
+	var mainKept bool
+	for _, name := range q.failed {
+		if name == mainWindow {
+			mainKept = true
+		} else {
+			held = append(held, name)
+		}
+	}
+	var silent []string
+	for name := range q.waiting {
+		if name != mainWindow {
+			silent = append(silent, name)
+		}
+	}
+	slices.Sort(silent)
+	held = append(held, silent...)
+	if mainKept {
+		held = append(held, mainWindow)
+	}
 	return len(held) == 0, held
 }
 
-// quitWindows names the open windows whose pages take part in Quit: a main
-// window whose page registered its close handler, for its contact editor, and
-// every compose window for its draft.
+// quitWindows names the open windows whose pages take part in Quit.
+// h.mu must be held.
 func (h *host) quitWindows() []string {
-	h.mu.Lock()
-	defer h.mu.Unlock()
 	var names []string
 	for name := range h.open {
 		if (name == mainWindow && h.mainCloseWatching.Load()) || strings.HasPrefix(name, "compose-") {
@@ -108,30 +166,40 @@ func (h *host) quitWindows() []string {
 	return names
 }
 
-// quit ends the app from the tray or Ctrl+Q. A page that does not acknowledge
-// within quitAckTimeout does not hold it. Every acknowledged window must give
-// its final answer, however long its save or question takes; a failed save or
-// a contact edit that was kept then keeps the app open and comes forward.
+// quit handles Quit from the tray or Ctrl+Q. Unlike Close to tray, it can
+// end the app when the main page becomes unresponsive.
 func (h *host) quit() {
-	q := newQuitWait(h.quitWindows())
 	h.mu.Lock()
-	if h.quitting != nil {
+	main := h.open[mainWindow]
+	if q := h.quitting; q != nil {
 		h.mu.Unlock()
+		if main != nil {
+			q.requestMain(main)
+		}
 		return
 	}
+	names := h.quitWindows()
+	q := newQuitWait(names)
+	h.quitID++
+	q.id = h.quitID
 	h.quitting = q
-	windows := make(map[string]interface{ EmitEvent(string, ...any) bool }, len(q.waiting))
-	for name := range q.waiting {
-		if w, ok := h.open[name]; ok {
-			windows[name] = w
+	var composers []application.Window
+	for _, name := range names {
+		if name != mainWindow {
+			composers = append(composers, h.open[name])
 		}
 	}
 	h.mu.Unlock()
-	for _, w := range windows {
+	if main != nil {
+		q.requestMain(main)
+	}
+	for _, w := range composers {
 		w.EmitEvent(eventQuitting)
 	}
 	go func() {
-		ok, held := q.result(time.After(quitAckTimeout))
+		timer := time.NewTimer(quitTimeout)
+		defer timer.Stop()
+		ok, held := q.result(timer.C)
 		h.mu.Lock()
 		h.quitting = nil
 		h.mu.Unlock()
@@ -147,22 +215,29 @@ func (h *host) quit() {
 	}()
 }
 
-// quitAcknowledged records that a window's page started handling Quit.
-func (h *host) quitAcknowledged(name string) {
+// mainQuitState accepts the main page's acknowledgement or decision only
+// for the Quit that asked for it.
+func (h *host) mainQuitState(id int, state string) {
 	h.mu.Lock()
 	q := h.quitting
 	h.mu.Unlock()
-	if q != nil {
-		q.acknowledge(name)
+	if q == nil || q.id != id {
+		return
+	}
+	switch state {
+	case "ack":
+		q.acknowledge(mainWindow)
+	case "keep", "finish":
+		q.answer(mainWindow, state == "finish")
 	}
 }
 
-// quitSaved is a window's final answer to a Quit.
+// quitSaved is a compose window's final answer to a Quit.
 func (h *host) quitSaved(name string, saved bool) {
 	h.mu.Lock()
 	q := h.quitting
 	h.mu.Unlock()
-	if q != nil {
+	if q != nil && strings.HasPrefix(name, "compose-") {
 		q.answer(name, saved)
 	}
 }

@@ -1,7 +1,7 @@
 // Quit and an open compose window (cmd/frostmail-wails, quit.go): the shell
 // asks each compose window before the app quits, and the window answers
-// once maild holds what it shows, or that it does not. It acknowledges the
-// request before that work; the app waits for every acknowledged final answer.
+// once maild holds what it shows, or that it does not. The app quits only
+// on the first answer from every window.
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -69,8 +69,7 @@ async function setup(fresh = false) {
   await waitFor(() => expect(shell.handlers.has("frostmail:quitting")).toBe(true));
   const quit = () => shell.handlers.get("frostmail:quitting")?.({ payload: null });
   const answers = () => shell.invoke.mock.calls.filter(([cmd]) => cmd === "quit_saved").map(([, args]) => args);
-  const acknowledgements = () => shell.invoke.mock.calls.filter(([cmd]) => cmd === "quit_acknowledged");
-  return { mock, quit, answers, acknowledgements, client, draft };
+  return { mock, quit, answers, client, draft };
 }
 
 // Hold one RPC at maild; release it even when an assertion fails.
@@ -93,7 +92,7 @@ function holdRPC(mock: MockTransport, method: string) {
 describe("Quit with an open compose window", () => {
   it("answers only after a slow save and the edit queued behind it are both saved", async () => {
     const user = userEvent.setup();
-    const { mock, quit, answers, acknowledgements } = await setup();
+    const { mock, quit, answers } = await setup();
     const original = mock.call.bind(mock);
     // Each draft.update waits at maild until the test lets it through.
     const waiting: { content: DraftContent; release: () => void }[] = [];
@@ -113,7 +112,6 @@ describe("Quit with an open compose window", () => {
     // Another edit, queued behind that save; then Quit.
     await user.type(subject, "B");
     quit();
-    expect(acknowledgements()).toHaveLength(1);
     // Longer than a fixed wait would have been: no answer while a save is out.
     await new Promise((resolve) => setTimeout(resolve, 600));
     expect(answers(), "the window answered Quit while its save was still out").toEqual([]);

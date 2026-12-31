@@ -21,7 +21,7 @@ export async function emitTo(_window: string, name: string, payload: unknown): P
   await Events.Emit(name, payload);
 }
 
-/** QUITTING asks a window to acknowledge, then save or ask about what it holds before the app quits. */
+/** QUITTING asks each compose window to settle its draft before the app quits. */
 export const QUITTING = "frostmail:quitting";
 
 /** FILES_DROPPED is the shell's event of files dropped on the window, with their paths. */
@@ -29,6 +29,9 @@ export const FILES_DROPPED = "frostmail:files-dropped";
 
 /** COMPOSE_CLOSE asks the draft's editor to handle a native close request. */
 export const COMPOSE_CLOSE = "frostmail:compose-close";
+
+/** MAIN_QUITTING asks the main page to protect its contact draft before the app quits. */
+export const MAIN_QUITTING = "frostmail:main-quitting";
 
 /** MAIN_CLOSE asks the main window's page to handle a native close request. */
 export const MAIN_CLOSE = "frostmail:main-close";

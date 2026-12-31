@@ -323,20 +323,19 @@ func (s *Shell) ContextMenu(ctx context.Context, items []MenuEntry, x, y int) (s
 	return s.h.popupMenu(ctx, w, items, x, y)
 }
 
-// QuitAcknowledged says the calling window's page started handling Quit.
-// Its save or question is no longer bounded by the acknowledgement deadline.
-func (s *Shell) QuitAcknowledged(ctx context.Context) error {
+// MainQuitState records the main page's acknowledgement or final answer to Quit.
+func (s *Shell) MainQuitState(ctx context.Context, id int, state string) error {
 	w, err := window(ctx)
 	if err != nil {
 		return err
 	}
-	s.h.quitAcknowledged(w.Name())
+	if w.Name() == mainWindow {
+		s.h.mainQuitState(id, state)
+	}
 	return nil
 }
 
-// QuitSaved is the calling window's final answer to a Quit: whether its draft
-// is saved or its contact edit was deliberately discarded. The app quits when
-// every acknowledged window answered that its edits are settled (quit.go).
+// QuitSaved is the calling compose window's final answer to a Quit.
 func (s *Shell) QuitSaved(ctx context.Context, saved bool) error {
 	w, err := window(ctx)
 	if err != nil {

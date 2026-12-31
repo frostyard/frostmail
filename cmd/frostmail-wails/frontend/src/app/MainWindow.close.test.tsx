@@ -103,9 +103,9 @@ async function emit(name: string, payload: unknown) {
 }
 
 const close = (id: number) => emit("frostmail:main-close", { id });
-const quit = () => emit("frostmail:quitting", null);
-const answers = () => shell.invoke.mock.calls.filter(([command]) => command === "quit_saved").map(([, args]) => args);
-const acknowledgements = () => shell.invoke.mock.calls.filter(([command]) => command === "quit_acknowledged");
+const quit = (id: number) => emit("frostmail:main-quitting", id);
+const quitStates = () =>
+  shell.invoke.mock.calls.filter(([command]) => command === "main_quit_state").map(([, args]) => args);
 
 describe("closing the main window with a contact editor", () => {
   it("asks again after Keep editing and discards only on Discard", async () => {
@@ -222,21 +222,30 @@ describe("closing the main window with a contact editor", () => {
         keepEditing = resolve;
       }),
     );
-    await quit();
+    await quit(1);
     await waitFor(() => expect(shell.ask).toHaveBeenCalledTimes(1));
-    expect(acknowledgements()).toHaveLength(1);
-    expect(answers()).toEqual([]);
+    expect(quitStates()).toEqual([{ id: 1, state: "ack" }]);
+    await quit(1);
+    expect(quitStates()).toEqual([
+      { id: 1, state: "ack" },
+      { id: 1, state: "ack" },
+    ]);
+    expect(shell.ask).toHaveBeenCalledTimes(1);
     await act(async () => {
       keepEditing(false);
       await Promise.resolve();
     });
-    await waitFor(() => expect(answers()).toEqual([{ ok: false }]));
+    await waitFor(() => expect(quitStates().at(-1)).toEqual({ id: 1, state: "keep" }));
     expect(field("Company")).toHaveProperty("value", "Draft company");
 
     shell.ask.mockResolvedValue(true);
-    await quit();
-    await waitFor(() => expect(answers()).toEqual([{ ok: false }, { ok: true }]));
-    expect(acknowledgements()).toHaveLength(2);
+    await quit(2);
+    await waitFor(() =>
+      expect(quitStates().slice(-2)).toEqual([
+        { id: 2, state: "ack" },
+        { id: 2, state: "finish" },
+      ]),
+    );
     await waitFor(() => expect(screen.queryByRole("form", { name: "Contact editor" })).toBeNull());
   });
 });

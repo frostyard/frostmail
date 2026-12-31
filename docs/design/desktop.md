@@ -663,16 +663,15 @@ closing off. Acknowledgement stops only that Close's deadline: a later Close
 starts a new three-second deadline even while the earlier question is open
 (`main_close.go`).
 
-Quit, from the tray or Ctrl+Q, first asks the main window for its contact
-editor and each compose window whether maild holds what it shows
-(`quit.go`). Each page acknowledges before saving or asking. A page that does
-not acknowledge within three seconds does not hold Quit. A compose window's
-final answer comes when its saves are done, the one in flight and any edit
-queued behind it; the main window answers after the contact question. Those
-final answers have no deadline. The app quits when every acknowledged window
-answered that its edits are saved or deliberately discarded. A window whose
-save failed or whose contact edit was kept keeps the app open and comes
-forward with its edits and any save error. Send, Send Later and Close wait
+Quit, from the tray or Ctrl+Q, asks the main window about its contact editor
+and each compose window about its draft (`quit.go`). The main window has
+three seconds to acknowledge, not to answer its contact question. A later
+Quit starts another acknowledgement deadline after an acknowledgement, even
+with Close to tray on. A main page that does not acknowledge does not hold
+Quit. Compose windows still wait for the save in flight and edits queued
+behind it. A compose save failure or no answer within 30 seconds holds Quit
+and brings a compose window forward. Keep editing also holds Quit.
+Send, Send Later and Close wait
 for the same compose answer: nothing is sent from a draft maild did not
 take, and Close asks before it loses one.
 

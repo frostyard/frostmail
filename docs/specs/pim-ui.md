@@ -246,8 +246,9 @@ pane, since a person's contacts live in different address books.
   native close within three seconds, the window closes as it does for an
   unresponsive compose editor. A later Close starts a new three-second
   acknowledgement deadline even while the earlier question is open. Quit
-  likewise stops waiting for a page that does not acknowledge within three
-  seconds; an acknowledged contact question has no final-answer deadline.
+  stops waiting for the main page if it does not acknowledge within three
+  seconds. An acknowledged contact question has no final-answer deadline;
+  another Quit starts a new acknowledgement deadline even with Close to tray on.
 - **While editing,** the People list, sidebar, search field and module
   bar are inert (the `inert` attribute), and Ctrl+1 to Ctrl+4 do
   nothing. A mail notification does not switch away, and a tray Compose

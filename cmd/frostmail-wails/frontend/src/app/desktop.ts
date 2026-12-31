@@ -6,7 +6,7 @@ import { useMail } from "../data/stores";
 import type { Command } from "../lib/keymap";
 import type { Mailbox } from "../rpc/gen/api";
 import { invoke, isDesktop } from "../shell/core";
-import { listen, MAIN_CLOSE, mainCloseState, QUITTING } from "../shell/event";
+import { listen, MAIN_CLOSE, MAIN_QUITTING, mainCloseState } from "../shell/event";
 
 /** inboxesUnread is All Inboxes' unread count: every account's inbox. */
 export function inboxesUnread(mailboxes: readonly Mailbox[]): number {
@@ -38,6 +38,7 @@ export interface MainWindowCloseHandle {
 export function watchMainWindowClose(handle: RefObject<MainWindowCloseHandle | null>): () => void {
   if (!isDesktop()) return () => {};
   let stopped = false;
+  let quitID: number | null = null;
   let offClose: (() => void) | null = null;
   let offQuit: (() => void) | null = null;
   const warn = (err: unknown) => console.warn("main window close", err);
@@ -53,12 +54,14 @@ export function watchMainWindowClose(handle: RefObject<MainWindowCloseHandle | n
     if (stopped) off();
     else offClose = off;
   });
-  void listen<unknown>(QUITTING, () => {
+  void listen<number>(MAIN_QUITTING, ({ payload: id }) => {
     if (stopped) return;
     // Acknowledge before asking: an open question has no Quit deadline.
-    void invoke("quit_acknowledged").catch(warn);
+    void invoke("main_quit_state", { id, state: "ack" }).catch(warn);
+    if (quitID === id) return;
+    quitID = id;
     void requestClose()
-      .then((ok) => invoke("quit_saved", { ok }))
+      .then((ok) => invoke("main_quit_state", { id, state: ok ? "finish" : "keep" }))
       .catch(warn);
   }).then((off) => {
     if (stopped) off();

@@ -302,8 +302,7 @@ function PeopleEditor({
   };
   const cancel = useCallback(() => useUI.getState().editContact(null), []);
   const requestClose = useCallback((): Promise<boolean> => {
-    // A repeated native Close or Quit shares the question already open. In
-    // particular, Wails broadcasts Quit once for every window taking part.
+    // A repeated native Close or Quit shares the question already open.
     if (closeAnswer.current) return closeAnswer.current;
     const answer = (async () => {
       // Do not discard a draft while its save or photo scaling is in flight.
