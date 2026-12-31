@@ -34,6 +34,7 @@ type fakeCall struct {
 	summary, body    string
 	actions          []string
 	entry, icon, app string
+	hasEntry         bool
 	category         string
 }
 
@@ -41,10 +42,11 @@ func (f *fakeServer) Notify(app string, replaces uint32, icon, summary, body str
 	hints map[string]dbus.Variant, _ int32) (uint32, *dbus.Error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	entry, _ := hints["desktop-entry"].Value().(string)
+	hint, hasEntry := hints["desktop-entry"]
+	entry, _ := hint.Value().(string)
 	category, _ := hints["category"].Value().(string)
 	f.calls = append(f.calls, fakeCall{replaces: replaces, summary: summary, body: body, actions: actions, entry: entry, icon: icon,
-		app: app, category: category})
+		app: app, hasEntry: hasEntry, category: category})
 	if replaces != 0 {
 		return replaces, nil
 	}
@@ -223,13 +225,13 @@ func TestMailNoteButtons(t *testing.T) {
 
 func TestNotificationIdentityAndLauncherActions(t *testing.T) {
 	for _, tc := range []struct {
-		name, appID, wantName, wantID string
-		open                          func(int64)
-		mail, reminder                []string
+		name, appID, wantName, wantID, wantEntry string
+		open                                     func(int64)
+		mail, reminder                           []string
 	}{
 		{
 			name: "development", appID: "org.frostyard.FrostmailDev",
-			wantName: "Frostmail Dev", wantID: "org.frostyard.FrostmailDev", open: func(int64) {},
+			wantName: "Frostmail Dev", wantID: "org.frostyard.FrostmailDev", wantEntry: "org.frostyard.FrostmailDev", open: func(int64) {},
 			mail:     []string{"default", "Open", "reply", "Reply", "archive", "Archive", "trash", "Trash"},
 			reminder: []string{"default", "Open", "snooze", "Snooze", "dismiss", "Dismiss"},
 		},
@@ -260,8 +262,11 @@ func TestNotificationIdentityAndLauncherActions(t *testing.T) {
 			}
 			for i, wantActions := range [][]string{tc.mail, tc.reminder} {
 				got := f.calls[i]
-				if got.app != tc.wantName || got.entry != tc.wantID || got.icon != tc.wantID || !slices.Equal(got.actions, wantActions) {
-					t.Errorf("note %d = %+v; want name %q, entry and icon %q, actions %q", i, got, tc.wantName, tc.wantID, wantActions)
+				if got.hasEntry != (tc.wantEntry != "") || got.entry != tc.wantEntry {
+					t.Errorf("note %d desktop-entry = %q (present: %t); want %q (present: %t)", i, got.entry, got.hasEntry, tc.wantEntry, tc.wantEntry != "")
+				}
+				if got.app != tc.wantName || got.icon != tc.wantID || !slices.Equal(got.actions, wantActions) {
+					t.Errorf("note %d = %+v; want name %q, icon %q, actions %q", i, got, tc.wantName, tc.wantID, wantActions)
 				}
 			}
 		})

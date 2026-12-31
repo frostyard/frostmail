@@ -13,8 +13,8 @@ import (
 )
 
 // The D-Bus sender (docs/design/desktop.md, Notifications): new mail goes
-// to org.freedesktop.Notifications, and clicking a notification opens its
-// message in the app.
+// to org.freedesktop.Notifications. With a launcher, clicking a notification
+// opens its message in the app.
 
 const (
 	busName   = "org.freedesktop.Notifications"
@@ -24,8 +24,8 @@ const (
 )
 
 // Desktop sends notifications over a session bus and runs open with the
-// message of a clicked one (0 for a group note). A nil open disables
-// actions that launch the app.
+// message of a clicked one (0 for a group note). A nil open omits the
+// desktop-entry hint and actions that launch the app.
 type Desktop struct {
 	conn    *dbus.Conn
 	log     *slog.Logger
@@ -125,10 +125,7 @@ func (d *Desktop) Announce(ctx context.Context, accountID int64, mail []Mail) er
 func (d *Desktop) send(ctx context.Context, replaces uint32, n Note, buttons []string) (uint32, error) {
 	ctx, cancel := context.WithTimeout(ctx, callLimit)
 	defer cancel()
-	hints := map[string]dbus.Variant{
-		"desktop-entry": dbus.MakeVariant(d.appID),
-		"category":      dbus.MakeVariant("email.arrived"),
-	}
+	hints := d.notificationHints("email.arrived")
 	actions := d.openActions()
 	d.mu.Lock()
 	offer := d.onMail != nil && n.MessageID != 0
@@ -147,6 +144,15 @@ func (d *Desktop) send(ctx context.Context, replaces uint32, n Note, buttons []s
 		return 0, fmt.Errorf("notify: %w", err)
 	}
 	return id, nil
+}
+
+func (d *Desktop) notificationHints(category string) map[string]dbus.Variant {
+	hints := map[string]dbus.Variant{"category": dbus.MakeVariant(category)}
+	// GNOME can activate the desktop entry on a body click without an Open action.
+	if d.open != nil {
+		hints["desktop-entry"] = dbus.MakeVariant(d.appID)
+	}
+	return hints
 }
 
 func (d *Desktop) openActions() []string {

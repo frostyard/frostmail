@@ -94,8 +94,8 @@ architecture; the reasons are in the [ADRs](../README.md#decisions-adrs).
 | `FROSTMAIL_SECRETS=file` | unset | maild: keep secrets in a plain file, not the Secret Service (development, CI), with a warning |
 | `FROSTMAIL_SECRETS=sealed` | unset | maild on a server: seal the secrets in `secrets.sealed` with the key of the systemd credential `frostmail-secrets-key`, never a fallback (Linux only; [ADR-0044](../adr/0044-seal-the-servers-secrets-with-a-systemd-credential.md)) |
 | `FROSTMAIL_INSTANCE=dev` | unset | the desktop app: a single-instance identity of its own, so a development run (`scripts/dev-app.sh`) never hands its arguments to the installed app |
-| `FROSTMAIL_APP` | `frostmail` on `PATH` | maild: the app a notification's Open or Reply runs; `off` disables those actions |
-| `FROSTMAIL_NOTIFICATION_APP_ID` | `org.frostyard.Frostmail` | maild: `org.frostyard.FrostmailDev` selects Frostmail Dev’s notification name, desktop entry and icon; other values use the release identity |
+| `FROSTMAIL_APP` | `frostmail` on `PATH` | maild: the app a notification's Open or Reply runs; `off` omits those actions and the `desktop-entry` hint |
+| `FROSTMAIL_NOTIFICATION_APP_ID` | `org.frostyard.Frostmail` | maild: `org.frostyard.FrostmailDev` selects Frostmail Dev’s notification name and icon, and its `desktop-entry` hint when a launcher is configured; other values use the release identity |
 | `FROSTMAIL_WEBKIT_SAFE=1` | unset | the app: WebKitGTK CPU-rendering workarounds |
 | `FROSTMAIL_OPEN_LOG` | unset | the app: append what it would open to this file instead (the live window tests) |
 | `FROSTMAIL_INSECURE_TLS=1` | unset | maild: accept any IMAP certificate (test servers only) |

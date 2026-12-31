@@ -63,9 +63,9 @@ Frostmail Dev starts fresh and does not migrate either store.
 and mailctl under `~/.local/bin`, CLI licences under
 `~/.local/share/licenses/frostmail-cli/`, and enables and restarts the
 usual `maild.service`. `make uninstall` reverses it and leaves the data.
-Neither Flatpak uses this service’s store. Its notifications omit Open
-and Reply (`FROSTMAIL_APP=off`); Archive, Trash, Snooze and Dismiss still
-work where offered.
+Neither Flatpak uses this service’s store. Its notifications omit Open,
+Reply and the `desktop-entry` hint (`FROSTMAIL_APP=off`); Archive, Trash,
+Snooze and Dismiss still work where offered.
 
 ## The Flatpak in CI
 
@@ -394,16 +394,18 @@ desktop icon.
 - One notification per message: the sender's name as the summary, the
   subject and the start of the preview as the body and the app icon.
   Frostmail Dev’s host daemon uses the Frostmail Dev name, desktop entry
-  and icon. A daemon with an app launcher also offers a default action.
-  Four or more in one pass become one notification:
-  "N new messages" with the first senders' names.
+  and icon. Only a daemon with an app launcher sends the `desktop-entry`
+  hint and offers a default action. Four or more in one pass become one
+  notification: "N new messages" with the first senders' names.
 - A group notification replaces the account's previous group notification
   (`replaces_id`), so a busy inbox does not fill the shade; one-message
   notifications stay until dismissed.
 - Clicking one (`ActionInvoked`, action `default`) runs
   `frostmail --open-message <id>` (a group runs `frostmail`);
   `FROSTMAIL_APP` names another binary. With `FROSTMAIL_APP=off`, mail
-  and reminder notifications omit Open, and mail notifications omit Reply.
+  and reminder notifications omit Open and the `desktop-entry` hint, and
+  mail notifications also omit Reply. Without the hint, GNOME Shell cannot
+  use it to activate the Flatpak on a body click.
 - **Buttons** (parity P-805): a one-message notification can also have
   Reply, Archive and Trash (`Desktop.OnMail`; the D-Bus actions `reply`, `archive`
   and `trash`). A group notification has none.

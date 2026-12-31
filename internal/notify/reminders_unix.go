@@ -63,11 +63,8 @@ func (d *Desktop) Withdraw(ctx context.Context, active map[string]bool) error {
 func (d *Desktop) sendReminder(ctx context.Context, replaces uint32, r Reminder) (uint32, error) {
 	ctx, cancel := context.WithTimeout(ctx, callLimit)
 	defer cancel()
-	hints := map[string]dbus.Variant{
-		"desktop-entry": dbus.MakeVariant(d.appID),
-		"category":      dbus.MakeVariant("x-frostmail.reminder"),
-		"urgency":       dbus.MakeVariant(byte(1)),
-	}
+	hints := d.notificationHints("x-frostmail.reminder")
+	hints["urgency"] = dbus.MakeVariant(byte(1))
 	actions := append(d.openActions(), ActionSnooze, "Snooze", ActionDismiss, "Dismiss")
 	var id uint32
 	err := d.conn.Object(busName, busPath).CallWithContext(ctx, busIface+".Notify", 0,
