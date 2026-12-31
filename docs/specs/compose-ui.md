@@ -147,8 +147,11 @@ alone.
   the input losing focus, clears the selection.
 - While the trimmed text is not empty, the field asks for suggestions
   (`address.suggest`, through the container) and lists them, without the
-  addresses already in the field. Results for text that has since changed
-  are dropped. ArrowDown and ArrowUp move the highlight (none at first);
+  addresses already in the field. The list holds only results for the
+  trimmed text now in the field: changing the text drops the previous list
+  until the new results arrive, results for text that has since changed
+  are dropped, and a failed lookup leaves no list. New results clear the
+  highlight. ArrowDown and ArrowUp move the highlight (none at first);
   Enter or Tab adds the highlighted address; a click adds the clicked one;
   Escape closes the list. Adding a suggestion clears the text.
 
