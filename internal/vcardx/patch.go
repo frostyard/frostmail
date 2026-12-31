@@ -44,15 +44,6 @@ func Patch(src []byte, f Fields, now time.Time) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if rev := card.Prop("REV"); rev != nil {
-		p := *rev
-		layout := "2006-01-02T15:04:05Z"
-		if v4 {
-			layout = "20060102T150405Z"
-		}
-		p.Value = now.UTC().Format(layout)
-		props = append(props, p)
-	}
 	at := patchEndStart(src, card.End)
 	var edits []contentline.Edit
 	for _, p := range props {
@@ -63,6 +54,17 @@ func Patch(src []byte, f Fields, now time.Time) ([]byte, error) {
 		return nil, fmt.Errorf("patch vcard: %w", err)
 	}
 	edits = append(edits, lists...)
+	if len(edits) > 0 {
+		if rev := card.Prop("REV"); rev != nil {
+			p := *rev
+			layout := "2006-01-02T15:04:05Z"
+			if v4 {
+				layout = "20060102T150405Z"
+			}
+			p.Value = now.UTC().Format(layout)
+			edits = append(edits, patchPropertyEdits(card, p, at, eol)...)
+		}
+	}
 	out, err := contentline.Apply(src, edits...)
 	if err != nil {
 		return nil, fmt.Errorf("patch vcard: %w", err)

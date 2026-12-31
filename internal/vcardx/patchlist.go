@@ -98,31 +98,147 @@ func nextListGroup(card *contentline.Component) int {
 
 func (p *listPatcher) patchList(field listField, at int) {
 	old := p.card.PropsNamed(field.name)
-	for i, prop := range old {
-		if i < len(field.values) {
-			p.rewrite(prop, field.values[i])
-		} else {
-			p.remove(prop)
-			p.removeGroup(prop.Group, false)
+	matches := p.matchList(old, field.values)
+	matched := make([]int, len(field.values))
+	for i, oldIndex := range matches {
+		matched[i] = oldIndex
+		if oldIndex >= 0 {
+			p.rewrite(old[oldIndex], field.values[i])
 		}
 	}
-	if len(field.values) <= len(old) {
-		return
+	for i, prop := range old {
+		if slices.Contains(matches, i) {
+			continue
+		}
+		p.remove(prop)
+		p.removeGroup(prop.Group, false)
 	}
-	if len(old) > 0 {
-		last := old[len(old)-1]
-		at = last.End
-		for _, prop := range p.card.Props {
-			if last.Group != "" && strings.EqualFold(prop.Group, last.Group) && strings.HasPrefix(prop.Name, "X-AB") {
-				at = max(at, prop.End)
+
+	for i := 0; i < len(field.values); {
+		if matched[i] >= 0 {
+			i++
+			continue
+		}
+		start := i
+		for i < len(field.values) && matched[i] < 0 {
+			i++
+		}
+		insert := at
+		for j := i; j < len(matched); j++ {
+			if matched[j] >= 0 {
+				insert = old[matched[j]].Start
+				break
 			}
 		}
+		if i == len(field.values) {
+			for j := start - 1; j >= 0; j-- {
+				if matched[j] >= 0 {
+					insert = p.afterListProp(old[matched[j]])
+					break
+				}
+			}
+		}
+		var added strings.Builder
+		for _, value := range field.values[start:i] {
+			added.WriteString(p.newLine(field.name, value))
+		}
+		p.edits = append(p.edits, contentline.Edit{Start: insert, End: insert, Text: added.String()})
 	}
-	var added strings.Builder
-	for _, value := range field.values[len(old):] {
-		added.WriteString(p.newLine(field.name, value))
+}
+
+// matchList aligns the old rows and the requested values without assigning
+// a later row's parameters to a value that survived an earlier removal. Exact
+// values are the strongest identity; labels then keep in-place edits with
+// their row. The remaining substitutions are deterministic and prefer a
+// removal near the start. This is a small edit-distance table because contact
+// lists are short.
+func (p *listPatcher) matchList(old []contentline.Prop, values []listValue) []int {
+	oldValues := make([]listValue, len(old))
+	name := ""
+	if len(old) > 0 {
+		name = old[0].Name
 	}
-	p.edits = append(p.edits, contentline.Edit{Start: at, End: at, Text: added.String()})
+	for i, prop := range old {
+		if prop.Name == "ADR" {
+			oldValues[i].address = readAddress(prop, p.labels)
+			oldValues[i].label = oldValues[i].address.Label
+		} else {
+			read := readLabeled(prop, p.labels, listPrefix(prop.Name))
+			oldValues[i] = listValue{label: read.Label, value: read.Value}
+		}
+	}
+
+	pairCost := func(a, b listValue) int {
+		asame := a.value == b.value && a.address == b.address
+		if a.label == b.label && asame {
+			return 0
+		}
+		if a.label == b.label || asame {
+			return 1
+		}
+		known := func(label string) bool {
+			return label == "" || listLabelType(name, label) != ""
+		}
+		if known(a.label) || known(b.label) {
+			return 2
+		}
+		return 3
+	}
+
+	dp := make([][]int, len(old)+1)
+	for i := range dp {
+		dp[i] = make([]int, len(values)+1)
+	}
+	for i := len(old) - 1; i >= 0; i-- {
+		dp[i][len(values)] = dp[i+1][len(values)] + 1
+	}
+	for j := len(values) - 1; j >= 0; j-- {
+		dp[len(old)][j] = dp[len(old)][j+1] + 1
+	}
+	for i := len(old) - 1; i >= 0; i-- {
+		for j := len(values) - 1; j >= 0; j-- {
+			dp[i][j] = min(1+dp[i+1][j], 1+dp[i][j+1], pairCost(oldValues[i], values[j])+dp[i+1][j+1])
+		}
+	}
+
+	matches := make([]int, len(values))
+	for j := range matches {
+		matches[j] = -1
+	}
+	for i, j := 0, 0; i < len(old) && j < len(values); {
+		cost := dp[i][j]
+		pair := pairCost(oldValues[i], values[j])
+		pairWins := cost == pair+dp[i+1][j+1]
+		balanced := len(old)-i == len(values)-j
+		if pairWins && (pair < 2 || balanced || (cost != 1+dp[i+1][j] && cost != 1+dp[i][j+1])) {
+			matches[j] = i
+			i++
+			j++
+			continue
+		}
+		if cost == 1+dp[i+1][j] {
+			i++
+			continue
+		}
+		if cost == 1+dp[i][j+1] {
+			j++
+			continue
+		}
+		matches[j] = i
+		i++
+		j++
+	}
+	return matches
+}
+
+func (p *listPatcher) afterListProp(prop contentline.Prop) int {
+	at := prop.End
+	for _, other := range p.card.Props {
+		if prop.Group != "" && strings.EqualFold(other.Group, prop.Group) && strings.HasPrefix(other.Name, "X-AB") {
+			at = max(at, other.End)
+		}
+	}
+	return at
 }
 
 func (p *listPatcher) rewrite(old contentline.Prop, value listValue) {
