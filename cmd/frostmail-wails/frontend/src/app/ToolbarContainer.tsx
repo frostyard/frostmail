@@ -39,6 +39,7 @@ interface ToolbarContainerProps {
   model: ViewModel | null;
   searchRef: Ref<HTMLInputElement>;
   messageActionsRef?: RefObject<HTMLDivElement | null>;
+  restoreMailFocus?: (protectDelete: boolean) => void;
   /** A narrow window's toolbar (docs/specs/ui.md, Narrow windows). */
   narrow?: ToolbarNarrow;
   /** "bar" is the narrow window's message bar at the foot of Mail, in place of the toolbar. */
@@ -310,6 +311,7 @@ export function ToolbarContainer(props: ToolbarContainerProps) {
       <MessageBar
         {...capture}
         messageActionsRef={props.messageActionsRef}
+        restoreMailFocus={props.restoreMailFocus}
         selection={data.selection}
         flagNames={flagNames}
         canArchive={data.archive !== undefined}
@@ -321,6 +323,7 @@ export function ToolbarContainer(props: ToolbarContainerProps) {
     <Toolbar
       {...capture}
       messageActionsRef={props.messageActionsRef}
+      restoreMailFocus={props.restoreMailFocus}
       narrow={props.narrow}
       windowControls={isDesktop()}
       mode={ui.module}

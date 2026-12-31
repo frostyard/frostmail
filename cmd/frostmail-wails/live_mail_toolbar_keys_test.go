@@ -20,7 +20,11 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
-func TestMailToolbarKeysActOnce(t *testing.T) {
+func TestMailToolbarKeysActOnce(t *testing.T) { checkMailToolbarKeys(t, false) }
+
+func TestMailToolbarPointerKeys(t *testing.T) { checkMailToolbarKeys(t, true) }
+
+func checkMailToolbarKeys(t *testing.T, pointer bool) {
 	ready(t)
 	srv := rpctest.StartWith(t, rpctest.Options{Sync: &mailsync.Config{
 		PollInterval: time.Hour, IdleMax: time.Hour, NoPrefetch: true,
@@ -74,7 +78,7 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 	w.SetSize(1260, 780)
 	bindLiveToolbarMenu(t)
 	const dom = `const box = document.querySelector('[data-message-actions]');
-		const button = name => box?.querySelector('button[aria-label="' + name + '"]');
+		const button = name => (box ?? document.querySelector('[aria-label="Toolbar"]'))?.querySelector('button[aria-label="' + name + '"]');
 		const rows = [...document.querySelectorAll('[role="option"][data-message-id]')];
 		const selected = rows.filter(row => row.ariaSelected === 'true');
 		const article = document.querySelector('section[aria-label="Message"] article');`
@@ -126,7 +130,6 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 		waitFor(t, fmt.Sprintf("message %d in %s and %d messages in Inbox", id, dest, inbox), func() bool {
 			return len(ids("inbox")) == inbox && slices.Contains(ids(dest), id)
 		})
-		wantFocus("box")
 	}
 	// Observe a real autorepeat event before releasing the physical key.
 	ask(t, `const controller = new AbortController(); window.toolbarKeysProbe = controller;
@@ -154,6 +157,122 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 
 	const reader = `document.querySelector('section[aria-label="Message"]')`
 	click("rows[0]")
+	if pointer {
+		const list = `document.querySelector('[role="listbox"][aria-label="Messages"]')`
+		const sidebar = `document.querySelector('[role="tree"][aria-label="Mailboxes"]')`
+		const todoBar = `document.querySelector('[role="toolbar"] button[aria-label="To-Do Bar"]')`
+		lastSync := func() time.Time {
+			t.Helper()
+			status, err := mail.Sync().Status(ctx, &api.SyncStatusParams{AccountID: &account.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(status) == 1 && status[0].Phase == api.SyncPhaseIdle && status[0].LastSyncAt != nil {
+				return *status[0].LastSyncAt
+			}
+			return time.Time{}
+		}
+		waitFor(t, "Get Mail click finished syncing", func() bool { return !lastSync().IsZero() })
+		for _, pane := range []string{list, reader, sidebar} {
+			for _, key := range []string{"Return", "space"} {
+				ask(t, `(`+pane+`).focus(); (`+getMail+`).focus();`)
+				before := lastSync()
+				press(key)
+				waitFor(t, "Get Mail via "+key, func() bool { return lastSync().After(before) })
+				wantFocus(getMail)
+				ask(t, `(`+pane+`).focus(); (`+todoBar+`).focus();`)
+				beforeToggle := ask(t, `return (`+todoBar+`).ariaPressed`)
+				press(key)
+				if got := ask(t, `return (`+todoBar+`).ariaPressed`); got == beforeToggle {
+					t.Fatalf("To-Do Bar did not toggle on %s after using %s", key, pane)
+				}
+				wantFocus(todoBar)
+			}
+			t.Logf("Enter and Space synced mail and toggled To-Do Bar after %s", pane)
+		}
+		counts("before pointer actions", 15, 0, 0)
+		downThen := func(key string) {
+			t.Helper()
+			before := openID()
+			press("Down", key)
+			if got := openID(); got == before {
+				t.Fatalf("Down followed by %s did not advance from %d", key, before)
+			}
+			wantFocus(list)
+		}
+
+		ask(t, `(`+list+`).focus()`)
+		archived := openID()
+		click("button('Archive')")
+		moved(archived, 14, "archive")
+		wantFocus(list)
+		downThen("space")
+		counts("pointer Archive, Down, Space", 14, 0, 1)
+
+		marked := openID()
+		seen := false
+		if err := mail.Message().SetFlags(ctx, &api.MessageSetFlagsParams{IDs: []int64{marked}, Changes: api.FlagChanges{Seen: &seen}}); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "Mark as Read offered", func() bool { return ask(t, dom+`return !!button('Mark as Read')`) == "true" })
+		click("button('Mark as Read')")
+		waitFor(t, "clicked message marked read", func() bool {
+			rows, err := mail.Message().Summaries(ctx, &api.MessageSummariesParams{IDs: []int64{marked}})
+			return err == nil && len(rows) == 1 && rows[0].Flags.Seen
+		})
+		wantFocus(list)
+		downThen("Return")
+		counts("pointer Mark as Read, Down, Enter", 14, 0, 1)
+
+		deleted := openID()
+		click("button('Delete')")
+		moved(deleted, 13, "trash")
+		wantFocus(list)
+		press("space", "Return")
+		for _, key := range [][2]string{{"space", " "}, {"Return", "Enter"}, {"Delete", "Delete"}} {
+			hold(key[0], key[1])
+			xdotool(t, "keyup", key[0])
+		}
+		counts("pointer Delete, fresh Space and Enter, then held Space, Enter and Delete", 13, 1, 1)
+		waitFor(t, "Undo for pointer Delete", func() bool {
+			return ask(t, `return document.body.textContent.includes('Moved 1 message to Trash.')`) == "true"
+		})
+		press("ctrl+z")
+		moved(deleted, 14, "inbox")
+		counts("Ctrl+Z after pointer Delete", 14, 0, 1)
+
+		moving := openID()
+		click("button('Move')")
+		waitFor(t, "clicked native Move menu", func() bool { return liveMenuOpen(w) })
+		press("Down", "Down", "Down", "Return")
+		waitFor(t, "the clicked Move to close and move the message", func() bool {
+			return !liveMenuOpen(w) && !slices.Contains(ids("inbox"), moving)
+		})
+		wantFocus(list)
+		downThen("space")
+		counts("pointer Move, choose a mailbox, Down, Space", 13, 0, 1)
+
+		ask(t, `(`+reader+`).focus()`)
+		click("button('Flag')")
+		waitFor(t, "clicked native Flag menu", func() bool { return liveMenuOpen(w) })
+		press("Escape")
+		waitFor(t, "Flag closed", func() bool {
+			return !liveMenuOpen(w) && ask(t, dom+`return button('Flag').ariaExpanded`) == `"false"`
+		})
+		wantFocus(reader)
+
+		w.SetSize(mainMinWidth, mainMinHeight)
+		waitFor(t, "overflow button", func() bool { return ask(t, dom+`return !!button('More Toolbar Items')`) == "true" })
+		ask(t, `(`+sidebar+`).focus()`)
+		click("button('More Toolbar Items')")
+		waitFor(t, "clicked native overflow", func() bool { return liveMenuOpen(w) })
+		press("Escape")
+		waitFor(t, "overflow closed", func() bool {
+			return !liveMenuOpen(w) && ask(t, dom+`return button('More Toolbar Items').ariaExpanded`) == `"false"`
+		})
+		wantFocus(sidebar)
+		return
+	}
 	first := openID()
 	counts("before keyboard input", 15, 0, 0)
 	press("Tab")
@@ -177,16 +296,20 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 	counts("held Space before release", 15, 0, 0)
 	xdotool(t, "keyup", "space")
 	moved(first, 14, "trash")
+	wantFocus("box")
 	press("space", "Return", "space", "Return")
 	counts("Space release, then fresh Space and Enter", 14, 1, 0)
 
 	second := openID()
-	press("Right", "Right")
+	press("Right")
+	wantFocus("button('Delete')")
+	press("Right")
 	wantFocus("button('Archive')")
 	hold("Return", "Enter")
 	counts("held Enter before release", 14, 1, 0)
 	xdotool(t, "keyup", "Return")
 	moved(second, 13, "archive")
+	wantFocus("box")
 	press("space", "Return", "space", "Return")
 	counts("Enter release, then fresh Space and Enter", 13, 1, 1)
 
@@ -205,7 +328,9 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 	}
 	counts("Ctrl+A, End, Delete and Escape in Move", 13, 1, 1)
 	wantFocus("box")
-	press("Left", "Return")
+	press("Left")
+	wantFocus("button('Move')")
+	press("Return")
 	waitFor(t, "native Move menu to reopen", func() bool { return liveMenuOpen(w) })
 	press("Down", "Down", "Down", "Return")
 	waitFor(t, "Move to close", func() bool { return !liveMenuOpen(w) })
@@ -217,11 +342,6 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 	press("space", "Return", "space", "Return")
 	counts("Move, then fresh Space and Enter", 12, 1, 1)
 
-	fourth := openID()
-	click("button('Delete')")
-	moved(fourth, 11, "trash")
-	press("space", "Return", "space", "Return")
-	counts("pointer Delete, then fresh Space and Enter", 11, 2, 1)
 	next := openID()
 	hold("Delete", "Delete")
 	xdotool(t, "keyup", "Delete")
@@ -229,16 +349,7 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 	if got := openID(); got != next {
 		t.Fatalf("Delete or Archive from the actions group changed the selection from %d to %d", next, got)
 	}
-	counts("held Delete and Ctrl+Alt+A after pointer Delete", 11, 2, 1)
-	waitFor(t, "Undo for the pointer Delete", func() bool {
-		return ask(t, `return [...document.querySelectorAll('button')].some(b => b.textContent === 'Undo')`) == "true"
-	})
-	wantFocus("box")
-	press("ctrl+z")
-	waitFor(t, "Ctrl+Z to restore the pointer-deleted message", func() bool {
-		return slices.Contains(ids("inbox"), fourth) && !slices.Contains(ids("trash"), fourth)
-	})
-	counts("Ctrl+Z from the actions group", 12, 1, 1)
+	counts("held Delete and Ctrl+Alt+A from the actions group", 12, 1, 1)
 
 	w.SetSize(mainMinWidth, mainMinHeight)
 	waitFor(t, "overflow button", func() bool { return ask(t, dom+`return !!button('More Toolbar Items')`) == "true" })
@@ -255,4 +366,8 @@ func TestMailToolbarKeysActOnce(t *testing.T) {
 		t.Fatalf("native overflow menu leaked keys to the page: %s", got)
 	}
 	counts("Ctrl+A, Delete and Escape in overflow", 12, 1, 1)
+	wantFocus("box")
+	press("ctrl+z")
+	moved(third, 13, "inbox")
+	counts("Ctrl+Z from the actions group", 13, 1, 1)
 }

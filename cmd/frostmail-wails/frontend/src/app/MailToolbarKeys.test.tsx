@@ -73,34 +73,84 @@ describe("Mail toolbar keyboard scope", () => {
     expect(trashed(ids[1])).toBe(false);
   });
 
-  it("does not leave pointer Delete armed for the next message", async () => {
-    const { ids, button, trashed } = await setup();
+  it("returns pointer Delete to the list without arming the next message", async () => {
+    const { ids, button, trashed, list } = await setup();
     const trash = button("Delete");
     trash.focus();
-    fireEvent.click(trash);
+    fireEvent.click(trash, { detail: 1 });
     await waitFor(() => expect(useUI.getState().selected).toEqual([ids[1]]));
     await act(async () => {
-      for (const key of [" ", "Enter", " ", "Enter"]) {
-        if (document.activeElement instanceof HTMLElement) activate(document.activeElement, key);
+      const target = document.activeElement as HTMLElement;
+      for (const key of [" ", "Enter", "Delete"]) {
+        fireEvent.keyDown(target, { key });
+        fireEvent.keyDown(target, { key, repeat: true });
+        fireEvent.keyUp(target, { key });
       }
     });
     expect(trashed(ids[0])).toBe(true);
     expect(trashed(ids[1])).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Message Actions" }));
+    expect(document.activeElement).toBe(list);
+    fireEvent.keyDown(list, { key: "Delete" });
+    expect(trashed(ids[1])).toBe(false);
+    fireEvent.keyUp(list, { key: "Delete" });
+    await waitFor(() => expect(trashed(ids[1])).toBe(true));
   });
 
-  it("undoes pointer Delete with Ctrl+Z while focus is parked on the actions group", async () => {
+  it("undoes pointer Delete with Ctrl+Z from the reader it returned to", async () => {
     const { ids, button, trashed, mock } = await setup();
+    const reader = screen.getByRole("region", { name: "Message" });
+    reader.focus();
     const trash = button("Delete");
     trash.focus();
-    fireEvent.click(trash);
+    fireEvent.click(trash, { detail: 1 });
     await waitFor(() => expect(useUndo.getState().entries).toHaveLength(1));
     expect(trashed(ids[0])).toBe(true);
-    const actions = screen.getByRole("group", { name: "Message Actions" });
-    expect(document.activeElement).toBe(actions);
-    fireEvent.keyDown(actions, { key: "z", ctrlKey: true });
+    expect(document.activeElement).toBe(reader);
+    fireEvent.keyDown(reader, { key: "z", ctrlKey: true });
     await waitFor(() => expect(mock.message(ids[0])?.summary.mailboxIds).toEqual([FIXTURE.inbox]));
     expect(mock.message(ids[1])?.summary.mailboxIds).toEqual([FIXTURE.inbox]);
+  });
+
+  it("lets ordinary toolbar buttons take Enter and Space but not list shortcuts", async () => {
+    const { ids, writes } = await setup();
+    for (const name of ["Get Mail", "To-Do Bar"]) {
+      const control = screen.getByRole("button", { name });
+      control.focus();
+      // happy-dom doesn't generate button clicks from real keyboard input;
+      // check that the browser default is available only for activation.
+      expect(fireEvent.keyDown(control, { key: "Enter" })).toBe(true);
+      expect(fireEvent.keyDown(control, { key: " " })).toBe(true);
+      expect(fireEvent.keyDown(control, { key: " ", shiftKey: true })).toBe(false);
+      expect(fireEvent.keyDown(control, { key: "Delete" })).toBe(false);
+      expect(fireEvent.keyDown(control, { key: "a", ctrlKey: true })).toBe(false);
+      expect(useUI.getState().selected).toEqual([ids[0]]);
+      expect(writes()).toEqual([]);
+    }
+  });
+
+  it("returns a clicked Move menu to the sidebar when it closes", async () => {
+    const { button, ids, mock } = await setup();
+    const sidebar = screen.getByRole("tree", { name: "Mailboxes" });
+    sidebar.focus();
+    const move = button("Move");
+    move.focus();
+    fireEvent.click(move, { detail: 1 });
+    const menu = await screen.findByRole("menu");
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Archive" }));
+    await waitFor(() => expect(mock.message(ids[0])?.summary.mailboxIds).toEqual([FIXTURE.archive]));
+    expect(document.activeElement).toBe(sidebar);
+  });
+
+  it("falls back to the list if the last-used sidebar was hidden", async () => {
+    const { list, button, ids, mock } = await setup();
+    screen.getByRole("tree", { name: "Mailboxes" }).focus();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    expect(screen.queryByRole("tree", { name: "Mailboxes" })).toBeNull();
+    const archive = button("Archive");
+    archive.focus();
+    fireEvent.click(archive, { detail: 1 });
+    await waitFor(() => expect(mock.message(ids[0])?.summary.mailboxIds).toEqual([FIXTURE.archive]));
+    expect(document.activeElement).toBe(list);
   });
 
   it("focuses search with Ctrl+Alt+F from the focused Get Mail button", async () => {

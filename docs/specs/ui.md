@@ -1140,18 +1140,22 @@ desktop window has a larger minimum width.
   accessible name. In the one-pane layout, Tab moves between the visible
   Mail pane and the message bar when it is shown. The focused pane shows its
   selection in `--accent`.
-- **Message action keys:** Space or Enter activates the focused button on
-  release, once; if the selection changes before release, it does nothing.
-  After activating an action or opening its menu, focus leaves the button
-  for the message actions group, where Space and Enter do nothing. Use an
-  arrow key to choose a button again, Tab to leave the group, or Escape to
-  return to the reader (the visible pane in the one-pane layout). The native
-  GTK menus, including » and Move, keep their own keys. A menu choice is
-  ignored if the selection changed while it was open. Shortcuts that act on
-  the list or its selection, such as Ctrl+A, Delete, and Ctrl+Alt+A (Archive),
-  do not run from a focused toolbar button, the actions group, or a menu.
-  Window shortcuts still work from the toolbar and the actions group,
-  including Ctrl+Z for the action just taken.
+- **Message action keys and clicks:** Space or Enter activates the focused
+  message action on release, once; if the selection changes before release,
+  it does nothing. Keyboard activation parks focus on the message actions
+  group, where Space and Enter do nothing. Use an arrow key to choose a
+  button again, Tab to leave the group, or Escape to return to the reader.
+  A mouse click instead returns focus to the last Mail pane, or to the list
+  if that pane is gone. In the one-pane layout both returns go to the
+  visible pane. After clicking Delete, a held Delete does not act on the
+  next list row; a fresh tap can act on release. The native GTK menus,
+  including » and Move, keep their own keys while open. A menu choice is
+  ignored if the selection changed while the menu was open. Plain Enter and
+  Space press other focused toolbar buttons, such as Get Mail and To-Do Bar.
+  Other list and selection shortcuts, including Ctrl+A, Delete, and
+  Ctrl+Alt+A (Archive), do not run from a focused toolbar button, the actions
+  group, or a menu. Window shortcuts still work from the toolbar and the
+  actions group, including Ctrl+Z for the action just taken.
 
 ### Times (M5)
 
@@ -1284,7 +1288,7 @@ hold, since maild has finished that request.
 | Ctrl+Alt+S | toggle sidebar | anywhere |
 | Tab / Shift+Tab | next / previous pane or enabled message action | main window |
 | Arrow keys | next / previous enabled action | message actions |
-| Space / Enter | activate the focused button once on release | message actions |
+| Space / Enter | activate the focused button (once on release for message actions) | toolbar buttons |
 | Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | anywhere but a text field |
 | Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | see below; Ctrl+R: not in a text field |
@@ -1299,9 +1303,10 @@ hold, since maild has finished that request.
 | Ctrl+Alt+U | Raw Source… of the message selected (M5) | with one message selected (see below) |
 | Ctrl+Shift+H | show or hide all headers of the message selected (M5) | with one message selected (see below) |
 
-List and selection shortcuts are suspended while focus is on a toolbar
-button, the message actions group, or a menu. Window shortcuts such as
-Search, the command palette, module switching and Undo still work from
+Plain Space and Enter activate toolbar buttons rather than running Mail
+commands. Other list and selection shortcuts are suspended while focus is on
+a toolbar button, the message actions group, or a menu. Window shortcuts such
+as Search, the command palette, module switching and Undo still work from
 toolbar focus. An open native GTK menu has the keyboard.
 
 A press with AltGr is the press of the character it writes, and never a
