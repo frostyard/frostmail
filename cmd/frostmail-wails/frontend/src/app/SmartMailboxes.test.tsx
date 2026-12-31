@@ -81,6 +81,33 @@ describe("smart mailboxes in the main window", () => {
     await waitFor(() => expect(useUI.getState().source).toEqual({ kind: "allInboxes" }));
   });
 
+  it("saves All Inboxes as a role restriction", async () => {
+    useUI.setState({
+      source: { kind: "allInboxes" },
+      searchScope: "source",
+      search: "Invoice",
+      searchDraft: "Invoice",
+    });
+    const { mock } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Save as Smart Mailbox" }));
+    const dialog = await screen.findByRole("dialog", { name: "New Smart Mailbox" });
+    await waitFor(() => expect(calls(mock, "smart.fromSearch")[0]).toEqual({ text: "Invoice", role: "inbox" }));
+    await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Condition 1 value" })).toBeTruthy());
+  });
+
+  it("saves a unified role source as a role restriction", async () => {
+    useUI.setState({
+      source: { kind: "role", role: "sent" },
+      searchScope: "source",
+      search: "Invoice",
+      searchDraft: "Invoice",
+    });
+    const { mock } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Save as Smart Mailbox" }));
+    await screen.findByRole("dialog", { name: "New Smart Mailbox" });
+    await waitFor(() => expect(calls(mock, "smart.fromSearch")[0]).toEqual({ text: "Invoice", role: "sent" }));
+  });
+
   it("saves a search", async () => {
     useUI.setState({ search: "Offsite", searchDraft: "Offsite" });
     const { mock } = setup();

@@ -2,7 +2,7 @@
 
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import { useClient } from "../data/session";
-import { clearExpungedSelection, type Pane, useMail, useUI } from "../data/stores";
+import { clearExpungedSelection, type Pane, sourceTitle, useMail, useUI } from "../data/stores";
 import { useView } from "../data/useView";
 import type { ViewModel } from "../data/view";
 import { useNotify } from "../features/calendar/NotifySheet";
@@ -14,9 +14,7 @@ import { ScopeBar } from "../features/search/SearchField";
 import { ModuleTabs } from "../features/sidebar/ModuleTabs";
 import { messageActionButtons, type ToolbarNarrow } from "../features/toolbar/Toolbar";
 import { addDays, appLocale, step } from "../lib/calendarDates";
-import { flagLabel } from "../lib/flags";
 import { type Command, commandFor } from "../lib/keymap";
-import { vipGroups } from "../lib/mailboxTree";
 import { panePercent } from "../lib/panes";
 import type { Client } from "../rpc/gen/api";
 import { printPage } from "../shell/print";
@@ -595,19 +593,9 @@ function MailScope() {
   const { accounts, mailboxes, vips, settings, smarts } = useMail();
   const source = ui.source;
   const label =
-    source.kind === "smart"
-      ? (smarts.find((smart) => smart.id === source.id)?.name ?? "")
-      : source.kind === "mailbox"
-        ? (mailboxes.find((mailbox) => mailbox.id === source.mailboxId)?.name ?? "Mailbox")
-        : source.kind === "allInboxes"
-          ? "All Inboxes"
-          : source.kind === "vips"
-            ? "VIPs"
-            : source.kind === "vip"
-              ? (vipGroups(vips).find((group) => group.key === source.key)?.label ?? "")
-              : source.kind === "flagColor"
-                ? flagLabel(source.color, settings?.flagNames)
-                : "Flagged";
+    source.kind === "mailbox"
+      ? (mailboxes.find((mailbox) => mailbox.id === source.mailboxId)?.name ?? "Mailbox")
+      : sourceTitle(source, { accounts, mailboxes, vips, smarts, flagNames: settings?.flagNames }) || "Flagged";
   if (ui.search === "") return null;
   // The search covers the current mailbox's account when it looks at the
   // current mailbox, else every account (docs/specs/ui.md, Search coverage).
@@ -627,9 +615,18 @@ function MailScope() {
       coverage={searchCoverage(searched, new Date(), appLocale(navigator.language))}
       onSave={() => {
         const text = ui.search;
-        const mailbox = ui.searchScope === "source" && source.kind === "mailbox" ? { mailboxId: source.mailboxId } : {};
+        const restriction =
+          ui.searchScope === "source"
+            ? source.kind === "mailbox"
+              ? { mailboxId: source.mailboxId }
+              : source.kind === "allInboxes"
+                ? { role: "inbox" as const }
+                : source.kind === "role"
+                  ? { role: source.role }
+                  : {}
+            : {};
         void client.smart
-          .fromSearch({ text, ...mailbox })
+          .fromSearch({ text, ...restriction })
           .then((conditions) => {
             ui.openSmartSheet({
               mode: "new",

@@ -330,6 +330,36 @@ func (s smartMailboxes) FromSearch(ctx context.Context, p *api.SmartFromSearchPa
 		c.Conditions = append(c.Conditions, api.Condition{Field: api.ConditionFieldMailbox, Op: api.ConditionOpIs,
 			Value: strconv.FormatInt(*p.MailboxID, 10)})
 	}
+	if p.Role != nil {
+		role := *p.Role
+		switch role {
+		case api.MailboxRoleInbox, api.MailboxRoleDrafts, api.MailboxRoleSent, api.MailboxRoleArchive,
+			api.MailboxRoleJunk, api.MailboxRoleTrash:
+		default:
+			return nil, api.InvalidParams("unknown mailbox role %q", role)
+		}
+		same := slices.ContainsFunc(c.Conditions, func(condition api.Condition) bool {
+			if condition.Field != api.ConditionFieldRole {
+				return false
+			}
+			if condition.Op == api.ConditionOpIs {
+				return condition.Value == string(role)
+			}
+			if condition.Op == api.ConditionOpAnyof {
+				for value := range strings.SplitSeq(condition.Value, ",") {
+					if strings.TrimSpace(value) != string(role) {
+						return false
+					}
+				}
+				return true
+			}
+			return false
+		})
+		if !same {
+			c.Conditions = append(c.Conditions, api.Condition{Field: api.ConditionFieldRole, Op: api.ConditionOpIs,
+				Value: string(role)})
+		}
+	}
 	return &c, nil
 }
 

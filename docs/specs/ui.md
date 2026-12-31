@@ -1019,7 +1019,8 @@ desktop window has a larger minimum width.
   current mailbox, and at its right a Save button (12/16 `--accent`, no
   background, 12px right margin) named "Save as Smart Mailbox" (M5), which
   opens the smart mailbox sheet with `smart.fromSearch`'s conditions for
-  the search (and its mailbox, when the scope is the current mailbox).
+  the search (and its mailbox or role, when the scope is the current
+  mailbox, All Inboxes or a unified role source).
   Escape in the field clears the search and returns to the previous
   source.
 - **Search coverage**

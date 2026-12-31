@@ -3254,6 +3254,8 @@ export interface SmartFromSearchParams {
   text: string;
   /** A search scoped to one mailbox. */
   mailboxId?: number;
+  /** A search scoped to one unified mailbox role. */
+  role?: MailboxRole;
 }
 
 /** Params of smart.delete. */

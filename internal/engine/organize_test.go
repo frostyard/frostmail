@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -215,6 +216,70 @@ func TestSmartMailboxes(t *testing.T) {
 	if err != nil || cond.Match != api.ConditionMatchAll || !slices.Equal(cond.Conditions, want) {
 		t.Errorf("fromSearch = %+v, %v", cond, err)
 	}
+
+	inboxCond, err := c.Smart().FromSearch(ctx, &api.SmartFromSearchParams{Text: "is:unread", Role: ptr(api.MailboxRoleInbox)})
+	wantInbox := []api.Condition{
+		{Field: api.ConditionFieldUnread, Op: api.ConditionOpIs, Value: "true"},
+		{Field: api.ConditionFieldRole, Op: api.ConditionOpIs, Value: "inbox"},
+	}
+	if err != nil || !slices.Equal(inboxCond.Conditions, wantInbox) {
+		t.Errorf("All Inboxes fromSearch = %+v, %v", inboxCond, err)
+	}
+	sentCond, err := c.Smart().FromSearch(ctx, &api.SmartFromSearchParams{Text: "Plan", Role: ptr(api.MailboxRoleSent)})
+	wantSent := []api.Condition{
+		{Field: api.ConditionFieldContent, Op: api.ConditionOpContains, Value: "Plan"},
+		{Field: api.ConditionFieldRole, Op: api.ConditionOpIs, Value: "sent"},
+	}
+	if err != nil || !slices.Equal(sentCond.Conditions, wantSent) {
+		t.Errorf("Sent fromSearch = %+v, %v", sentCond, err)
+	}
+
+	inboxSmart, err := c.Smart().Create(ctx, &api.SmartCreateParams{
+		Name: "Inbox Plan", Conditions: *inboxCond, IncludeTrash: ptr(true), IncludeSent: ptr(true),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		v, err := c.View().Open(ctx, &api.ViewOpenParams{Query: api.ViewQuery{SmartMailboxID: &inboxSmart.ID}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, err := c.View().Range(ctx, &api.ViewRangeParams{ID: v.ID, Start: 0, End: 10})
+		if err != nil || !slices.Equal(summaryIDs(rows), []int64{ids[2], ids[1], ids[0]}) {
+			t.Errorf("saved All Inboxes attempt %d = %v, %v; want inbox-only [%d %d %d] (not archived [%d])",
+				attempt+1, summaryIDs(rows), err, ids[2], ids[1], ids[0], ids[3])
+		}
+	}
+
+	roleText, err := c.Smart().FromSearch(ctx, &api.SmartFromSearchParams{Text: "in:archive", Role: ptr(api.MailboxRoleInbox)})
+	wantRoleText := []api.Condition{
+		{Field: api.ConditionFieldRole, Op: api.ConditionOpAnyof, Value: "archive"},
+		{Field: api.ConditionFieldRole, Op: api.ConditionOpIs, Value: "inbox"},
+	}
+	if err != nil || !slices.Equal(roleText.Conditions, wantRoleText) {
+		t.Errorf("role-named text fromSearch = %+v, %v", roleText, err)
+	}
+
+	mbs, err := srv.DB.ListMailboxes(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inboxID int64
+	for _, mb := range mbs {
+		if mb.Role == api.MailboxRoleInbox {
+			inboxID = mb.ID
+		}
+	}
+	mailboxText, err := c.Smart().FromSearch(ctx, &api.SmartFromSearchParams{Text: "in:archive", MailboxID: ptr(inboxID)})
+	wantMailboxText := []api.Condition{
+		{Field: api.ConditionFieldRole, Op: api.ConditionOpAnyof, Value: "archive"},
+		{Field: api.ConditionFieldMailbox, Op: api.ConditionOpIs, Value: strconv.FormatInt(inboxID, 10)},
+	}
+	if err != nil || !slices.Equal(mailboxText.Conditions, wantMailboxText) {
+		t.Errorf("mailbox-and-role text fromSearch = %+v, %v", mailboxText, err)
+	}
+
 	if _, err := c.Smart().FromSearch(ctx, &api.SmartFromSearchParams{Text: "x", MailboxID: ptr(int64(9999))}); code(err) != api.CodeNotFound {
 		t.Errorf("fromSearch in an unknown mailbox: %v", err)
 	}

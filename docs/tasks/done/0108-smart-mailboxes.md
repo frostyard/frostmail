@@ -108,8 +108,8 @@ lists it through `ViewQuery.smartMailboxId`.
 - **`ScopeBar`**: `onSave?: () => void`; with it, a button "Save" named
   "Save as Smart Mailbox", `text-accent`, at the bar's right.
 - **`MailScope`**: passes `onSave`, which calls `smart.fromSearch({ text })`
-  (plus `mailboxId` when the scope is the current source and it is a
-  mailbox) and opens `{ mode: "new", initial: { name: <the search>,
+  (plus `mailboxId` for the current mailbox, or `role` for All Inboxes
+  or a current unified role) and opens `{ mode: "new", initial: { name: <the search>,
   conditions, includeTrash: true, includeSent: true } }`; its source label
   is the smart mailbox's name for a smart source. `MainWindow` renders
   `SmartSheetContainer`.
