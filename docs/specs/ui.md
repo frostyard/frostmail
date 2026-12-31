@@ -957,9 +957,9 @@ desktop window has a larger minimum width.
   into ».
 - **The module tabs,** at the foot of the window wherever the message bar
   is not (Mailboxes, the list without a selection, and every pane of
-  Calendar, People and Tasks but a contact being edited, which ends with
-  its own Save or Cancel): a `toolbar` named "Modules", 52 high plus the bottom safe
-  area, `--bg-toolbar`, 1px `--separator` top, with Mail, Calendar,
+  Calendar, People and Tasks except an open contact editor in People):
+  a `toolbar` named "Modules", 52 high plus the bottom safe area,
+  `--bg-toolbar`, 1px `--separator` top, with Mail, Calendar,
   People and Tasks sharing the width, in module order. Each is a 44-high
   target: its module's icon (22px) over its name (10/12), in `--accent`
   for the module shown and `--text-secondary` for the others, with
@@ -1240,8 +1240,9 @@ it as its key does. Mail.app's nearest is the Help menu's search, which
 finds a menu command by name (parity P-958).
 
 - **Where:** the main window, anywhere, a text field included (it is a
-  Ctrl+Shift key). It does not open while a sheet has the keys, or while a contact is being edited. The compose
-  window has none: Ctrl+K stays Link there ([compose-ui.md](compose-ui.md)).
+  Ctrl+Shift key). It does not open while a sheet has the keys or while
+  People is showing a contact editor. The compose window has none:
+  Ctrl+K stays Link there ([compose-ui.md](compose-ui.md)).
 - **The commands** are `PALETTE` in `cmd/frostmail-wails/frontend/src/lib/keymap.ts`, beside the
   `Command` union and typed `Record<Command, …>`, so a new command with no
   entry fails `tsc`. An entry names the command in each module where it
