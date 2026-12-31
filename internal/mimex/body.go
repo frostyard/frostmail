@@ -137,8 +137,8 @@ func (b *bodyParts) visit(path []int, part *message.Entity, walkErr error) error
 	return nil
 }
 
-// IsBodyText reports whether a text part can contribute to the body's text.
-// A part marked attachment, or a named part not marked inline, never does.
+// IsBodyText identifies text parts eligible for body selection. It excludes
+// parts marked attachment and named parts not marked inline.
 func IsBodyText(mediaType string, params map[string]string, header *message.Header) bool {
 	if !strings.HasPrefix(mediaType, "text/") {
 		return false
