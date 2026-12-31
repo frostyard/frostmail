@@ -15,6 +15,9 @@
 #
 # Each group takes only minor and patch updates. A major update comes as a
 # PR of its own, because it can break the build and needs its own decision.
+# The npm entry ignores major updates of @types/node: it must keep the Node
+# major the workflows' NODE_VERSION names (internal/workflowcheck holds the
+# two equal). Its minor and patch updates still arrive.
 #
 # The commit prefix is build (or ci): svu reads it as a patch, not a feature.
 version: 2
@@ -53,6 +56,9 @@ updates:
     commit-message:
       prefix: build
       include: scope
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       app-npm:
         patterns: ["*"]
