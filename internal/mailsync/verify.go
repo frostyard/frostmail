@@ -96,7 +96,7 @@ func (m *Manager) verify(ctx context.Context, cmd conn, accountID int64) ([]Chec
 		if !ok {
 			continue // never reconciled: \Noselect, or not reached yet
 		}
-		c, err := m.verifyFolder(ctx, cmd, mb, st, windowAt(acct.SyncDays, st.LastSyncAt), gmail && mb.Role == api.MailboxRoleAll, labels)
+		c, err := m.verifyFolder(ctx, cmd, mb, st, WindowStart(acct.SyncDays, st.LastSyncAt), gmail && mb.Role == api.MailboxRoleAll, labels)
 		if err != nil {
 			return nil, err
 		}

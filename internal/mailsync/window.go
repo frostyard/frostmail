@@ -14,9 +14,9 @@ import (
 // leave the store as messages deleted on the server do, and a wider window
 // fetches what it adds.
 
-// windowAt is the first day, in UTC, of a window of days as of t; zero
+// WindowStart is the first day, in UTC, of a window of days as of t; zero
 // for a window that keeps every message.
-func windowAt(days int, t time.Time) time.Time {
+func WindowStart(days int, t time.Time) time.Time {
 	if days <= 0 {
 		return time.Time{}
 	}
@@ -34,7 +34,7 @@ func (a *actor) mustSearch(ok bool, st store.SyncState, sel imapx.Selected, stor
 		return true
 	}
 	if days := a.acct.SyncDays; days > 0 {
-		return !windowAt(days, st.LastSyncAt).Equal(windowAt(days, now))
+		return !WindowStart(days, st.LastSyncAt).Equal(WindowStart(days, now))
 	}
 	return uint32(stored) != sel.Messages
 }

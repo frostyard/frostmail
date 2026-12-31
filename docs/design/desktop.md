@@ -497,8 +497,22 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   declaration beats an unlayered one, so a message's own
   `:root{zoom:1 !important}` cannot undo it. Print keeps its size (the rule
   is for the screen). The page is built again when the scale changes.
-- **The reader's page height:** `MessageFrame` measures the document's
-  scroll height after load and updates the frame when the root or body resizes.
+- **The reader's page height:** at normal width, `MessageFrame` measures
+  the document's scroll height on load and on root or body resize, not
+  on the frame's own resize. Full width measures height once after
+  widening; turning it off reopens the same mail at the current reader
+  width and measures it on load, without carrying over a height. While Full
+  width is on, a change in the reader pane's border-box width takes that
+  same path. A scrollbar or a height-only change does not turn it off.
+- **Opt-in full width** ([ADR-0087](../adr/0087-show-full-width-on-request.md)):
+  at Larger and Largest, the reader inspects the existing same-origin
+  `srcdoc` for text cut off by a horizontal overflow clip at the page
+  edge, including columns completely beyond the edge. It uses layout and
+  hit testing, not the document's scroll width alone. The measurement never
+  changes the mail's layout. On request the parent page widens the existing
+  iframe by the measured overflow and adds a focusable horizontal scroll
+  region for that body. It leaves the document, zoom, sandbox and CSP in
+  place. The expanded width is for screen only.
 
 <a id="windows"></a>
 

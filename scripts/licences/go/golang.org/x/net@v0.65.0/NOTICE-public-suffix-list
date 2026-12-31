@@ -1,4 +1,4 @@
-golang.org/x/net@v0.64.0/publicsuffix embeds a compiled copy of the
+golang.org/x/net@v0.65.0/publicsuffix embeds a compiled copy of the
 Public Suffix List from https://publicsuffix.org/list/public_suffix_list.dat.
 Source revision (see publicsuffix/table.go):
 https://github.com/publicsuffix/list/blob/d6c92f1bbb7433e5db7b8405c25d4035fb8ff376/public_suffix_list.dat

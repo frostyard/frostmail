@@ -79,8 +79,9 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 		return 0, err
 	}
 	server := local
-	if now := a.m.windowNow(); a.mustSearch(ok, st, sel, len(local), now) {
-		if server, err = cmd.UIDsSince(ctx, windowAt(a.acct.SyncDays, now)); err != nil {
+	now := a.m.windowNow()
+	if a.mustSearch(ok, st, sel, len(local), now) {
+		if server, err = cmd.UIDsSince(ctx, WindowStart(a.acct.SyncDays, now)); err != nil {
 			return 0, err
 		}
 	}
@@ -140,7 +141,7 @@ func (a *actor) reconcileCounted(ctx context.Context, cmd *imapx.Session, mb sto
 
 	if err := a.storeSyncState(ctx, mb.ID, store.SyncState{
 		UIDValidity: sel.UIDValidity, UIDNext: sel.UIDNext, HighestModSeq: sel.HighestModSeq,
-		ServerCount: sel.Messages, LastSyncAt: a.m.windowNow(),
+		ServerCount: sel.Messages, LastSyncAt: now,
 	}); err != nil {
 		return 0, err
 	}

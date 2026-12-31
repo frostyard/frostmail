@@ -21,7 +21,7 @@ func TestDisplayCopyCutsExchangesBoundaryCRLF(t *testing.T) {
 			&imap.BodyStructureSinglePart{Type: "text", Subtype: "html", Size: uint32(len(html))},
 		},
 	}
-	plan := planDisplay(bs)
+	plan := planDisplayParts(bs, shown)
 	sections := map[string][]byte{
 		"1.MIME": []byte("Content-Type: text/plain\r\n\r\n"),
 		"1":      text, // its own line break, within its size

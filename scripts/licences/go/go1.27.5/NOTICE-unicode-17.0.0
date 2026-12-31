@@ -1,6 +1,6 @@
 Go 1.27.5's standard library and its vendored golang.org/x/text and
 x/net packages contain tables derived from Unicode 17.0.0. The linked
-golang.org/x/text v0.44.0 module also contains Unicode 17.0.0 tables.
+golang.org/x/text v0.45.0 module also contains Unicode 17.0.0 tables.
 https://www.unicode.org/Public/17.0.0/ucd/
 https://www.unicode.org/Public/17.0.0/idna/
 

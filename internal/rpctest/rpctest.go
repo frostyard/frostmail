@@ -24,6 +24,7 @@ import (
 	"github.com/frostyard/frostmail/internal/render"
 	"github.com/frostyard/frostmail/internal/rpcserver"
 	"github.com/frostyard/frostmail/internal/secrets"
+	"github.com/frostyard/frostmail/internal/serversearch"
 	"github.com/frostyard/frostmail/internal/store"
 	"github.com/frostyard/frostmail/internal/view"
 )
@@ -189,7 +190,8 @@ func StartWith(t testing.TB, o Options) *Server {
 	ctx, cancel := context.WithCancel(context.Background())
 	// rpc.shutdown ends Serve, as it does maild's.
 	rpc := rpcserver.New(rpcserver.Options{Name: Name, Broker: broker, Activity: srv.Activity, Logger: log, OnAttended: o.OnAttended,
-		Build: o.Build, Shutdown: cancel})
+		Build: o.Build, Shutdown: cancel,
+		ServerSearch: serversearch.New(db, sec, srv.OAuth, o.Sync != nil && o.Sync.InsecureSkipVerify)})
 	srv.RPC = rpc
 	eng := engine.New(deps)
 	services := api.Services{
@@ -198,7 +200,7 @@ func StartWith(t testing.TB, o Options) *Server {
 		Draft: eng.Drafts(), Outbox: eng.Outbox(), Address: eng.Addresses(), Identity: eng.Identities(),
 		Oauth: eng.Oauth(), People: eng.People(), Calendar: eng.Calendar(), Tasks: eng.Tasks(),
 		Settings: eng.Settings(), Vip: eng.Vips(), Block: eng.Blocks(), Smart: eng.Smart(), Rule: eng.Rules(), Snippet: eng.Snippets(), Kept: eng.Kept(),
-		Activity: rpc.Activity(),
+		Activity: rpc.Activity(), Serversearch: rpc.ServerSearch(),
 	}
 	if o.Services != nil {
 		o.Services(&services)

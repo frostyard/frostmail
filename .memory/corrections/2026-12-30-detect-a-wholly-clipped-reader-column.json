@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-30",
+  "scope": "cmd/frostmail-wails/frontend (Full width offer)",
+  "correction": "A width-following wrapper can clip an entire table column at the reader edge. Do not require a glyph to cross that edge: look for rendered text past the clip, excluding text already clipped inside the wrapper. This is not a promise to detect clipping by arbitrary mail CSS.",
+  "evidence": "Blocking review of 8d50341b; guard: TestReaderFullWidth/whole_column_beyond_the_clip. At Largest in a 650px reader, the receipt's total was wholly past a clipping wrapper's edge and there was no Full width button before the fix.",
+  "promoted_to": "docs/design/desktop.md (Opt-in full width)"
+}

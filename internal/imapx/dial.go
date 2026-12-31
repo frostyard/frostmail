@@ -59,7 +59,8 @@ type DialOptions struct {
 	// connection. STARTTLS connections are not traced.
 	Trace io.Writer
 	// Timeout bounds connecting and logging in; zero means 30s.
-	Timeout time.Duration
+	Timeout    time.Duration
+	readBudget int // nonzero bounds transport reads on a disposable archive connection
 	// OnUpdate, if set, is called from the connection's reader for every
 	// unsolicited EXISTS, EXPUNGE or FETCH. It must not block.
 	OnUpdate func()
@@ -124,10 +125,16 @@ func dial(ctx context.Context, opts DialOptions) (*imapclient.Client, *responseC
 	default:
 		conn = &traceConn{Conn: conn, t: newTrace(opts.Trace)}
 	}
-	wire := &responseConn{Conn: conn}
+	wire := &responseConn{Conn: conn, budget: opts.readBudget}
 	conn = wire
-	// Bound the greeting, STARTTLS and LOGIN by the context deadline.
-	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+	// Stop the greeting, STARTTLS and LOGIN when the context ends.
+	stop := context.AfterFunc(ctx, func() {
+		if opts.readBudget > 0 {
+			_ = conn.Close()
+		} else {
+			_ = conn.SetDeadline(time.Now())
+		}
+	})
 	defer stop()
 
 	var c *imapclient.Client
