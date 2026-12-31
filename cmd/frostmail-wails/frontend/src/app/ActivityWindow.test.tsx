@@ -130,6 +130,82 @@ describe("ActivityWindow", () => {
     expect(args.mailboxPaths["Sent Mail"]).toBe("Sent");
   });
 
+  it("names the account sync mailbox as the nested-folder sidebar row does", async () => {
+    const { mock, account } = await setup([]);
+    mock.emit({
+      event: "sync.progress",
+      data: {
+        status: {
+          accountId: account.id,
+          phase: "syncing",
+          mailbox: "Projects/Frost",
+          done: 0,
+          total: 0,
+          error: "connection lost",
+        },
+      },
+    });
+    await waitFor(() => expect(screen.getByTitle("syncing · Frost · connection lost")).toBeTruthy());
+  });
+
+  it("uses the INBOX and Sent role labels in account sync rows", async () => {
+    const { mock, account } = await setup([], (data) => {
+      const sent = data.mailboxes.find((m) => m.id === FIXTURE.sent);
+      if (!sent) throw new Error("the fixture has no sent mailbox");
+      sent.path = "Sent Mail";
+      sent.name = "Sent Mail";
+    });
+    mock.emit({
+      event: "sync.progress",
+      data: { status: { accountId: account.id, phase: "syncing", mailbox: "INBOX", done: 0, total: 0 } },
+    });
+    await waitFor(() => expect(screen.getByTitle("syncing · Inbox")).toBeTruthy());
+
+    mock.emit({
+      event: "sync.progress",
+      data: { status: { accountId: account.id, phase: "syncing", mailbox: "Sent Mail", done: 0, total: 0 } },
+    });
+    await waitFor(() => expect(screen.getByTitle("syncing · Sent")).toBeTruthy());
+  });
+
+  it("looks up the same sync path separately for each account", async () => {
+    const { mock, account } = await setup([], (data) => {
+      const first = data.accounts[0];
+      if (!first) throw new Error("the mock has no account");
+      data.accounts.push({ ...first, id: 2, email: "second@mailtest.test", displayName: "Second" });
+      data.mailboxes.push({
+        id: 101,
+        accountId: 2,
+        path: "INBOX",
+        name: "INBOX",
+        delimiter: "/",
+        role: "flagged",
+        label: false,
+      });
+    });
+    mock.emit({
+      event: "sync.progress",
+      data: { status: { accountId: account.id, phase: "syncing", mailbox: "INBOX", done: 0, total: 0 } },
+    });
+    mock.emit({
+      event: "sync.progress",
+      data: { status: { accountId: 2, phase: "syncing", mailbox: "INBOX", done: 0, total: 0 } },
+    });
+    await waitFor(() => {
+      expect(screen.getByTitle("syncing · Inbox")).toBeTruthy();
+      expect(screen.getByTitle("syncing · Flagged")).toBeTruthy();
+    });
+  });
+
+  it("keeps an unknown account sync mailbox path as today", async () => {
+    const { mock, account } = await setup([]);
+    mock.emit({
+      event: "sync.progress",
+      data: { status: { accountId: account.id, phase: "syncing", mailbox: "Unlisted/Future", done: 0, total: 0 } },
+    });
+    await waitFor(() => expect(screen.getByTitle("syncing · Unlisted/Future")).toBeTruthy());
+  });
+
   it("uses the server name by path when two accounts give one path different labels", async () => {
     const args = await activityLines(
       await setup([entry(1)], (data) => {

@@ -776,6 +776,8 @@ older-numbered. An entry holds no text: the page hands the entries to
 every client (`internal/activity/entry`, `Line`), by the names the page
 gives for the accounts and mailboxes. A mailbox is named as the sidebar
 shows it: a role's fixed label (`Inbox`, `Sent`, `Trash`), else its name.
+Account sync rows and their tooltips use the same sidebar label, looked up
+by account and server path, falling back to the server path until known.
 For a kept draft copy, the formatter matches the entry's server path to a
 mailbox and uses that label; if two accounts give one path different
 labels, the path uses the mailbox name. An
