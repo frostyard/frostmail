@@ -22,8 +22,9 @@ type mainCloseRequest struct {
 // contact edit before the desktop closes the window. The page acknowledges a
 // request before asking its question, so a responsive dialog is not timed out.
 // If the page never acknowledges, the native window closes as usual with
-// tray closing off. pending lets the window hook distinguish that forced
-// close from Close to tray.
+// tray closing off. A later Close starts a new acknowledgement deadline even
+// while an earlier question is open. pending lets the window hook distinguish
+// that forced close from Close to tray.
 func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*application.WindowEvent) {
 	var mu sync.Mutex
 	var watching, closing bool
@@ -72,7 +73,7 @@ func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*
 			// Wails decodes the page's numeric acknowledgement as float64.
 			if ack, ok := e.Data.(float64); ok && ack == float64(requestID) {
 				// The page is responsive. Keep pending set until it answers
-				// keep or finish; repeated closes share that answer.
+				// keep or finish; a later Close starts a new deadline.
 				stopWaiting()
 			}
 		}
@@ -89,9 +90,9 @@ func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*
 			return
 		}
 		e.Cancel()
-		if deadline != nil || pending.Load() {
+		if deadline != nil {
 			mu.Unlock()
-			return // the current request already has the page's answer pending
+			return // already waiting for this request's acknowledgement
 		}
 		pending.Store(true)
 		requestID++

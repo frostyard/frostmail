@@ -21,7 +21,7 @@ export async function emitTo(_window: string, name: string, payload: unknown): P
   await Events.Emit(name, payload);
 }
 
-/** QUITTING is the shell's event that the app is about to quit: a window saves what it holds. */
+/** QUITTING asks a window to acknowledge, then save or ask about what it holds before the app quits. */
 export const QUITTING = "frostmail:quitting";
 
 /** FILES_DROPPED is the shell's event of files dropped on the window, with their paths. */

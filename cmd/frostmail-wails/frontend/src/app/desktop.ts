@@ -55,6 +55,8 @@ export function watchMainWindowClose(handle: RefObject<MainWindowCloseHandle | n
   });
   void listen<unknown>(QUITTING, () => {
     if (stopped) return;
+    // Acknowledge before asking: an open question has no Quit deadline.
+    void invoke("quit_acknowledged").catch(warn);
     void requestClose()
       .then((ok) => invoke("quit_saved", { ok }))
       .catch(warn);

@@ -705,6 +705,8 @@ function Composer(props: {
       void close();
     });
     const quitting = listen<unknown>(QUITTING, () => {
+      // A slow save starts only after this acknowledgement, and has no deadline.
+      void invoke("quit_acknowledged").catch(warn);
       void close(true).then((ok) => invoke("quit_saved", { ok }).catch(warn));
     });
     void composeCloseState("watch").catch(warn);

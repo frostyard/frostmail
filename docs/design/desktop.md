@@ -616,16 +616,20 @@ a main-window close gives its page the first chance to protect a contact
 edit: Keep editing leaves the draft and window intact, while Discard throws
 away the local edits without a server write. An unchanged editor closes as
 before, and an unanswered page is closed after three seconds with tray
-closing off (`main_close.go`).
+closing off. Acknowledgement stops only that Close's deadline: a later Close
+starts a new three-second deadline even while the earlier question is open
+(`main_close.go`).
 
 Quit, from the tray or Ctrl+Q, first asks the main window for its contact
 editor and each compose window whether maild holds what it shows
-(`quit.go`). A compose window answers when its saves are done, the one in
-flight and any edit queued behind it; the main window answers after the
-contact question. The app quits when every window answered that its edits
-are saved or deliberately discarded. A window whose save failed, whose
-contact edit was kept, or that says nothing for 30 s keeps the app open and
-comes forward with its edits and any save error. Send, Send Later and Close wait
+(`quit.go`). Each page acknowledges before saving or asking. A page that does
+not acknowledge within three seconds does not hold Quit. A compose window's
+final answer comes when its saves are done, the one in flight and any edit
+queued behind it; the main window answers after the contact question. Those
+final answers have no deadline. The app quits when every acknowledged window
+answered that its edits are saved or deliberately discarded. A window whose
+save failed or whose contact edit was kept keeps the app open and comes
+forward with its edits and any save error. Send, Send Later and Close wait
 for the same compose answer: nothing is sent from a draft maild did not
 take, and Close asks before it loses one.
 

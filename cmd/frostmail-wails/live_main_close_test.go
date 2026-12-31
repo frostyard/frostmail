@@ -285,3 +285,92 @@ func TestNativeCloseOfContactEditor(t *testing.T) {
 	}
 	reopenLiveMain(t)
 }
+
+func TestNativeCloseRestartsDeadlineAfterAcknowledgement(t *testing.T) {
+	fixture := serveLiveContact(t)
+	keepLiveMainAlive(t)
+	openLiveContactEditor(t, fixture)
+	editLiveContactCompany(t, "Question left open")
+	w, ok := live.host.window(mainWindow)
+	if !ok {
+		t.Fatal("no main window")
+	}
+
+	// The first Close reaches the page and is acknowledged. Its question stays
+	// open, and later Close events are dropped as if the page then froze.
+	if got := askIn(t, w, `const dispatch = window._wails.dispatchWailsEvent;
+		const fetchRuntime = window.fetch;
+		window.liveMainCloseRequests = 0;
+		window.liveContactQuestion = false;
+		window._wails.dispatchWailsEvent = (event) => {
+			if (event.name === 'frostmail:main-close') {
+				window.liveMainCloseRequests++;
+				if (window.liveMainCloseRequests > 1) return;
+			}
+			dispatch(event);
+		};
+		window.fetch = (url, init) => {
+			const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+			if (body?.object === 5 && body?.method === 1) {
+				window.liveContactQuestion = true;
+				return new Promise(resolve => { window.liveContactResolve = resolve; });
+			}
+			return fetchRuntime(url, init);
+		};
+		window.restoreLiveFrozenMain = () => {
+			window._wails.dispatchWailsEvent = dispatch;
+			window.fetch = fetchRuntime;
+		};
+		return typeof dispatch === 'function' && typeof fetchRuntime === 'function'`); got != "true" {
+		t.Fatalf("could not hold the main page's question: %s", got)
+	}
+	t.Cleanup(func() {
+		current, open := live.host.window(mainWindow)
+		if !open {
+			return
+		}
+		// Let the first question finish Discard even when the guarded second
+		// Close failed, so no muted page or pending dialog leaks into another test.
+		askIn(t, current, `window.restoreLiveFrozenMain?.();
+			window.liveContactResolve?.(Response.json('Discard'));
+			return true`)
+		current.Close()
+	})
+
+	acknowledged := make(chan struct{}, 1)
+	offAcknowledged := live.app.Event.On(eventMainCloseState, func(e *application.CustomEvent) {
+		if e.Sender != mainWindow {
+			return
+		}
+		if _, ok := e.Data.(float64); ok {
+			select {
+			case acknowledged <- struct{}{}:
+			default:
+			}
+		}
+	})
+	t.Cleanup(offAcknowledged)
+	closed := liveNativeClosing(t, w)
+	w.Close()
+	select {
+	case <-acknowledged:
+	case <-time.After(8 * time.Second):
+		t.Fatal("the first Close was not acknowledged")
+	}
+	waitFor(t, "the contact question to stay open", func() bool {
+		return askIn(t, w, `return window.liveContactQuestion === true`) == "true"
+	})
+
+	// This Close gets no acknowledgement. It must arm a fresh deadline rather
+	// than treating the first request's pending flag as a permanent answer wait.
+	w.Close()
+	select {
+	case <-closed:
+	case <-time.After(mainCloseTimeout + 8*time.Second):
+		t.Fatal("a later Close did not restart the acknowledgement deadline")
+	}
+	waitFor(t, "the main window to leave Wails", func() bool {
+		_, open := live.host.window(mainWindow)
+		return !open
+	})
+}

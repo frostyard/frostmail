@@ -230,7 +230,9 @@ alone.
   picture reads before saving or discarding. An already absent draft counts
   as discarded. If the page does not acknowledge a desktop close request
   within three seconds, the window closes without saving or discarding
-  anything further. Quit also settles each compose window.
+  anything further. Quit also settles each compose window: a page that does
+  not acknowledge within three seconds does not hold Quit, while an
+  acknowledged window's save has no final-answer deadline.
   When that save fails, the window stays open and says "The draft was not saved", with a sheet
   "Close without saving?" (Close Anyway, Keep Open); closing again tries
   the save again. Pasted pictures are kept while the draft's HTML stays

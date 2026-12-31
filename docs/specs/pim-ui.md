@@ -242,9 +242,12 @@ pane, since a person's contacts live in different address books.
   unsaved changes; it does not create a contact draft or write to the server.
   An unchanged editor closes without a question, and Close to tray still only
   hides the window. The same question protects an editor kept offscreen by a
-  module switch. With tray closing off, if the page does not answer a native
-  close within three seconds, the window closes as it does for an
-  unresponsive compose editor.
+  module switch. With tray closing off, if the page does not acknowledge a
+  native close within three seconds, the window closes as it does for an
+  unresponsive compose editor. A later Close starts a new three-second
+  acknowledgement deadline even while the earlier question is open. Quit
+  likewise stops waiting for a page that does not acknowledge within three
+  seconds; an acknowledged contact question has no final-answer deadline.
 - **While editing,** the People list, sidebar, search field and module
   bar are inert (the `inert` attribute), and Ctrl+1 to Ctrl+4 do
   nothing. A mail notification does not switch away, and a tray Compose

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Quit acknowledgement (Wails client)",
+  "correction": "Superseding the earlier 30 s silent-window rule, Quit must bound only the page's acknowledgement, not its save or question. A page that never acknowledges does not hold Quit; an acknowledged page's final answer remains pending however late, so a late Discard still belongs to the active Quit.",
+  "evidence": "Blocking review of 0e95762d, point 1: a silent main page held Quit for 30 s and a final answer after that deadline was ignored. TestQuitDoesNotWaitForSilentPage and TestQuitWaitsForAcknowledgedAnswer fail with the old result path; MainWindow.close.test.tsx and ComposeWindow.quit.test.tsx guard acknowledgement before pending work.",
+  "promoted_to": "cmd/frostmail-wails/quit.go, shell.go, frontend/src/app/desktop.ts, frontend/src/app/ComposeWindow.tsx and docs/design/desktop.md"
+}

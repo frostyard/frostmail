@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"io"
@@ -672,8 +673,8 @@ func TestWebKitWorkarounds(t *testing.T) {
 	}
 }
 
-// Quit waits for every participating window's answer, however late, and quits
-// only when each said its edits were saved or deliberately discarded.
+// Quit waits for every acknowledged window's final answer, however late, and
+// quits only when each said its edits were saved or deliberately discarded.
 func TestQuitWindowsIncludeMainAndCompose(t *testing.T) {
 	h := newHost(nil, nil)
 	for _, name := range []string{mainWindow, "compose-2", "event-1", settingsWindow} {
@@ -711,13 +712,17 @@ func TestQuitWaitsForEverySave(t *testing.T) {
 		t.Errorf("with no compose window: quit %v, held %v", ok, held)
 	}
 
-	// A window whose save is slow: the Quit is not decided until it
-	// answers, and no clock decides it.
+	// Acknowledgement starts a slow save. The acknowledgement deadline does
+	// not decide Quit while that save is still out.
 	q := newQuitWait([]string{"compose-1", "compose-2"})
+	q.acknowledge("compose-1")
+	q.acknowledge("compose-2")
 	q.answer("compose-1", true)
+	timeout := make(chan time.Time, 1)
+	timeout <- time.Time{}
 	decided := make(chan bool, 1)
 	go func() {
-		ok, _ := q.result(never)
+		ok, _ := q.result(timeout)
 		decided <- ok
 	}()
 	select {
@@ -731,7 +736,53 @@ func TestQuitWaitsForEverySave(t *testing.T) {
 	}
 }
 
-// A window whose save failed, or that never answers, keeps the app open.
+func TestQuitDoesNotWaitForSilentPage(t *testing.T) {
+	timeout := make(chan time.Time, 1)
+	timeout <- time.Time{}
+	q := newQuitWait([]string{mainWindow})
+	if ok, held := q.result(timeout); !ok || len(held) != 0 {
+		t.Errorf("a page that never acknowledged held Quit: quit %v, held %v", ok, held)
+	}
+}
+
+func TestQuitWaitsForAcknowledgedAnswer(t *testing.T) {
+	for _, saved := range []bool{true, false} {
+		t.Run(fmt.Sprintf("saved=%t", saved), func(t *testing.T) {
+			q := newQuitWait([]string{mainWindow, "compose-1"})
+			q.acknowledge(mainWindow)
+			// compose-1 never acknowledges and stops holding Quit at the deadline.
+			timeout := make(chan time.Time, 1)
+			timeout <- time.Time{}
+			type result struct {
+				ok   bool
+				held []string
+			}
+			decided := make(chan result, 1)
+			go func() {
+				ok, held := q.result(timeout)
+				decided <- result{ok: ok, held: held}
+			}()
+			select {
+			case got := <-decided:
+				t.Fatalf("Quit was decided %+v while the main page's question was open", got)
+			case <-time.After(50 * time.Millisecond):
+			}
+			// Discard can arrive after the old 30 s deadline; Keep editing can
+			// arrive just as late. Either final answer still belongs to this Quit.
+			q.answer(mainWindow, saved)
+			got := <-decided
+			wantHeld := []string{}
+			if !saved {
+				wantHeld = []string{mainWindow}
+			}
+			if got.ok != saved || !slices.Equal(got.held, wantHeld) {
+				t.Errorf("the late final answer: got %+v, want quit %t, held %v", got, saved, wantHeld)
+			}
+		})
+	}
+}
+
+// A window whose save failed or whose contact edit was kept holds the app open.
 func TestQuitIsHeldByAnUnsavedDraft(t *testing.T) {
 	never := make(chan time.Time)
 
@@ -740,15 +791,6 @@ func TestQuitIsHeldByAnUnsavedDraft(t *testing.T) {
 	q.answer("compose-1", true)
 	if ok, held := q.result(never); ok || !slices.Equal(held, []string{"compose-2"}) {
 		t.Errorf("a failed save: quit %v, held %v", ok, held)
-	}
-
-	// No answer by the timeout: the windows that said nothing hold it.
-	q = newQuitWait([]string{"compose-3", "compose-1", "compose-2"})
-	q.answer("compose-1", true)
-	timeout := make(chan time.Time, 1)
-	timeout <- time.Time{}
-	if ok, held := q.result(timeout); ok || !slices.Equal(held, []string{"compose-2", "compose-3"}) {
-		t.Errorf("silent windows: quit %v, held %v", ok, held)
 	}
 
 	// An answer from a window that is not waited for, and a second answer,

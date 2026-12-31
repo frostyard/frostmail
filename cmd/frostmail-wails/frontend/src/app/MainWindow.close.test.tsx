@@ -105,6 +105,7 @@ async function emit(name: string, payload: unknown) {
 const close = (id: number) => emit("frostmail:main-close", { id });
 const quit = () => emit("frostmail:quitting", null);
 const answers = () => shell.invoke.mock.calls.filter(([command]) => command === "quit_saved").map(([, args]) => args);
+const acknowledgements = () => shell.invoke.mock.calls.filter(([command]) => command === "quit_acknowledged");
 
 describe("closing the main window with a contact editor", () => {
   it("asks again after Keep editing and discards only on Discard", async () => {
@@ -210,18 +211,32 @@ describe("closing the main window with a contact editor", () => {
     expect(mock.calls.filter((entry) => entry.method === "people.create")).toHaveLength(1);
   });
 
-  it("shares a Quit answer and allows a later Quit after Keep editing", async () => {
+  it("acknowledges Quit before its open question and allows a later Quit after Keep editing", async () => {
     await setup();
     await editExisting();
     fireEvent.change(field("Company"), { target: { value: "Draft company" } });
 
+    let keepEditing: (answer: boolean) => void = () => {};
+    shell.ask.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        keepEditing = resolve;
+      }),
+    );
     await quit();
+    await waitFor(() => expect(shell.ask).toHaveBeenCalledTimes(1));
+    expect(acknowledgements()).toHaveLength(1);
+    expect(answers()).toEqual([]);
+    await act(async () => {
+      keepEditing(false);
+      await Promise.resolve();
+    });
     await waitFor(() => expect(answers()).toEqual([{ ok: false }]));
     expect(field("Company")).toHaveProperty("value", "Draft company");
 
     shell.ask.mockResolvedValue(true);
     await quit();
     await waitFor(() => expect(answers()).toEqual([{ ok: false }, { ok: true }]));
+    expect(acknowledgements()).toHaveLength(2);
     await waitFor(() => expect(screen.queryByRole("form", { name: "Contact editor" })).toBeNull());
   });
 });
