@@ -667,10 +667,15 @@ and draws its own 32-high title strip with a Close button.
 - **Save** sends `calendar.create`, or `calendar.update` with the fields
   that changed (an occurrence of a series asks the scope sheet first;
   `attendees` when the invitees changed), closes the window when it
-  succeeds, and shows maild's error otherwise. `calendar.update` says what
-  the editor showed for those fields (`shown`, ADR-0081): when one changed
-  since the window opened, maild refuses the save and the window stays open
-  with the draft. A save, or Delete Event,
+  succeeds, and shows maild's error otherwise. Before a save sends a
+  timing change for an existing, non-repeating timed event, it warns if an
+  unchanged start or end would move to the other occurrence of the same
+  clock time. **Back** (or Escape) returns to the intact draft without
+  sending a save; **Save Anyway** sends the same change the editor would
+  otherwise send. A save that leaves both instants in place doesn't warn.
+  `calendar.update` says what the editor showed for those fields (`shown`,
+  ADR-0081): when one changed since the window opened, maild refuses the
+  save and the window stays open with the draft. A save, or Delete Event,
   that would tell invitees asks first with the notify sheet; Cancel
   there leaves the editor open with the draft.
   Closing the window with changes asks "Save changes to "<title>"?" with
