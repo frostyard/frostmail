@@ -47,6 +47,50 @@ static gboolean fm_live_menu_open(GtkWindow *win) {
 	return FALSE;
 }
 
+// Record an actual menu key in the window, including one aimed at the
+// sandboxed reader frame. A later GTK-main-thread reading sees the native
+// popup (if any) after that event ran through the hidden text view.
+static gboolean fm_live_note_menu_key(GtkEventControllerKey *keys, guint key, guint code, GdkModifierType mods, gpointer win) {
+	if (key == GDK_KEY_Menu || (key == GDK_KEY_F10 && (mods & GDK_SHIFT_MASK))) {
+		g_object_set_data(G_OBJECT(win), "fm-live-menu-key", GUINT_TO_POINTER(key));
+	}
+	return FALSE;
+}
+
+static GtkEventController *fm_live_watch_menu_key(GtkWindow *win) {
+	GtkEventController *keys = gtk_event_controller_key_new();
+	g_object_set_data(G_OBJECT(win), "fm-live-menu-key", NULL);
+	gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
+	g_signal_connect(keys, "key-pressed", G_CALLBACK(fm_live_note_menu_key), win);
+	gtk_widget_add_controller(GTK_WIDGET(win), keys);
+	return keys;
+}
+
+static gboolean fm_live_menu_key_seen(GtkWindow *win) {
+	return g_object_get_data(G_OBJECT(win), "fm-live-menu-key") != NULL;
+}
+
+// Find the actual mapped popup, including menus nested below WebKit's
+// text view. Look throughout the tree, independently of the workaround.
+static gboolean fm_live_popup(GtkWidget *w, GType type, GType parent_type) {
+	if (G_TYPE_CHECK_INSTANCE_TYPE(w, type) && gtk_widget_get_mapped(w)) {
+		GtkWidget *parent = gtk_widget_get_parent(w);
+		if (parent != NULL && G_TYPE_CHECK_INSTANCE_TYPE(parent, parent_type)) return TRUE;
+	}
+	for (GtkWidget *c = gtk_widget_get_first_child(w); c != NULL; c = gtk_widget_get_next_sibling(c)) {
+		if (fm_live_popup(c, type, parent_type)) return TRUE;
+	}
+	return FALSE;
+}
+
+static gboolean fm_live_stray_menu(GtkWindow *win) {
+	return fm_live_popup(GTK_WIDGET(win), GTK_TYPE_POPOVER_MENU, GTK_TYPE_TEXT_VIEW);
+}
+
+static gboolean fm_live_emoji(GtkWindow *win) {
+	return fm_live_popup(GTK_WIDGET(win), GTK_TYPE_EMOJI_CHOOSER, GTK_TYPE_WIDGET);
+}
+
 // fm_live_drag_source opens a small window whose whole area drags the given
 // types, as another app's would: the bytes alone, with no GDK types.
 static GtkWindow *fm_live_drag_source(const char *title, char **mimes, char **data, int n) {
@@ -165,4 +209,37 @@ func takesDrops(w application.Window) bool {
 		}
 	})
 	return takes == 1
+}
+
+// watchLiveMenuKey observes the real key on GTK's main thread without
+// changing its dispatch. The test removes the observer after each trial.
+func watchLiveMenuKey(w application.Window) (seen func() bool, stop func()) {
+	var win *C.GtkWindow
+	var keys *C.GtkEventController
+	application.InvokeSync(func() {
+		win = (*C.GtkWindow)(w.NativeWindow())
+		keys = C.fm_live_watch_menu_key(win)
+	})
+	return func() (seen bool) {
+			application.InvokeSync(func() { seen = C.fm_live_menu_key_seen(win) != 0 })
+			return
+		}, func() {
+			application.InvokeSync(func() {
+				C.gtk_widget_remove_controller((*C.GtkWidget)(unsafe.Pointer(win)), keys)
+			})
+		}
+}
+
+func liveStrayMenu(w application.Window) (open bool) {
+	application.InvokeSync(func() {
+		open = C.fm_live_stray_menu((*C.GtkWindow)(w.NativeWindow())) != 0
+	})
+	return
+}
+
+func liveEmoji(w application.Window) (open bool) {
+	application.InvokeSync(func() {
+		open = C.fm_live_emoji((*C.GtkWindow)(w.NativeWindow())) != 0
+	})
+	return
 }

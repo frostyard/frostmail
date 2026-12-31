@@ -139,6 +139,21 @@ static GtkDropTarget *fm_drop_target(GtkWidget *view) {
 	return target;
 }
 
+// WebKitGTK 6.0 forwards keys through an internal GtkTextView to translate
+// GTK editing shortcuts. That view's own Shift+F10/Menu binding can open a
+// second, generic menu and take focus before the page sees the key. Disable
+// only its popup action, not the key forwarding or the web view's menus.
+// If WebKit no longer has this one direct GtkTextView child, leave it alone.
+static void fm_disable_translator_popup(WebKitWebView *view) {
+	GtkWidget *translator = NULL;
+	for (GtkWidget *c = gtk_widget_get_first_child(GTK_WIDGET(view)); c != NULL; c = gtk_widget_get_next_sibling(c)) {
+		if (G_OBJECT_TYPE(c) != GTK_TYPE_TEXT_VIEW) continue;
+		if (translator != NULL) return;
+		translator = c;
+	}
+	if (translator != NULL) gtk_widget_action_set_enabled(translator, "menu.popup", FALSE);
+}
+
 // fm_prepare sets a window's native side once: the navigation policy, the
 // web view's proxy, the spelling languages, which drags Wails' file drop
 // target leaves to the page, the title, and a client-side frame with no
@@ -147,6 +162,7 @@ static GtkDropTarget *fm_drop_target(GtkWidget *view) {
 static gboolean fm_prepare(GtkWindow *win, uintptr_t handle, const char *title, char **languages, gboolean csd, const char *proxy) {
 	WebKitWebView *view = fm_find_webview(GTK_WIDGET(win));
 	if (view == NULL) return FALSE;
+	fm_disable_translator_popup(view);
 	// The sink is the proxy for every address (sink.go): no host is left
 	// out, so loopback addresses go to it too. A web view always has a
 	// network session.
