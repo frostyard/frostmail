@@ -408,6 +408,10 @@ func patchGoogle(obj *store.Object, row *store.TaskRow, c store.TaskChange, now 
 func patchDAV(obj *store.Object, row *store.TaskRow, c store.TaskChange, now time.Time) (store.PIMOp, error) {
 	raw, err := calendar.PatchTodo(obj.Raw, todoChange(c), now)
 	if err != nil {
+		var refused calendar.TodoDueRefusal
+		if errors.As(err, &refused) {
+			return store.PIMOp{}, api.Conflict("%s", refused)
+		}
 		return store.PIMOp{}, fmt.Errorf("task %d's source: %w", row.ObjectID, err)
 	}
 	todo, err := calendar.ParseTodo(raw, calendar.Options{Local: calendar.LocalZone()})

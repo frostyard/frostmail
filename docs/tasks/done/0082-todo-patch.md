@@ -32,6 +32,9 @@ byte as the server sent it (ADR-0018), and write new tasks.
 
 ## Contract
 
+This is the original task-card contract. For current due-date edits, see
+[Tasks: Writes](../../design/pim.md#tasks).
+
 ### `PatchTodo(src, c, now)`
 
 The first VTODO of the first VCALENDAR (an error when there is none, or

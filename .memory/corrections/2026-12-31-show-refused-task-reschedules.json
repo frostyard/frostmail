@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "CalDAV task due-date edits",
+  "correction": "Return a due-date edit that cannot preserve a valid task schedule as a conflict with one plain sentence telling the user what to do, so the task pane keeps the draft and explains the refusal.",
+  "evidence": "Review of 582bf9c0 found that an edit that would move the start of a repeating task returned internal and the chosen date silently reverted. The RPC and live window tests fail on the original code.",
+  "promoted_to": "internal/engine/tasks_reschedule_test.go TestRescheduleSyncedTask and cmd/frostmail-wails/live_task_reschedule_test.go TestRepeatingTaskRescheduleRefusalInWindow"
+}

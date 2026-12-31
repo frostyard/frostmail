@@ -1,7 +1,6 @@
 package calendar
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -9,6 +8,12 @@ import (
 )
 
 const todoDate = "20060102"
+
+// TodoDueRefusal means the due day cannot be set without breaking the task's
+// schedule. Its message tells the user what to do instead.
+type TodoDueRefusal string
+
+func (e TodoDueRefusal) Error() string { return string(e) }
 
 func todoDueEdits(r timeReader, todo *contentline.Component, day string, at int, eol string) ([]contentline.Edit, error) {
 	if day == "" {
@@ -21,18 +26,18 @@ func todoDueEdits(r timeReader, todo *contentline.Component, day string, at int,
 	start := todo.Prop("DTSTART")
 	startTime, hasStart := r.read(start)
 	if start != nil && !hasStart {
-		return nil, errors.New("cannot reschedule a task with an unreadable start")
+		return nil, TodoDueRefusal("fix the task's invalid start date in your calendar before changing its due date")
 	}
 	due := todoDueTemplate(r, todo.Prop("DUE"), start, startTime)
 	moved, dueTime, ok := dueOnLocalDay(r, due, date)
 	if !ok {
-		return nil, errors.New("cannot keep the task's due time on the chosen day")
+		return nil, TodoDueRefusal("choose another date to keep the task's due time")
 	}
 	edits := todoFieldEdits(todo, "DUE", moved.Encode(eol), at)
 	// RFC 5545 §3.8.2.3: DUE must be strictly later than DTSTART.
 	if hasStart && !startTime.instant.Before(dueTime.instant) {
 		if todoHasRecurrence(r.calendar, todo) {
-			return nil, errors.New("cannot move the start of a repeating task")
+			return nil, TodoDueRefusal("choose a later due date so the repeating task can keep its start date")
 		}
 		movedStart := *start
 		dayInStartZone := dueTime.instant.In(startTime.zone)
@@ -41,7 +46,7 @@ func todoDueEdits(r timeReader, todo *contentline.Component, day string, at int,
 			movedStart.Value = dayInStartZone.AddDate(0, 0, -1).Format(todoDate) + start.Value[len(todoDate):]
 		}
 		if stamp, ok := r.read(&movedStart); !ok || !stamp.instant.Before(dueTime.instant) {
-			return nil, errors.New("cannot move the task's start before its due time")
+			return nil, TodoDueRefusal("choose a later due date so the task can start before it is due")
 		}
 		edits = append(edits, todoFieldEdits(todo, "DTSTART", movedStart.Encode(eol), at)...)
 	}
