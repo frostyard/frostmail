@@ -147,6 +147,13 @@ const ROLE_LABEL: Record<MailboxRole, string> = {
   flagged: "Flagged",
 };
 
+/** mailboxLabel is the name the sidebar shows for a mailbox: its role's fixed
+ *  label ("Inbox", "Sent", "Trash"), or its own name for an ordinary folder. */
+export function mailboxLabel(mailbox: Mailbox): string {
+  const label = ROLE_LABEL[mailbox.role];
+  return label === "" ? mailbox.name : label;
+}
+
 const ROLE_ICON: Record<MailboxRole, SidebarIcon> = {
   none: "folder",
   inbox: "inbox",
@@ -200,7 +207,7 @@ function accountRows(account: Account, mailboxes: Mailbox[]): SidebarItem[] {
       const node: Node = {
         item: {
           key: `mailbox:${m.id}`,
-          label: ROLE_LABEL[role] ?? m.name,
+          label: mailboxLabel(m),
           icon: ROLE_ICON[role],
           depth: 0,
           unread: m.unread,

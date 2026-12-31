@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useClient } from "../data/session";
 import { useMail } from "../data/stores";
+import { mailboxLabel } from "../lib/mailboxTree";
 import { ErrorCode } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 import { isDesktop } from "../shell/core";
@@ -49,8 +50,11 @@ export function ActivityWindow() {
     const n: ActivityNames = { accounts: {}, mailboxes: {}, mailboxPaths: {} };
     for (const a of accounts) n.accounts[a.id] = a.email;
     for (const m of mailboxes) {
-      n.mailboxes[m.id] = m.path;
-      n.mailboxPaths[m.path] = m.name;
+      const label = mailboxLabel(m);
+      n.mailboxes[m.id] = label;
+      const known = n.mailboxPaths[m.path];
+      if (known === undefined) n.mailboxPaths[m.path] = label;
+      else if (known !== label) n.mailboxPaths[m.path] = m.name;
     }
     return n;
   }, [accounts, mailboxes]);

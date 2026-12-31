@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
 import type { ActivityEntry } from "../rpc/gen/api";
-import { mockData } from "../rpc/mock/fixture";
+import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { ActivityWindow } from "./ActivityWindow";
 
@@ -51,8 +51,9 @@ const entry = (seq: number, over: Partial<ActivityEntry> = {}): ActivityEntry =>
 });
 
 /** setup shows the window on a maild that has recent, or one with no activity domain. */
-async function setup(recent: ActivityEntry[] | null) {
+async function setup(recent: ActivityEntry[] | null, prepare?: (data: ReturnType<typeof mockData>) => void) {
   const data = mockData({ inbox: 1, now: new Date("2026-12-02T12:00:00Z") });
+  prepare?.(data);
   const mock = new MockTransport(data);
   const original = mock.call.bind(mock);
   const calls: { method: string; params: unknown }[] = [];
@@ -80,6 +81,20 @@ async function setup(recent: ActivityEntry[] | null) {
   return { mock, calls, account, texts };
 }
 
+/** activityLines waits for the formatter call and returns the names it was given. */
+async function activityLines({ calls }: Awaited<ReturnType<typeof setup>>): Promise<{
+  mailboxes: Record<number, string>;
+  mailboxPaths: Record<string, string>;
+}> {
+  await waitFor(() => expect(calls.some((c) => c.method === "activity.recent")).toBe(true));
+  await waitFor(() => expect(shell.invoke.mock.calls.some(([cmd]) => cmd === "activity_lines")).toBe(true));
+  const call = shell.invoke.mock.calls.find(([cmd]) => cmd === "activity_lines");
+  return call?.[1] as {
+    mailboxes: Record<number, string>;
+    mailboxPaths: Record<string, string>;
+  };
+}
+
 describe("ActivityWindow", () => {
   it("subscribes, then shows the recent entries newest first, with each one's source and line", async () => {
     const { calls, account, texts } = await setup([entry(1), entry(2, { accountId: 1, kind: "connect" })]);
@@ -94,12 +109,47 @@ describe("ActivityWindow", () => {
     expect(calls.find((c) => c.method === "activity.recent")?.params).toEqual({ limit: 500 });
   });
 
-  it("gives the formatter mailbox display names by server path", async () => {
-    await setup([entry(1)]);
-    await waitFor(() => expect(shell.invoke.mock.calls.some(([cmd]) => cmd === "activity_lines")).toBe(true));
-    const call = shell.invoke.mock.calls.find(([cmd]) => cmd === "activity_lines");
-    const args = call?.[1] as { mailboxPaths: Record<string, string> };
+  it("gives the formatter the sidebar's labels by id and by path", async () => {
+    const args = await activityLines(await setup([entry(1)]));
+    expect(args.mailboxes[FIXTURE.frost]).toBe("Frost");
     expect(args.mailboxPaths["Projects/Frost"]).toBe("Frost");
+    expect(args.mailboxes[FIXTURE.inbox]).toBe("Inbox");
+    expect(args.mailboxPaths.INBOX).toBe("Inbox");
+  });
+
+  it("uses a role's fixed label when the server name differs", async () => {
+    const args = await activityLines(
+      await setup([entry(1)], (data) => {
+        const sent = data.mailboxes.find((m) => m.id === FIXTURE.sent);
+        if (!sent) throw new Error("the fixture has no sent mailbox");
+        sent.path = "Sent Mail";
+        sent.name = "Sent Mail";
+      }),
+    );
+    expect(args.mailboxes[FIXTURE.sent]).toBe("Sent");
+    expect(args.mailboxPaths["Sent Mail"]).toBe("Sent");
+  });
+
+  it("uses the server name by path when two accounts give one path different labels", async () => {
+    const args = await activityLines(
+      await setup([entry(1)], (data) => {
+        const first = data.accounts[0];
+        if (!first) throw new Error("the mock has no account");
+        data.accounts.push({ ...first, id: 2, email: "second@mailtest.test", displayName: "Second" });
+        data.mailboxes.push({
+          id: 101,
+          accountId: 2,
+          path: "INBOX",
+          name: "INBOX",
+          delimiter: "/",
+          role: "flagged",
+          label: false,
+        });
+      }),
+    );
+    expect(args.mailboxes[FIXTURE.inbox]).toBe("Inbox");
+    expect(args.mailboxes[101]).toBe("Flagged");
+    expect(args.mailboxPaths.INBOX).toBe("INBOX");
   });
 
   it("adds an entry as maild sends it", async () => {

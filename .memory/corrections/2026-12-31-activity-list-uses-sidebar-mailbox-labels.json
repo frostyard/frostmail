@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Activity mailbox labels",
+  "correction": "Name mailboxes in the Activity list as the sidebar does: a role's fixed label (Inbox, Sent, Trash), else the mailbox name. If two accounts give one path different labels, keep the mailbox name for that path.",
+  "evidence": "The initial Activity change used the server display name for every line, which renamed role mailboxes to INBOX or Sent Mail. ActivityWindow.test.tsx fails on origin/main for the Projects/Frost, INBOX inbox and Sent Mail sent assertions and for the collision test's by-id labels; it passes with the shared mailboxLabel helper, whose path fallback the collision test also checks.",
+  "promoted_to": "docs/design/desktop.md"
+}
