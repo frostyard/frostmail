@@ -3,9 +3,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -135,4 +137,126 @@ func TestMailToolbarAtMinimumWidth(t *testing.T) {
 		})
 		check(t)
 	})
+}
+
+// getMailSyncRPC counts sync.now without letting the engine's timing decide
+// when progress arrives. The test publishes status over the real RPC socket.
+type getMailSyncRPC struct {
+	api.SyncService
+	calls     atomic.Int32
+	accountID atomic.Int64
+}
+
+func (r *getMailSyncRPC) Now(_ context.Context, p *api.SyncNowParams) error {
+	r.accountID.Store(p.AccountID)
+	r.calls.Add(1)
+	return nil
+}
+
+func TestGetMailKeyboardKeepsFocus(t *testing.T) {
+	ready(t)
+	rpc := &getMailSyncRPC{}
+	srv := rpctest.StartWith(t, rpctest.Options{Services: func(s *api.Services) {
+		rpc.SyncService = s.Sync
+		s.Sync = rpc
+	}})
+	mail := srv.Dial(t)
+	const address = "me@mailtest.test"
+	account, err := mail.Account().Create(t.Context(), &api.AccountCreateParams{
+		Kind: api.AccountKindIMAP, Auth: api.AuthKindPassword, Email: address,
+		IMAP: &api.ServerConfig{Host: "imap.mailtest.test", Port: 993, TLS: api.TLSModeTLS, Username: address},
+		SMTP: &api.ServerConfig{Host: "smtp.mailtest.test", Port: 587, TLS: api.TLSModeStartTLS, Username: address},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	socket := live.host.getenv("FROSTMAIL_SOCKET")
+	if err := os.Symlink(srv.Socket, socket); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(socket) })
+
+	const button = `document.querySelector('[data-segment="sidebar"] button[aria-label="Get Mail"]')`
+	waitFor(t, "the wide Get Mail button", func() bool { return ask(t, `return !!`+button) == "true" })
+	windowID := xdotool(t, "search", "--onlyvisible", "--name", "^Frostmail$")
+	xdotool(t, "windowactivate", "--sync", windowID)
+	if got := ask(t, `window.liveGetMail = `+button+`; liveGetMail.focus();
+		return document.activeElement === liveGetMail`); got != "true" {
+		t.Fatalf("Get Mail could not take focus: %s", got)
+	}
+	t.Cleanup(func() { ask(t, `delete window.liveGetMail`) })
+	if got := ask(t, `return liveGetMail.title`); got != `"Get Mail (Ctrl+Shift+N)"` {
+		t.Fatalf("tooltip before a successful check: %s", got)
+	}
+	wantCheck := func(key string, want int32) {
+		t.Helper()
+		waitFor(t, key+" to ask maild to check mail", func() bool { return rpc.calls.Load() >= want })
+		if got := rpc.accountID.Load(); got != account.ID {
+			t.Fatalf("%s asked to check account %d; want %d", key, got, account.ID)
+		}
+	}
+	publish := func(phase api.SyncPhase, last *time.Time) {
+		t.Helper()
+		ev, err := api.NewEnvelope(0, api.SyncProgress{Status: api.SyncStatus{
+			AccountID: account.ID, Phase: phase, LastSyncAt: last,
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv.Broker.Publish([]api.EventEnvelope{ev})
+	}
+
+	xdotool(t, "key", "space")
+	wantCheck("Space", 1)
+	publish(api.SyncPhaseSyncing, nil)
+	waitFor(t, "the live checking status", func() bool {
+		return ask(t, `const status = document.getElementById(liveGetMail.getAttribute('aria-describedby'));
+			return status?.getAttribute('aria-live') === 'polite' && status.textContent === 'Checking for mail…'`) == "true"
+	})
+	if got := ask(t, `return document.activeElement === liveGetMail`); got != "true" {
+		t.Fatalf("Get Mail lost focus during progress: %s", got)
+	}
+	if got := rpc.calls.Load(); got != 1 {
+		t.Fatalf("one Space press made %d sync.now calls; want 1", got)
+	}
+	// Hold Enter during the check. Observe a real repeat and count native
+	// clicks in the page, without a race against sync.now RPC delivery.
+	ask(t, `const button = liveGetMail;
+		const held = window.liveGetMailHeld = {repeated: false, released: false, clicks: 0};
+		const keydown = e => { if (e.key === 'Enter' && e.repeat) held.repeated = true; };
+		const click = () => held.clicks++;
+		button.addEventListener('keydown', keydown);
+		button.addEventListener('click', click);
+		button.addEventListener('keyup', () => {
+			button.removeEventListener('keydown', keydown);
+			button.removeEventListener('click', click);
+			held.released = true;
+		}, {once: true});`)
+	t.Cleanup(func() { ask(t, `delete window.liveGetMailHeld`) })
+	func() {
+		defer xdotool(t, "keyup", "Return")
+		xdotool(t, "keydown", "Return")
+		waitFor(t, "a repeated Enter keydown on Get Mail", func() bool {
+			return ask(t, `return liveGetMailHeld.repeated`) == "true"
+		})
+	}()
+	waitFor(t, "Enter key release on Get Mail", func() bool {
+		return ask(t, `return liveGetMailHeld.released`) == "true"
+	})
+	if got := ask(t, `return liveGetMailHeld.clicks`); got != "1" {
+		t.Fatalf("holding Enter clicked Get Mail %s times; want 1", got)
+	}
+	wantCheck("Enter", 2)
+	last := time.Date(2026, 12, 30, 15, 47, 0, 0, time.UTC)
+	publish(api.SyncPhaseIdle, &last)
+	waitFor(t, "the successful check in the live tooltip", func() bool {
+		return ask(t, fmt.Sprintf(`const last = new Intl.DateTimeFormat(undefined, {dateStyle:'long',timeStyle:'short'}).format(new Date(%q));
+			return liveGetMail.title === 'Get Mail (Ctrl+Shift+N) · Last synced ' + last`, last.Format(time.RFC3339))) == "true"
+	})
+	if got := ask(t, `return document.activeElement === liveGetMail && !liveGetMail.hasAttribute('aria-describedby')`); got != "true" {
+		t.Fatalf("Get Mail lost focus or still reports progress after the check: %s", got)
+	}
+	if got := rpc.calls.Load(); got != 2 {
+		t.Fatalf("one Space press and one held Enter made %d sync.now calls; want 2", got)
+	}
 }

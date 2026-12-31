@@ -18,6 +18,7 @@ import { step, viewTitle } from "../lib/calendarDates";
 import { searchSubtitle } from "../lib/calendarSearch";
 import { formatCount } from "../lib/format";
 import { buildSidebar } from "../lib/mailboxTree";
+import type { Account, SyncStatus } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
 import { getCurrentWindow } from "../shell/window";
 import { archiveMailbox, compose, getMail, selectedSummaries, setFlagColor, toggleRead } from "./commands";
@@ -98,6 +99,33 @@ function mailTitle(model: ViewModel | null) {
   }
 }
 
+function getMailStatus(accounts: Account[], sync: Record<number, SyncStatus>) {
+  let syncing = false;
+  let oldest = Infinity;
+  let allChecked = accounts.length > 0;
+  const problems: string[] = [];
+  for (const account of accounts) {
+    const status = sync[account.id];
+    const last = Date.parse(status?.lastSyncAt ?? "");
+    if (Number.isFinite(last)) oldest = Math.min(oldest, last);
+    else allChecked = false;
+    if (!status) continue;
+    switch (status.phase) {
+      case "connecting":
+      case "listing":
+      case "syncing":
+        syncing = true;
+        break;
+      case "offline":
+      case "unauthorized":
+      case "failed":
+        problems.push(`${account.email}: ${status.error || status.phase}`);
+        break;
+    }
+  }
+  return { syncing, getMailDetails: { problems, lastSyncAt: allChecked ? new Date(oldest) : undefined } };
+}
+
 function useToolbarData(model: ViewModel | null, people?: PeopleData) {
   const { accounts, mailboxes, sync } = useMail();
   const ui = useUI();
@@ -118,16 +146,14 @@ function useToolbarData(model: ViewModel | null, people?: PeopleData) {
         : [],
     );
   }, [accounts, mailboxes, accountId]);
-  const syncing = Object.values(sync).some(
-    (status) => !["idle", "offline", "unauthorized", "failed"].includes(status.phase),
-  );
-  if (ui.module !== "people") return { ...mailTitle(model), selection, archive, moveTargets, syncing };
+  const mailStatus = getMailStatus(accounts, sync);
+  if (ui.module !== "people") return { ...mailTitle(model), selection, archive, moveTargets, ...mailStatus };
   const count = people?.people.length ?? 0;
   const title = ui.peopleBook === "all" ? "All Contacts" : (people?.books[ui.peopleBook]?.name ?? "");
   const subtitle = ui.peopleSearch
     ? resultCount(count)
     : `${formatCount(count)} ${count === 1 ? "contact" : "contacts"}`;
-  return { title, subtitle, selection, archive, moveTargets, syncing };
+  return { title, subtitle, selection, archive, moveTargets, ...mailStatus };
 }
 
 function windowCommand(command: ToolbarCommand, active: Element | null | undefined): boolean {
@@ -360,6 +386,7 @@ export function ToolbarContainer(props: ToolbarContainerProps) {
       title={data.title}
       subtitle={data.subtitle}
       syncing={data.syncing}
+      getMailDetails={data.getMailDetails}
       selection={data.selection}
       flagNames={flagNames}
       canArchive={data.archive !== undefined}
