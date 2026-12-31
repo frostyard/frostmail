@@ -270,23 +270,54 @@ func TestReaderFullWidth(t *testing.T) {
 		}
 	})
 	t.Run("hide the sidebar", func(t *testing.T) {
-		startWide(t, 4)
 		const sidebar = `document.querySelector('[aria-label="Resize sidebar"]')`
-		defer func() {
-			if ask(t, `return !!`+sidebar) == "false" {
+		const pane = `const pane=f.closest('section[aria-label="Message"]');`
+		const messages = `document.querySelector('[role="listbox"][aria-label="Messages"]')`
+		for _, tc := range []struct {
+			name, from, to string
+		}{
+			{"focus in the scroll region", "f.parentElement", "pane"},
+			{"focus in the mail list", messages, messages},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				startWide(t, 5)
+				defer func() {
+					if ask(t, `return !!`+sidebar) == "false" {
+						xdotool(t, "key", "ctrl+alt+s")
+						waitFor(t, "the restored sidebar", func() bool { return ask(t, `return !!`+sidebar) == "true" })
+					}
+				}()
+				if tc.to == "pane" {
+					ask(t, widthFrame+`button.focus();`)
+					xdotool(t, "key", "Tab")
+				} else {
+					ask(t, messages+`.focus();`)
+				}
+				if got := ask(t, widthFrame+`return document.activeElement===`+tc.from+`;`); got != "true" {
+					t.Fatalf("the expected element must have focus before resize: %s", got)
+				}
+				ask(t, widthFrame+pane+`pane.scrollTop=0;`)
 				xdotool(t, "key", "ctrl+alt+s")
-				waitFor(t, "the restored sidebar", func() bool { return ask(t, `return !!`+sidebar) == "true" })
-			}
-		}()
-		xdotool(t, "key", "ctrl+alt+s")
-		waitFor(t, "the wider reader with the sidebar hidden", func() bool {
-			return ask(t, widthFrame+`return !`+sidebar+` && f.parentElement.clientWidth>650;`) == "true"
-		})
-		waitFor(t, "the receipt to reopen at reader width after hiding the sidebar", func() bool {
-			return ask(t, widthFrame+`return d!==window.widthReceipt && f.clientWidth===f.parentElement.clientWidth && !f.style.minWidth && f.clientHeight>40 && !!d?.getElementById('receipt-footer');`) == "true"
-		})
-		if got := ask(t, settled+widthFrame+footer+`return visible && button?.getAttribute('aria-pressed')!=='true';`); got != "true" {
-			t.Errorf("hiding the sidebar should turn Full width off and show the footer: %s", got)
+				waitFor(t, "the receipt to reopen at reader width after hiding the sidebar", func() bool {
+					return ask(t, widthFrame+`return !`+sidebar+` && f.parentElement.clientWidth>650 &&
+						d!==window.widthReceipt && f.clientWidth===f.parentElement.clientWidth && !f.style.minWidth && f.clientHeight>40 && !!d?.getElementById('receipt-footer');`) == "true"
+				})
+				if got := ask(t, settled+widthFrame+footer+`return visible && button?.getAttribute('aria-pressed')!=='true';`); got != "true" {
+					t.Errorf("hiding the sidebar should turn Full width off and show the footer: %s", got)
+				}
+				if got := ask(t, widthFrame+pane+`return document.activeElement===`+tc.to+` || document.activeElement.tagName;`); got != "true" {
+					t.Fatalf("wrong focus after Full width closed: %s", got)
+				}
+				if tc.to == "pane" {
+					if got := ask(t, widthFrame+pane+`return pane.scrollTop===0 && pane.scrollHeight>pane.clientHeight;`); got != "true" {
+						t.Fatalf("the pane should be scrollable but not have scrolled: %s", got)
+					}
+					xdotool(t, "key", "Page_Down")
+					waitFor(t, "Page Down to scroll the reopened mail", func() bool {
+						return ask(t, widthFrame+pane+`return pane.scrollTop>0;`) == "true"
+					})
+				}
+			})
 		}
 	})
 }

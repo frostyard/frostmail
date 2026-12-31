@@ -100,6 +100,11 @@ export function MessageFrame({ html, onOpenLink, quoteSource, scale = 1, readerP
     const observer = new ResizeObserver(() => {
       if (pane.getBoundingClientRect().width !== width) {
         observer.disconnect();
+        // The parent document reports focus inside the frame on the iframe itself.
+        // Move it before the region loses its tab stop and the frame is replaced.
+        if (scroll.current?.contains(pane.ownerDocument.activeElement)) {
+          pane.focus({ preventScroll: true });
+        }
         leaveFullWidth();
       }
     });
