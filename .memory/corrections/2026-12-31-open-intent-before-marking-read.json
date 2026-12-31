@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail reader",
+  "correction": "Only queue a Seen mark for unread mail shown at conversation opening or a message the user expands in the visible reader. Wait for a rendered body and consume the mark once. A passive mount after a refresh or Show Earlier Messages is not an opening.",
+  "evidence": "Review blocked 68e5eeaf: an expunge marked an older message sliding into view, and an expunge reopened a manually unread message and marked it read again. ReaderRenderRead.test.tsx covers both cases and Show Earlier Messages.",
+  "promoted_to": "docs/specs/ui.md"
+}
