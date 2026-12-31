@@ -4,44 +4,50 @@ The desktop now uses only the local Unix socket. See
 ([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md),
 [ADR-0085](../adr/0085-leave-a-retired-server-from-the-window.md)).
 
-Living document. How Frostmail runs as the user's daily client before
-M6's release packaging: maild as a user service, the app as a local
-Flatpak, notifications, and one app instance. Rationale: [ADR-0002](../adr/0002-daemon-and-thin-clients.md).
+## Installing Frostmail Dev
 
-## Installing for one user
+[ADR-0089](../adr/0089-separate-the-development-flatpak.md) separates the
+local development bundle from the released Flatpak. No root is needed.
 
-No root is needed. This is the development path, with maild and mailctl on
-the host and the app in a local Flatpak, because the host may have no
-WebKitGTK ([ADR-0013](../adr/0013-app-as-a-local-flatpak.md)). The release
-Flatpak does not use it (see below).
+1. Install the runtime (`flatpak --user install flathub org.gnome.Platform//51`).
+2. Run `make build` for host maild and mailctl, and `make install-app`
+   to build the Wails client in nsl and install it for this user as
+   `org.frostyard.FrostmailDev`. The desktop entry and icon use that ID;
+   the app menu and main window say **Frostmail Dev**.
+3. Run `packaging/flatpak/dev-mail.sh maild` from the checkout in a host
+   terminal. Keep it running while using the app. In another terminal,
+   run `packaging/flatpak/dev-mail.sh mailctl hello` to check the connection.
+4. Open Frostmail Dev from the app menu or run `~/.local/bin/frostmail-dev`.
+   If you changed `PREFIX` for installation, use the same `PREFIX` for the
+   host maild helper, so notification clicks find the installed wrapper.
 
-- `make install` builds release binaries and installs maild and mailctl
-  in `~/.local/bin`, `packaging/systemd/maild.service` in
-  `~/.config/systemd/user/`, then enables and restarts the service.
-  Their licence texts are installed in `~/.local/share/licenses/frostmail-cli/`.
-  `make uninstall` reverses it and leaves the data.
-- `make install-app` builds the app, the Wails client (`make wails-build`,
-  in the nsl machine), and runs `packaging/flatpak/install.sh`: the binary,
-  which finds the runtime's GTK 4 and WebKitGTK 6.0, the desktop entry
-  (`org.frostyard.Frostmail.desktop`) and icons go into a Flatpak on
-  `org.gnome.Platform//51`, installed for the user, and
-  `~/.local/bin/frostmail` runs it. The runtime must be installed
-  (`flatpak --user install flathub org.gnome.Platform//51`). This bundle has
-  no launcher and no maild. It sets `FROSTMAIL_SOCKET` and
-  `FROSTMAIL_CACHE_DIR` in its sandbox to the host's paths, computed at
-  install time, since the app's own defaults in a Flatpak are the release's.
-  It has the release's app ID: install one of the two at a time.
+The development window uses its own Flatpak state under
+`~/.var/app/org.frostyard.FrostmailDev/`. The daemon’s data and file secrets
+stay under `$XDG_DATA_HOME/frostmail-flatpak-dev` (default base
+`~/.local/share`). The bundle only grants access to the daemon’s socket
+directory under `$XDG_RUNTIME_DIR/frostmail-flatpak-dev` and read-only
+access to `$XDG_CACHE_HOME/frostmail-flatpak-dev` (default base `~/.cache`)
+for decoded parts. Install and run it from the same desktop environment:
+the installer records these socket and cache paths. The bundle does not
+use the regular host maild service or the release daemon.
 
-maild's data stays in `$XDG_DATA_HOME/frostmail`, its cache in
-`$XDG_CACHE_HOME/frostmail`, its socket in
-`$XDG_RUNTIME_DIR/frostmail/maild.sock`. The Flatpak sees the socket's
-directory and the cache (read-only), but does not get home access.
+If the old development bundle is still installed, it occupies the release
+ID as a user install. Reinstall the user release from its intended remote
+with `--reinstall`, or, to reveal an existing system release (or keep no
+user release), remove just the old user bundle with
+`flatpak uninstall --user org.frostyard.Frostmail`. **Do not use
+`--delete-data`.** Do not open a store with an older release if an
+incompatible newer release already opened it. If the release is already
+back in place, there is nothing to restore. The new bundle starts fresh:
+it does not move the old bundle’s state or rewrite `~/.local/bin/frostmail`.
 
-`maild.service` is a simple service: `ExecStart` maild,
-`Restart=on-failure`, `RestartSec=2`, `FROSTMAIL_APP` set to
-`~/.local/bin/frostmail`, started with the user's session
-(`WantedBy=default.target`). maild keeps syncing, sending and notifying
-while the app is closed.
+### Installing maild as a host service
+
+`make install` is separate from the development bundle. It installs maild
+and mailctl under `~/.local/bin`, CLI licences under
+`~/.local/share/licenses/frostmail-cli/`, and enables and restarts the
+usual `maild.service`. `make uninstall` reverses it and leaves the data.
+The service’s notification clicks still invoke `~/.local/bin/frostmail`.
 
 ## The Flatpak in CI
 
@@ -74,8 +80,8 @@ and its build holds it no longer.
   golang extension can lag `go.mod`; `GOTOOLCHAIN=local` makes a mismatch
   fail the build.
 - **Licence texts.** The release and development Flatpaks put them in
-  `/app/share/licenses/org.frostyard.Frostmail/`. The Go collector copies
-  root licence and notice files for modules recorded in the built binaries
+  `/app/share/licenses/` under their respective app IDs. The Go collector
+  copies root licence and notice files for modules recorded in the built binaries
   (including local replacements) and for the Go toolchain. The UI collector
   identifies npm packages from Vite's JavaScript chunk modules and reported
   asset origins, plus Tailwind's CSS banner, and stages their texts with the
@@ -132,7 +138,7 @@ and its build holds it no longer.
   Then it copies that digest to `vX.Y.Z` and `latest`, builds and attests
   nothing, and asks flatpak-index to refresh. It refuses when the version
   tag already names another digest.
-- `make install-app` stays the way to run a local build, with a host maild.
+- `make install-app` builds Frostmail Dev; its own maild runs on the host.
 
 ## The Flatpak's own maild
 
@@ -243,8 +249,8 @@ The Flatpak runs its own maild.
   copies or stops a host maild, and never touches the host's data or its
   keyring items. When the release Flatpak's store has no account, the
   welcome offers the steps without checking for a host install. The user
-  can dismiss the note. The development bundle, whose maild is the host's,
-  does not offer the move ([ui.md](../specs/ui.md#first-run-m6)). If you
+  can dismiss the note. The development bundle, whose own maild runs on the
+  host, does not offer the move ([ui.md](../specs/ui.md#first-run-m6)). If you
   have a host install to move, run these commands in a host terminal, with
   the window open or not:
   1. `systemctl --user disable --now maild.service` (if you started the
@@ -420,9 +426,11 @@ GNOME's own dash shows no count.
   every inbox.
 - `internal/desktop/launcher` sends it as the signal
   `com.canonical.Unity.LauncherEntry.Update` on the session bus (godbus):
-  the app URI `application://org.frostyard.Frostmail.desktop` and the
-  properties `count` (int64) and `count-visible` (false for 0, which hides
-  the badge). The object path is libunity's,
+  the app URI and the properties `count` (int64) and `count-visible`
+  (false for 0, which hides the badge). The URI is
+  `application://org.frostyard.Frostmail.desktop` for Frostmail or
+  `application://org.frostyard.FrostmailDev.desktop` for Frostmail Dev.
+  The object path is libunity's,
   `/com/canonical/unity/launcherentry/<g_str_hash of the URI>`.
 - The client calls `Changed` after each change of the count the page
   gives it (`setUnread` in `cmd/frostmail-wails/host.go`), so the count
@@ -460,6 +468,7 @@ While the app runs, it shows an icon in the panel's tray, on Wails' tray (`start
 - **The menu:** Open Frostmail, New Message, Get Mail and Quit Frostmail;
   a press of the icon opens the window. The tooltip is
   "Frostmail · N unread", the same All Inboxes count as the launcher.
+  The development bundle uses "Frostmail Dev" in its menu and tooltip.
 - **The icon** is `packaging/icons/128x128.png` in color
   (`internal/desktop/icons/tray.png`, a copy that a test keeps equal).
   GNOME's top bar is dark in both modes, so it is never a template icon.
@@ -520,11 +529,12 @@ The former Windows build and installer are retired ([ADR-0072](../adr/0072-build
 
 ## One app instance
 
-The app is single-instance (Wails', under `FROSTMAIL_INSTANCE` when it is
-set; in the Flatpak a click in another sandbox reaches it): a second launch
-passes its arguments to the running app, which shows and focuses its
-window, and exits. The client reads `--open-message` and `--reply-message`
-from them (`cmd/frostmail-wails/host.go`). `--open-message
+The app is single-instance: a second launch passes its arguments to the
+running app of the same identity, which shows and focuses its window,
+and exits. Frostmail Dev has its own identity and never forwards to the
+release. Outside Frostmail Dev, `FROSTMAIL_INSTANCE` can suffix the
+identity for unbundled development and tests. The client reads
+`--open-message` and `--reply-message` from the arguments (`cmd/frostmail-wails/host.go`). `--open-message
 <id>` shows the window, selects the message's inbox (or All Inboxes)
 and the message, and focuses the window; with no running app it starts on
 that message. In a running window it switches to Mail only if the current

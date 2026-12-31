@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Frostmail Dev
+Comment=Read and send test mail
+Exec=frostmail-dev
+Icon=org.frostyard.FrostmailDev
+Categories=Network;Email;
+Terminal=false
+StartupNotify=true

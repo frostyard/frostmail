@@ -2,7 +2,9 @@
 
 - **Status:** Accepted; amended in part by
   [0046](0046-the-desktop-flatpak-carries-its-own-maild.md); home access
-  superseded by [0083](0083-drop-the-flatpaks-home-permission.md)
+  superseded by [0083](0083-drop-the-flatpaks-home-permission.md); the
+  development bundle’s identity, launcher and host paths superseded by
+  [0089](0089-separate-the-development-flatpak.md)
 - **Date:** 2026-10-08
 
 ## Context

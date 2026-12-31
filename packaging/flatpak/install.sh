@@ -1,37 +1,15 @@
 #!/usr/bin/env bash
-# Wrap build/frostmail-wails (make wails-build), the Wails client, in a local
-# Flatpak on the GNOME runtime and install it for this user, with
-# ~/.local/bin/frostmail to run it (docs/adr/0013-app-as-a-local-flatpak.md).
-# Needs no SDK: the client is built in the nsl machine, and finds the
-# runtime's GTK 4 and WebKitGTK 6.0 when it starts.
-#
-# This is the development bundle, with a maild on the host (make install). It
-# is not the release: the release Flatpak carries its own maild, a launcher
-# and mailctl (packaging/flatpak/org.frostyard.Frostmail.json, ADR-0046), and
-# never reaches a host maild. The bundle has the same app ID, so install one
-# of them at a time.
+# Package build/frostmail-wails for the GNOME runtime and install Frostmail
+# Dev for this user (ADR-0089). No SDK is needed for this packaging step.
+# Its maild runs on the host via dev-mail.sh, not the regular user service.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source packaging/flatpak/dev-paths.sh
 
-app=org.frostyard.Frostmail
+app=org.frostyard.FrostmailDev
 runtime_version=51
-out=build/flatpak
+out=build/flatpak-dev
 prefix=${PREFIX:-$HOME/.local}
-
-# The host maild's socket and parts cache, as internal/config resolves them,
-# computed now and handed to the sandbox as absolute paths: in a Flatpak with
-# this app ID, the app looks in the app's shared runtime
-# directory and in its own cache, which are the release's, not the host's.
-if [[ -n ${FROSTMAIL_SOCKET:-} ]]; then
-	host_socket=$FROSTMAIL_SOCKET
-else
-	host_socket=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/frostmail/maild.sock
-fi
-if [[ -n ${FROSTMAIL_CACHE_DIR:-} ]]; then
-	host_cache=$FROSTMAIL_CACHE_DIR
-else
-	host_cache=${XDG_CACHE_HOME:-$HOME/.cache}/frostmail
-fi
 
 if [[ ! -x build/frostmail-wails ]]; then
 	echo "build/frostmail-wails is missing; run make wails-build" >&2
@@ -50,7 +28,7 @@ fi
 rm -rf "$out"
 mkdir -p "$out"
 flatpak build-init "$out/app" "$app" org.gnome.Sdk org.gnome.Platform "$runtime_version"
-install -Dm755 build/frostmail-wails "$out/app/files/bin/frostmail"
+install -Dm755 build/frostmail-wails "$out/app/files/bin/frostmail-dev"
 mkdir -p "$out/app/files/share/licenses/$app"
 cp -R build/wails-licenses/. "$out/app/files/share/licenses/$app/"
 install -Dm644 "packaging/flatpak/$app.desktop" "$out/app/files/share/applications/$app.desktop"
@@ -60,18 +38,16 @@ for size in 32 128; do
 done
 install -Dm644 packaging/icons/icon.png "$out/app/files/share/icons/hicolor/512x512/apps/$app.png"
 
-# The sandbox (ADR-0013): display, GPU and IPC; maild's socket directory;
-# its read-only parts cache; and the two paths above in the environment,
-# which win over the app's Flatpak defaults. The reader's CSP and the
-# WebKit proxy still block its network access.
-flatpak build-finish "$out/app" --command=frostmail \
+# Only the development host socket and read-only parts cache are shared.
+# The reader's CSP and the WebKit proxy still block its network access.
+flatpak build-finish "$out/app" --command=frostmail-dev \
 	--socket=wayland --socket=fallback-x11 --share=ipc --device=dri --share=network \
 	--talk-name=org.freedesktop.Notifications \
-	--filesystem=xdg-run/frostmail --filesystem=xdg-cache/frostmail:ro \
-	--env=FROSTMAIL_SOCKET="$host_socket" --env=FROSTMAIL_CACHE_DIR="$host_cache"
+	--filesystem="xdg-run/$dev_dir" --filesystem="xdg-cache/$dev_dir:ro" \
+	--env=FROSTMAIL_SOCKET="$dev_socket" --env=FROSTMAIL_CACHE_DIR="$dev_cache"
 
 flatpak build-export "$out/repo" "$out/app"
-flatpak build-bundle "$out/repo" "$out/frostmail.flatpak" "$app"
-flatpak --user install -y --noninteractive --reinstall --bundle "$out/frostmail.flatpak"
-install -Dm755 packaging/flatpak/frostmail "$prefix/bin/frostmail"
-echo "installed $app; run it from the app menu or with frostmail"
+flatpak build-bundle "$out/repo" "$out/frostmail-dev.flatpak" "$app"
+flatpak --user install -y --noninteractive --reinstall --bundle "$out/frostmail-dev.flatpak"
+install -Dm755 packaging/flatpak/frostmail-dev "$prefix/bin/frostmail-dev"
+echo "installed $app; start its daemon with packaging/flatpak/dev-mail.sh maild, then run frostmail-dev or choose Frostmail Dev from the app menu"

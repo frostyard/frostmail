@@ -106,6 +106,9 @@ socket directory must be private (0700, owned by the user); the socket is
 0600
 ([rpc-protocol.md](../specs/rpc-protocol.md#transport)).
 
+The [Frostmail Dev bundle](desktop.md#installing-frostmail-dev) uses its own
+Flatpak state and a separate host maild with development paths.
+
 ## Status
 
 M0 (foundations) is done; see
