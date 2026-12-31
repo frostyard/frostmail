@@ -19,9 +19,9 @@ tasks are not Mail's and are not listed; their parity is
 
 ## Rules
 
-- The Test column names the React UI and maild tests. The Desktop test
-  column records historical test names from the removed native clients;
-  it does not report current desktop test coverage.
+- The Test column names the current React UI, maild, and Wails live tests.
+  The Desktop test column records historical test names from the removed
+  native clients; it does not report current desktop test coverage.
 - Every row has a status, and Later and Out rows a reason.
 - A row becomes Have only in the change that adds or names its test.
 - Mail.app's ⌘ is Ctrl and ⌥ is Alt; a shortcut Frostmail already uses
@@ -80,8 +80,8 @@ tasks are not Mail's and are not listed; their parity is
 | P-304 | Raw Source, All Headers | Same, from the blob store | Have | `TestMessageSourceAndSave`, `ReaderMore.test.tsx`, `RawSourceSheet.test.tsx` | `TestMoreActionsShowsHeadersAndSource` |
 | P-305 | Unsubscribe banner (List-Unsubscribe) | After a confirmation: RFC 8058 one-click `POST` by maild, else mailto through the outbox, else the page in the browser ([ADR-0027](../adr/0027-unsubscribe-with-one-click.md)) | Have | `TestUnsubscribe`, `TestPostRefusesTheLocalServer`, `TestGuardRefusesInsideAddresses`, `Unsubscribe.test.tsx` | `TestUnsubscribeBanner` |
 | P-306 | Remind Me banner and clock | Same | Have | `ReminderBanner.test.tsx`, `MessageRow.remind.test.tsx`, `RemindMe.test.tsx` | `TestReminderBanner` |
-| P-307 | Print | Same: the reader pane only | Have | `ReaderMore.test.tsx` | `TestReaderPrintKeepsTheWholeMessage` |
-| P-308 | Save As (raw source) and Export as PDF | Save the .eml; PDF through Print to File | Have | `TestMessageSourceAndSave`, `ReaderMore.test.tsx` | `TestSaveAsWritesTheMessage`, `TestReaderPrintKeepsTheWholeMessage` |
+| P-307 | Print | The reader pane only; Reading font does not change the printed font | Have | `ReaderMore.test.tsx`, `TestReaderPrintKeepsTheWholeMessage`, `TestReaderPrintIgnoresReadingFont` | — |
+| P-308 | Save As (raw source) and Export as PDF | Save the .eml; PDF through Print to File | Have | `TestMessageSourceAndSave`, `ReaderMore.test.tsx`, `TestReaderPrintKeepsTheWholeMessage` | `TestSaveAsWritesTheMessage` |
 | P-309 | Find in the message | Ctrl+F opens a find bar in the reader with a message shown; Ctrl+Alt+F focuses search ([ADR-0052](../adr/0052-find-in-the-message-shown.md)) | Have | `cmd/frostmail-wails/frontend/src/features/reader/findInMessage.test.ts`, `cmd/frostmail-wails/frontend/src/features/reader/FindBar.test.tsx`, `cmd/frostmail-wails/frontend/src/app/Find.test.tsx` | `TestFindCountsAcrossThePages` |
 | P-310 | Collapse and expand messages in a conversation | Read messages other than the selected one show as 1 row each; a click, Enter or Space expands one, a click on its header collapses it | Have | `Conversation.collapse.test.tsx` | `TestConversationCollapsesReadMessages` |
 | P-311 | Calendar invitations in mail | The invitation card | Have | `Invitation.test.tsx`, `Invitation.once.test.tsx` | `TestInvitationCard` |
@@ -177,7 +177,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-955 | Import Mailboxes, Export Mailbox (mbox) | | Later | Not needed by the user's accounts; the backlog's [#164](https://github.com/frostyard/frostmail/issues/164) |  |
 | P-956 | Mail.app's shortcuts with Ctrl for ⌘ | The keymap; ⌘1–9 favorites are Ctrl+1 and the modules | Have | `keymap.test.ts`, `Shortcuts.test.tsx`, `Undo.test.tsx` | `TestForOutsideTextFields`, `TestForInATextField` |
 | P-958 | The Help menu's search, which finds a menu command by name | The command palette, Ctrl+Shift+P, with each command's shortcut ([ui.md](ui.md#command-palette)) | Have | `keymap.palette.test.ts`, `CommandPalette.test.tsx`, `Palette.test.tsx` | `TestPaletteOpensWithBothKeysAndListsBuiltCommands`, `TestItemsNameAndDisable` |
-| P-957 | Fonts and Colors, Viewing settings | Text size (Smaller to Largest) and an opt-in fixed-width font for plain-text messages in the desktop General pane; choosing font families and colors comes later ([#204](https://github.com/frostyard/frostmail/issues/204)) | Later | `TestSettingsTextSize` | `TestTextScaleAndZoomStyle`, `TestAdaptScalesTheFontAndKeepsTheTheme`, `TestAdaptMultipliesTheDesktopsTextScale`, `TestSummaryRowHeightFollowsTheTextSize`, `TestSummaryRowFollowsTheDesktopsTextScale`, `TestTextSizeScalesTheListAndTellsTheApp`, `TestReaderPageFollowsTheTextSize`, `TestTextSizeChangeEndsTheFind`, `TestGeneralTextSize`, `TestEveryWindowDrawsThroughSized`, `TestTextSizeScalesTheListAndThePage` |
+| P-957 | Fonts and Colors, Viewing settings | Desktop General has Text size (Smaller to Largest), Reading font (Default, System, Serif), and a fixed-width option for plain-text mail. Custom font families and colors remain open ([#204](https://github.com/frostyard/frostmail/issues/204)). | Later | `TestSettingsTextSize`, `TestSettingsReadingFont`, `GeneralPane.textsize.test.tsx`, `TestPlainTextReadingFontOnScreen`, `TestReaderPrintIgnoresReadingFont` | `TestTextScaleAndZoomStyle`, `TestAdaptScalesTheFontAndKeepsTheTheme`, `TestAdaptMultipliesTheDesktopsTextScale`, `TestSummaryRowHeightFollowsTheTextSize`, `TestSummaryRowFollowsTheDesktopsTextScale`, `TestTextSizeScalesTheListAndTellsTheApp`, `TestReaderPageFollowsTheTextSize`, `TestTextSizeChangeEndsTheFind`, `TestGeneralTextSize`, `TestEveryWindowDrawsThroughSized`, `TestTextSizeScalesTheListAndThePage` |
 | P-959 | Exchange accounts (Exchange Web Services) | Microsoft accounts over IMAP, SMTP and Graph; personal accounts only | Out | Exchange Web Services is being retired, and ActiveSync is licensed ([ADR-0039](../adr/0039-microsoft-accounts-over-imap-smtp-and-graph.md)). Work and school Microsoft 365 accounts are Later ([plan 0010](../plans/0010-m7-microsoft-and-windows.md)) |  |
 | P-960 | POP accounts | | Later | The sync engine is IMAP; not needed by the user's accounts |  |
 | P-961 | Window tabs: several viewers or compose windows as tabs of one window | | Later | Each viewer and each draft is a window of its own |  |

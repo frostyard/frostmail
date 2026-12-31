@@ -170,6 +170,56 @@ func TestReaderPrintKeepsTheWholeMessage(t *testing.T) {
 	})
 }
 
+func TestReaderPrintIgnoresReadingFont(t *testing.T) {
+	ready(t)
+	const plainSubject, htmlSubject = "Plain font fixture", "HTML font fixture"
+	body := strings.Repeat("The quick brown fox jumps over the lazy dog. ", 6) + "EndBody"
+	mail, ids := seedReader(t, readerFixture{plainSubject, "text/plain", body},
+		readerFixture{htmlSubject, "text/html", `<p id="sample">` + body + `</p><p id="sender" style="font-family:monospace">Senderfont</p>`})
+	w, _ := prepareReaderWindow(t)
+	for i, fixture := range []struct {
+		subject string
+		query   string
+		ready   string
+	}{
+		{plainSubject, `const body=document.querySelector('[data-print-area] .text-reader-body');`, `true`},
+		{htmlSubject, widthFrame + `const body=d?.getElementById('sample');`, `f?.clientHeight>40 && f.clientHeight>=d.documentElement.scrollHeight`},
+	} {
+		t.Run(fixture.subject, func(t *testing.T) {
+			openReaderFixture(t, ids[i], fixture.subject)
+			var baseline string
+			for _, choice := range []struct {
+				font   api.ReadingFont
+				family string
+			}{{api.ReadingFontDefault, "Inter Variable"}, {api.ReadingFontSystem, "system-ui"}, {api.ReadingFontSerif, "Georgia"}} {
+				if _, err := mail.Settings().Set(t.Context(), &api.SettingsSetParams{ReadingFont: &choice.font}); err != nil {
+					t.Fatal(err)
+				}
+				waitFor(t, "the fixture in "+string(choice.font), func() bool {
+					return ask(t, fixture.query+`return `+fixture.ready+fmt.Sprintf(` && !!body?.textContent.includes('EndBody') && getComputedStyle(body).fontFamily.split(',')[0].replaceAll('"', '').trim() === %q;`, choice.family)) == "true"
+				})
+				if fixture.subject == htmlSubject {
+					if got := ask(t, widthFrame+`return getComputedStyle(d.getElementById('sender')).fontFamily;`); !strings.Contains(got, "monospace") {
+						t.Errorf("the sender's font at %s = %s; want monospace", choice.font, got)
+					}
+				}
+				// Word bounds catch changed font metrics even if lines wrap at
+				// the same words. Ignore the PDF metadata in the XHTML head.
+				pdf := readerPDFText(t, w, "-bbox")
+				_, pages, ok := strings.Cut(pdf, "<page ")
+				if !ok || !strings.Contains(pages, ">EndBody</word>") {
+					t.Fatalf("the %s PDF is missing the body marker: %s", choice.font, pdf)
+				}
+				if choice.font == api.ReadingFontDefault {
+					baseline = pages
+				} else if pages != baseline {
+					t.Errorf("the %s PDF's word bounds differ from Default", choice.font)
+				}
+			}
+		})
+	}
+}
+
 func cancelReaderPrint(t *testing.T, w application.Window) {
 	t.Helper()
 	findDialog := func() string {
@@ -205,6 +255,11 @@ func printTextLayout(text string) string {
 
 func readerPDF(t *testing.T, w application.Window) string {
 	t.Helper()
+	return readerPDFText(t, w, "-layout")
+}
+
+func readerPDFText(t *testing.T, w application.Window, format string) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "mail.pdf")
 	done, release, err := printLivePDF(w, path)
 	if err != nil {
@@ -218,7 +273,7 @@ func readerPDF(t *testing.T, w application.Window) string {
 		}
 		return finished
 	})
-	out, err := exec.CommandContext(t.Context(), "pdftotext", "-layout", path, "-").CombinedOutput()
+	out, err := exec.CommandContext(t.Context(), "pdftotext", format, path, "-").CombinedOutput()
 	if err != nil {
 		t.Fatalf("read WebKit's PDF: %v: %s", err, out)
 	}
@@ -232,4 +287,42 @@ func openReaderFixture(t *testing.T, id int64, subject string) {
 		return ask(t, row+fmt.Sprintf(`return !!row?.textContent.includes(%q);`, subject)) == "true"
 	})
 	ask(t, row+`row.click();`)
+}
+func TestPlainTextReadingFontOnScreen(t *testing.T) {
+	ready(t)
+	const subject = "Plain font fixture"
+	mail, ids := seedReader(t, readerFixture{subject, "text/plain", "Plain font fixture body"})
+	openReaderFixture(t, ids[0], subject)
+	const body = `const body=document.querySelector('[data-print-area] .text-scale > .text-reader-body');`
+	const family = body + `return getComputedStyle(body).fontFamily;`
+	waitFor(t, "the plain text reader", func() bool {
+		return ask(t, body+`return !!body?.textContent.includes('Plain font fixture body');`) == "true"
+	})
+	if got := ask(t, family); !strings.Contains(got, "Inter Variable") {
+		t.Fatalf("Default font-family = %s; want the app's Inter stack", got)
+	}
+	for _, tc := range []struct {
+		font   api.ReadingFont
+		family string
+	}{{api.ReadingFontSystem, `"system-ui, sans-serif"`}, {api.ReadingFontSerif, "Georgia"}} {
+		if _, err := mail.Settings().Set(t.Context(), &api.SettingsSetParams{ReadingFont: &tc.font}); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the plain text reader to receive "+string(tc.font), func() bool {
+			return ask(t, body+`return body.dataset.readingFont;`) == fmt.Sprintf("%q", tc.font)
+		})
+		if got := ask(t, family); !strings.Contains(got, tc.family) {
+			t.Errorf("%s font-family = %s; want %s", tc.font, got, tc.family)
+		}
+	}
+	fixed := true
+	if _, err := mail.Settings().Set(t.Context(), &api.SettingsSetParams{PlainTextFixedWidth: &fixed}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the plain text reader to receive fixed width", func() bool {
+		return ask(t, body+`return body.classList.contains('font-mono');`) == "true"
+	})
+	if got := ask(t, family); !strings.Contains(got, "monospace") || strings.Contains(got, "Georgia") {
+		t.Errorf("fixed-width font-family = %s; want monospace, not Serif", got)
+	}
 }

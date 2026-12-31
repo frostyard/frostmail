@@ -60,6 +60,13 @@ export const SETTINGS: readonly SettingEntry[] = [
     when: (facts) => facts.desktop,
   },
   {
+    label: "Reading font",
+    pane: "general",
+    targets: ["reading-font"],
+    words: "default system serif prose",
+    when: (facts) => facts.desktop,
+  },
+  {
     label: "Use a fixed-width font for plain-text messages",
     pane: "general",
     targets: ["plain-text-fixed-width"],

@@ -120,6 +120,12 @@ func (s settingsService) Set(ctx context.Context, p *api.SettingsSetParams) (*ap
 			}
 			st.TextSize = string(*p.TextSize)
 		}
+		if p.ReadingFont != nil {
+			if !p.ReadingFont.Valid() {
+				return api.InvalidParams("readingFont %q is unknown", *p.ReadingFont)
+			}
+			st.ReadingFont = string(*p.ReadingFont)
+		}
 		if p.PlainTextFixedWidth != nil {
 			st.PlainTextFixedWidth = *p.PlainTextFixedWidth
 		}
@@ -163,6 +169,8 @@ func toAPISettings(s store.Settings) *api.Settings {
 	out.PreviewLines = &lines
 	size := api.TextSize(s.TextSize)
 	out.TextSize = &size
+	font := api.ReadingFont(s.ReadingFont)
+	out.ReadingFont = &font
 	out.PlainTextFixedWidth = &s.PlainTextFixedWidth
 	return out
 }

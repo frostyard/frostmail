@@ -36,6 +36,8 @@ describe("MockTransport settings", () => {
       notifyScope: "inbox",
       flagNames: ["", "", "", "", "", "", ""],
       blockAction: "mark",
+      textSize: "default",
+      readingFont: "default",
       plainTextFixedWidth: false,
     });
     const s = await mock.call<Settings>("settings.set", {

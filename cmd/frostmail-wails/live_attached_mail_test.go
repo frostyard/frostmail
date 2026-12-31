@@ -43,7 +43,7 @@ func TestAttachedMailInWindow(t *testing.T) {
 		`<link rel="dns-prefetch" href="//attached-mail-lookup.example.test">` +
 		"\r\n--coast\r\nContent-Type: message/rfc822\r\n\r\n" + plain +
 		"\r\n--coast\r\nContent-Type: text/plain\r\nContent-Disposition: attachment; filename=packing-list.txt\r\n\r\nPack a coat.\r\n--coast--\r\n"
-	id := attachedMailFixture(t, inner)
+	id, mail := attachedMailFixture(t, inner)
 	// go test binds Shell under its import path; change only this method's
 	// binding name in transport, so the real parser and wire args are used.
 	fqn := reflect.TypeFor[Shell]().PkgPath() + ".Shell.OpenPart"
@@ -93,9 +93,18 @@ func TestAttachedMailInWindow(t *testing.T) {
 		t.Errorf("unexpected attachment controls or frame: %s", got)
 	}
 	attachedMailShots(t)
+	serif := api.ReadingFontSerif
+	if _, err := mail.Settings().Set(t.Context(), &api.SettingsSetParams{ReadingFont: &serif}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "Serif in the attached HTML document", func() bool {
+		return ask(t, `const body=`+dialog+`?.querySelector('iframe')?.contentDocument?.body;
+			return !!body?.textContent.includes('The ferry leaves at noon.') && getComputedStyle(body).fontFamily.includes('Georgia');`) == "true"
+	})
 	ask(t, chip(dialog, "part-2.eml")+`.click()`)
 	waitFor(t, "the nested message", func() bool {
-		return strings.Contains(ask(t, `return `+dialog+`?.innerText`), "Meet at the north pier.")
+		return ask(t, `const body=`+dialog+`?.querySelector('.text-reader-body');
+			return !!body?.textContent.includes('Meet at the north pier.') && getComputedStyle(body).fontFamily.includes('Georgia');`) == "true"
 	})
 	ask(t, dialog+`.querySelector('[aria-label="Back to previous attached message"]').click()`)
 	waitFor(t, "the parent attachment after Back", func() bool { return ask(t, `return !!`+chip(dialog, "packing-list.txt")) == "true" })
@@ -118,7 +127,7 @@ func TestAttachedMailInWindow(t *testing.T) {
 	t.Log("opening attached HTML made no handler calls, proxy requests or direct connections to the canary")
 }
 
-func attachedMailFixture(t *testing.T, inner string) int64 {
+func attachedMailFixture(t *testing.T, inner string) (int64, *api.Client) {
 	t.Helper()
 	const address = "sam@mailtest.test"
 	const subject = "Forwarded: Weekend on the coast"
@@ -207,7 +216,7 @@ func attachedMailFixture(t *testing.T, inner string) int64 {
 		}
 		t.Cleanup(func() { _ = os.Remove(link) })
 	}
-	return id
+	return id, client
 }
 
 func attachedMailShots(t *testing.T) {

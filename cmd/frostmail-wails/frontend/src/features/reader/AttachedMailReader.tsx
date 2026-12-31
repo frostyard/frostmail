@@ -1,6 +1,6 @@
 import { ArrowLeft, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import type { Address, Part } from "../../rpc/gen/api";
+import type { Address, Part, ReadingFont } from "../../rpc/gen/api";
 import { invoke } from "../../shell/core";
 import { IconButton } from "../../ui/IconButton";
 import { MessageFrame } from "./MessageFrame";
@@ -49,12 +49,14 @@ export function AttachedMailReader({
   onOpenLink,
   scale,
   fixedWidth,
+  readingFont,
 }: {
   message: AttachedMessage;
   onClose: () => void;
   onOpenLink: (url: string) => void;
   scale: number;
   fixedWidth: boolean;
+  readingFont: ReadingFont;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pane = useRef<HTMLElement>(null);
@@ -132,10 +134,16 @@ export function AttachedMailReader({
         <MessageHeader message={{ summary: page, to: page.to, cc: page.cc }} />
         <RemoteBanner remote={page.remote} trackers={page.trackers} />
         {page.html ? (
-          <MessageFrame html={page.html} onOpenLink={onOpenLink} scale={scale} readerPane={pane} />
+          <MessageFrame
+            html={page.html}
+            onOpenLink={onOpenLink}
+            scale={scale}
+            readerPane={pane}
+            readingFont={readingFont}
+          />
         ) : (
           <div className="text-scale">
-            <PlainText text={page.text} onOpenLink={onOpenLink} fixedWidth={fixedWidth} />
+            <PlainText text={page.text} onOpenLink={onOpenLink} fixedWidth={fixedWidth} readingFont={readingFont} />
           </div>
         )}
         {failure?.page === page && (

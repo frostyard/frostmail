@@ -21,6 +21,9 @@ where available. It checks all numbered paragraphs and their body words,
 compares the printed line layout, and checks that the reader's screen
 geometry and scroll positions are unchanged after printing and after
 cancelling GTK's print dialog. A plain-text control prints on one sheet.
+`TestReaderPrintIgnoresReadingFont` uses the same PDF path and compares
+printed word bounds across Default, System and Serif for plain text and HTML,
+after checking the chosen screen font.
 
 ## Automated accessibility faults
 

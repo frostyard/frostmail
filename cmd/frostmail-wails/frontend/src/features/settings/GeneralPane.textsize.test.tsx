@@ -34,6 +34,28 @@ describe("GeneralPane's Text size", () => {
   });
 });
 
+describe("GeneralPane's Reading font", () => {
+  it("shows Default and saves System or Serif", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(<GeneralPane settings={settings()} onChange={onChange} textSize />);
+    const row = screen.getByRole("combobox", { name: "Reading font:" }) as HTMLSelectElement;
+    expect([...row.options].map((o) => o.textContent)).toEqual(["Default", "System", "Serif"]);
+    expect(row.value).toBe("default");
+    await user.selectOptions(row, "serif");
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ readingFont: "serif" });
+    rerender(<GeneralPane settings={settings({ readingFont: "system" })} onChange={onChange} textSize />);
+    expect(row.value).toBe("system");
+  });
+
+  it("is not shown outside the desktop app or while settings are off", () => {
+    const { rerender } = render(<GeneralPane settings={settings()} onChange={() => {}} />);
+    expect(screen.queryByRole("combobox", { name: "Reading font:" })).toBeNull();
+    rerender(<GeneralPane settings={null} onChange={() => {}} textSize />);
+    expect((screen.getByRole("combobox", { name: "Reading font:" }) as HTMLSelectElement).disabled).toBe(true);
+  });
+});
+
 describe("GeneralPane's fixed-width font preference", () => {
   const name = "Use a fixed-width font for plain-text messages";
   const checkbox = () => screen.getByRole<HTMLInputElement>("checkbox", { name });
