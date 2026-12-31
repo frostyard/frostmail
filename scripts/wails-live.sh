@@ -2,9 +2,10 @@
 # Run the Wails client's tests (cmd/frostmail-wails) with its live tests, in
 # a real GTK 4 window under Xvfb (make wails-live): the page under the app's
 # policy, the hostile corpus in the reader's frame, the web view's
-# navigation policy and the DNS observer. Run from the repository root
-# with GTK 4, WebKitGTK 6.0, Xvfb, openbox, xdotool and bubblewrap (the nsl
-# machine, CI). The UI must be built first (make wails-ui).
+# navigation policy, the DNS observer, and the reader's PDF output. Run
+# from the repository root with GTK 4, WebKitGTK 6.0, Xvfb, openbox, xdotool,
+# bubblewrap and pdftotext (the nsl machine, CI). The UI must be built first
+# (make wails-ui).
 #
 # GDK_BACKEND=x11 keeps the window off a desktop's Wayland compositor, and
 # Xvfb has no GPU, so WebKitGTK draws on the CPU.
@@ -41,7 +42,7 @@ if [[ ${1:-} == --isolated ]]; then
 	exit
 fi
 
-for tool in bwrap ip setpriv xvfb-run dbus-run-session openbox xdotool; do
+for tool in bwrap ip setpriv xvfb-run dbus-run-session openbox xdotool pdftotext; do
 	command -v "$tool" >/dev/null || { echo "wails-live: $tool is missing" >&2; exit 1; }
 done
 [[ -f cmd/frostmail-wails/frontend/dist/index.html ]] || { echo "wails-live: no built UI; run make wails-ui first" >&2; exit 1; }
