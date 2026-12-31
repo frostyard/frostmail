@@ -48,7 +48,7 @@ spec sections describe the current app.
 - [0027 — Unsubscribe with one click through the sender's server](adr/0027-unsubscribe-with-one-click.md)
 - [0028 — Mute and block are maild's; Undo is the app's](adr/0028-mute-and-block-in-maild-undo-in-the-app.md)
 - [0029 — Show no mail categories](adr/0029-show-no-mail-categories.md)
-- [0030 — Edit contacts and events as patches, and re-apply a refused change](adr/0030-edit-contacts-and-events-as-patches.md)
+- [0030 — Edit contacts and events as patches, and re-apply a refused change](adr/0030-edit-contacts-and-events-as-patches.md) (Accepted; superseded in part by [0088](adr/0088-match-vcard-rows-when-a-contact-list-shrinks.md) for shrinking contact lists)
 - [0031 — Edit a recurring event in three scopes](adr/0031-edit-a-recurring-event-in-three-scopes.md)
 - [0032 — Undo restores what a change replaced](adr/0032-undo-restores-what-a-change-replaced.md)
 - [0033 — Write new events with their zone's VTIMEZONE](adr/0033-write-new-events-with-their-zones-vtimezone.md)
@@ -106,6 +106,7 @@ spec sections describe the current app.
 - [0085 — Leave a retired server from the window](adr/0085-leave-a-retired-server-from-the-window.md) (Proposed)
 - [0086 — Budget attachments for the SMTP account](adr/0086-budget-attachments-for-the-smtp-account.md) (Proposed)
 - [0087 — Show full width on request](adr/0087-show-full-width-on-request.md) (Proposed)
+- [0088 — Match vCard rows when a contact list shrinks](adr/0088-match-vcard-rows-when-a-contact-list-shrinks.md) (Proposed)
 
 ### Design
 

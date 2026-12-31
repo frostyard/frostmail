@@ -1,6 +1,8 @@
 # 0030 — Edit contacts and events as patches, and re-apply a refused change
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by
+  [0088](0088-match-vcard-rows-when-a-contact-list-shrinks.md) for line
+  matching and group cleanup when a contact list shrinks
 - **Date:** 2026-10-14
 
 ## Context

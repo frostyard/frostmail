@@ -548,13 +548,16 @@ contacts and events writable through `people.create`, `update`, `delete`,
   2's migration.
 - **Contacts.** `vcardx.Patch` writes in the source card's version (3.0 or
   4.0). Lists that stay the same length or grow still map onto source
-  lines by position (ADR-0030). For email, case-insensitive duplicates
-  count as one when deciding whether the list shrank. When a list shrinks,
+  lines by position (ADR-0030). For email, duplicates count as one after
+  trimming whitespace and folding case. When a list shrinks
+  ([ADR-0088](../adr/0088-match-vcard-rows-when-a-contact-list-shrinks.md)),
   the patcher matches by value and label, then by value alone, then by
   label and position within unmatched gaps. This keeps metadata such as
-  `PREF` with distinguishable surviving rows. Lists have no row IDs, so
-  an edit can still look like a replacement; when the matches would leave
-  rows out of order, the patcher uses position instead.
+  `PREF` with distinguishable surviving rows. On this path, deleting a
+  row leaves its group's `X-AB*` lines if another non-`X-AB*` property
+  still uses the group. Lists have no row IDs, so an edit can still look
+  like a replacement; when the matches would leave rows out of order,
+  the patcher uses position instead.
   A new contact is a vCard 3.0, `<uid>.vcf` in the address book. `setPhoto`
   writes `PHOTO` in the card's version: a JPEG or PNG of at most 256 KB,
   which the app has scaled to at most 512 × 512.
