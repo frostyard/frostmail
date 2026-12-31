@@ -149,6 +149,21 @@ describe("Mail toolbar keyboard scope", () => {
     expect(document.activeElement).toBe(sidebar);
   });
 
+  it("returns a pointer sidebar toggle to the list if it hides the last-used pane", async () => {
+    const { ids, list, writes } = await setup();
+    screen.getByRole("tree", { name: "Mailboxes" }).focus();
+    const toggle = screen.getByRole("button", { name: "Toggle Sidebar" });
+    toggle.focus();
+    fireEvent.click(toggle, { detail: 1 });
+    expect(screen.queryByRole("tree", { name: "Mailboxes" })).toBeNull();
+    expect(document.activeElement).toBe(list);
+    fireEvent.keyDown(list, { key: "Delete" });
+    fireEvent.keyDown(list, { key: "Delete", repeat: true });
+    await act(async () => fireEvent.keyUp(list, { key: "Delete" }));
+    expect(writes()).toEqual([]);
+    expect(useUI.getState().selected).toEqual([ids[0]]);
+  });
+
   it("falls back to the list if the last-used sidebar was hidden", async () => {
     const { list, button, ids, mock } = await setup();
     screen.getByRole("tree", { name: "Mailboxes" }).focus();
