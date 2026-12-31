@@ -40,7 +40,11 @@ const clippedReceipt = receiptTable + bottomOverflow
 
 // The receipt clip and footer position follow the viewport width without
 // changing the root or body boxes. A saved frame height can hide the footer.
-const responsiveReceipt = `<style>html,body{width:400px} .receipt{width:calc(100vw / 1.3 - 40px)!important}</style>` +
+// Inset the clip by the page padding relative to the initial containing block.
+// WebKit versions resolve vw differently under root zoom; a vw-based clip can
+// end inside the page, where no Full width offer is due.
+const responsiveReceipt = `<style>html,body{width:400px}` +
+	`.receipt{position:absolute;top:20px;left:20px;right:20px;width:auto!important}</style>` +
 	receiptTable + `<div id="receipt-footer" style="position:absolute;top:40vw;left:20px">End of receipt</div>`
 
 // Widening this receipt adds enough content to make the pane scroll, without
