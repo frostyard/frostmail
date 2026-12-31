@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Rule sheet keyboard focus",
+  "correction": "A backdrop that does not dismiss a sheet must not blur its field. The rule sheet handles WebKitGTK's Shift+Tab event itself, and Settings does not wrap its own Tab order while the sheet is open.",
+  "evidence": "Follow-up review of bcdd6378 found that Shift+Tab escaped the rule sheet after a backdrop click and that the body-only test did not require the Settings modal guard. FocusLanding.test.tsx checks focus after the click, WebKitGTK's Shift+Tab wrap to Cancel and the window wrap boundary with General focused behind the sheet. Each assertion fails when its corresponding check is removed.",
+  "promoted_to": "docs/specs/organize-ui.md"
+}

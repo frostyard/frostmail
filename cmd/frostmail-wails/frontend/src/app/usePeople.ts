@@ -58,8 +58,11 @@ function usePeopleList(client: Client, active: boolean) {
       .then((result) => {
         if (stopped) return;
         setPeople(result);
-        const selected = useUI.getState().peopleSelected;
-        if (selected !== null && !result.some((person) => person.id === selected)) selectPerson(null);
+        // A refresh may move the contact out of the current list (e.g. a
+        // change to a searched name). Don't clear the editor's person.
+        const { peopleSelected, peopleEditing } = useUI.getState();
+        if (peopleEditing === null && peopleSelected !== null && !result.some((person) => person.id === peopleSelected))
+          selectPerson(null);
       })
       .catch((err: unknown) => console.warn("people list", err));
     return () => {
@@ -72,6 +75,7 @@ function usePeopleList(client: Client, active: boolean) {
 
 function usePerson(client: Client, active: boolean) {
   const selected = useUI((state) => state.peopleSelected);
+  const editing = useUI((state) => state.peopleEditing !== null);
   const [person, setPerson] = useState<Person | null>(null);
   const load = useCallback(() => {
     let stopped = false;
@@ -90,7 +94,8 @@ function usePerson(client: Client, active: boolean) {
     };
   }, [client, selected]);
   useRefresh(client, active, "people.changed", 100, load);
-  return active && person?.id === selected ? person : null;
+  // Refresh only in People, but keep the editor's card mounted while away.
+  return (active || editing) && person?.id === selected ? person : null;
 }
 
 function usePersonExtras(client: Client, person: Person | null) {

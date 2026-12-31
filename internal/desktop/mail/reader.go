@@ -15,7 +15,7 @@ var attachmentExtensions = []string{
 	".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac",
 	".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".ogv",
 	".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar",
-	".ics", ".vcf", ".eml",
+	".ics", ".vcf",
 }
 
 // AttachmentOpener checks attachments under root before the system's

@@ -36,6 +36,15 @@ this spec adds no tokens.
   hidden and shown after its first render, like compose windows. It closes
   when the main window closes: the shell closes it on the main window's
   `Destroyed` event, so that it never keeps the app running alone.
+  Opening the window puts the keyboard on the open pane's tab, the pressed
+  button. Tab and Shift+Tab wrap within the window's enabled controls only
+  at its ends (from the last to the first, and from General to the last).
+  Settings does not apply its window-level wrap from the document body or
+  while a modal sheet is open. Shift+Tab is handled also when WebKitGTK
+  reports it with key `Unidentified` and code `Tab`.
+  The [rule sheet](organize-ui.md#the-rule-sheet) keeps focus on a
+  backdrop click and handles its own Tab and Shift+Tab wrap at the ends
+  of its enabled controls.
 - **Toolbar (52, `--bg-toolbar`, 1px `--separator` bottom, drag region):**
   the pane tabs centered, the Close button (`X`, as in the main toolbar) at
   the right. A tab is a `button` 72 × 44, rounded 6, an 18px Lucide icon
@@ -113,7 +122,7 @@ container calls maild.
   System, Serif. Choosing one calls `settings.set {readingFont}`; open readers
   update at once. Default uses plain text's app font and leaves HTML in the
   sandbox frame's existing desktop/system fallback. Fixed width takes precedence
-  for plain text and a mail's own font takes precedence for HTML. Reading font
+  for plain text; in HTML, Reading font sets the fallback family. Reading font
   affects the screen, not the printed font. The menu is disabled while the
   window is not connected.
 - **Use a fixed-width font for plain-text messages** (P-957, desktop app

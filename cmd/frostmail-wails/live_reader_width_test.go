@@ -12,6 +12,7 @@ import (
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/rpctest"
 	"github.com/frostyard/frostmail/internal/store"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // The synthetic notice from the viewport-root regression, as cited in the
@@ -65,7 +66,7 @@ const widthGeometry = `
 func TestReaderFullWidth(t *testing.T) {
 	ready(t)
 	mail, ids := seedReaderWidth(t, clippedNotice, normalWidthMail, bottomOverflow, clippedReceipt, responsiveReceipt, scrollingReceipt)
-	wid := strings.Fields(xdotool(t, "search", "--sync", "--onlyvisible", "--name", "^Frostmail$"))[0]
+	_, wid := prepareReaderWindow(t)
 	xdotool(t, "windowactivate", "--sync", wid)
 	const list = `const list=document.querySelector('[aria-label="Resize message list"]').previousElementSibling;`
 	original := ask(t, list+`return list.style.width;`)
@@ -320,6 +321,35 @@ func TestReaderFullWidth(t *testing.T) {
 			})
 		}
 	})
+}
+
+// prepareReaderWindow gives layout tests a visible, wide reader even after
+// a previous live case left other panes open or changed the window width.
+func prepareReaderWindow(t *testing.T) (application.Window, string) {
+	t.Helper()
+	w, ok := live.host.window(mainWindow)
+	if !ok {
+		t.Fatal("no main window")
+	}
+	width, height := w.Size()
+	t.Cleanup(func() { w.SetSize(width, height) })
+	wid := strings.Fields(xdotool(t, "search", "--sync", "--onlyvisible", "--name", "^Frostmail$"))[0]
+	// Prior live cases may leave the To-Do Bar open. Start wide enough
+	// to reach its toolbar button and keep it out of the width matrix,
+	// but leave room for the Full width test to grow the window by 50px.
+	xdotool(t, "windowsize", wid, "1200", "780")
+	const todoToggle = `const todo=document.querySelector('[role="toolbar"] button[aria-label="To-Do Bar"]');`
+	waitFor(t, "the wide toolbar", func() bool {
+		return ask(t, todoToggle+`return innerWidth>1150 && innerWidth<1230 && !!todo;`) == "true"
+	})
+	if ask(t, todoToggle+`return todo.ariaPressed==='true';`) == "true" {
+		ask(t, todoToggle+`todo.click();`)
+		waitFor(t, "the To-Do Bar to close", func() bool {
+			return ask(t, todoToggle+`return todo?.ariaPressed==='false';`) == "true"
+		})
+		t.Cleanup(func() { ask(t, todoToggle+`if(todo?.ariaPressed==='false') todo.click();`) })
+	}
+	return w, wid
 }
 
 func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {

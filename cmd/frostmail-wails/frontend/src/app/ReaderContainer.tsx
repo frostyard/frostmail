@@ -14,6 +14,12 @@ import {
 import { useClient } from "../data/session";
 import { useMail, useUI } from "../data/stores";
 import { TimeSheet } from "../features/later/TimeSheet";
+import {
+  AttachedMailReader,
+  type AttachedMessage,
+  attachmentOpenError,
+  isAttachedMail,
+} from "../features/reader/AttachedMailReader";
 import { CollapsedMessage } from "../features/reader/CollapsedMessage";
 import { ConversationDraft } from "../features/reader/ConversationDraft";
 import { FindBar } from "../features/reader/FindBar";
@@ -28,6 +34,7 @@ import {
   RemoteBanner,
 } from "../features/reader/MessageHeader";
 import { PlainText } from "../features/reader/PlainText";
+import { watchPrintLayout } from "../features/reader/printLayout";
 import { RawSourceSheet } from "../features/reader/RawSourceSheet";
 import { SenderCheckBanner } from "../features/reader/SenderCheckBanner";
 import { UnsubscribeBanner } from "../features/reader/UnsubscribeBanner";
@@ -97,6 +104,10 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
   const openContact = useCallback((address: Address, at: { x: number; y: number }) => setContact({ address, at }), []);
   const closeContact = useCallback(() => setContact(null), []);
   const scroller = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const pane = scroller.current;
+    if (pane) return watchPrintLayout(pane);
+  }, []);
   // The find bar lives outside the scroller, so it stays in view. It belongs
   // to the selection and the module it opened on, so it closes when the
   // reader shows another selection or another module (docs/specs/ui.md, Find
@@ -607,15 +618,21 @@ function ConversationMessage({
     [client, id],
   );
 
+  const [attachedMessage, setAttachedMessage] = useState<AttachedMessage | null>(null);
   const openPart = useCallback(
     (part: Part) => {
       setAttachmentError(null);
       void loadPart(part)
-        .then((f) => {
-          if (isDesktop()) return invoke("open_part", { path: f.path });
-          window.open(`/mailpart/${f.path}`, "_blank", "noopener,noreferrer");
+        .then(async (f) => {
+          if (isDesktop()) {
+            const attachedMail = isAttachedMail(part) || isAttachedMail(f);
+            const opened = await invoke<AttachedMessage | null>("open_part", { path: f.path, attachedMail });
+            if (opened) setAttachedMessage(opened);
+          } else {
+            window.open(`/mailpart/${f.path}`, "_blank", "noopener,noreferrer");
+          }
         })
-        .catch(() => setAttachmentError("Could not open this attachment."));
+        .catch((err: unknown) => setAttachmentError(attachmentOpenError(err, isAttachedMail(part))));
     },
     [loadPart],
   );
@@ -864,6 +881,16 @@ function ConversationMessage({
         <p role="alert" className="px-5 py-2 text-reader-meta text-secondary">
           {attachmentError}
         </p>
+      )}
+      {attachedMessage && (
+        <AttachedMailReader
+          message={attachedMessage}
+          onClose={() => setAttachedMessage(null)}
+          onOpenLink={openLink}
+          scale={scale}
+          fixedWidth={fixedWidth}
+          readingFont={readingFont}
+        />
       )}
       {message && (
         <AttachmentStrip

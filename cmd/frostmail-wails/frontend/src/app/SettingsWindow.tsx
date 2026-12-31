@@ -3,7 +3,7 @@
 // panes to maild.
 
 import { AtSign, KeyRound, ListFilter, PenLine, ScrollText, Settings2 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { useMail } from "../data/stores";
 import { newRuleDraft, type RuleDraft, RuleSheet } from "../features/organize/RuleSheet";
@@ -92,6 +92,53 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
     frame = requestAnimationFrame(look);
     return () => cancelAnimationFrame(frame);
   }, [went, pane]);
+  // Opening the window puts the keyboard on the open pane's tab, a named
+  // control; Tab and Shift+Tab wrap at the window's first and last controls
+  // instead of leaving onto the web view's unnamed document, never from the
+  // document body or while a modal sheet has the keys.
+  const root = useRef<HTMLDivElement>(null);
+  const tabs = useRef<Partial<Record<SettingsPane, HTMLButtonElement | null>>>({});
+  const openedPane = useRef(pane);
+  useLayoutEffect(() => {
+    tabs.current[openedPane.current]?.focus();
+  }, []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      // WebKitGTK reports Shift+Tab with key "Unidentified" and code "Tab".
+      const tab = event.key === "Tab" || (event.key === "Unidentified" && event.code === "Tab");
+      if (event.defaultPrevented || !tab || event.ctrlKey || event.altKey || event.metaKey) return;
+      // A modal sheet owns the keys inside it; never wrap onto controls behind it.
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
+      const box = root.current;
+      if (!box) return;
+      const controls = Array.from(
+        box.querySelectorAll<HTMLElement>(
+          "button, a[href], input:not([type='hidden']), select, textarea, [tabindex]:not([tabindex='-1'])",
+        ),
+      ).filter(
+        (element) =>
+          !element.hasAttribute("disabled") &&
+          element.getAttribute("aria-hidden") !== "true" &&
+          element.closest("[hidden], [inert]") === null &&
+          element.tabIndex >= 0,
+      );
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      // Only wrap at the window's ends; let native Tab move from the body or
+      // from a control in the middle of the window.
+      if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // What decides which settings the search finds: the ones the window shows.
   const accountCount = useMail((s) => s.accounts.length);
   const [tray, setTray] = useState(false);
@@ -132,12 +179,15 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
     else window.close();
   };
   return (
-    <div className="flex h-full flex-col bg-window text-primary">
+    <div ref={root} className="flex h-full flex-col bg-window text-primary">
       <div data-drag-region className="flex h-[52px] shrink-0 items-center border-b border-separator bg-toolbar px-2">
         <div data-drag-region className="flex-1" />
         {TABS.map((t) => (
           <button
             key={t.pane}
+            ref={(element) => {
+              tabs.current[t.pane] = element;
+            }}
             type="button"
             aria-pressed={pane === t.pane}
             className={`flex h-11 w-[72px] flex-col items-center justify-center gap-0.5 rounded-md text-[11px] leading-[13px] ${

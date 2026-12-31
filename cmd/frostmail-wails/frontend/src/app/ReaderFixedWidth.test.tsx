@@ -89,13 +89,13 @@ it("updates an open HTML reader's reading font without changing the rendered HTM
   await act(() => client.settings.set({ readingFont: "system" }));
   await waitFor(() => {
     const srcdoc = container.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
-    expect(srcdoc).toContain("@media screen{body{font:14px/1.45 system-ui,sans-serif}}");
+    expect(srcdoc).toContain("@media screen{body{font-family:system-ui,sans-serif}}");
     expect(srcdoc).toContain('style="font-family:Courier New,monospace"');
   });
   await act(() => client.settings.set({ readingFont: "serif" }));
   await waitFor(() => {
     const srcdoc = container.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
-    expect(srcdoc).toContain('@media screen{body{font:14px/1.45 Georgia,"Times New Roman",serif}}');
+    expect(srcdoc).toContain('@media screen{body{font-family:Georgia,"Times New Roman",serif}}');
   });
   expect(before).toContain("Own font");
 });

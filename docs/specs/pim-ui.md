@@ -23,10 +23,16 @@ selection, and its avatars are squares at the theme's corner.
   its own selection; switching back to a module finds it as it was left.
   A narrow window (a phone) shows each module one pane at a time instead,
   as [ui.md's Narrow windows](ui.md#narrow-windows-m8) specify.
+- Switching modules puts the keyboard in the pane the new module shows:
+  the pane it last had there in a wide window, or the pane that appears in
+  a narrow one. Focus moves there even when a button or tab that had it
+  closes with the old module. If a modal is open, a module switch leaves
+  focus alone. If no modal is open, returning to People with a contact
+  edit in progress puts the keyboard in the contact details pane.
 - **Keys:** Ctrl+1 shows Mail and selects All Inboxes (as before); Ctrl+2
-  Calendar, Ctrl+3 People, Ctrl+4 Tasks. They work anywhere, text fields
-  included, like Ctrl+1 today. A module that is not built yet ignores its
-  key.
+  Calendar, Ctrl+3 People, Ctrl+4 Tasks. They work in text fields too, but
+  not inside a modal or while People is showing a contact editor. A
+  module that is not built yet ignores its key.
 
 ### Module bar
 
@@ -85,7 +91,13 @@ selection, and its avatars are squares at the theme's corner.
 
 ### People list (`PeopleList`)
 
-- A `listbox` named "Contacts", virtualized, in `--bg-window`.
+- A `listbox` named "Contacts", virtualized, in `--bg-window`. Its
+  `aria-activedescendant` names the selected row's ID
+  (`contact-list-row-<id>`): each `role="option"` row has that ID and
+  carries `aria-posinset` and `aria-setsize` to expose the contact's place
+  among the list's people to assistive technology. The selected row stays
+  mounted in the virtualizer's range even when it is outside the visible
+  rows.
 - **Index headers:** before the first person of each letter, a 24px
   header (`role="presentation"`), sticky at the top while its letter
   scrolls, `--bg-sidebar`, 12px left padding, 11/14 600
@@ -107,7 +119,8 @@ selection, and its avatars are squares at the theme's corner.
   text while the list has focus, `--selection-inactive` otherwise. There is
   no multiple selection.
 - **Empty:** "No Contacts" centered, 15/400 `--text-secondary`; while
-  searching, "No Results".
+  searching, "No Results". With no row to name, there is no
+  `aria-activedescendant`.
 
 ### Person pane (`PersonPane`)
 
@@ -224,10 +237,13 @@ pane, since a person's contacts live in different address books.
   was not, the error starts `The contact was saved, but not its photo: `. **Cancel** and Escape discard the editor.
 - **While editing,** the People list, sidebar, search field and module
   bar are inert (the `inert` attribute), and Ctrl+1 to Ctrl+4 do
-  nothing: Done or Cancel ends the edit. Nothing is lost by a stray
-  click.
-- **New Contact** (People toolbar, Ctrl+N): clears the selection and
-  shows a block titled "New Contact", whose editor is open and empty.
+  nothing. A mail notification does not switch away, and a tray Compose
+  request does not replace the editor. If a reminder or a link in the
+  person pane switches modules, returning to People shows the same edit,
+  including a chosen photo or a save error. A successful Done or Cancel
+  closes the editor; this isn't a draft saved across window closure.
+- **New Contact** (People toolbar, Ctrl+N): shows a block titled
+  "New Contact", whose editor is open and empty.
   When more than one address book can take a contact, an **address
   book** select comes first; its choices are named as the blocks'
   headings, and it starts on the first writable one. Done sends
@@ -267,8 +283,9 @@ Settings, window controls); `Toolbar`'s `mode` is `"people"`:
   of their first email for Recent Mail, and `people.photo` when
   `hasPhoto`. A `people.changed` event refetches the list and the selected
   person within 100 ms; `account.changed` refetches the address books.
-- **Selection** follows the person's ID across refetches; when the person
-  is gone, nothing is selected.
+- **Selection** follows the person's ID across refetches. If a refetch
+  leaves the person out of the list, it clears the selection unless a
+  contact edit is open.
 - **Focus:** Tab and Shift+Tab move between sidebar, list and pane as in
   Mail. Ctrl+F (and Ctrl+Alt+F) focus the search field. Ctrl+N starts a
   new contact (M5.5; before, it started a new message, which the toolbar's
@@ -300,8 +317,9 @@ does.
   address, closing the card); **Add to Contacts** when `canAdd` (calls `people.add` and shows
   "Added" in place of the button when it succeeds, or the error under the
   row); **Open in People** when there is a person (switches to People with
-  them selected); **Add to VIPs**, or **Remove from VIPs** when the
-  address is a VIP (M5): `vip.add` or `vip.remove` with the person's ID
+  them selected, or returns to the editor if an edit is still open);
+  **Add to VIPs**, or **Remove from VIPs** when the address is a VIP (M5):
+  `vip.add` or `vip.remove` with the person's ID
   when the card has a person, else the address, the button turning into
   the other when it succeeds.
   Then **Block Contact**, or **Unblock Contact** when the address is
@@ -1061,7 +1079,10 @@ whatever the app shows.
   opens a menu of 5 minutes, 10 minutes, 15 minutes, 1 hour and Tomorrow
   (9:00 the next day), and **Dismiss** (28 × 28, `Check`). Clicking the
   title opens the occurrence in the Calendar module of the main window
-  (and keeps the reminder). A row is a `listitem`.
+  (and keeps the reminder). In a narrow window it shows the event, not
+  the calendars sidebar. An open contact edit stays as it was left. If
+  a modal such as the command palette is open there, the switch leaves
+  keyboard focus alone. A row is a `listitem`.
 - **Footer** (44 high, 1px `--separator` top) with **Dismiss All**, shown
   when there are two or more.
 - **When** (`reminderWhen`): timed — "In N minutes" within the hour

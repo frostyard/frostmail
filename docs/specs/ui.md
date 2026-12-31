@@ -48,16 +48,15 @@ local `accents.css`.
 (P-957, `settings.textSize`, kept by maild) is Smaller, Default, Larger
 or Largest: 0.9, 1, 1.15 or 1.3 times the usual size, which is Default and
 what every size in this spec is given at. The message list's summary rows
-take the scale (workspaceui's `SummaryRow.Scale`), and a change shows at
-once. The reader's page zooms by the scale on screen
+take the scale, and a change shows at once. The reader's page zooms by the scale on screen
 (`@layer text-size{@media screen{:root{zoom:…!important}}}`, none at Default;
 the layer keeps a message's own style from undoing it) and not on paper.
-Settings' Reading font (`settings.readingFont`) is Default (the app's
-plain-text font, or the sandboxed HTML frame's existing desktop/system
-fallback), System (the desktop's font), or Serif. It applies at once to
-plain-text mail without fixed width and to HTML mail where the sender did
-not specify a font. The choice survives a restart and does not affect the
-printed font. The color choices are not chosen
+
+**Reading font (desktop app).** Settings → General offers Default, System
+and Serif for mail bodies on screen. Default keeps the app font for plain
+text and the existing fallback in the HTML frame. Fixed width takes
+precedence for plain text; the HTML choice changes the fallback, not the
+sender's fonts. Choosing custom font families and colors remains open
 ([#204](https://github.com/frostyard/frostmail/issues/204)).
 
 **Flags.** `flagColor` 1–7 (the API's numbering, `$MailFlagBit0-2` + 1):
@@ -688,24 +687,24 @@ message list when it receives keyboard focus. Cached mail remains usable.
     ([desktop.md](../design/desktop.md#the-flatpaks-own-maild)).
   - **Print:** GTK's print dialog via `window.print()`. Print styles lay out only the reader
     pane, unscrolled and without toolbars or banners' buttons: what is
-    not printed takes no room, so a short message is 1 sheet. HTML prints
-    without the screen's Reading font or Text size settings, including when
-    measuring the frame height for printing. The print dialog's Print to File
-    is Export as PDF.
+    not printed takes no room, so a short message is 1 sheet. The print
+    dialog's Print to File is Export as PDF. Printing measures the HTML
+    body at paper width and grows the frame if it needs more height, but
+    does not shrink it. Text size and Reading font are screen-only: neither
+    changes the printed font. A taller screen frame can still leave trailing
+    blank pages. Full width
+    does not widen the printed page.
 - **Remote content banner** (between header and body, `--bg-banner`, 12/400):
-  "This message contains remote content." with a "Load Remote Content"
-  button; when trackers were blocked, " N trackers blocked." follows. Hidden
-  when there is nothing remote.
+  "This message contains remote content."; when trackers were blocked,
+  "N trackers blocked." follows. For a message in a mailbox, the banner
+  offers "Load Remote Content" when images are held back and the sender's
+  policy allows loading. Attached mail has no load or policy controls.
 - **Body:** HTML in the sandboxed frame on a white page with 20px padding,
   in both color schemes, sized to its content (no inner scroll); otherwise
   plain text 14/21 with 20px padding, `white-space: pre-wrap`, URLs and email
   addresses as links. When `settings.plainTextFixedWidth` is on, the plain
   text (including quotes) uses the app's fixed-width font at the same text
-  size and still wraps long lines. On screen, Settings' Reading font applies
-  to plain text when fixed width is off, and to HTML wherever the mail does not
-  specify a font. Default uses plain text's app font and leaves
-  HTML in the sandbox frame's existing desktop/system fallback. Quoted lines
-  (`>` prefixes) render without the
+  size and still wraps long lines. Quoted lines (`>` prefixes) render without the
   prefixes, indented 10px per level with a 2px left bar in `--quote-N`.
   Quoted blocks longer than 4 lines collapse to their first 2 lines with a
   "See More" link. A signature after a line of exactly `-- ` renders in
@@ -728,8 +727,18 @@ message list when it receives keyboard focus. Cached mail remains usable.
   6 radius, 8px padding): a 16px `file` icon, the filename (truncated at
   200px) and, when known, the decoded file size ("12 KB", "1.4 MB"). A
   part left out of the display copy does not get a size label until its
-  file has been fetched. Clicking opens the file with the system's default
-  application.
+  file has been fetched. Clicking an allowed file type opens it with the
+  system's default application, except for attached mail.
+- **Attached mail:** Clicking a `message/rfc822` or `.eml` attachment opens
+  a read-only reader showing the sender, recipients, date, subject, body
+  and attachment chips ([ADR-0090](../adr/0090-read-attached-mail-in-the-desktop-reader.md)).
+  It does not load remote content. Open and Save work on its chips as in the
+  carrying message. Back returns from a nested
+  attachment to the previous attached message; Close returns to the
+  carrying message. The reader reports damaged files and files it cannot
+  open within its [size and nesting limits](../design/rendering.md). An
+  attachment named only `.eml` keeps a single extension on its fallback
+  name (for example, `part-2.eml`).
 - **Picture attachments** (the desktop app;
   [#205](https://github.com/frostyard/frostmail/issues/205)): a PNG, JPEG,
   GIF, WebP or BMP attachment shows as a thumbnail in place of its chip,
@@ -860,8 +869,9 @@ A local store with no account opens on account setup
   with the heading “Frostmail now keeps mail on this computer”, a short text on what changed, and the button Use This Computer. It stays
   while the window tries to connect. The button sets the file aside, and
   in the release Flatpak it also starts maild. In a host install and the
-  development bundle it starts nothing: maild is the host's service there. The
-  window connects once maild answers. A failure to set the file aside
+  development bundle it starts nothing: maild is run separately on the host
+  ([ADR-0089](../adr/0089-separate-the-development-flatpak.md)). The window
+  connects once maild answers. A failure to set the file aside
   shows below the button, which works again.
 - Once maild answers and lists no accounts, the main window keeps its
   toolbar and shows a centered Welcome section instead of the modules.
@@ -874,9 +884,8 @@ A local store with no account opens on account setup
   release Flatpak, the welcome also shows, below its buttons (`mt-6`), a
   `div` `role="note"` `aria-label="Mail from another install"`
   (`--bg-banner`, 6 radius, 12px padding, 12/16 text). The shell's
-  `host_import_available` command answers true only in the Flatpak
-  (`FLATPAK_ID`), with `FROSTMAIL_SOCKET` unset (the development bundle
-  sets it, because its maild is the host's). It does not probe host files.
+  `host_import_available` command answers true only in the release Flatpak
+  (`FLATPAK_ID=org.frostyard.Frostmail`), with `FROSTMAIL_SOCKET` unset. It does not probe host files.
   The note changes nothing:
   - a `p`: "If you have mail from a Frostmail installed outside Flatpak,
     you can move it here. Nothing moves automatically. Run these commands
@@ -956,9 +965,9 @@ desktop window has a larger minimum width.
   into ».
 - **The module tabs,** at the foot of the window wherever the message bar
   is not (Mailboxes, the list without a selection, and every pane of
-  Calendar, People and Tasks but a contact being edited, which ends with
-  its own Save or Cancel): a `toolbar` named "Modules", 52 high plus the bottom safe
-  area, `--bg-toolbar`, 1px `--separator` top, with Mail, Calendar,
+  Calendar, People and Tasks except an open contact editor in People):
+  a `toolbar` named "Modules", 52 high plus the bottom safe area,
+  `--bg-toolbar`, 1px `--separator` top, with Mail, Calendar,
   People and Tasks sharing the width, in module order. Each is a 44-high
   target: its module's icon (22px) over its name (10/12), in `--accent`
   for the module shown and `--text-secondary` for the others, with
@@ -1239,8 +1248,9 @@ it as its key does. Mail.app's nearest is the Help menu's search, which
 finds a menu command by name (parity P-958).
 
 - **Where:** the main window, anywhere, a text field included (it is a
-  Ctrl+Shift key). It does not open while a sheet has the keys, or while a contact is being edited. The compose
-  window has none: Ctrl+K stays Link there ([compose-ui.md](compose-ui.md)).
+  Ctrl+Shift key). It does not open while a sheet has the keys or while
+  People is showing a contact editor. The compose window has none:
+  Ctrl+K stays Link there ([compose-ui.md](compose-ui.md)).
 - **The commands** are `PALETTE` in `cmd/frostmail-wails/frontend/src/lib/keymap.ts`, beside the
   `Command` union and typed `Record<Command, …>`, so a new command with no
   entry fails `tsc`. An entry names the command in each module where it
@@ -1307,6 +1317,10 @@ finds a menu command by name (parity P-958).
   pane that had focus, and, as with its key, may do nothing there
   (Redirect… on a read-only account, Select All outside the list).
 ### Keyboard map
+
+A modal sheet, including the command palette, handles keys inside it
+before the main window's shortcuts. A module switch requested by another
+window [does not move focus out of the modal](pim-ui.md#modules).
 
 Archive, Junk, Read/Unread and Flag act once per press, like Delete; their
 repeated keydowns are cancelled. Navigation keys still repeat.

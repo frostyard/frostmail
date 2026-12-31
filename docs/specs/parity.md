@@ -75,12 +75,12 @@ tasks are not Mail's and are not listed; their parity is
 | ID | Mail.app | Frostmail | Status | Test | Desktop test |
 | --- | --- | --- | --- | --- | --- |
 | P-301 | The whole conversation, related messages included | Same, with Show Earlier Messages | Have | `TestThreadMessages` | `TestConversationCollapsesReadMessages`, `TestConversationShowsEarlierOnAsking` |
-| P-302 | Remote content blocked until asked | Blocked, loaded per message | Have | `remote.e2e.ts`, `hostile.e2e.ts` | `TestRemoteContentBanner` |
+| P-302 | Remote content blocked until asked | Blocked; loading can be requested for mail in a mailbox, never for attached mail | Have | `remote.e2e.ts`, `hostile.e2e.ts` | `TestRemoteContentBanner` |
 | P-303 | Mail Privacy Protection (proxied loads) | | Out | Frostmail blocks instead of proxying (ADR-0005) |  |
 | P-304 | Raw Source, All Headers | Same, from the blob store | Have | `TestMessageSourceAndSave`, `ReaderMore.test.tsx`, `RawSourceSheet.test.tsx` | `TestMoreActionsShowsHeadersAndSource` |
 | P-305 | Unsubscribe banner (List-Unsubscribe) | After a confirmation: RFC 8058 one-click `POST` by maild, else mailto through the outbox, else the page in the browser ([ADR-0027](../adr/0027-unsubscribe-with-one-click.md)) | Have | `TestUnsubscribe`, `TestPostRefusesTheLocalServer`, `TestGuardRefusesInsideAddresses`, `Unsubscribe.test.tsx` | `TestUnsubscribeBanner` |
 | P-306 | Remind Me banner and clock | Same | Have | `ReminderBanner.test.tsx`, `MessageRow.remind.test.tsx`, `RemindMe.test.tsx` | `TestReminderBanner` |
-| P-307 | Print | Same: the reader pane only | Have | `ReaderMore.test.tsx`, `TestReaderPrintKeepsTheWholeMessage` | — |
+| P-307 | Print | The reader pane only; Reading font does not change the printed font | Have | `ReaderMore.test.tsx`, `TestReaderPrintKeepsTheWholeMessage`, `TestReaderPrintIgnoresReadingFont` | — |
 | P-308 | Save As (raw source) and Export as PDF | Save the .eml; PDF through Print to File | Have | `TestMessageSourceAndSave`, `ReaderMore.test.tsx`, `TestReaderPrintKeepsTheWholeMessage` | `TestSaveAsWritesTheMessage` |
 | P-309 | Find in the message | Ctrl+F opens a find bar in the reader with a message shown; Ctrl+Alt+F focuses search ([ADR-0052](../adr/0052-find-in-the-message-shown.md)) | Have | `cmd/frostmail-wails/frontend/src/features/reader/findInMessage.test.ts`, `cmd/frostmail-wails/frontend/src/features/reader/FindBar.test.tsx`, `cmd/frostmail-wails/frontend/src/app/Find.test.tsx` | `TestFindCountsAcrossThePages` |
 | P-310 | Collapse and expand messages in a conversation | Read messages other than the selected one show as 1 row each; a click, Enter or Space expands one, a click on its header collapses it | Have | `Conversation.collapse.test.tsx` | `TestConversationCollapsesReadMessages` |
@@ -89,6 +89,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-313 | Data detectors: a date, an address or a flight in a message, offered as an event or a contact | | Later | Needs a detector over the message's text; invitations already make events (P-311) |  |
 | P-315 | Picture attachments shown in the message | A thumbnail in place of the attachment's chip, in the desktop app; a PDF opens in the system's viewer ([#205](https://github.com/frostyard/frostmail/issues/205)) | Have | `TestThumbnailScalesDownToFitAndNeverUp`, `TestThumbnailIsUpright`, `TestThumbnailRefuses`, `TestPartThumbnail` | `TestPictureAttachmentsShowAsThumbnails` |
 | P-314 | Add an event that a message carries as a file (a ticket, a booking) to Calendar | Add to Calendar on the card of a published event: the user's own copy, without the sender's organizer, attendees and alarms ([ADR-0059](../adr/0059-add-a-published-event-from-mail-as-the-users-own.md)) | Have | `TestAddFromMessageStoresThePublishedEventAsTheUsersOwn`, `TestAddFromMessageRefuses`, `TestPublishedIsTheUsersOwnEvent`, `InvitationCard.add.test.tsx`, `Invitation.add.test.tsx` | `TestPublishedEventIsAddedFromTheCard` |
+| P-316 | Read an attached email | Read-only view for `message/rfc822` and `.eml`, with nested opens and attachment saves | Have | `TestReadAttachedLimits`, `TestReadAttachedHTMLAndParts`, `TestOpenAttachedPartAndSaveOriginal` | `TestAttachedMailInWindow` |
 
 ## Acting on messages
 
@@ -153,11 +154,11 @@ tasks are not Mail's and are not listed; their parity is
 
 | ID | Mail.app | Frostmail | Status | Test | Desktop test |
 | --- | --- | --- | --- | --- | --- |
-| P-801 | New mail notifications; clicking opens the message | Same; one per message, a group for four or more | Have | `TestDesktopAnnouncesAndOpens`, `TestNotesGroupFourOrMore` | `TestOpenMessageRevealsIt` (the click; maild notifies) |
+| P-801 | New mail notifications; clicking opens the message | Same with an app launcher; one per message, a group for four or more | Have | `TestDesktopAnnouncesAndOpens`, `TestNotesGroupFourOrMore` | `TestOpenMessageRevealsIt` (the click; maild notifies) |
 | P-802 | Notify for Inbox only, VIPs, Contacts or All Mailboxes | A scope chosen in Settings | Have | `TestNotifyScope`, `GeneralPane.test.tsx` | `TestGeneralNotifyScope` |
 | P-803 | Notify for a smart mailbox | The scope may be one | Have | `TestNotifySmartScope`, `GeneralPane.smart.test.tsx`, `SettingsWindow.smart.test.tsx` | `TestGeneralNotifiesForASmartMailbox` |
 | P-804 | Per account on or off | Same | Have | `TestNotifyOffAnnouncesNothing`, `TestNewMailIsAnnounced` | maild only: no desktop code |
-| P-805 | Archive, Trash and Reply on the notification | Reply, Archive and Trash on a one-message notification of maild's (Linux, D-Bus); the buttons only move a message, never erase one. | Have | `TestMailNoteButtons`, `TestNotificationButtonsMoveTheMessage`, `TestNotificationButtonsNeedTheirMailboxes`, `TestMailActions` | `TestReplyToStartsAReply`, `TestMessageArgs` |
+| P-805 | Archive, Trash and Reply on the notification | Reply when a launcher is configured, and Archive and Trash when their mailboxes exist (Linux, D-Bus, one-message notes). Archive and Trash only move a message, never erase one. | Have | `TestMailNoteButtons`, `TestNotificationButtonsMoveTheMessage`, `TestNotificationButtonsNeedTheirMailboxes`, `TestMailActions` | `TestReplyToStartsAReply`, `TestMessageArgs` |
 
 ## Categories
 
@@ -176,7 +177,7 @@ tasks are not Mail's and are not listed; their parity is
 | P-955 | Import Mailboxes, Export Mailbox (mbox) | | Later | Not needed by the user's accounts; the backlog's [#164](https://github.com/frostyard/frostmail/issues/164) |  |
 | P-956 | Mail.app's shortcuts with Ctrl for ⌘ | The keymap; ⌘1–9 favorites are Ctrl+1 and the modules | Have | `keymap.test.ts`, `Shortcuts.test.tsx`, `Undo.test.tsx` | `TestForOutsideTextFields`, `TestForInATextField` |
 | P-958 | The Help menu's search, which finds a menu command by name | The command palette, Ctrl+Shift+P, with each command's shortcut ([ui.md](ui.md#command-palette)) | Have | `keymap.palette.test.ts`, `CommandPalette.test.tsx`, `Palette.test.tsx` | `TestPaletteOpensWithBothKeysAndListsBuiltCommands`, `TestItemsNameAndDisable` |
-| P-957 | Fonts and Colors, Viewing settings | Text size (Smaller to Largest), Reading font (Default, System, Serif), and an opt-in fixed-width font for plain-text messages in the desktop General pane; color choices come later ([#204](https://github.com/frostyard/frostmail/issues/204)) | Have | `TestSettingsTextSize`, `TestSettingsReadingFont`, `GeneralPane.textsize.test.tsx`, `ReaderFixedWidth.test.tsx`, `TestPlainTextReadingFontOnScreen`, `TestReaderPrintKeepsTheWholeMessage` | — |
+| P-957 | Fonts and Colors, Viewing settings | Desktop General has Text size (Smaller to Largest), Reading font (Default, System, Serif), and a fixed-width option for plain-text mail. Custom font families and colors remain open ([#204](https://github.com/frostyard/frostmail/issues/204)). | Later | `TestSettingsTextSize`, `TestSettingsReadingFont`, `GeneralPane.textsize.test.tsx`, `TestPlainTextReadingFontOnScreen`, `TestReaderPrintIgnoresReadingFont` | `TestTextScaleAndZoomStyle`, `TestAdaptScalesTheFontAndKeepsTheTheme`, `TestAdaptMultipliesTheDesktopsTextScale`, `TestSummaryRowHeightFollowsTheTextSize`, `TestSummaryRowFollowsTheDesktopsTextScale`, `TestTextSizeScalesTheListAndTellsTheApp`, `TestReaderPageFollowsTheTextSize`, `TestTextSizeChangeEndsTheFind`, `TestGeneralTextSize`, `TestEveryWindowDrawsThroughSized`, `TestTextSizeScalesTheListAndThePage` |
 | P-959 | Exchange accounts (Exchange Web Services) | Microsoft accounts over IMAP, SMTP and Graph; personal accounts only | Out | Exchange Web Services is being retired, and ActiveSync is licensed ([ADR-0039](../adr/0039-microsoft-accounts-over-imap-smtp-and-graph.md)). Work and school Microsoft 365 accounts are Later ([plan 0010](../plans/0010-m7-microsoft-and-windows.md)) |  |
 | P-960 | POP accounts | | Later | The sync engine is IMAP; not needed by the user's accounts |  |
 | P-961 | Window tabs: several viewers or compose windows as tabs of one window | | Later | Each viewer and each draft is a window of its own |  |

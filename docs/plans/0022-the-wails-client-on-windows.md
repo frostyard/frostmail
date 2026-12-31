@@ -1922,11 +1922,11 @@ the opener's log and 1 window before and after.
   dialog, as built.
 - **The build without Wails' `production` tag** (row 16): answered.
   It is among the rows the owner chose, and it is built first.
-- **A name's lookup.** No test observes DNS, so nothing shows whether a
-  web view with the sink looks a name up (a `dns-prefetch` hint).
-  Chromium takes `--host-resolver-rules` to fail every lookup; with no
-  observer for it, it is not set (ADR-0071). Answered (Brian,
-  2026-12-04): an issue for an observer, #527.
+- **A name's lookup.** Brian asked for an observer on 2026-12-04 (#527).
+  Linux has [a recorded run](#linux-dns-observation) with raw reader-frame
+  and app-document hint lookups. Windows stays on the issue: the Linux
+  test does not show whether WebView2 looks up a page's names, and does
+  not test `--host-resolver-rules` (ADR-0071).
 - **Telling the suite kit's planner of the sink:** the page policy the
   kit is to take grows on both platforms (ADR-0071), and `Shell.Print`
   is a method the kit has not heard of. Brian relays: he asked
@@ -1991,6 +1991,60 @@ the opener's log and 1 window before and after.
   ran (Phase 5, The owner's install, and his words). Answered: Brian
   said "Close on my word" on 2026-12-04 (Phase 5, On main, and closed
   on the owner's word).
+
+## Linux DNS observation
+
+On 2026-12-31, the corrected `TestWebKitDNS` ran on Debian 13, GTK
+4.18.6 and WebKitGTK 2.54.5, with the app's sink and CSP in place. The
+test first showed a throwaway hint in the reader frame and waited one
+second. In the earlier runs below, the raw reader hint was the first
+hint presented and got 0 questions. That count is not evidence that the
+frame blocks the lookup: after warm-up the same kind of hint got 2.
+
+| Probe | HTTPS `dns-prefetch` name | Unactivated anchor's name |
+| --- | ---: | ---: |
+| Reader frame, mail through maild's MIME renderer | 0 | 0 |
+| Raw reader frame, bypassing the sanitizer | 2 | 0 |
+| App document | 2 | 0 |
+
+The counts cover insertion through each three-second observation window.
+The private resolver also saw 4 questions for the control name. Only a
+separate, unproxied, test-only WebKit view was given that URL to load,
+checking that the resolver sees the engine's lookups. The raw reader and
+app hint counts are observations, not assertions. The sanitized mail's
+hint and all unactivated links must get 0 questions.
+
+Maild's sanitizer removes `<link>` elements; it is this removal, not the
+reader frame or the sink, that keeps this hint out of the rendered mail.
+The test verifies that the rendered mail's anchor is still present.
+**Failure proof:** in a test-only run with the same warm-up, presenting
+that mail's HTML unchanged instead of the renderer's output put the hint
+in the frame and failed the mail-hint DNS assertion with 2 questions.
+The links still got 0, and the positive control still got 4.
+
+See the [DNS observer design](../design/testing.md#the-dns-observer) for
+the namespace setup. These Linux counts do not cover the Flatpak, other
+engines, other inputs, other resolver configurations or lookups after the
+observation windows. No app setting changed.
+
+### App asset response header trial
+
+On 2026-12-31, on the same Linux stack, the live test asserted zero
+questions for the app document's hint. The test inserted the hint into
+the app's own page; it did not come from a message. The assertion failed
+both without the header and with `X-DNS-Prefetch-Control: off` set by the
+app asset middleware. A same-page fetch confirmed the header value
+in the latter trial. In each trial the resolver counted 2 questions for
+the app hint, 0 each for the reader hint, reader link and unactivated app
+link, and 4 for the unproxied WebKit control. Each count covers the
+probe through the three-second observation window.
+
+The header was removed. This trial preceded the warm-up and the
+sanitized-mail probe; it establishes the result for the app-document
+hint only, not whether the raw reader frame can cause a lookup. No
+engine setting or [sink policy](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)
+changed. This trial did not run on Windows or in the Flatpak. #527 is
+not closed by these observations.
 
 ## References
 

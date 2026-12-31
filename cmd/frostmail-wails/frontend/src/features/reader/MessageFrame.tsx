@@ -23,7 +23,6 @@ export interface MessageFrameProps {
   scale?: number;
   /** The outer reader scroller, whose width is independent of its scrollbars. */
   readerPane?: RefObject<HTMLElement | null>;
-  /** The mail reading font; Default keeps the frame's existing font fallback. */
   readingFont?: ReadingFont;
 }
 
@@ -46,17 +45,14 @@ const PAGE_STYLE = [
 export function frameDocument(html: string, scale = 1, readingFont: ReadingFont = "default"): string {
   // The page loads mail parts from its own origin (lib/partURL.ts).
   const body = toPageParts(html);
-  // Reading-font overrides are screen-only. PAGE_STYLE keeps the frame's
-  // existing default stack for both Default on screen and the printed page.
   const screenFont =
     readingFont === "system"
-      ? "@media screen{body{font:14px/1.45 system-ui,sans-serif}}"
+      ? "@media screen{body{font-family:system-ui,sans-serif}}"
       : readingFont === "serif"
-        ? '@media screen{body{font:14px/1.45 Georgia,"Times New Roman",serif}}'
+        ? '@media screen{body{font-family:Georgia,"Times New Roman",serif}}'
         : "";
-  const screenStyle = zoomStyle(scale) + screenFont;
-  const screen = screenStyle ? `<style data-reader-screen>${screenStyle}</style>` : "";
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><base target="_blank"><style>${PAGE_STYLE}</style>${screen}</head><body>${body}</body></html>`;
+  // The text size's layer comes first in the page, before any the message has.
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="color-scheme" content="light"><base target="_blank"><style>${zoomStyle(scale)}${PAGE_STYLE}${screenFont}</style></head><body>${body}</body></html>`;
 }
 
 /** linkTarget returns the URL a click should open, or null. */
@@ -177,32 +173,13 @@ export function MessageFrame({
       page.addEventListener("auxclick", onClick, true);
       page.addEventListener("submit", onSubmit, true);
     };
-    const preparePrint = () => {
-      el.style.removeProperty("--message-print-height");
-      const screen = page?.head.querySelector<HTMLStyleElement>("style[data-reader-screen]");
-      if (!page || !screen || !el.clientWidth) return;
-      // WebKit switches media after beforeprint. Measure at the normal reader
-      // width with only our screen typography disabled, as at Default on load.
-      // In particular, do not keep a shorter Serif or Smaller screen height.
-      const { height, minWidth } = el.style;
-      screen.disabled = true;
-      el.style.height = "0px";
-      el.style.minWidth = "";
-      const printHeight = page.documentElement.scrollHeight;
-      el.style.height = height;
-      el.style.minWidth = minWidth;
-      screen.disabled = false;
-      if (printHeight) el.style.setProperty("--message-print-height", `${printHeight}px`);
-    };
     el.addEventListener("load", onLoad);
-    window.addEventListener("beforeprint", preparePrint);
     // The message may have loaded before this effect ran; it would stay 0px
     // tall waiting for a load event that has already fired.
     const loaded = el.contentDocument;
     if (loaded?.URL === "about:srcdoc" && loaded.readyState === "complete") onLoad();
     return () => {
       el.removeEventListener("load", onLoad);
-      window.removeEventListener("beforeprint", preparePrint);
       observer?.disconnect();
       page?.removeEventListener("click", onClick, true);
       page?.removeEventListener("auxclick", onClick, true);
@@ -245,15 +222,13 @@ export function MessageFrame({
           key={frameVersion}
           ref={frame}
           title="Message"
+          data-print-message-body=""
           data-quote-source={quoteSource}
           sandbox="allow-same-origin allow-popups"
           referrerPolicy="no-referrer"
           srcDoc={doc}
-          className="block w-full border-0 print:[--message-frame-height:var(--message-print-height)] print:min-w-0!"
-          style={{
-            height: `var(--message-frame-height, ${wide?.height ?? height}px)`,
-            minWidth: fullWidth || undefined,
-          }}
+          className="block w-full border-0 data-[print-sized]:print:h-(--message-print-height)! print:min-w-0!"
+          style={{ height: wide?.height ?? height, minWidth: fullWidth || undefined }}
         />
       </div>
     </>

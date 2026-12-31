@@ -18,12 +18,10 @@ describe("frameDocument", () => {
   it("keeps the frame's Default fallback and applies reading choices only on screen", () => {
     const defaultDoc = frameDocument("<p>x</p>");
     expect(defaultDoc).toContain('font:14px/1.45 "Inter Variable",system-ui,sans-serif');
-    expect(defaultDoc).not.toContain("@media screen{body{font:");
-    expect(frameDocument("<p>x</p>", 1, "system")).toContain(
-      "@media screen{body{font:14px/1.45 system-ui,sans-serif}}",
-    );
+    expect(defaultDoc).not.toContain("@media screen{body{font-family:");
+    expect(frameDocument("<p>x</p>", 1, "system")).toContain("@media screen{body{font-family:system-ui,sans-serif}}");
     expect(frameDocument("<p>x</p>", 1, "serif")).toContain(
-      '@media screen{body{font:14px/1.45 Georgia,"Times New Roman",serif}}',
+      '@media screen{body{font-family:Georgia,"Times New Roman",serif}}',
     );
   });
 

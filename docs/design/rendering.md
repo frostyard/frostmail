@@ -63,12 +63,36 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
     sanitizer, or the page and its text are over 14 MiB as JSON, the first
     part is shown alone, with its `<style>` elements. Both tries together ask
     for each remote image at most once, and for at most 32 images.
-- **Attachments** (`mimex.IsAttachment`, and the same rule in the reader's
-  `AttachmentStrip`): a part marked `attachment`, or a part with a file name
-  that is not an image marked `inline`. This decides the reader's list (where an
-  invitation shown as a card is left out), the paperclip (`has_attachments`, which sync sets when it
-  stores a message) and what a forward or a reopened draft takes along. It
-  does not decide the body: a text file marked `inline` can be both.
+- **Attachments** (`mimex.IsAttachment`): a part marked `attachment`, or
+  a part with a file name that is not an image marked `inline`. This decides
+  what a forward or a reopened draft takes along. The reader's list and the
+  paperclip (`has_attachments`, set by sync) also count `message/rfc822`
+  even without a filename or disposition (`mimex.IsReaderAttachment`). The
+  reader leaves out an invitation shown as a card. These rules do not
+  decide the body: a text file marked `inline` can be both.
+- **Attached messages** ([ADR-0090](../adr/0090-read-attached-mail-in-the-desktop-reader.md)):
+  the desktop shell parses a cached `message/rfc822` or `.eml` attachment
+  on open and calls the same renderer without a remote fetcher. A message
+  attachment is a leaf of the containing MIME tree. Each explicit open
+  checks the attachment file size before MIME decoding (80 MiB), the
+  nesting of attached messages (five), and the opened message's own MIME
+  tree (16 levels and 256 entities). The combined size of MIME leaf bodies
+  after transfer and charset decoding is limited to 64 MiB. The file and
+  decoded limits leave room for the [sending budget](send.md#attachments)
+  (25 MB of attachments by default, just under 50 MB on large SMTP servers),
+  MIME base64 line wrapping, and ordinary message bodies.
+  The validation tokenizer accepts up to 131,072 tokens in total across
+  decoded HTML body candidates and uses a 16 MiB buffer limit. This does
+  not limit the renderer's tree size or parsing memory. Hostile markup can
+  still use substantial memory during parsing, as it can when the main
+  mail reader parses the same HTML.
+  After rendering, the shell refuses output with more than 16 MiB of
+  combined HTML and text, excluding base64 bytes generated for inline
+  images. The separate 16 MiB image embedding budget is measured before
+  base64 encoding. Data URLs already in the source HTML are not exempt
+  from the rendered body limit.
+  The resulting attachments and inline images use a separate namespace
+  in the parts cache; the attached message has no identity in maild.
 - **Sanitizer** (`internal/render/sanitize.go`): parses with
   `golang.org/x/net/html` and rebuilds the tree from an allowlist.
   - Kept elements: structure and text (`div span p br hr h1–h6 blockquote
@@ -119,8 +143,8 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
     `mailpart://localhost/` URL, which the frame does not load.
 - **Remote image choices** live in the current profile, keyed by exact
   sender address (trimmed and lowercased, like blocked addresses).
-  The reader's remote content banner offers **Always load**, **Never
-  load**, and **Use default**. Use default deletes the saved choice and
+  For messages in a mailbox, the reader's remote content banner offers
+  **Always load**, **Never load**, and **Use default**. Use default deletes the saved choice and
   restores per-message opt-in. Never load also suppresses explicit loads.
   Always load does not load automatically when the sender is blocked or
   the provider's sender check failed; the existing explicit load remains

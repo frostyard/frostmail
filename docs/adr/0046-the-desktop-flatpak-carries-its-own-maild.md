@@ -4,7 +4,9 @@
   T491c): with the Background portal refused, maild runs only while a
   window is open; superseded in part by
   [0075](0075-use-only-the-local-mail-daemon.md) for the desktop app’s
-  server connection, and by [0083](0083-drop-the-flatpaks-home-permission.md) for home access and the move note
+  server connection, and by [0083](0083-drop-the-flatpaks-home-permission.md) for home access and the move note; see
+  [0089](0089-separate-the-development-flatpak.md) for the separate
+  development install (the release identity and store are unchanged)
 - **Date:** 2026-10-27
 
 ## Context

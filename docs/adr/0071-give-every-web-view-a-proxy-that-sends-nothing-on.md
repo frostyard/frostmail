@@ -124,17 +124,20 @@ is asked about.
   connection asked before it closes it, so a test sees a request to any
   name, whether or not the name exists. The tests' canary records every
   connection, and a connection that reaches it went past the proxy.
+- The Linux live tests also observe DNS questions to their private resolver
+  ([design/testing.md](../design/testing.md#the-dns-observer)). With the
+  sink in place, an app-document `dns-prefetch` hint reached the resolver
+  in [plan 0022's Linux run](../plans/0022-the-wails-client-on-windows.md#linux-dns-observation).
+  The sink stops connections sent to it, not every DNS question.
 - **Not shown by any run:**
-  - a name's lookup with no connection (the `dns-prefetch` hint; whether
-    an engine looks a name up when it has a proxy). No test observes DNS.
-    Chromium's proxy documentation says that with an HTTP proxy the proxy
-    resolves names;
-  - anything that is not TCP (QUIC, WebRTC), which needs a script in the
-    page, and the frame runs none;
+  - whether WebView2 looks up a page's name with the sink in place;
+  - non-TCP traffic apart from the Linux DNS check (e.g. QUIC, WebRTC);
+    the reader's frame runs no script;
   - the app in its Flatpak, where WebKitGTK's network process runs in a
     sandbox;
   - a machine whose administrator sets the engine's proxy by policy;
-  - versions other than WebKitGTK 2.54.0 and WebView2 158.0.4370.45;
+  - the original connection findings on other versions (the runs in
+    Context used WebKitGTK 2.54.0 and WebView2 158.0.4370.45);
   - a held button on a link, on WebKitGTK.
 
 ## Alternatives considered
@@ -152,13 +155,13 @@ is asked about.
 - **The system's firewall or a network namespace of the app's own.**
   Neither is the app's to set in a Flatpak or on Windows without an
   administrator.
-- **`--host-resolver-rules` on WebView2,** to fail every lookup. No test
-  observes a lookup, so nothing would show that it holds; it stays an
-  open question of plan 0022.
+- **`--host-resolver-rules` on WebView2,** to fail every lookup. The Linux
+  DNS observer does not test WebView2, so this stays an open question of
+  plan 0022.
 
 ## References
 
-- Shapes: [design/desktop.md](../design/desktop.md#no-route-to-the-network),
+- Shapes: [design/desktop.md](../design/desktop.md#the-no-forward-proxy),
   [design/testing.md](../design/testing.md#the-observer-at-the-sink),
   [plan 0022](../plans/0022-the-wails-client-on-windows.md)
 - Builds on: [ADR-0005](0005-html-mail-rendering.md),

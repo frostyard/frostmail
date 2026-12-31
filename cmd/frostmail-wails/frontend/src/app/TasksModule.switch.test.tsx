@@ -127,8 +127,8 @@ it("takes the keyboard from the hidden New Task field", async () => {
   const input = screen.getByRole("textbox", { name: "New Task" });
   act(() => input.focus());
   switchKey(input, "1");
-  await screen.findByRole("listbox", { name: "Messages" });
-  expect(document.activeElement).toBe(document.body);
+  const messages = await screen.findByRole("listbox", { name: "Messages" });
+  expect(document.activeElement).toBe(messages);
 });
 
 it("keeps the scroll position on return, and scrolls to a task the To-Do bar opens again", async () => {

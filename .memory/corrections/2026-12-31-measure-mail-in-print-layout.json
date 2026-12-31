@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "cmd/frostmail-wails/frontend (HTML reader printing)",
+  "correction": "Measure the sandboxed HTML body after WebKit lays it out in print media at the paper's width. A beforeprint measurement at screen width can still cut the message even if it removes the app's screen zoom. Grow the frame only in print CSS; do not change its screen dimensions or permissions.",
+  "evidence": "Guard: TestReaderPrintKeepsTheWholeMessage. In WebKitGTK 2.54.5 on main 0a034146 the test's narrow Smaller PDF and wide Smaller PDF contained 30 of 45 complete paragraphs; wide Default, Larger and Largest contained 33, 38 and 43 respectively, and Full width still cut the wide Larger and Largest PDFs.",
+  "promoted_to": "docs/design/desktop.md (The HTML body's print height)"
+}

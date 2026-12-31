@@ -99,6 +99,56 @@ function visibleMailPane(): Pane {
   return pane === "mailboxes" ? "sidebar" : pane;
 }
 
+// modulePane is the pane the current module shows that takes the keyboard.
+// A narrow window shows one pane at a time, so that is the pane that appears;
+// a wide one returns to the pane it last had there, unless its sidebar is hidden.
+function modulePane(narrow: boolean): Pane {
+  const ui = useUI.getState();
+  if (ui.module === "people" && ui.peopleEditing !== null) return "reader";
+  if (narrow) {
+    if (ui.module === "calendar") {
+      const pane = calendarPane(ui.calendarsOpen, ui.calendarSelected);
+      return pane === "calendars" ? "sidebar" : pane === "day" ? "list" : "reader";
+    }
+    if (ui.module === "people") {
+      const pane = peoplePane(ui.booksOpen, ui.peopleSelected, ui.peopleEditing);
+      return pane === "books" ? "sidebar" : pane === "people" ? "list" : "reader";
+    }
+    if (ui.module === "tasks") {
+      const pane = tasksPane(ui.taskListsOpen, ui.tasksSelected);
+      return pane === "taskLists" ? "sidebar" : pane === "tasks" ? "list" : "reader";
+    }
+    return visibleMailPane();
+  }
+  const pane =
+    ui.module === "tasks"
+      ? ui.tasksFocus
+      : ui.module === "calendar"
+        ? ui.calendarFocus
+        : ui.module === "people"
+          ? ui.peopleFocus
+          : ui.focus;
+  return pane === "sidebar" && !ui.sidebarVisible ? "list" : pane;
+}
+
+// focusModulePane puts the keyboard in the pane the current module shows.
+function focusModulePane(handles: WindowHandles, narrow: boolean) {
+  const ui = useUI.getState();
+  const pane = modulePane(narrow);
+  if (ui.module === "tasks") {
+    ui.setTasksFocus(pane);
+    handles.tasks.current?.focus(pane);
+  } else if (ui.module === "calendar") {
+    ui.setCalendarFocus(pane);
+    handles.calendar.current?.focus(pane);
+  } else if (ui.module === "people") {
+    ui.setPeopleFocus(pane);
+    handles.people.current?.focus(pane);
+  } else {
+    focusMailPane(handles, pane);
+  }
+}
+
 function focusPane(handles: WindowHandles, direction: 1 | -1) {
   const ui = useUI.getState();
   const panes: Pane[] = ui.sidebarVisible ? ["sidebar", "list", "reader"] : ["list", "reader"];
@@ -258,7 +308,8 @@ function moduleCommand(command: Command, client: Client, people: PeopleData) {
     void undoPim(client, "people").catch((err: unknown) => console.warn("undo people", err));
   } else if (command === "escape") ui.clearPeopleSearch();
   else if (command === "compose") {
-    if (people.writableBooks.length > 0) ui.editContact("new");
+    // The tray can also dispatch Compose, bypassing the editing keyboard guard.
+    if (ui.peopleEditing === null && people.writableBooks.length > 0) ui.editContact("new");
   } else return ui.peopleFocus === "list" && peopleCommand(command, people.people);
   return true;
 }
@@ -776,7 +827,7 @@ function useNarrowToolbar(
     }
     case "people": {
       const pane = peoplePane(ui.booksOpen, ui.peopleSelected, ui.peopleEditing);
-      // A contact being edited ends with its own Save or Cancel.
+      // A contact editor closes with its own Done or Cancel.
       if (pane === "books" || ui.peopleEditing !== null) return { pane, onBack: noBack };
       if (pane === "people") return { pane, back: "Address Books", onBack: () => ui.openBooks(true) };
       const list = ui.peopleBook === "all" ? "All Contacts" : (people.books[ui.peopleBook]?.name ?? "Contacts");
@@ -887,6 +938,15 @@ export function MainWindow() {
   const widths = usePaneWidths();
   const narrow = useNarrow();
   const narrowToolbar = useNarrowToolbar(narrow, calendar, people, tasks);
+  // A module switch lands the keyboard on the pane that appears, even
+  // when the old control is gone. An open modal still owns its focus.
+  const lastModule = useRef(module);
+  useLayoutEffect(() => {
+    if (lastModule.current === module) return;
+    lastModule.current = module;
+    if (document.querySelector('[aria-modal="true"]') !== null) return;
+    focusModulePane(handles, narrow);
+  });
   useLayoutEffect(() => {
     const pointer = handles.pointerMailFocus.current;
     if (module !== "mail" || !pointer) return;
@@ -899,7 +959,7 @@ export function MainWindow() {
     const active = document.activeElement;
     if (active === pointer.target || active === document.body) restoreMailFocus(pointer.protectDelete);
   });
-  const editingContact = useUI((state) => state.module === "people" && state.peopleEditing !== null);
+  const editingContact = useUI((state) => state.peopleEditing !== null);
   // The message bar acts on the selection: the message shown, or the list's.
   const selectedCount = useUI((state) => state.selected.length);
   const messageBar = (narrowToolbar?.pane === "reader" || narrowToolbar?.pane === "list") && selectedCount > 0;
@@ -931,9 +991,17 @@ export function MainWindow() {
           {module === "mail" && <MailConnectionStatus />}
           {module === "mail" && (!narrowToolbar || narrowToolbar.pane === "list") && <MailScope />}
           <TasksPanel active={module === "tasks"} handle={handles.tasks} data={tasks} {...widths} />
-          {module === "people" ? (
-            <PeopleModule ref={handles.people} data={people} {...widths} />
-          ) : module === "calendar" ? (
+          {/* Keep the whole edit session, including the photo and any pending save, offscreen. */}
+          {(module === "people" || editingContact) && (
+            <div
+              hidden={module !== "people"}
+              inert={module !== "people"}
+              className={module === "people" ? "flex min-h-0 flex-1 flex-col" : undefined}
+            >
+              <PeopleModule ref={handles.people} data={people} {...widths} />
+            </div>
+          )}
+          {module === "calendar" ? (
             <CalendarModule ref={handles.calendar} data={calendar} {...widths} />
           ) : module !== "mail" ? null : narrow ? (
             <NarrowMailPanes handles={handles} model={model} />
@@ -950,7 +1018,7 @@ export function MainWindow() {
             />
           )}
           {/* A narrow window's modules: tabs at its foot, where no message bar is. */}
-          {narrow && !messageBar && !editingContact && (
+          {narrow && !messageBar && !(module === "people" && editingContact) && (
             <ModuleTabs modules={MODULES} current={module} onSelect={(m) => useUI.getState().setModule(m)} />
           )}
         </>

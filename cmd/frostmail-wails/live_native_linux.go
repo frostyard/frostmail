@@ -29,6 +29,18 @@ static int fm_live_developer_extras(GtkWindow *win) {
 	return webkit_settings_get_enable_developer_extras(webkit_web_view_get_settings(view)) ? 1 : 0;
 }
 
+// Only the control view has a separate, unproxied session. Loading a URL
+// makes WebKit's network process resolve its host, with no lookup in Go.
+static WebKitWebView *fm_live_dns_control(const char *url) {
+	WebKitNetworkSession *session = webkit_network_session_new_ephemeral();
+	webkit_network_session_set_proxy_settings(session, WEBKIT_NETWORK_PROXY_MODE_NO_PROXY, NULL);
+	WebKitWebView *view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "network-session", session, NULL);
+	g_object_unref(session);
+	g_object_ref_sink(view);
+	webkit_web_view_load_uri(view, url);
+	return view;
+}
+
 // fm_live_text_zoom changes text size without changing the viewport width.
 static void fm_live_text_zoom(GtkWindow *win, double zoom) {
 	WebKitWebView *view = fm_live_webview(GTK_WIDGET(win));
@@ -138,6 +150,14 @@ static WebKitPrintOperation *fm_live_print(GtkWindow *win, const char *path) {
 	g_free(uri);
 	webkit_print_operation_set_print_settings(operation, settings);
 	g_object_unref(settings);
+	GtkPageSetup *page = gtk_page_setup_new();
+	GtkPaperSize *paper = gtk_paper_size_new(GTK_PAPER_NAME_LETTER);
+	gtk_page_setup_set_paper_size_and_default_margins(page, paper);
+	gtk_page_setup_set_left_margin(page, 1, GTK_UNIT_INCH);
+	gtk_page_setup_set_right_margin(page, 1, GTK_UNIT_INCH);
+	gtk_paper_size_free(paper);
+	webkit_print_operation_set_page_setup(operation, page);
+	g_object_unref(page);
 	g_signal_connect(operation, "failed", G_CALLBACK(fm_live_print_failed), NULL);
 	g_signal_connect(operation, "finished", G_CALLBACK(fm_live_print_finished), NULL);
 	webkit_print_operation_print(operation);
@@ -193,6 +213,16 @@ func developerTools(w application.Window) (on bool, what string, err error) {
 		return false, "", errors.New("the window has no web view")
 	}
 	return state == 1, "WebKit's enable-developer-extras", nil
+}
+
+func liveDNSControl(name string) (closeView func()) {
+	var view *C.WebKitWebView
+	application.InvokeSync(func() {
+		url := C.CString("http://" + name + "/")
+		defer C.free(unsafe.Pointer(url))
+		view = C.fm_live_dns_control(url)
+	})
+	return func() { application.InvokeSync(func() { C.g_object_unref(C.gpointer(view)) }) }
 }
 
 func setLiveTextZoom(w application.Window, zoom float64) {

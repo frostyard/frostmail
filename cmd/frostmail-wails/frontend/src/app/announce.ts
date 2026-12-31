@@ -39,7 +39,8 @@ export function pageHidden(): boolean {
 }
 
 function show(): void {
-  useUI.getState().setModule("mail");
+  const ui = useUI.getState();
+  if (ui.module !== "people" || ui.peopleEditing === null) ui.setModule("mail");
 }
 
 function showReminders(): void {
