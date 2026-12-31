@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Main window module-switch focus",
+  "correction": "When a module switch arrives while an aria-modal element is open, update the module without moving keyboard focus to its pane.",
+  "evidence": "Review of bcdd6378 found that opening an event from Reminders moved focus from the command palette to Calendar, so Escape did not reach the palette. FocusLanding.test.tsx delivers the shell request, checks Calendar's selection and unchanged palette focus, then closes the palette with Escape. Removing the guard fails at the focus assertion.",
+  "promoted_to": "docs/specs/pim-ui.md"
+}

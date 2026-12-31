@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Settings window Tab wrap",
+  "correction": "Handle WebKitGTK's Shift+Tab (key Unidentified, code Tab) in Settings, and wrap Tab/Shift+Tab only when focus is on the window's first or last enabled control, never from the document body or while a modal sheet is open.",
+  "evidence": "Blocking review of 3002ec1d found that Shift+Tab with key Unidentified returned early and that treating body focus as outside the window wrapped behind an open rule sheet or jumped to General from blank space. FocusLanding.test.tsx sends key Unidentified with code Tab and checks that Tab on the body, including behind the rule sheet's backdrop, is not wrapped.",
+  "promoted_to": "docs/specs/settings-ui.md"
+}

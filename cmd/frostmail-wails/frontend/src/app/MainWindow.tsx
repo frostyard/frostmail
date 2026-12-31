@@ -99,6 +99,55 @@ function visibleMailPane(): Pane {
   return pane === "mailboxes" ? "sidebar" : pane;
 }
 
+// modulePane is the pane the current module shows that takes the keyboard.
+// A narrow window shows one pane at a time, so that is the pane that appears;
+// a wide one returns to the pane it last had there, unless its sidebar is hidden.
+function modulePane(narrow: boolean): Pane {
+  const ui = useUI.getState();
+  if (narrow) {
+    if (ui.module === "calendar") {
+      const pane = calendarPane(ui.calendarsOpen, ui.calendarSelected);
+      return pane === "calendars" ? "sidebar" : pane === "day" ? "list" : "reader";
+    }
+    if (ui.module === "people") {
+      const pane = peoplePane(ui.booksOpen, ui.peopleSelected, ui.peopleEditing);
+      return pane === "books" ? "sidebar" : pane === "people" ? "list" : "reader";
+    }
+    if (ui.module === "tasks") {
+      const pane = tasksPane(ui.taskListsOpen, ui.tasksSelected);
+      return pane === "taskLists" ? "sidebar" : pane === "tasks" ? "list" : "reader";
+    }
+    return visibleMailPane();
+  }
+  const pane =
+    ui.module === "tasks"
+      ? ui.tasksFocus
+      : ui.module === "calendar"
+        ? ui.calendarFocus
+        : ui.module === "people"
+          ? ui.peopleFocus
+          : ui.focus;
+  return pane === "sidebar" && !ui.sidebarVisible ? "list" : pane;
+}
+
+// focusModulePane puts the keyboard in the pane the current module shows.
+function focusModulePane(handles: WindowHandles, narrow: boolean) {
+  const ui = useUI.getState();
+  const pane = modulePane(narrow);
+  if (ui.module === "tasks") {
+    ui.setTasksFocus(pane);
+    handles.tasks.current?.focus(pane);
+  } else if (ui.module === "calendar") {
+    ui.setCalendarFocus(pane);
+    handles.calendar.current?.focus(pane);
+  } else if (ui.module === "people") {
+    ui.setPeopleFocus(pane);
+    handles.people.current?.focus(pane);
+  } else {
+    focusMailPane(handles, pane);
+  }
+}
+
 function focusPane(handles: WindowHandles, direction: 1 | -1) {
   const ui = useUI.getState();
   const panes: Pane[] = ui.sidebarVisible ? ["sidebar", "list", "reader"] : ["list", "reader"];
@@ -887,6 +936,15 @@ export function MainWindow() {
   const widths = usePaneWidths();
   const narrow = useNarrow();
   const narrowToolbar = useNarrowToolbar(narrow, calendar, people, tasks);
+  // A module switch lands the keyboard on the pane that appears, even
+  // when the old control is gone. An open modal still owns its focus.
+  const lastModule = useRef(module);
+  useLayoutEffect(() => {
+    if (lastModule.current === module) return;
+    lastModule.current = module;
+    if (document.querySelector('[aria-modal="true"]') !== null) return;
+    focusModulePane(handles, narrow);
+  });
   useLayoutEffect(() => {
     const pointer = handles.pointerMailFocus.current;
     if (module !== "mail" || !pointer) return;

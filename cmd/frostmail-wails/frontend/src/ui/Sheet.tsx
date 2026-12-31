@@ -1,5 +1,5 @@
-// A modal sheet: a frame over the page, named by its title, closed by
-// Escape, the close button or a click on the overlay outside it. Focus moves
+// A modal sheet: a frame over the page, named by its title. Escape, the
+// close button when shown, and the overlay when enabled close it. Focus moves
 // into the frame and returns where it was. Modelled on frostnotes'
 // features/dialog/ConfirmDialog.tsx and frostmail's sheets
 // (docs/specs/ui-package.md, Sheet).
@@ -16,7 +16,7 @@ import { IconButton } from "./IconButton";
 export interface SheetBaseProps {
   /** A sentence under the heading (aria-describedby), when there is one. */
   description?: string;
-  /** Escape, the close button, or a click on the overlay. */
+  /** Escape, the close button if shown, or an overlay click if enabled. */
   onClose: () => void;
   /** The close button's accessible name; "Close" by default. */
   closeLabel?: string;
@@ -26,7 +26,7 @@ export interface SheetBaseProps {
   className?: string;
   /** Draw the close button; true by default. */
   showClose?: boolean;
-  /** A click on the overlay closes it; true by default. A form sets false. */
+  /** A click on the overlay closes it by default. When false, it leaves focus alone. */
   closeOnOverlay?: boolean;
   /**
    * Where focus starts: the frame by default, "first" for the first field a
@@ -121,7 +121,10 @@ export function Sheet(props: SheetProps) {
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (closeOnOverlay && event.target === event.currentTarget) onClose();
+    if (event.target !== event.currentTarget) return;
+    if (closeOnOverlay) onClose();
+    // Clicking a backdrop that cannot dismiss the sheet must not blur its field.
+    else event.preventDefault();
   };
 
   const sheet = (

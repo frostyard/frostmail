@@ -8,7 +8,7 @@ import { UpcomingList } from "../features/calendar/UpcomingList";
 import { ContactEditor, type ContactEditorProps } from "../features/people/ContactEditor";
 import { PeopleSidebar } from "../features/people/PeopleSidebar";
 import { PersonPane } from "../features/people/PersonPane";
-import { IndexHeader, PersonRow } from "../features/people/PersonRow";
+import { IndexHeader, PersonRow, personRowId } from "../features/people/PersonRow";
 import { PhotoWell } from "../features/people/PhotoWell";
 import { ModuleBar } from "../features/sidebar/ModuleBar";
 import { type ContactValues, shownFields } from "../lib/contactDraft";
@@ -58,11 +58,15 @@ export function peopleCommand(command: Command, people: PersonSummary[]): boolea
   return true;
 }
 
-// Keep the active letter mounted even after it leaves the visible range.
-function peopleRange(rows: PeopleRow[], range: Range): number[] {
+// Keep the active letter and the selected person mounted even after they
+// leave the visible range, so the listbox's aria-activedescendant can always
+// name the selected row.
+function peopleRange(rows: PeopleRow[], range: Range, selected: number): number[] {
   let header = range.startIndex;
   while (header > 0 && rows[header]?.kind !== "index") header--;
-  return [...new Set([header, ...defaultRangeExtractor(range)])].sort((a, b) => a - b);
+  return [...new Set([header, ...(selected >= 0 ? [selected] : []), ...defaultRangeExtractor(range)])].sort(
+    (a, b) => a - b,
+  );
 }
 
 function stickyHeaderTop(rows: PeopleRow[], index: number, start: number, offset: number): number {
@@ -87,6 +91,7 @@ const observePeopleRect: NonNullable<
 };
 
 function usePeopleVirtualizer(rows: PeopleRow[], scroller: RefObject<HTMLDivElement | null>, selected: number | null) {
+  const selectedIndex = rows.findIndex((row) => row.kind === "person" && row.person.id === selected);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scroller.current,
@@ -96,7 +101,7 @@ function usePeopleVirtualizer(rows: PeopleRow[], scroller: RefObject<HTMLDivElem
       return row?.kind === "person" ? `person:${row.person.id}` : `index:${row?.letter}`;
     },
     observeElementRect: observePeopleRect,
-    rangeExtractor: (range) => peopleRange(rows, range),
+    rangeExtractor: (range) => peopleRange(rows, range, selectedIndex),
     overscan: 8,
   });
   useEffect(() => {
@@ -113,10 +118,12 @@ interface VirtualRowProps {
   offset: number;
   selected: number | null;
   focused: boolean;
+  position?: number;
+  count: number;
   onSelect: (id: number) => void;
 }
 
-function PeopleVirtualRow({ row, item, rows, offset, selected, focused, onSelect }: VirtualRowProps) {
+function PeopleVirtualRow({ row, item, rows, offset, selected, focused, position, count, onSelect }: VirtualRowProps) {
   const header = row?.kind === "index";
   const top = header ? stickyHeaderTop(rows, item.index, item.start, offset) : item.start;
   return (
@@ -125,7 +132,14 @@ function PeopleVirtualRow({ row, item, rows, offset, selected, focused, onSelect
         <IndexHeader letter={row.letter} />
       ) : (
         row && (
-          <PersonRow person={row.person} selected={selected === row.person.id} focused={focused} onSelect={onSelect} />
+          <PersonRow
+            person={row.person}
+            selected={selected === row.person.id}
+            focused={focused}
+            position={position}
+            count={count}
+            onSelect={onSelect}
+          />
         )
       )}
     </div>
@@ -136,6 +150,11 @@ function PeopleList({ people }: { people: PersonSummary[] }) {
   const ui = useUI();
   const scroller = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => peopleRows(people), [people]);
+  const positions = useMemo(() => new Map(people.map((person, index) => [person.id, index + 1])), [people]);
+  const selected =
+    ui.peopleSelected !== null && rows.some((row) => row.kind === "person" && row.person.id === ui.peopleSelected)
+      ? ui.peopleSelected
+      : null;
   const virtualizer = usePeopleVirtualizer(rows, scroller, ui.peopleSelected);
   const onSelect = (id: number) => {
     ui.selectPerson(id);
@@ -147,6 +166,7 @@ function PeopleList({ people }: { people: PersonSummary[] }) {
       ref={scroller}
       role="listbox"
       aria-label="Contacts"
+      aria-activedescendant={selected === null ? undefined : personRowId(selected)}
       tabIndex={0}
       onFocus={() => ui.setPeopleFocus("list")}
       className="h-full overflow-y-auto bg-window outline-none"
@@ -157,18 +177,23 @@ function PeopleList({ people }: { people: PersonSummary[] }) {
         </div>
       ) : (
         <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
-          {virtualizer.getVirtualItems().map((item) => (
-            <PeopleVirtualRow
-              key={item.key}
-              row={rows[item.index]}
-              item={item}
-              rows={rows}
-              offset={virtualizer.scrollOffset ?? 0}
-              selected={ui.peopleSelected}
-              focused={ui.peopleFocus === "list"}
-              onSelect={onSelect}
-            />
-          ))}
+          {virtualizer.getVirtualItems().map((item) => {
+            const row = rows[item.index];
+            return (
+              <PeopleVirtualRow
+                key={item.key}
+                row={row}
+                item={item}
+                rows={rows}
+                offset={virtualizer.scrollOffset ?? 0}
+                selected={ui.peopleSelected}
+                focused={ui.peopleFocus === "list"}
+                position={row?.kind === "person" ? positions.get(row.person.id) : undefined}
+                count={people.length}
+                onSelect={onSelect}
+              />
+            );
+          })}
         </div>
       )}
     </div>

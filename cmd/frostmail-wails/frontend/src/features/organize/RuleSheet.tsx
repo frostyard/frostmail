@@ -55,7 +55,7 @@ export function RuleSheet(props: RuleSheetProps) {
       {/* biome-ignore lint/a11y/noStaticElementInteractions: the Sheet's frame is the dialog; this wrapper only keeps Tab and the keys inside it */}
       <div
         onKeyDown={(event) => {
-          if (event.key !== "Tab") return;
+          if (event.key !== "Tab" && !(event.key === "Unidentified" && event.code === "Tab")) return;
           const controls = Array.from(
             event.currentTarget.querySelectorAll<HTMLElement>("input, select, button"),
           ).filter((control) => !control.hasAttribute("disabled"));
