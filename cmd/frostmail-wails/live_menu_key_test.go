@@ -38,7 +38,10 @@ func TestComposeNativeEditing(t *testing.T) {
 	firstLine := func() string {
 		return askIn(t, w, `return document.querySelector('`+liveComposeBody+`').firstElementChild?.textContent`)
 	}
-	xdotool(t, "key", "a", "dead_acute", "e")
+	// xdotool's default 12 ms between keys is too fast for the dead key on a
+	// loaded machine: GTK dropped it and the line read "ae". Type at a slower
+	// pace so the dead key composes through GTK's input method.
+	xdotool(t, "key", "--delay", "200", "a", "dead_acute", "e")
 	waitFor(t, "typing and dead-key composition", func() bool { return firstLine() == `"aé"` })
 	xdotool(t, "key", "Home", "shift+End", "ctrl+c", "End", "ctrl+v")
 	waitFor(t, "copy and paste in the compose body", func() bool { return firstLine() == `"aéaé"` })
