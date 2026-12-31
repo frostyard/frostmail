@@ -100,9 +100,9 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 	press := func(keys ...string) { xdotool(t, append([]string{"key"}, keys...)...) }
 	wantFocus := func(expr string) {
 		t.Helper()
-		if got := ask(t, dom+`return [document.activeElement === (`+expr+`), document.activeElement.outerHTML.slice(0,250)];`); !strings.HasPrefix(got, "[true,") {
-			t.Fatalf("focus should be %s, got %s", expr, got)
-		}
+		waitFor(t, "focus on "+expr, func() bool {
+			return ask(t, dom+`return document.activeElement === (`+expr+`)`) == "true"
+		})
 	}
 	openID := func() int64 {
 		t.Helper()
@@ -181,11 +181,20 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 				waitFor(t, "Get Mail via "+key, func() bool { return lastSync().After(before) })
 				wantFocus(getMail)
 				ask(t, `(`+pane+`).focus(); (`+todoBar+`).focus();`)
-				beforeToggle := ask(t, `return (`+todoBar+`).ariaPressed`)
-				press(key)
-				if got := ask(t, `return (`+todoBar+`).ariaPressed`); got == beforeToggle {
-					t.Fatalf("To-Do Bar did not toggle on %s after using %s", key, pane)
+				const todoPressed = `return (` + todoBar + `).ariaPressed`
+				var wantPressed string
+				switch got := ask(t, todoPressed); got {
+				case `"true"`:
+					wantPressed = `"false"`
+				case `"false"`:
+					wantPressed = `"true"`
+				default:
+					t.Fatalf("To-Do Bar aria-pressed before %s after using %s: %s", key, pane, got)
 				}
+				press(key)
+				waitFor(t, fmt.Sprintf("To-Do Bar to toggle to %s on %s after using %s", wantPressed, key, pane), func() bool {
+					return ask(t, todoPressed) == wantPressed
+				})
 				wantFocus(todoBar)
 			}
 			t.Logf("Enter and Space synced mail and toggled To-Do Bar after %s", pane)
