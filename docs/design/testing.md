@@ -141,6 +141,9 @@ Each probe uses fresh names, with the sink and CSP still in place:
   the sink, so their counts are reported, not gated. Questions for either
   unactivated anchor fail the test.
 
+Only the sanitizer (it removes link elements) keeps a dns-prefetch hint in a
+mail from being looked up; the proxy and CSP do not stop it.
+
 The counts cover insertion through the three-second observation windows
 on Linux, not arbitrary resolver mechanisms. See [the recorded run and
 failure proof](../plans/0022-the-wails-client-on-windows.md#linux-dns-observation).

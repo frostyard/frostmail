@@ -1923,10 +1923,10 @@ the opener's log and 1 window before and after.
 - **The build without Wails' `production` tag** (row 16): answered.
   It is among the rows the owner chose, and it is built first.
 - **A name's lookup.** Brian asked for an observer on 2026-12-04 (#527).
-  Linux has [a recorded run](#linux-dns-observation) with an app-document
-  lookup. Windows stays on the issue: the Linux test does not show
-  whether WebView2 looks up a page's names, and does not test
-  `--host-resolver-rules` (ADR-0071).
+  Linux has [a recorded run](#linux-dns-observation) with raw reader-frame
+  and app-document hint lookups. Windows stays on the issue: the Linux
+  test does not show whether WebView2 looks up a page's names, and does
+  not test `--host-resolver-rules` (ADR-0071).
 - **Telling the suite kit's planner of the sink:** the page policy the
   kit is to take grows on both platforms (ADR-0071), and `Shell.Print`
   is a method the kit has not heard of. Brian relays: he asked
