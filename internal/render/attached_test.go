@@ -3,9 +3,13 @@ package render_test
 import (
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/frostyard/frostmail/internal/compose"
 	"github.com/frostyard/frostmail/internal/render"
 )
 
@@ -30,7 +34,6 @@ func TestReadAttachedLimits(t *testing.T) {
 		{"multipart depth at limit", multipart(16), 1, nil},
 		{"too many multipart levels", multipart(17), 1, render.ErrAttachedMIME},
 		{"too many entities", "Content-Type: multipart/mixed; boundary=p\r\n\r\n" + strings.Repeat("--p\r\n\r\nhi\r\n", 256) + "--p--\r\n", 1, render.ErrAttachedMIME},
-		{"oversized input", plain + strings.Repeat("x", render.MaxAttachedBytes), 1, render.ErrAttachedLarge},
 		{"broken", "This is not an RFC 5322 message", 1, render.ErrAttachedBad},
 		{"broken multipart", "Content-Type: multipart/mixed; boundary=broken\r\n\r\n--broken\r\n\r\nnot closed", 1, render.ErrAttachedBad},
 		{"broken transfer encoding", "Content-Transfer-Encoding: base64\r\n\r\n???", 1, render.ErrAttachedBad},
@@ -44,6 +47,88 @@ func TestReadAttachedLimits(t *testing.T) {
 				t.Errorf("unexpected body: %q", got.Text)
 			}
 		})
+	}
+}
+
+func TestReadAttachedLargeForward(t *testing.T) {
+	// Three photos totaling 49,999,998 bytes: just below the send budget
+	// for a server with a sufficiently large SMTP SIZE (ADR-0086).
+	const photoSize = 16_666_666
+	dir := t.TempDir()
+	photo := filepath.Join(dir, "photo.jpg")
+	if err := os.WriteFile(photo, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(photo, photoSize); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Create(filepath.Join(dir, "forward.eml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	msg := compose.Message{
+		From: compose.Address{Addr: "ada@example.test"}, To: []compose.Address{{Addr: "sam@example.test"}},
+		Date: time.Now(), MessageID: "forward@example.test", Subject: "Fwd: Photos", HTML: "<p>Photos from the coast.</p>",
+	}
+	for _, name := range []string{"coast.jpg", "pier.jpg", "ferry.jpg"} {
+		msg.Attachments = append(msg.Attachments, compose.Attachment{
+			Filename: name, ContentType: "image/jpeg", Open: func() (io.ReadCloser, error) { return os.Open(photo) },
+		})
+	}
+	if err := compose.Build(file, msg); err != nil {
+		t.Fatal(err)
+	}
+	cache := &render.PartsCache{Root: filepath.Join(dir, "parts")}
+	read := func() (*render.AttachedMessage, error) {
+		t.Helper()
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		return render.ReadAttached(t.Context(), cache, file, 1)
+	}
+	got, err := read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Subject != msg.Subject || !strings.Contains(got.HTML, msg.HTML) || len(got.Parts) != len(msg.Attachments) {
+		t.Fatalf("unexpected attached message: %+v", got)
+	}
+	for i, p := range got.Parts {
+		if size, cached := cache.Size(p.Path); p.Filename != msg.Attachments[i].Filename || p.Size != photoSize || !cached || size != photoSize {
+			t.Errorf("unexpected part: %+v (cached size %d, present %t)", p, size, cached)
+		}
+	}
+	// Extend with MIME epilogue bytes: the message still has the same body
+	// and parts, but is one byte over the raw .eml limit.
+	if err := file.Truncate(render.MaxAttachedBytes + 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := read(); !errors.Is(err, render.ErrAttachedLarge) {
+		t.Fatalf("over the .eml limit: got %v, want %v", err, render.ErrAttachedLarge)
+	}
+}
+
+func TestReadAttachedDecodedLimit(t *testing.T) {
+	// An unencoded binary leaf crosses the decoded limit, not the file limit.
+	const header = "Content-Type: application/octet-stream\r\n\r\n"
+	file, err := os.Create(filepath.Join(t.TempDir(), "binary.eml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := file.WriteString(header); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(int64(len(header)) + 64<<20 + 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		t.Fatal(err)
+	}
+	cache := &render.PartsCache{Root: t.TempDir()}
+	if _, err := render.ReadAttached(t.Context(), cache, file, 1); !errors.Is(err, render.ErrAttachedLarge) {
+		t.Fatalf("over the decoded limit: got %v, want %v", err, render.ErrAttachedLarge)
 	}
 }
 

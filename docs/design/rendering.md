@@ -74,9 +74,14 @@ blob (raw .eml) ─► mimex: pick the HTML part ─► sanitize ─► rewrite 
   the desktop shell parses a cached `message/rfc822` or `.eml` attachment
   on open and calls the same renderer without a remote fetcher. A message
   attachment is a leaf of the containing MIME tree. Each explicit open
-  checks the file size (8 MiB), the nesting of attached messages (five),
+  checks the file size (80 MiB), the nesting of attached messages (five),
   and the opened message's own MIME tree (16 levels and 256 entities).
-  The shell bounds decoded data including charset conversion to 16 MiB.
+  The shell bounds decoded MIME data, including charset conversion, to
+  64 MiB. The file and decoded limits leave room for the
+  [sending budget](send.md#attachments) (25 MB of attachments by default,
+  just under 50 MB on large SMTP servers), MIME base64 line wrapping,
+  and the message body. The rendered HTML and text returned to the web
+  view are still capped at 16 MiB combined.
   The resulting attachments and inline images use a separate namespace
   in the parts cache; the attached message has no identity in maild.
 - **Sanitizer** (`internal/render/sanitize.go`): parses with

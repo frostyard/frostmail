@@ -17,6 +17,7 @@ import (
 	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/compose"
 	"github.com/frostyard/frostmail/internal/mimex"
+	"github.com/frostyard/frostmail/internal/render"
 	"github.com/frostyard/frostmail/internal/rpctest"
 	"github.com/frostyard/frostmail/internal/store"
 )
@@ -133,7 +134,7 @@ func attachedMailFixture(t *testing.T, inner string) int64 {
 		Subject: subject, HTML: "<p>Here is Mira’s note.</p>", Date: day, MessageID: "coast-forward@mailtest.test",
 		Attachments: []compose.Attachment{
 			attachment("coast.eml", inner), attachment("broken.eml", "not an email"),
-			attachment("huge.eml", "Subject: Huge\r\n\r\n"+strings.Repeat("x", 8<<20)),
+			attachment("huge.eml", "Subject: Huge\r\n\r\nBody\r\n"),
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -179,6 +180,15 @@ func attachedMailFixture(t *testing.T, inner string) int64 {
 		id = ids[0]
 		return tx.SetBody(ctx, id, blob)
 	}); err != nil {
+		t.Fatal(err)
+	}
+	// Keep the carrying mail small. Extend the real cached .eml with a
+	// sparse tail so OpenPart receives a file a byte over its limit.
+	huge, err := client.Message().Part(ctx, &api.MessagePartParams{ID: id, Path: parts[len(parts)-1].Path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(filepath.Join(srv.Parts.Root, huge.Path), render.MaxAttachedBytes+1); err != nil {
 		t.Fatal(err)
 	}
 	cache := live.host.getenv("FROSTMAIL_CACHE_DIR")

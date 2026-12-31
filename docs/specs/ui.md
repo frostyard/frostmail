@@ -728,7 +728,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
   carrying message. Back returns from a nested
   attachment to the previous attached message; Close returns to the
   carrying message. The reader reports damaged files and files it cannot
-  open within its [size and nesting limits](../design/rendering.md).
+  open within its [size and nesting limits](../design/rendering.md). An
+  attachment named only `.eml` keeps a single extension on its fallback
+  name (for example, `part-2.eml`).
 - **Picture attachments** (the desktop app;
   [#205](https://github.com/frostyard/frostmail/issues/205)): a PNG, JPEG,
   GIF, WebP or BMP attachment shows as a thumbnail in place of its chip,

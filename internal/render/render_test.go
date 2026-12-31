@@ -172,6 +172,8 @@ func TestSafeFilename(t *testing.T) {
 		{"Ünal Rechnung.pdf", "2", "", "Ünal Rechnung.pdf"},
 		{"", "1.2", "image/png", "part-1.2.png"},
 		{"", "3", "message/rfc822", "part-3.eml"},
+		{".eml", "2", "application/octet-stream", "part-2.eml"},
+		{"...EML", "2", "message/rfc822", "part-2.EML"},
 		{"report.html", "3", "message/rfc822", "report.html"},
 		{"", "3", "text/html", "part-3.bin"},
 		{"", "3", "application/zip", "part-3.bin"},

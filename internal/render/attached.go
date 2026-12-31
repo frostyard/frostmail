@@ -18,11 +18,17 @@ import (
 )
 
 const (
-	MaxAttachedBytes = 8 << 20 // decoded .eml file, before parsing
-	MaxAttachedDepth = 5       // attached messages, excluding the carrying mail
-	maxMIMEDepth     = 16      // multipart levels within one attached message
-	maxMIMEEntities  = 256
-	maxDecodedBytes  = 16 << 20 // including any charset conversion
+	// Sending allows 25 MB of files when SMTP SIZE is unknown and just under
+	// 50 MB on large servers (engine/attachment_limit.go). At 1.37x for MIME
+	// base64 with line breaks, 50 MB takes about 65.3 MiB on the wire and
+	// 47.7 MiB decoded. Round up to leave room for the body and MIME overhead.
+	MaxAttachedBytes = 80 << 20 // .eml file before MIME decoding
+	maxDecodedBytes  = 64 << 20 // MIME leaves after transfer and charset decoding
+	// Keep the separate limit on the rendered body returned to the web view.
+	maxAttachedRenderedBytes = 16 << 20
+	MaxAttachedDepth         = 5  // attached messages, excluding the carrying mail
+	maxMIMEDepth             = 16 // multipart levels within one attached message
+	maxMIMEEntities          = 256
 )
 
 var (
@@ -105,7 +111,7 @@ func ReadAttached(ctx context.Context, cache *PartsCache, in io.Reader, depth in
 	if err != nil {
 		return nil, ErrAttachedBad
 	}
-	if len(body.HTML)+len(body.Text) > maxDecodedBytes {
+	if len(body.HTML)+len(body.Text) > maxAttachedRenderedBytes {
 		return nil, ErrAttachedLarge
 	}
 	out := &AttachedMessage{
