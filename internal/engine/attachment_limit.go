@@ -39,11 +39,23 @@ func attachmentRoom(dr store.Draft, limit int64) int64 {
 	return limit
 }
 
+// attachmentLimitText rounds down like the compose strip, without changing
+// the exact byte budget used for enforcement.
 func attachmentLimitText(limit int64) string {
-	if limit > 0 && limit%megabyte == 0 {
-		return fmt.Sprintf("%d MB", limit/megabyte)
+	switch {
+	case limit == 1:
+		return "1 byte"
+	case limit < 1_000:
+		return fmt.Sprintf("%d bytes", limit)
+	case limit < megabyte:
+		return fmt.Sprintf("%d KB", limit/1_000)
+	default:
+		tenths := limit / (megabyte / 10)
+		if tenths%10 == 0 {
+			return fmt.Sprintf("%d MB", tenths/10)
+		}
+		return fmt.Sprintf("%d.%d MB", tenths/10, tenths%10)
 	}
-	return fmt.Sprintf("%d B", limit)
 }
 
 func attachTooLarge(name string, limit int64) error {

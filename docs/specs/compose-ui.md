@@ -106,7 +106,10 @@ alone.
     instead of the icon, its name, no size and no Remove.
   - The total reads "1 file, 1.2 MB" or "3 files, 4.6 MB" in 12/16
     `--text-secondary`; over the size limit it is `--flag-1` and adds
-    " — over the … limit" using the limit maild returned. If none was
+    " — over the … limit" using the limit maild returned. The strip and
+    attachment-budget refusals show the limit in exact bytes below 1 KB,
+    rounded down to whole KB below 1 MB, and rounded down to tenths of
+    an MB otherwise. The check uses the exact byte limit. If none was
     returned, the strip shows the total without a warning.
 - **Undo toast (`UndoToast`, main window):** fixed 16px above the bottom
   edge, centered, 36 high, rounded 8, `--bg-toolbar`, 1px `--separator`

@@ -29,9 +29,9 @@ it("updates the budget on focus without replacing a reopened draft's files or un
   await screen.findByText("1 file, 30 MB");
   const subject = screen.getByRole<HTMLInputElement>("textbox", { name: "Subject" });
   fireEvent.change(subject, { target: { value: "Unsaved subject" } });
-  attachmentLimitBytes = 20_000_000;
+  attachmentLimitBytes = 25_461_735;
   fireEvent.focus(window);
-  await screen.findByText("1 file, 30 MB — over the 20 MB limit");
+  await screen.findByText("1 file, 30 MB — over the 25.4 MB limit");
   expect(screen.getByRole("button", { name: "Remove keep.bin" })).toBeTruthy();
   expect(subject.value).toBe("Unsaved subject");
 });

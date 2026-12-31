@@ -57,9 +57,11 @@ func TestDraftAttachmentBudget(t *testing.T) {
 	}{
 		{"unknown", 0, 25_000_000, "25 MB"},
 		{"larger", 42_100_000, 30_000_000, "30 MB"},
-		{"smaller", 1_001_370, 1_000, "1000 B"},
-		{"capped", math.MaxInt64, 49_999_999, "49999999 B"},
-		{"no room", 1_000, 0, "0 B"},
+		{"fractional", 35_882_577, 25_461_735, "25.4 MB"},
+		{"smaller", 1_002_057, 1_501, "1 KB"},
+		{"one byte", 1_000_002, 1, "1 byte"},
+		{"capped", math.MaxInt64, 49_999_999, "49.9 MB"},
+		{"no room", 1_000, 0, "0 bytes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srv := rpctest.Start(t)
@@ -160,7 +162,7 @@ func TestCopyToSmallerAttachmentBudget(t *testing.T) {
 		size int64
 		want string
 	}{
-		{1_001_370, "the attachments are larger than the 1000 B limit"},
+		{1_001_370, "the attachments are larger than the 1 KB limit"},
 		{1_000, "larger than the server's 1000 B limit"},
 	} {
 		t.Run(fmt.Sprint(tc.size), func(t *testing.T) {

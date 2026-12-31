@@ -84,6 +84,13 @@ function PendingChip({ file }: { file: PendingAttachment }) {
   );
 }
 
+/** Display the budget like maild's refusal: round down, not to the nearest size. */
+function formatAttachmentLimit(bytes: number): string {
+  if (bytes < 1_000) return formatSize(bytes);
+  if (bytes < 1_000_000) return `${Math.floor(bytes / 1_000)} KB`;
+  return `${Math.floor(bytes / 100_000) / 10} MB`;
+}
+
 /** ComposeAttachments lists a draft's attachments. */
 export function ComposeAttachments({ attachments, pending, limit, onRemove }: ComposeAttachmentsProps) {
   if (attachments.length === 0 && pending.length === 0) {
@@ -106,7 +113,7 @@ export function ComposeAttachments({ attachments, pending, limit, onRemove }: Co
       {count > 0 && (
         <span className={`ml-auto text-[12px] leading-4 tabular-nums ${over ? "text-flag-1" : "text-secondary"}`}>
           {`${count} ${count === 1 ? "file" : "files"}, ${formatSize(total)}`}
-          {over ? ` — over the ${formatSize(limit)} limit` : ""}
+          {over ? ` — over the ${formatAttachmentLimit(limit)} limit` : ""}
         </span>
       )}
     </section>
