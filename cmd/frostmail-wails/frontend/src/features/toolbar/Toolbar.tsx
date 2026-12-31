@@ -1179,6 +1179,7 @@ function NarrowToolbar({ props, narrow }: { props: ToolbarProps; narrow: Toolbar
         role="toolbar"
         onPointerDownCapture={props.onPointerDownCapture}
         onKeyDownCapture={props.onKeyDownCapture}
+        onClickCapture={restoreOnToolbarClick(props)}
         aria-label="Toolbar"
         className="flex h-[52px] shrink-0 items-center gap-1 border-b border-separator bg-toolbar px-1"
       >
@@ -1349,6 +1350,17 @@ export function MessageBar(props: MessageBarProps) {
   );
 }
 
+function restoreOnToolbarClick(props: ToolbarProps): DOMAttributes<HTMLDivElement>["onClickCapture"] {
+  if ((props.mode ?? "mail") !== "mail" || !props.restoreMailFocus) return;
+  return (event) => {
+    if (event.detail === 0 || !(event.target instanceof Element)) return;
+    const button = event.target.closest("button");
+    // The message actions already handle focus themselves, including their menus.
+    if (!button || !event.currentTarget.contains(button) || button.closest("[data-message-actions]")) return;
+    props.restoreMailFocus?.(true);
+  };
+}
+
 /** Toolbar is the window's top strip, split into segments for the panes. */
 export function Toolbar(props: ToolbarProps) {
   if (props.narrow) return <NarrowToolbar props={props} narrow={props.narrow} />;
@@ -1358,6 +1370,7 @@ export function Toolbar(props: ToolbarProps) {
       role="toolbar"
       onPointerDownCapture={props.onPointerDownCapture}
       onKeyDownCapture={props.onKeyDownCapture}
+      onClickCapture={restoreOnToolbarClick(props)}
       aria-label="Toolbar"
       data-drag-region
       className="flex h-[52px] shrink-0 items-center border-b border-separator bg-toolbar"
