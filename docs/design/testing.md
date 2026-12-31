@@ -14,6 +14,11 @@
 | Wails client, shell | `cmd/frostmail-wails/shell_test.go`: the navigation policy, the parts cache and its policies, the windows' roles, the line bridge on a socket, refusal of a legacy server selection (`TestLegacyServerSelectionBlocksBridge`) and the choice that leaves it (`TestUseThisComputer`), the desktop's settings as the page reads them, and the page's and the shell's lists of calls | `make wails-test` |
 | Wails client, real window | `cmd/frostmail-wails/live_test.go` (build tag `integration`): the real app in a GTK 4 window, with no maild. It reads the page through `ExecJS` and the raw messages the page posts back. The app's policy in the engine; the 53 hostile files in the reader's frame, raw and as maild's renderer writes them (`internal/render`, which the test imports), against a canary; a page that asks its window to go elsewhere; 5 links pressed with the X server's pointer (`xdotool`), with what the web view's handlers received for each; hints and presses that would connect, against the web view's proxy ([the observer at the sink](#the-observer-at-the-sink)). 4 lines of the output begin "check 1" to "check 4", each with what it observed (plan 0022, Phase 2) | `make wails-live`, under Xvfb |
 
+The Wails live suite also prints the real HTML reader to PDF using
+WebKitGTK and GTK's Print to File backend. `pdftotext` (from `poppler-utils`)
+checks the header, all 45 paragraph markers, and the same text layout at
+Default, Serif, and Smaller. This test does not automate the print dialog.
+
 ## Automated accessibility faults
 
 The Wails UI tests run axe-core on the rendered app DOM with made-up RPC

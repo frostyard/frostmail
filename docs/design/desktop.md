@@ -502,8 +502,13 @@ P-957; the spec is [ui.md](../specs/ui.md), Tokens. maild keeps
   HTML mail applies it with `@media screen` in the sandboxed frame. Default
   leaves HTML in the frame's existing desktop/system fallback, while plain
   text keeps the app's default font. Fixed width wins for plain text, and a
-  mail's own HTML font wins for HTML. Print keeps the existing page and font,
-  without the reading-font choice.
+  mail's own HTML font wins for HTML. Print uses the existing fonts without
+  the screen-only Reading font and Text size settings. In WebKit's
+  `beforeprint`, if either setting differs from Default, the parent briefly
+  disables its screen-only stylesheet and measures the sandboxed HTML frame
+  at normal reader width. The result is used only on paper: the earlier
+  screen height can cut off text when the printed font reflows. The original
+  screen styles and dimensions are restored in the same handler.
 - **The reader's page height:** at normal width, `MessageFrame` measures
   the document's scroll height on load and on root or body resize, not
   on the frame's own resize. Full width measures height once after

@@ -1,20 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { Settings } from "../rpc/gen/api";
-import { readingFont, readingFontFamily, textScale, textSize, zoomStyle } from "./textSize";
+import { readingFont, textScale, textSize, zoomStyle } from "./textSize";
 
 const settings = (size: unknown) => ({ textSize: size }) as unknown as Settings;
 
 describe("the desktop app's reading font", () => {
-  it("defaults to Default and maps the three choices to PlainText CSS families", () => {
+  it("falls back to Default and accepts the other two choices", () => {
     expect(readingFont(null)).toBe("default");
     expect(readingFont(undefined)).toBe("default");
     expect(readingFont({ readingFont: "huge" } as unknown as Settings)).toBe("default");
     expect(readingFont({ readingFont: "system" } as unknown as Settings)).toBe("system");
     expect(readingFont({ readingFont: "serif" } as unknown as Settings)).toBe("serif");
-    expect(readingFontFamily("default")).toBe('"Inter Variable",system-ui,sans-serif');
-    expect(readingFontFamily("system")).toBe("system-ui,sans-serif");
-    expect(readingFontFamily("serif")).toBe('Georgia,"Times New Roman",serif');
   });
 });
 

@@ -146,7 +146,7 @@ jobs:
   # The Wails client (cmd/frostmail-wails; ADR-0066): its UI's lint, types
   # and tests, its Go shell's tests, and its live tests in a real GTK 4
   # window under Xvfb: the app's policy, the hostile corpus in the reader's
-  # frame, and the navigation policy. Preserve the required check name.
+  # frame, the navigation policy, and the reader's PDF output. Preserve the required check name.
   wails:
     name: Desktop app (Linux e2e, cross-builds)
     runs-on: ubuntu-24.04
@@ -168,11 +168,11 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       # pnpm comes from corepack, pinned with its hash by the UI's package.json.
       - run: corepack enable
-      - name: Install GTK 4, WebKitGTK 6.0 and the live tests' X tools
+      - name: Install GTK 4, WebKitGTK 6.0 and the live test tools
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q --no-install-recommends \
-            libgtk-4-dev libwebkitgtk-6.0-dev pkg-config xvfb xauth xdotool openbox dbus-x11
+            libgtk-4-dev libwebkitgtk-6.0-dev pkg-config xvfb xauth xdotool openbox dbus-x11 poppler-utils
       - name: Biome, typecheck and Vitest
         run: make wails-ui-check IN_NSL='sh -c'
       - name: Build the UI and the client

@@ -324,6 +324,18 @@ func TestReaderFullWidth(t *testing.T) {
 
 func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {
 	t.Helper()
+	subjects := [...]string{"Direct debit notice", "Ordinary message", "Bottom overflow", "Clipped receipt", "Responsive receipt", "Scrolling receipt"}
+	messages := make([]readerFixture, len(bodies))
+	for i, body := range bodies {
+		messages[i] = readerFixture{subjects[i], "text/html", body}
+	}
+	return seedReader(t, messages...)
+}
+
+type readerFixture struct{ subject, mime, body string }
+
+func seedReader(t *testing.T, messages ...readerFixture) (*api.Client, []int64) {
+	t.Helper()
 	srv := rpctest.Start(t)
 	mail := srv.Dial(t)
 	ctx := t.Context()
@@ -338,14 +350,13 @@ func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {
 	}
 	var blobs []string
 	var headers []store.MessageHeader
-	for i, body := range bodies {
-		subject := []string{"Direct debit notice", "Ordinary message", "Bottom overflow", "Clipped receipt", "Responsive receipt", "Scrolling receipt"}[i]
-		blob, err := srv.Blobs.Put(ctx, strings.NewReader("From: Notices <notices@mailtest.test>\r\nSubject: "+subject+"\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n"+body))
+	for i, message := range messages {
+		blob, err := srv.Blobs.Put(ctx, strings.NewReader("From: Notices <notices@mailtest.test>\r\nSubject: "+message.subject+"\r\nContent-Type: "+message.mime+"; charset=UTF-8\r\n\r\n"+message.body))
 		if err != nil {
 			t.Fatal(err)
 		}
 		blobs = append(blobs, blob)
-		headers = append(headers, store.MessageHeader{UID: uint32(i + 1), Subject: subject, InternalDate: time.Date(2026, 11, 19, 10, 0, i, 0, time.UTC), MessageID: fmt.Sprintf("width-%d@mailtest.test", i), From: store.Address{Name: "Notices", Addr: "notices@mailtest.test"}, Flags: store.Flags{Seen: true}})
+		headers = append(headers, store.MessageHeader{UID: uint32(i + 1), Subject: message.subject, InternalDate: time.Date(2026, 11, 19, 10, 0, i, 0, time.UTC), MessageID: fmt.Sprintf("width-%d@mailtest.test", i), From: store.Address{Name: "Notices", Addr: "notices@mailtest.test"}, Flags: store.Flags{Seen: true}})
 	}
 	var ids []int64
 	if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {

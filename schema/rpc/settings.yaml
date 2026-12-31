@@ -24,7 +24,7 @@ enums:
       - {name: larger, doc: "1.15 times the usual size."}
       - {name: largest, doc: "1.3 times the usual size."}
   - name: ReadingFont
-    doc: The font family the desktop app uses for mail text (docs/specs/ui.md, Tokens).
+    doc: The font family the desktop reader uses for mail text on screen (docs/specs/ui.md, Tokens).
     values:
       - {name: default, doc: "The app default: Inter-backed for plain text and the sandboxed HTML frame's existing desktop/system fallback."}
       - {name: system, doc: "The desktop system font."}

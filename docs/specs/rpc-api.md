@@ -2885,7 +2885,7 @@ How large the desktop app draws its text (docs/specs/ui.md, Tokens).
 
 ### Enum `ReadingFont`
 
-The font family the desktop app uses for mail text (docs/specs/ui.md, Tokens).
+The font family the desktop reader uses for mail text on screen (docs/specs/ui.md, Tokens).
 
 | Value | Meaning |
 | --- | --- |

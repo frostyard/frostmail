@@ -55,9 +55,9 @@ the layer keeps a message's own style from undoing it) and not on paper.
 Settings' Reading font (`settings.readingFont`) is Default (the app's
 plain-text font, or the sandboxed HTML frame's existing desktop/system
 fallback), System (the desktop's font), or Serif. It applies at once to
-plain-text mail and to HTML mail that sets no font of its own, survives a
-restart, and does not alter mail that sets its own fonts. The reading font
-rules apply on screen, not on paper. The color choices are not chosen
+plain-text mail without fixed width and to HTML mail where the sender did
+not specify a font. The choice survives a restart and does not affect the
+printed font. The color choices are not chosen
 ([#204](https://github.com/frostyard/frostmail/issues/204)).
 
 **Flags.** `flagColor` 1–7 (the API's numbering, `$MailFlagBit0-2` + 1):
@@ -688,8 +688,10 @@ message list when it receives keyboard focus. Cached mail remains usable.
     ([desktop.md](../design/desktop.md#the-flatpaks-own-maild)).
   - **Print:** GTK's print dialog via `window.print()`. Print styles lay out only the reader
     pane, unscrolled and without toolbars or banners' buttons: what is
-    not printed takes no room, so a short message is 1 sheet. The print
-    dialog's Print to File is Export as PDF.
+    not printed takes no room, so a short message is 1 sheet. HTML prints
+    without the screen's Reading font or Text size settings, including when
+    measuring the frame height for printing. The print dialog's Print to File
+    is Export as PDF.
 - **Remote content banner** (between header and body, `--bg-banner`, 12/400):
   "This message contains remote content." with a "Load Remote Content"
   button; when trackers were blocked, " N trackers blocked." follows. Hidden
@@ -699,9 +701,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
   plain text 14/21 with 20px padding, `white-space: pre-wrap`, URLs and email
   addresses as links. When `settings.plainTextFixedWidth` is on, the plain
   text (including quotes) uses the app's fixed-width font at the same text
-  size and still wraps long lines. When fixed width is off, plain text and HTML
-  use Settings' Reading font on screen; fixed width wins for plain text, and a
-  mail's own font wins for HTML. Default uses plain text's app font and leaves
+  size and still wraps long lines. On screen, Settings' Reading font applies
+  to plain text when fixed width is off, and to HTML wherever the mail does not
+  specify a font. Default uses plain text's app font and leaves
   HTML in the sandbox frame's existing desktop/system fallback. Quoted lines
   (`>` prefixes) render without the
   prefixes, indented 10px per level with a 2px left bar in `--quote-N`.

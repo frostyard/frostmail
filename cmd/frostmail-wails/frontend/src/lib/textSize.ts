@@ -24,13 +24,6 @@ export function readingFont(settings: Settings | null | undefined): ReadingFont 
   return READING_FONTS.some((font) => font.value === choice) && choice !== undefined ? choice : "default";
 }
 
-/** readingFontFamily maps the PlainText choices; Default is the app's Inter-backed stack. */
-export function readingFontFamily(font: ReadingFont): string {
-  if (font === "system") return "system-ui,sans-serif";
-  if (font === "serif") return 'Georgia,"Times New Roman",serif';
-  return '"Inter Variable",system-ui,sans-serif';
-}
-
 /** textSize is the user's choice, or Default when there is none or it is one this app does not know. */
 export function textSize(settings: Settings | null | undefined): TextSize {
   const choice = settings?.textSize;

@@ -110,10 +110,12 @@ container calls maild.
   Tokens). Like the others in the group it is
   off while the window is not connected.
 - **Reading font** (desktop app only): a drop-down after Text size: Default,
-  System, Serif. Choosing one calls `settings.set {readingFont}`; open plain-text
-  and HTML readers update at once. Default uses plain text's app font and leaves
-  HTML in the sandbox frame's existing desktop/system fallback; a mail's own
-  font in HTML keeps precedence. Reading font rules apply on screen, not paper.
+  System, Serif. Choosing one calls `settings.set {readingFont}`; open readers
+  update at once. Default uses plain text's app font and leaves HTML in the
+  sandbox frame's existing desktop/system fallback. Fixed width takes precedence
+  for plain text and a mail's own font takes precedence for HTML. Reading font
+  affects the screen, not the printed font. The menu is disabled while the
+  window is not connected.
 - **Use a fixed-width font for plain-text messages** (P-957, desktop app
   only): a checkbox after Reading font, off by default or when the daemon
   omits the preference. It calls `settings.set {plainTextFixedWidth}` and

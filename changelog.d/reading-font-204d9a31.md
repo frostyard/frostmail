@@ -1,2 +1,2 @@
 ### Added
-- Added a Reading font choice for mail, with Default, System, and Serif options.
+- Added a Reading font choice for the desktop reader, with Default, System, and Serif options.

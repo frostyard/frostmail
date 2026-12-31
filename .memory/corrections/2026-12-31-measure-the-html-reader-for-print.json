@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "cmd/frostmail-wails/frontend (HTML reader printing)",
+  "correction": "When printing HTML mail, do not use a shorter frame height measured with the screen-only Reading font or Text size. Before WebKit switches media, measure at normal reader width without the app's screen typography, then restore the screen styles and use the measured height only on paper.",
+  "evidence": "Blocking review of f1232d89. TestReaderPrintKeepsTheWholeMessage prints the HTML reader through WebKitGTK to PDF and checks all 45 paragraph markers and the Default text layout at Serif and Smaller. Without the print handler the PDFs had 33 of 45 markers at Serif and 41 of 45 at Smaller, versus 45 of 45 at Default. TestPlainTextReadingFontOnScreen checks the live plain-text body's computed font-family and fixed-width precedence.",
+  "promoted_to": "docs/design/desktop.md (Reading font)"
+}

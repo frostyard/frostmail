@@ -5399,8 +5399,8 @@ func (v TextSize) Valid() bool {
 	return false
 }
 
-// ReadingFont: The font family the desktop app uses for mail text
-// (docs/specs/ui.md, Tokens).
+// ReadingFont: The font family the desktop reader uses for mail text on
+// screen (docs/specs/ui.md, Tokens).
 type ReadingFont string
 
 const (

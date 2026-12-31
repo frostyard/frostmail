@@ -3140,8 +3140,8 @@ export type TextSize = "smaller" | "default" | "larger" | "largest";
 export const TextSizeValues: readonly TextSize[] = ["smaller", "default", "larger", "largest"];
 
 /**
- * The font family the desktop app uses for mail text (docs/specs/ui.md,
- * Tokens).
+ * The font family the desktop reader uses for mail text on screen
+ * (docs/specs/ui.md, Tokens).
  */
 export type ReadingFont = "default" | "system" | "serif";
 export const ReadingFontValues: readonly ReadingFont[] = ["default", "system", "serif"];

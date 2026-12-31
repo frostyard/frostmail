@@ -116,6 +116,39 @@ static GtkWindow *fm_live_drag_source(const char *title, char **mimes, char **da
 	return win;
 }
 
+// Use WebKit's own print pipeline with GTK's Print to File backend, without
+// navigating the dialog. Print still dispatches the page's beforeprint event.
+static void fm_live_print_failed(WebKitPrintOperation *operation, GError *error, gpointer unused) {
+	g_object_set_data_full(G_OBJECT(operation), "fm-print-error", g_strdup(error->message), g_free);
+}
+
+static void fm_live_print_finished(WebKitPrintOperation *operation, gpointer unused) {
+	g_object_set_data(G_OBJECT(operation), "fm-print-finished", GINT_TO_POINTER(1));
+}
+
+static WebKitPrintOperation *fm_live_print(GtkWindow *win, const char *path) {
+	WebKitWebView *view = fm_live_webview(GTK_WIDGET(win));
+	if (view == NULL) return NULL;
+	WebKitPrintOperation *operation = webkit_print_operation_new(view);
+	GtkPrintSettings *settings = gtk_print_settings_new();
+	gtk_print_settings_set_printer(settings, "Print to File");
+	gtk_print_settings_set(settings, GTK_PRINT_SETTINGS_OUTPUT_FILE_FORMAT, "pdf");
+	char *uri = g_filename_to_uri(path, NULL, NULL);
+	gtk_print_settings_set(settings, GTK_PRINT_SETTINGS_OUTPUT_URI, uri);
+	g_free(uri);
+	webkit_print_operation_set_print_settings(operation, settings);
+	g_object_unref(settings);
+	g_signal_connect(operation, "failed", G_CALLBACK(fm_live_print_failed), NULL);
+	g_signal_connect(operation, "finished", G_CALLBACK(fm_live_print_finished), NULL);
+	webkit_print_operation_print(operation);
+	return operation;
+}
+
+static gboolean fm_live_print_result(WebKitPrintOperation *operation, const char **error) {
+	*error = g_object_get_data(G_OBJECT(operation), "fm-print-error");
+	return g_object_get_data(G_OBJECT(operation), "fm-print-finished") != NULL;
+}
+
 static void fm_live_close(GtkWindow *win) { gtk_window_destroy(win); }
 
 // fm_live_takes_drops is whether Wails' drop target would take a release
@@ -242,4 +275,27 @@ func liveEmoji(w application.Window) (open bool) {
 		open = C.fm_live_emoji((*C.GtkWindow)(w.NativeWindow())) != 0
 	})
 	return
+}
+
+// printLivePDF begins a real print and returns the completion probe and release.
+func printLivePDF(w application.Window, path string) (func() (bool, error), func(), error) {
+	var operation *C.WebKitPrintOperation
+	cpath := C.CString(path)
+	defer C.free(unsafe.Pointer(cpath))
+	application.InvokeSync(func() {
+		operation = C.fm_live_print((*C.GtkWindow)(w.NativeWindow()), cpath)
+	})
+	if operation == nil {
+		return nil, nil, errors.New("the window has no web view to print")
+	}
+	return func() (done bool, err error) {
+		application.InvokeSync(func() {
+			var message *C.char
+			done = C.fm_live_print_result(operation, &message) != 0
+			if message != nil {
+				err = errors.New(C.GoString(message))
+			}
+		})
+		return
+	}, func() { application.InvokeSync(func() { C.g_object_unref(C.gpointer(operation)) }) }, nil
 }
