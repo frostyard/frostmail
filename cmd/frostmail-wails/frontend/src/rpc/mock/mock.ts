@@ -35,6 +35,7 @@ import {
   type ViewQuery,
   type ViewSort,
 } from "../gen/api";
+import { CodeNotConnected } from "../session";
 import { RPCError, type Transport } from "../transport";
 import { MockCalendar, type MockCalendarData } from "./calendar";
 import { MockCompose, NOT_HANDLED } from "./compose";
@@ -117,6 +118,7 @@ export class MockTransport implements Transport {
   private nextView = 1;
   private readonly eventHandlers = new Set<(event: Event) => void>();
   private readonly closeHandlers = new Set<(reason: string) => void>();
+  private readonly pending = new Set<(reason: string) => void>();
   private closed: string | undefined;
   private readonly compose: MockCompose;
   private readonly people: MockPeople;
@@ -199,7 +201,9 @@ export class MockTransport implements Transport {
 
   call<T>(method: string, params: unknown): Promise<T> {
     this.calls.push({ method, params });
-    if (this.closed !== undefined) return Promise.reject(new Error(`maild connection closed: ${this.closed}`));
+    if (this.closed !== undefined) {
+      return Promise.reject(new RPCError(CodeNotConnected, `the connection closed: ${this.closed}`));
+    }
     return this.later(() => this.dispatch(method, (params ?? {}) as Params) as T);
   }
 
@@ -221,6 +225,9 @@ export class MockTransport implements Transport {
   close(reason: string): void {
     if (this.closed !== undefined) return;
     this.closed = reason;
+    // Like JsonRpcSession, a close settles every call already in flight.
+    for (const reject of this.pending) reject(reason);
+    this.pending.clear();
     for (const h of this.closeHandlers) h(reason);
     this.closeHandlers.clear();
   }
@@ -340,12 +347,19 @@ export class MockTransport implements Transport {
   private later<T>(fn: () => T): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const run = () => {
+        this.pending.delete(cancel);
+        if (this.closed !== undefined) return;
         try {
           resolve(fn());
         } catch (err) {
           reject(err);
         }
       };
+      const cancel = (reason: string) => {
+        this.pending.delete(cancel);
+        reject(new RPCError(CodeNotConnected, `the connection closed: ${reason}`));
+      };
+      this.pending.add(cancel);
       if (this.opts.latency) setTimeout(run, this.opts.latency);
       else queueMicrotask(run);
     });

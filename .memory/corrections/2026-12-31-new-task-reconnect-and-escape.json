@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail New Task fields",
+  "correction": "Keep each New Task title, pending request and warning outside Session's remounted window; a real disconnect must restore an unconfirmed title without retrying. To-Do bar Escape belongs to Mail and preserves text; Tasks Escape alone clears. Ignore repeated and composing Enter.",
+  "evidence": "Blocking review of 09f0c17f found reconnect erased both placements, To-Do Escape discarded refused text instead of clearing Mail search, and held or composing Enter could create. NewTaskField.test.tsx failed five cases on that head (repeat/composing and reconnect in both placements, and To-Do Escape), then passed with the external draft store and MockTransport close settling pending calls.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/NewTaskField.test.tsx, docs/specs/pim-ui.md"
+}

@@ -4,6 +4,7 @@ import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 
 import { useSettingsPane } from "../app/settingsPane";
+import { resetNewTaskDrafts } from "../data/newTaskDrafts";
 import { browserAltGraph } from "./altgraph";
 
 // The desktop shell's runtime talks to the Go program as it loads; a test
@@ -36,5 +37,8 @@ afterEach(cleanup);
 // A press with Alt is not a press with AltGr (testing/altgraph.ts).
 browserAltGraph();
 
-// The settings window's selected pane outlives a remount, so reset it for each test.
-afterEach(() => useSettingsPane.setState(useSettingsPane.getInitialState()));
+// These stores deliberately outlive a remount, so reset them for each test.
+afterEach(() => {
+  useSettingsPane.setState(useSettingsPane.getInitialState());
+  resetNewTaskDrafts();
+});

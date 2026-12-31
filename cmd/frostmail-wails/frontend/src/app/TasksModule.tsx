@@ -131,6 +131,8 @@ export const TasksModule = forwardRef<TasksHandle, TasksModuleProps>(function Ta
       selected={ui.tasksSelected}
       focused={ui.tasksFocus === "list"}
       canCreate={!flagged && !data.lists.find((list) => list.id === ui.tasksSource)?.readOnly}
+      createDisabled={!data.canCreate}
+      noList={data.noLists}
       today={data.today}
       now={data.now}
       locale={data.locale}

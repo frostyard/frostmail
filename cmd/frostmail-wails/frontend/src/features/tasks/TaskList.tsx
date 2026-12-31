@@ -1,10 +1,11 @@
 // Tasks and flagged messages, with completion circles and focus-sensitive selection.
-import { Check, Flag, Mail, Plus } from "lucide-react";
+import { Check, Flag, Mail } from "lucide-react";
 import { type ReactNode, type Ref, useEffect, useRef } from "react";
 import { flagName } from "../../lib/flags";
 import { displayName, formatListDate } from "../../lib/format";
 import { dueText, isOverdue, type TaskLine } from "../../lib/taskText";
 import type { MessageSummary } from "../../rpc/gen/api";
+import { NewTaskField } from "./NewTaskField";
 
 /** TaskListProps are the task list's inputs. */
 export interface TaskListProps {
@@ -18,8 +19,12 @@ export interface TaskListProps {
   selected: number | null;
   /** The list has keyboard focus: the selection uses the accent color. */
   focused: boolean;
-  /** The New Task field shows. */
+  /** The New Task field shows (not in Flagged Mail or a read-only list). */
   canCreate: boolean;
+  /** Task lists are loading, or this source cannot create yet. */
+  createDisabled?: boolean;
+  /** The loaded lists have no writable destination. */
+  noList?: boolean;
   /** Today, YYYY-MM-DD, for the due text. */
   today: string;
   /** Now, for the messages' dates. */
@@ -30,8 +35,8 @@ export interface TaskListProps {
   onSelect: (id: number) => void;
   /** Ticks or unticks a task; for a message, completed true clears its flag. */
   onToggle: (id: number, completed: boolean) => void;
-  /** Creates a task with the trimmed title. */
-  onCreate: (title: string) => void;
+  /** Creates a task with the trimmed title; its promise settles on maild's answer. */
+  onCreate: (title: string) => Promise<void> | void;
 }
 
 const FLAG_CLASSES: Record<number, string> = {
@@ -124,27 +129,14 @@ export function TaskList(props: TaskListProps) {
     // only options (and groups), not the New Task field.
     <div className="flex h-full flex-col overflow-y-auto bg-window">
       {canCreate && (
-        <div className="flex h-10 shrink-0 items-center gap-3 border-b border-separator px-3">
-          <Plus size={16} aria-hidden="true" className="text-tertiary" />
-          <input
-            ref={newTaskRef}
-            aria-label="New Task"
-            placeholder="New Task"
-            className="min-w-0 flex-1 border-0 bg-transparent text-list-subject outline-none"
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                event.stopPropagation();
-                const value = event.currentTarget.value.trim();
-                if (value) onCreate(value);
-                event.currentTarget.value = "";
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                event.currentTarget.value = "";
-                box.current?.focus();
-              }
-            }}
+        <div className="shrink-0 border-b border-separator px-3">
+          <NewTaskField
+            placement="tasks"
+            inputRef={newTaskRef}
+            onCreate={onCreate}
+            onEscape={() => box.current?.focus()}
+            disabled={props.createDisabled}
+            noList={props.noList}
           />
         </div>
       )}
