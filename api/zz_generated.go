@@ -5552,6 +5552,8 @@ type SmartFromSearchParams struct {
 	Text string `json:"text"`
 	// A search scoped to one mailbox.
 	MailboxID *int64 `json:"mailboxId,omitzero"`
+	// A search scoped to one unified mailbox role.
+	Role *MailboxRole `json:"role,omitzero"`
 }
 
 // SmartDeleteParams holds the params of smart.delete.

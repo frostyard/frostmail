@@ -291,6 +291,8 @@ export class MockOrganize {
         };
         if (p.mailboxId !== undefined)
           conditions.conditions.push({ field: "mailbox", op: "is", value: String(p.mailboxId) });
+        if (p.role !== undefined && p.role !== null)
+          conditions.conditions.push({ field: "role", op: "is", value: String(p.role) });
         return conditions;
       }
     }

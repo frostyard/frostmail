@@ -2930,6 +2930,7 @@ The conditions that list what a search lists, for Save as Smart Mailbox; save th
 | --- | --- | --- |
 | `text` | `string` | The search language (docs/specs/search.md). |
 | `mailboxId` | `int` (optional) | A search scoped to one mailbox. |
+| `role` | `MailboxRole` (optional) | A search scoped to one unified mailbox role. |
 
 Result: `Conditions`.
 Errors: `notFound`.

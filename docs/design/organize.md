@@ -114,9 +114,11 @@ a Trash or a Sent mailbox (by role) are left out; on Gmail, where sent
 mail is also in All Mail, that is still the Sent label. A view of a smart
 mailbox (`ViewQuery.smartMailboxId`) reads its row at every recompute, so
 an edit shows at once, and `smart.list` counts its unread messages.
-`smart.fromSearch {text, mailboxId}` is `search.ToConditions`, with
-`mailbox is` for a search scoped to one mailbox, for Save as Smart
-Mailbox. Deleting the smart mailbox that is the notification scope makes
+`smart.fromSearch {text, mailboxId, role}` is `search.ToConditions`, with
+`mailbox is` for a search scoped to one mailbox or `role is` for All Inboxes
+or a unified role source, for Save as Smart Mailbox. A role or mailbox already
+named in the search stays in the conditions alongside the source restriction.
+Deleting the smart mailbox that is the notification scope makes
 the scope Inbox only.
 
 ## VIPs

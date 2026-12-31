@@ -44,6 +44,7 @@ methods:
     params:
       - {name: text, type: string, doc: "The search language (docs/specs/search.md)."}
       - {name: mailboxId, type: int, optional: true, doc: "A search scoped to one mailbox."}
+      - {name: role, type: MailboxRole, optional: true, doc: "A search scoped to one unified mailbox role."}
     result: Conditions
     errors: [notFound]
   - name: delete
