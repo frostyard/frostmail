@@ -11,15 +11,17 @@ import {
   draftOf,
   type EventDraft,
   newDraft,
+  repeatedTimeShifts,
   sendsInvitees,
   shownFields,
   validate,
 } from "../lib/eventDraft";
 import { withNotify } from "../lib/notify";
-import type { CalendarEvent, Client, EventScope } from "../rpc/gen/api";
+import type { CalendarEvent, Client, EventFields, EventScope } from "../rpc/gen/api";
 import { isDesktop } from "../shell/core";
 import { CloseButton } from "../shell/WindowButtons";
 import { getCurrentWindow } from "../shell/window";
+import { Sheet } from "../ui/Sheet";
 import type { EditorTarget } from "./openEvent";
 import { announceRestore } from "./pimUndo";
 
@@ -140,6 +142,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const [failure, setFailure] = useState("");
   const [closing, setClosing] = useState(false);
   const [scopeAction, setScopeAction] = useState<"change" | "delete" | null>(null);
+  const [timeWarning, setTimeWarning] = useState<{ fields: EventFields; times: string } | null>(null);
   const title = draft.summary || "New Event";
   const errors = validate(draft);
   const invalid = Object.keys(errors).length > 0;
@@ -162,16 +165,26 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
     const onKey = (key: KeyboardEvent) => {
       if (key.key !== "Escape" || key.defaultPrevented) return;
       key.preventDefault();
-      if (scopeAction) setScopeAction(null);
+      if (timeWarning) setTimeWarning(null);
+      else if (scopeAction) setScopeAction(null);
       else if (closing) setClosing(false);
       else close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, closing, scopeAction]);
+  }, [close, closing, scopeAction, timeWarning]);
 
-  const perform = async (action: "change" | "delete", scope?: EventScope) => {
+  const perform = async (action: "change" | "delete", scope?: EventScope, confirmedFields?: EventFields) => {
     if (busy || readOnly || (action === "change" && cannotSave) || (action === "delete" && invited)) return;
+    const fields = confirmedFields ?? (action === "change" ? changedFields(original, draft) : {});
+    if (event && !confirmedFields) {
+      const times = repeatedTimeShifts(event, initial, draft, fields);
+      if (times.length > 0) {
+        setTimeWarning({ fields, times: times.join(" and ") });
+        return;
+      }
+    }
+    setTimeWarning(null);
     setBusy(true);
     setFailure("");
     setScopeAction(null);
@@ -179,7 +192,6 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
       const occurrence =
         event?.recurring && event.recurrenceId && scope ? { recurrenceId: event.recurrenceId, scope } : {};
       if (action === "delete" && !event) return;
-      const fields = action === "change" ? changedFields(original, draft) : {};
       const result = await withNotify((notify) => {
         const notification = notify ? { notify } : {};
         if (action === "delete" && event)
@@ -206,7 +218,8 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
     }
   };
   const request = (action: "change" | "delete") => {
-    if (busy || readOnly || (action === "change" && cannotSave) || (action === "delete" && invited)) return;
+    if (timeWarning || busy || readOnly || (action === "change" && cannotSave) || (action === "delete" && invited))
+      return;
     setClosing(false);
     if (action === "change" && event && !dirty) {
       closeWindow();
@@ -218,7 +231,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   };
 
   return (
-    <div className="flex h-full flex-col bg-window text-primary">
+    <div className="flex h-full flex-col bg-window text-primary" inert={timeWarning !== null}>
       <TitleStrip title={title} onClose={close} busy={busy} />
       <form
         className="flex min-h-0 flex-1 flex-col"
@@ -293,6 +306,32 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
         />
       )}
       {sheet}
+      {timeWarning && (
+        <Sheet
+          portal
+          title="The clocks go back"
+          role="alertdialog"
+          description={`Saving will move the ${timeWarning.times} to the other occurrence of the same clock time.`}
+          width={420}
+          showClose={false}
+          closeOnOverlay={false}
+          initialFocus="first"
+          onClose={() => setTimeWarning(null)}
+        >
+          <div className="flex justify-end gap-2">
+            <button type="button" className={BUTTON} onClick={() => setTimeWarning(null)}>
+              Back
+            </button>
+            <button
+              type="button"
+              className={PRIMARY_BUTTON}
+              onClick={() => void perform("change", undefined, timeWarning.fields)}
+            >
+              Save Anyway
+            </button>
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }

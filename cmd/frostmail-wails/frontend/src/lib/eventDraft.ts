@@ -201,6 +201,30 @@ export function changedFields(original: EventDraft | null, d: EventDraft): Event
   return fields;
 }
 
+/** repeatedTimeShifts names unchanged clock fields that the existing save would move
+ *  to another occurrence of the same wall time. It does not change the save. */
+export function repeatedTimeShifts(
+  event: CalendarEvent,
+  original: EventDraft,
+  draft: EventDraft,
+  fields: EventFields,
+): ("start" | "end")[] {
+  const { timeZone } = fields;
+  if (event.recurring || event.allDay || fields.allDay !== false || !timeZone) return [];
+  return (["start", "end"] as const).filter((part) => {
+    if (original[`${part}Date`] !== draft[`${part}Date`] || original[`${part}Time`] !== draft[`${part}Time`]) {
+      return false;
+    }
+    const sent = fields[part];
+    const before = event[part];
+    // The editor shows minutes; losing hidden seconds alone isn't a clock repeat.
+    if (!sent || Math.abs(Date.parse(before) - Date.parse(sent)) < 60_000) return false;
+    const a = zoned(before, timeZone);
+    const b = zoned(sent, timeZone);
+    return a.date === b.date && a.minutes === b.minutes;
+  });
+}
+
 const TIME_FIELDS = ["allDay", "start", "end", "timeZone", "startDate", "endDate"] as const;
 
 /** shownFields is what the editor showed of event for the fields a save sets, which maild compares with the event it
