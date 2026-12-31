@@ -146,12 +146,11 @@ func (p *listPatcher) patchList(field listField, at int) {
 	}
 }
 
-// matchList aligns the old rows and the requested values without assigning
-// a later row's parameters to a value that survived an earlier removal. Exact
-// values are the strongest identity; labels then keep in-place edits with
-// their row. The remaining substitutions are deterministic and prefer a
-// removal near the start. This is a small edit-distance table because contact
-// lists are short.
+// matchList aligns old rows with requested values so an unchanged value
+// retains its own metadata, while labels keep in-place edits on their row.
+// Exact values outrank labels. Remaining rows substitute in order, preferring
+// removal near the start when there is no stronger identity. This is a small
+// score table because contact lists are short.
 func (p *listPatcher) matchList(old []contentline.Prop, values []listValue) []int {
 	oldValues := make([]listValue, len(old))
 	name := ""
@@ -168,21 +167,37 @@ func (p *listPatcher) matchList(old []contentline.Prop, values []listValue) []in
 		}
 	}
 
-	pairCost := func(a, b listValue) int {
-		asame := a.value == b.value && a.address == b.address
-		if a.label == b.label && asame {
-			return 0
+	// The people view coalesces duplicate emails and gives an unlabelled first
+	// copy the label of a later copy. Treat that synthesized label as part of
+	// the first row's identity so a save retains its metadata (especially PREF).
+	for i := range oldValues {
+		if name != "EMAIL" || oldValues[i].label != "" {
+			continue
 		}
-		if a.label == b.label || asame {
-			return 1
+		for j := i + 1; j < len(oldValues); j++ {
+			if oldValues[i].value == oldValues[j].value && oldValues[i].address == oldValues[j].address && oldValues[j].label != "" {
+				oldValues[i].label = oldValues[j].label
+				break
+			}
 		}
-		known := func(label string) bool {
-			return label == "" || listLabelType(name, label) != ""
+	}
+	known := func(label string) bool {
+		return label == "" || listLabelType(name, label) != ""
+	}
+	pairScore := func(a, b listValue) int {
+		if a.value == b.value && a.address == b.address {
+			if a.label == b.label {
+				return 21
+			}
+			return 20
+		}
+		if a.label == b.label {
+			return 10
 		}
 		if known(a.label) || known(b.label) {
-			return 2
+			return 1
 		}
-		return 3
+		return 0
 	}
 
 	dp := make([][]int, len(old)+1)
@@ -190,14 +205,8 @@ func (p *listPatcher) matchList(old []contentline.Prop, values []listValue) []in
 		dp[i] = make([]int, len(values)+1)
 	}
 	for i := len(old) - 1; i >= 0; i-- {
-		dp[i][len(values)] = dp[i+1][len(values)] + 1
-	}
-	for j := len(values) - 1; j >= 0; j-- {
-		dp[len(old)][j] = dp[len(old)][j+1] + 1
-	}
-	for i := len(old) - 1; i >= 0; i-- {
 		for j := len(values) - 1; j >= 0; j-- {
-			dp[i][j] = min(1+dp[i+1][j], 1+dp[i][j+1], pairCost(oldValues[i], values[j])+dp[i+1][j+1])
+			dp[i][j] = max(dp[i+1][j], dp[i][j+1], pairScore(oldValues[i], values[j])+dp[i+1][j+1])
 		}
 	}
 
@@ -206,26 +215,26 @@ func (p *listPatcher) matchList(old []contentline.Prop, values []listValue) []in
 		matches[j] = -1
 	}
 	for i, j := 0, 0; i < len(old) && j < len(values); {
-		cost := dp[i][j]
-		pair := pairCost(oldValues[i], values[j])
-		pairWins := cost == pair+dp[i+1][j+1]
+		score := dp[i][j]
+		pair := pairScore(oldValues[i], values[j])
+		pairWins := score == pair+dp[i+1][j+1]
 		balanced := len(old)-i == len(values)-j
-		if pairWins && (pair < 2 || balanced || (cost != 1+dp[i+1][j] && cost != 1+dp[i][j+1])) {
+		if pairWins && (pair >= 20 || balanced) {
 			matches[j] = i
 			i++
 			j++
 			continue
 		}
-		if cost == 1+dp[i+1][j] {
+		if score == dp[i+1][j] {
 			i++
 			continue
 		}
-		if cost == 1+dp[i][j+1] {
+		if score == pair+dp[i+1][j+1] {
+			matches[j] = i
+			i++
 			j++
 			continue
 		}
-		matches[j] = i
-		i++
 		j++
 	}
 	return matches

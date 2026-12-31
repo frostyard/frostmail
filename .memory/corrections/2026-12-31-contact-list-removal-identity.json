@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail contact list patches",
+  "correction": "Match an existing vCard list row by exact value before label, then pair remaining rows by position; coalesced duplicate emails retain the first row's metadata while taking the displayed label.",
+  "evidence": "Review of cbc76f7b found that equal-cost label and value matches moved PREF, group and custom parameters during a mixed removal and relabel. Regression tests for exact-value priority, deduplicated email PREF, and changed label/value rows fail without the identity rules.",
+  "promoted_to": "internal/vcardx/patchlist.go, internal/vcardx/patchlist_metadata_test.go, docs/adr/0030-edit-contacts-and-events-as-patches.md and docs/design/pim.md"
+}

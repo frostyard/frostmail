@@ -27,15 +27,18 @@ happens when the server refuses one.
   them to the stored source with a patch function and stores the result
   at once, so the app shows the change before the server has it:
   - `vcardx.Patch(src, fields)` writes in the card's own version (3.0 or
-    4.0). A list field (emails, phones, addresses, URLs) replaces the
-    lines of that property in order: the n-th value rewrites the n-th
-    line, keeping its group, its other parameters and its group's other
-    lines; a label the card writes as an Apple group label
-    (`itemN.X-ABLabel`) stays one. Extra values add lines. A known label
-    becomes `TYPE`, and any other label becomes a new group with
-    `X-ABLabel`. Missing values remove their lines, with their groups'
-    other lines. `FN` follows the names unless the card's `FN` differed
-    from them.
+    4.0). A list field (emails, phones, addresses, URLs) matches an
+    existing line by its exact value before matching an equal label, then
+    pairs remaining lines in order. A matched line keeps its group, other
+    parameters and the group's other lines while its value or label is
+    edited; an unchanged list makes no edits. For a duplicate email the
+    view coalesces, the first line keeps its metadata (including `PREF`)
+    while taking the label shown by the later line. A label the card writes
+    as an Apple group label (`itemN.X-ABLabel`) stays one. Extra values add
+    lines. A known label becomes `TYPE`, and any other label becomes a new
+    group with `X-ABLabel`. Missing values remove their lines, with their
+    groups' other lines. `FN` follows the names unless the card's `FN`
+    differed from them.
   - `vcardx.NewCard(uid, fields)` writes a vCard 3.0, which Google and
     iCloud both take.
   - `calendar.PatchEvent` and `calendar.NewEvent` do the same for

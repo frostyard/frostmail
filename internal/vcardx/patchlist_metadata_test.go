@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func listMetadataFields(name, version string, values []int) Fields {
+func listMetadataFields(name string, values []int) Fields {
 	labels := []string{"Alpha", "Beta", "Gamma"}
 	switch name {
 	case "ADR":
@@ -95,7 +95,7 @@ func TestPatchListRemovalKeepsEverySurvivingRowsMetadata(t *testing.T) {
 							keep = append(keep, i)
 						}
 					}
-					got := patched(t, src, listMetadataFields(name, version, keep))
+					got := patched(t, src, listMetadataFields(name, keep))
 					expect(t, got, withoutListRow(src, name, removed))
 				})
 			}
@@ -143,6 +143,71 @@ func TestPatchUnchangedListDoesNotRewriteRevision(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPatchListExactValueOutranksLabel(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"item1.EMAIL;TYPE=HOME;TYPE=PREF;X-ROW=removed:old@example.test",
+		"item2.EMAIL;TYPE=WORK;PREF=2;X-ROW=kept:new@example.test",
+		"END:VCARD")
+	values := []Labeled{{Label: "home", Value: "new@example.test"}}
+	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"item2.EMAIL;PREF=2;X-ROW=kept;TYPE=HOME:new@example.test", "END:VCARD")
+	expect(t, patched(t, src, Fields{Emails: &values}), want)
+}
+
+func TestPatchListDeduplicatedEmailKeepsPreferredRow(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"EMAIL;TYPE=INTERNET;TYPE=PREF:ann@example.test",
+		"EMAIL;TYPE=HOME:ann@example.test",
+		"EMAIL;TYPE=WORK:work@example.test",
+		"END:VCARD")
+	values := []Labeled{{Label: "home", Value: "ann@example.test"}}
+	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"EMAIL;TYPE=INTERNET;TYPE=PREF;TYPE=HOME:ann@example.test", "END:VCARD")
+	expect(t, patched(t, src, Fields{Emails: &values}), want)
+}
+
+func TestPatchListChangedValueAndLabelKeepsMetadata(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		src  string
+		f    Fields
+		want string
+	}{
+		{
+			name: "phone",
+			src: cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+				"item1.TEL;TYPE=PREF;X-ROW=one:+1", "item1.X-ABLabel:Cabin", "END:VCARD"),
+			f: Fields{Phones: &[]Labeled{{Label: "Boat", Value: "+2"}}},
+			want: cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+				"item1.TEL;TYPE=PREF;X-ROW=one:+2", "item1.X-ABLabel:Boat", "END:VCARD"),
+		},
+		{
+			name: "url",
+			src: cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+				"item1.URL;X-ROW=one:https://old.example", "item1.X-ABLabel:_$!<HomePage>!$_", "END:VCARD"),
+			f: Fields{URLs: &[]Labeled{{Label: "custom", Value: "https://new.example"}}},
+			want: cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+				"item1.URL;X-ROW=one:https://new.example", "item1.X-ABLabel:custom", "END:VCARD"),
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			expect(t, patched(t, test.src, test.f), test.want)
+		})
+	}
+}
+
+func TestPatchListRemovalKeepsLaterChangedRowMetadata(t *testing.T) {
+	src := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"item1.TEL;TYPE=PREF;X-ROW=remove:+1", "item1.X-ABLabel:First",
+		"item2.TEL;TYPE=WORK;PREF=2;X-ROW=keep:+2", "item2.X-ABLabel:Cabin",
+		"item3.TEL;TYPE=HOME;X-ROW=anchor:+3", "END:VCARD")
+	values := []Labeled{{Label: "Boat", Value: "+20"}, {Label: "home", Value: "+3"}}
+	want := cardLines("BEGIN:VCARD", "VERSION:3.0", "FN:Ann",
+		"item2.TEL;PREF=2;X-ROW=keep:+20", "item2.X-ABLabel:Boat",
+		"item3.TEL;TYPE=HOME;X-ROW=anchor:+3", "END:VCARD")
+	expect(t, patched(t, src, Fields{Phones: &values}), want)
 }
 
 func TestPatchListDuplicateValuesUseTheirOwnRows(t *testing.T) {

@@ -547,11 +547,15 @@ contacts and events writable through `people.create`, `update`, `delete`,
   Rows older than a day are dropped by the pass. The tables come with Phase
   2's migration.
 - **Contacts.** `vcardx.Patch` keeps the card's version, its groups and
-  every parameter the fields do not set. List fields map onto the lines
-  of their property in order, with Apple's `itemN.X-ABLabel` labels kept
-  as groups (ADR-0030). A new contact is a vCard 3.0, `<uid>.vcf` in the
-  address book. `setPhoto` writes `PHOTO` in the card's version: a JPEG
-  or PNG of at most 256 KB, which the app has scaled to at most 512 × 512.
+  every parameter the fields do not set. List fields first match exact
+  values, then equal labels, and pair the remaining lines in order, so a
+  removal does not move another row's metadata (ADR-0030). A duplicate
+  email coalesced by the people view keeps the first line's metadata and
+  takes the displayed label. Apple's `itemN.X-ABLabel` labels stay as
+  groups, and an unchanged list makes no edits. A new contact is a vCard
+  3.0, `<uid>.vcf` in the address book. `setPhoto` writes `PHOTO` in the
+  card's version: a JPEG or PNG of at most 256 KB, which the app has scaled
+  to at most 512 × 512.
 - **Events.** `calendar.PatchEvent` changes a single event or a series'
   master; `calendar.PatchOccurrence` and `DeleteOccurrence` change one
   occurrence of a series in its scope (ADR-0031):
