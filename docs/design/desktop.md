@@ -674,7 +674,7 @@ it drags the window, as a native title bar's does.
 
 The 3 layers of [ADR-0005](../adr/0005-html-mail-rendering.md), and
 under them the web view's proxy, which sends nothing on
-([No route to the network](#no-route-to-the-network)):
+([The no-forward proxy](#the-no-forward-proxy)):
 
 1. maild's sanitizer, unchanged.
 2. The frame: `MessageFrame` shows the message in a `srcdoc` frame whose
@@ -740,13 +740,16 @@ request waits for the main window, which takes it once
 through the single instance and arrives as the `open-message` event
 (`host.go`, `openLaunch`; `frontend/src/app/openMessage.ts`).
 
-### No route to the network
+<a id="no-route-to-the-network"></a>
 
-A web view of the app has no route to the network
+### The no-forward proxy
+
+The app sets the web view's proxy for every address to a local sink
 ([ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)).
-Nothing a web view shows needs one: the app's pages come from the app,
-mail parts from the shell's parts cache, and maild is reached by the
-shell.
+Nothing the web view shows needs a remote connection: the app's pages
+come from the app, mail parts from the shell's parts cache, and maild is
+reached by the shell. The sink does not intercept DNS questions the
+engine sends outside the proxy.
 
 **Why the 3 layers are not enough.** A web view opens a connection in
 places where no policy of the page's and no handler of the shell's is
@@ -763,8 +766,8 @@ connection and sends nothing on. The app does not start when the port
 does not open. A developer's run (`FROSTMAIL_DEV_URL`) has no sink,
 since its pages come from a server on that machine.
 
-**How a web view is given it.** Every address goes to the sink, loopback
-addresses too:
+**How a web view is given it.** The proxy applies to every address,
+including loopback:
 
 - `fm_prepare` sets it on the web view's network session
   (`webkit_network_session_set_proxy_settings`: a custom proxy, with no
@@ -772,7 +775,7 @@ addresses too:
   page commits. Wails gives every window WebKit's default network
   session, so the first window's preparing sets it for all.
 **What the tests observe** (`live_test.go`,
-`TestAWebViewHasNoRouteOut`; [design/testing.md](testing.md#the-observer-at-the-sink)).
+`TestWebViewConnectionsStopAtTheSink`; [design/testing.md](testing.md#the-observer-at-the-sink)).
 The canary is a loopback port that records every connection made to it,
 with or without a request. The test shows a `preconnect` hint to an
 `https` and to an `http` address and a `prerender` hint in the reader's
@@ -786,9 +789,10 @@ the sink did not see. `TestHostileMailInTheFrame` and
 `TestALinkOpensOutsideOnThePress` fail on a connection to their canary
 too.
 
-No run shows a name's lookup with no connection, anything that is not
-TCP, the app in its Flatpak, or a machine whose administrator sets the
-engine's proxy (ADR-0071).
+Linux's [DNS observer](testing.md#the-dns-observer) separately counts
+questions for names shown in the reader's frame and in the app document.
+Those runs do not cover the Flatpak, administrator-set proxies or other
+non-TCP traffic (ADR-0071).
 
 <a id="the-page-policy-on-webview2"></a>
 

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Linux live DNS test",
+  "correction": "Do not treat a zero count for WebKitGTK's first speculative hint as a guard. Show a throwaway hint before measuring, report raw hint counts, and assert zero for the mail rendered with the production sanitizer.",
+  "evidence": "Ticket 1167 review of a4bba6f0: after warm-up, TestWebKitDNS saw 2 questions for the raw reader hint and 0 for the sanitized mail hint. A test-only bypass passed the mail's HTML unchanged into the same warmed reader and failed the mail-hint DNS assertion with 2 questions.",
+  "promoted_to": "cmd/frostmail-wails/live_dns_linux_test.go TestWebKitDNS; docs/plans/0022-the-wails-client-on-windows.md Linux DNS observation"
+}
