@@ -3,15 +3,19 @@ package entry
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/frostyard/frostmail/api"
 )
 
 // Names gives a client's names for the IDs in an entry: the account's name
 // and the mailbox's, as the client already shows them; "" when unknown.
+// MailboxByPath resolves a draftcopykept entry's server path to that display
+// name, or "" when the client does not know the mailbox.
 type Names interface {
 	Account(id int64) string
 	Mailbox(id int64) string
+	MailboxByPath(path string) string
 }
 
 // Line writes an entry as a client's console shows it: its source (the
@@ -65,7 +69,7 @@ func Line(e api.ActivityEntry, names Names) (source, text string) {
 	case api.ActivityKindDraftsaved:
 		text = "saved " + plural(val(e.N), "draft", "drafts") + " on the server"
 	case api.ActivityKindDraftcopykept:
-		text = keptCopyPath(e.Path) + ": kept a draft's server copy (" + keptReason(e.Reason) + ")"
+		text = keptCopyPath(e.Path, names) + ": kept a draft's server copy (" + keptReason(e.Reason) + ")"
 	case api.ActivityKindSent:
 		text = "sent a message" + took(e)
 	case api.ActivityKindSendfailed:
@@ -109,14 +113,33 @@ func Line(e api.ActivityEntry, names Names) (source, text string) {
 	return source, text
 }
 
-// keptCopyPath names the mailbox a draftcopykept entry kept a copy in. The
-// entry holds the server's own path, so it needs no name; an empty path is a
-// mailbox that is gone.
-func keptCopyPath(path *string) string {
-	if path == nil || *path == "" {
+// keptCopyPath names the mailbox a draftcopykept entry kept a copy in. It
+// prefers the client's display name for the entry's server path. An unknown
+// path is shown without control characters. A missing path says only "a
+// mailbox"; the stronger wording is for an explicitly empty path, which
+// records that its mailbox ID no longer exists.
+func keptCopyPath(path *string, names Names) string {
+	if path == nil {
+		return "a mailbox"
+	}
+	if *path == "" {
 		return "a mailbox that no longer exists"
 	}
-	return *path
+	if names != nil {
+		if name := names.MailboxByPath(*path); name != "" {
+			return name
+		}
+	}
+	clean := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, *path)
+	if clean == "" {
+		return "a mailbox"
+	}
+	return clean
 }
 
 // keptReason writes why a draft copy was kept, with a display label naming

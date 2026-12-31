@@ -509,7 +509,11 @@ export interface ActivityEntry {
   /** An SMTP reply code or an HTTP status. */
   code?: number;
   imapCode?: ImapCode;
-  /** A mailbox or server path, for draftcopykept. */
+  /**
+   * A mailbox or server path, for draftcopykept. The line uses the matching
+   * mailbox name, or the path without control characters; no path means 'a
+   * mailbox', while an empty path means 'a mailbox that no longer exists'.
+   */
   path?: string;
   reason?: DraftCopyKeptReason;
 }

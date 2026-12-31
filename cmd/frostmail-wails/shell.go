@@ -161,19 +161,24 @@ type ActivityLine struct {
 }
 
 // activityNames are the names a page gives for its accounts and mailboxes.
-type activityNames struct{ accounts, mailboxes map[int64]string }
+type activityNames struct {
+	accounts     map[int64]string
+	mailboxes    map[int64]string
+	mailboxPaths map[string]string
+}
 
-func (n activityNames) Account(id int64) string { return n.accounts[id] }
-func (n activityNames) Mailbox(id int64) string { return n.mailboxes[id] }
+func (n activityNames) Account(id int64) string          { return n.accounts[id] }
+func (n activityNames) Mailbox(id int64) string          { return n.mailboxes[id] }
+func (n activityNames) MailboxByPath(path string) string { return n.mailboxPaths[path] }
 
 // ActivityLines writes entries of maild's activity as the console's lines.
 // An entry holds no text (ADR-0055): the one formatter of every client
 // writes it (internal/activity/entry, Line), so the page asks for the
 // lines and writes none itself. entries is the JSON array maild sent, at
 // most entry.MaxRecent of them; accounts and mailboxes name what the
-// entries mention by id.
-func (s *Shell) ActivityLines(entries json.RawMessage, accounts, mailboxes map[int64]string) ([]ActivityLine, error) {
-	return activityLines(entries, activityNames{accounts, mailboxes})
+// entries mention by id, and mailboxPaths names mailboxes by server path.
+func (s *Shell) ActivityLines(entries json.RawMessage, accounts, mailboxes map[int64]string, mailboxPaths map[string]string) ([]ActivityLine, error) {
+	return activityLines(entries, activityNames{accounts: accounts, mailboxes: mailboxes, mailboxPaths: mailboxPaths})
 }
 
 func activityLines(raw json.RawMessage, names activityNames) ([]ActivityLine, error) {

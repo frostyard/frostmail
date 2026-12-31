@@ -457,7 +457,7 @@ One thing maild did. It holds no message text (ADR-0055); a draftcopykept entry 
 | `errorClass` | `ErrorClass` (optional) |  |
 | `code` | `int` (optional) | An SMTP reply code or an HTTP status. |
 | `imapCode` | `ImapCode` (optional) |  |
-| `path` | `string` (optional) | A mailbox or server path, for draftcopykept. |
+| `path` | `string` (optional) | A mailbox or server path, for draftcopykept. The line uses the matching mailbox name, or the path without control characters; no path means 'a mailbox', while an empty path means 'a mailbox that no longer exists'. |
 | `reason` | `DraftCopyKeptReason` (optional) |  |
 
 ### Type `ActivitySubscription`

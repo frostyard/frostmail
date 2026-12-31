@@ -94,6 +94,14 @@ describe("ActivityWindow", () => {
     expect(calls.find((c) => c.method === "activity.recent")?.params).toEqual({ limit: 500 });
   });
 
+  it("gives the formatter mailbox display names by server path", async () => {
+    await setup([entry(1)]);
+    await waitFor(() => expect(shell.invoke.mock.calls.some(([cmd]) => cmd === "activity_lines")).toBe(true));
+    const call = shell.invoke.mock.calls.find(([cmd]) => cmd === "activity_lines");
+    const args = call?.[1] as { mailboxPaths: Record<string, string> };
+    expect(args.mailboxPaths["Projects/Frost"]).toBe("Frost");
+  });
+
   it("adds an entry as maild sends it", async () => {
     const { mock, texts } = await setup([entry(1)]);
     await waitFor(() => expect(texts()).toHaveLength(1));

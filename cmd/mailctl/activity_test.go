@@ -68,12 +68,14 @@ func TestActivityCommandShowsAKeptDraftCopy(t *testing.T) {
 			return err
 		}
 		acct = a.ID
-		return nil
+		_, err = tx.ReplaceMailboxes(ctx, a.ID, []store.ServerMailbox{{Path: "INBOX/Drafts", Delimiter: "/", Role: api.MailboxRoleDrafts, Selectable: true}})
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.Activity.Record(activity.DraftCopyKept(acct, "Drafts", api.DraftCopyKeptReasonNotproven))
+	srv.Activity.Record(activity.DraftCopyKept(acct, "INBOX/Drafts", api.DraftCopyKeptReasonNotproven))
+	srv.Activity.Record(activity.DraftCopyKept(acct, "Unknown/\x00Drafts\n\u0085", api.DraftCopyKeptReasonUntagged))
 
 	out := mustRun(t, "--socket", srv.Socket, "activity")
 	line := ""
@@ -87,6 +89,10 @@ func TestActivityCommandShowsAKeptDraftCopy(t *testing.T) {
 	want := "  warn   me@k.test  Drafts: kept a draft's server copy (notProven: not proven to be that copy)"
 	if !strings.HasSuffix(line, want) {
 		t.Fatalf("activity line = %q; want one ending in %q\nfull output:\n%s", line, want, out)
+	}
+	unknownWant := "Unknown/Drafts: kept a draft's server copy (untagged: the copy has no tag to match)"
+	if !strings.Contains(out, unknownWant) || strings.ContainsAny(out, "\x00\u0085") {
+		t.Errorf("activity did not clean the unknown server path; want %q in:\n%q", unknownWant, out)
 	}
 }
 

@@ -1052,7 +1052,9 @@ type ActivityEntry struct {
 	// An SMTP reply code or an HTTP status.
 	Code     *int64    `json:"code,omitzero"`
 	IMAPCode *ImapCode `json:"imapCode,omitzero"`
-	// A mailbox or server path, for draftcopykept.
+	// A mailbox or server path, for draftcopykept. The line uses the matching
+	// mailbox name, or the path without control characters; no path means 'a
+	// mailbox', while an empty path means 'a mailbox that no longer exists'.
 	Path   *string              `json:"path,omitzero"`
 	Reason *DraftCopyKeptReason `json:"reason,omitzero"`
 }
