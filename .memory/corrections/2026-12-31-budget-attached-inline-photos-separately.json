@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Frostmail attached-mail reader",
+  "correction": "Budget the attached reader's rendered body separately from base64 payloads the renderer generates for inline images. Keep a separate image limit, and check the decoded HTML token budget before building a tree.",
+  "evidence": "Review of c3738f3 found that attached mail with three 4 MiB inline photos was refused. The composed-photo regression opens all three; separate checks retain refusals for oversize rendered text and too many HTML tokens.",
+  "promoted_to": "internal/render/attached_test.go"
+}

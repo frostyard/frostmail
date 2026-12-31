@@ -236,8 +236,10 @@ Mail row records it (Lucilla).
 - **Decided in the build:** the note sits in the first-run welcome
   ([ui.md](../specs/ui.md#first-run-m6)), its dismissal is kept in the
   window's `localStorage`, and it does not show in the development bundle
-  (`FROSTMAIL_SOCKET` set). Import stages the export in the data directory
-  first, and also moves aside the store's `blobs` and `secrets.json` when
+  (then distinguished by its `FROSTMAIL_SOCKET` override; see
+  [ADR-0089](../adr/0089-separate-the-development-flatpak.md) for the separate
+  development ID). Import stages the export in the data directory first,
+  and also moves aside the store's `blobs` and `secrets.json` when
   they exist, with the database's stamp.
 - **Done when,** on the desktop VM with a host maild from `make install`
   and generated mail, after the Flatpak's first launch (its maild running,

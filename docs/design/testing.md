@@ -31,10 +31,10 @@ behavior.
 
 ## The observer at the sink
 
-The Wails client's live tests see what a web view starts in 2 places
+The Wails client's live tests observe a web view's connections in 2 places
 (`cmd/frostmail-wails/live_test.go`;
 [ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md);
-[design/desktop.md](desktop.md#no-route-to-the-network)). This is also
+[design/desktop.md](desktop.md#the-no-forward-proxy)). This is also
 the observer that [plan 0022](../plans/0022-the-wails-client-on-windows.md)'s
 Phase 2 asked for; the Linux checks stay in place under [ADR-0072](../adr/0072-build-the-desktop-app-only-for-linux.md).
 
@@ -67,7 +67,7 @@ asked of the sink for its address. The tests of the policy read `seen`,
 so a request the policy lets out fails them whether or not the sink
 stopped it.
 
-**The control.** `TestAWebViewHasNoRouteOut` opens a window with no
+**The control.** `TestWebViewConnectionsStopAtTheSink` opens a window with no
 policy of the app's, whose page asks for an image at the canary's
 address. The request must be in the observer's list. That shows that the
 observer sees what a web view starts; with the sink left off
@@ -104,11 +104,49 @@ without the tag, it fails on both observations.
 - a connection past the proxy to an address that is not the canary's.
   The tests name the canary in what they show, and nothing watches
   another address;
-- a name's lookup, and anything that is not TCP;
+- a name's lookup (see below), and anything that is not TCP;
 - for an `https` address, more than its host and port;
 - which hint or press a connection with no request came from. A test
   that needs to know shows one thing at a time and reads the list
   between.
+
+## The DNS observer
+
+`make wails-live` compiles the Go tests before running them under
+bubblewrap in a private Linux namespace with only loopback. Within the
+namespace, the runner hides the host's resolver sockets and replaces
+`nsswitch.conf` and `resolv.conf` so lookups use DNS at `127.0.0.1`. It
+adds documentation addresses to loopback so glibc's address-family check
+(`AI_ADDRCONFIG`) does not suppress lookups, and allows port 53 before
+dropping the setup capability. These changes do not affect the host, and
+WebKit keeps its own sandbox.
+
+`TestWebKitDNS` counts UDP and TCP questions, answers NXDOMAIN and does
+not forward. An unproxied, test-only WebKit view loads a fresh `.test`
+name as a positive control; the load goes through WebKit's network
+process and the test fails unless the observer sees a question for that
+name. The test then shows a throwaway hint in the reader frame and
+waits one second: in the earlier run, measuring the first hint missed a
+lookup that WebKitGTK made after warm-up.
+
+Each probe uses fresh names, with the sink and CSP still in place:
+
+- A synthetic HTML mail passes through maild's MIME renderer (remote
+  images off). The renderer's sanitizer removes `<link>` elements, so
+  the `dns-prefetch` hint is absent from the reader frame. The test
+  checks that the anchor survives and fails if the resolver sees any
+  questions for the mail's hint name or its unactivated anchor's name.
+- The raw reader frame and app document each show a `dns-prefetch` hint
+  and an unactivated anchor. Both hints have reached the resolver despite
+  the sink, so their counts are reported, not gated. Questions for either
+  unactivated anchor fail the test.
+
+Only the sanitizer (it removes link elements) keeps a dns-prefetch hint in a
+mail from being looked up; the proxy and CSP do not stop it.
+
+The counts cover insertion through the three-second observation windows
+on Linux, not arbitrary resolver mechanisms. See [the recorded run and
+failure proof](../plans/0022-the-wails-client-on-windows.md#linux-dns-observation).
 
 ## CI
 

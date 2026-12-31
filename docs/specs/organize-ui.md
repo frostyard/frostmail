@@ -213,8 +213,11 @@ window, to make or edit a rule.
   by its `h2` title "New Rule" or "Edit Rule"), 640 wide. Focus starts on
   the first input and returns to where it was when the sheet closes.
   Clicking the backdrop neither dismisses the sheet nor moves focus.
-  Tab and Shift+Tab wrap inside the sheet, including when WebKitGTK
-  reports Shift+Tab with key `Unidentified` and code `Tab`. Escape cancels.
+  Tab wraps from the last enabled control to the first, and Shift+Tab
+  wraps from the first to the last, including when WebKitGTK reports
+  Shift+Tab with key `Unidentified` and code `Tab`. The sheet does not
+  wrap when focus is off those controls, for example after clicking the
+  title. Escape cancels.
 - "Description:", a text input (at most 100 characters); the condition
   editor with "If" and "of the following conditions are met:"; the action
   editor; an `ALERT` with maild's error; Cancel (`BUTTON`) and OK

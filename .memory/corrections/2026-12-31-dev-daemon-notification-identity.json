@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "development maild notifications",
+  "correction": "Give the development daemon the development name, desktop entry and icon on both mail and reminder notifications, not just a different launcher.",
+  "evidence": "Blocking review of 8a1dbc7e. TestNotificationIdentityAndLauncherActions sees the wrong identity on both kinds of note when release branding is restored. TestDevelopmentFlatpakInstallerAndHostMaild detects a helper that does not select the development identity.",
+  "promoted_to": "internal/notify/desktop_unix.go"
+}

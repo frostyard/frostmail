@@ -5,7 +5,7 @@ Decisions from [frostyard/core](https://github.com/frostyard/core/tree/main/docs
 - ADR-0071: the repository baseline (core's `docs/specs/repository-baseline.md`, rows B1 to B16); `internal/workflowcheck` checks the files of rows B1, B2, B6 and B13.
 - ADR-0002, ADR-0018, ADR-0029: `AGENTS.md` is canonical; `CLAUDE.md`, `GEMINI.md`, `.cursorrules` and `.github/copilot-instructions.md` are relative symlinks to it, and `.claude/skills` is a symlink to `.agents/skills/`. `.memory/corrections/` is the corrections inbox.
 - ADR-0012, ADR-0053: svu versions with `.svu.yml`; `make bump` tags a tested candidate (ADR-0048 of this repository).
-- ADR-0016: reverse-DNS identifiers; the app ID is `org.frostyard.Frostmail`.
+- ADR-0016: reverse-DNS identifiers; the release app ID is `org.frostyard.Frostmail`; the local development bundle uses `org.frostyard.FrostmailDev` ([ADR-0089](adr/0089-separate-the-development-flatpak.md)).
 - ADR-0019, ADR-0068: risk tiers in the PR template; `.github/risk-paths.json` and the PR triage caller `.github/workflows/risk-paths.yml` label a PR that touches a high-risk path `risk:high`, and label every PR with 1 level from `level:L1` to `level:L4` (ADR-0078).
 - ADR-0021: actions pinned to full commit SHAs, `permissions: {}` and `persist-credentials: false` (`internal/workflowcheck`).
 - ADR-0023: downloads are version-pinned and checksum-verified (`dev/nsl/provision.sh`).

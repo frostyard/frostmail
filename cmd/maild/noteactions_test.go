@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/frostyard/frostmail/internal/notify"
@@ -35,4 +37,23 @@ func TestMailActions(t *testing.T) {
 	if want := []move{{2, notify.ActionArchive}, {3, notify.ActionTrash}}; !reflect.DeepEqual(moved, want) {
 		t.Errorf("moved %+v, want %+v", moved, want)
 	}
+}
+
+func TestHostMaildUnitHasNoNotificationLauncher(t *testing.T) {
+	unit, err := os.ReadFile("../../packaging/systemd/maild.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for line := range strings.SplitSeq(string(unit), "\n") {
+		if value, found := strings.CutPrefix(line, "Environment=FROSTMAIL_APP="); found {
+			t.Setenv("FROSTMAIL_APP", value)
+			app := notificationLauncher()
+			log := slog.New(slog.DiscardHandler)
+			if openInApp(log, app) != nil || replyInApp(log, app) != nil {
+				t.Errorf("host unit still launches %q from notifications", app)
+			}
+			return
+		}
+	}
+	t.Fatal("host unit did not override the default notification launcher")
 }
