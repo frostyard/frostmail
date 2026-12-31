@@ -93,8 +93,9 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
     return () => cancelAnimationFrame(frame);
   }, [went, pane]);
   // Opening the window puts the keyboard on the open pane's tab, a named
-  // control; Tab and Shift+Tab then cycle through the window's controls
-  // instead of leaving onto the web view's unnamed document.
+  // control; Tab and Shift+Tab wrap at the window's first and last controls
+  // instead of leaving onto the web view's unnamed document, never from the
+  // document body or while a modal sheet has the keys.
   const root = useRef<HTMLDivElement>(null);
   const tabs = useRef<Partial<Record<SettingsPane, HTMLButtonElement | null>>>({});
   const openedPane = useRef(pane);
@@ -103,7 +104,11 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
   }, []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.key !== "Tab" || event.ctrlKey || event.altKey || event.metaKey) return;
+      // WebKitGTK reports Shift+Tab with key "Unidentified" and code "Tab".
+      const tab = event.key === "Tab" || (event.key === "Unidentified" && event.code === "Tab");
+      if (event.defaultPrevented || !tab || event.ctrlKey || event.altKey || event.metaKey) return;
+      // A modal sheet owns the keys inside it; never wrap onto controls behind it.
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
       const box = root.current;
       if (!box) return;
       const controls = Array.from(
@@ -121,11 +126,12 @@ export function SettingsWindow({ offline = false }: { offline?: boolean }) {
       const last = controls[controls.length - 1];
       if (!first || !last) return;
       const active = document.activeElement;
-      const inside = active !== null && box.contains(active);
-      if (!event.shiftKey && (!inside || active === last)) {
+      // Only wrap at the window's ends; let native Tab move from the body or
+      // from a control in the middle of the window.
+      if (!event.shiftKey && active === last) {
         event.preventDefault();
         first.focus();
-      } else if (event.shiftKey && (!inside || active === first)) {
+      } else if (event.shiftKey && active === first) {
         event.preventDefault();
         last.focus();
       }

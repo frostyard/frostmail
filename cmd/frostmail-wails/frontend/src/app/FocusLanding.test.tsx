@@ -58,7 +58,9 @@ async function mainWindow() {
   return { mock, messages };
 }
 
-async function settingsWindow(pane: "general" | "accounts") {
+const PANE_LABEL = { general: "General", accounts: "Accounts", rules: "Rules" } as const;
+
+async function settingsWindow(pane: keyof typeof PANE_LABEL) {
   useSettingsPane.setState({ pane });
   const mock = new MockTransport(mockData({ inbox: 1, now }));
   render(
@@ -66,13 +68,13 @@ async function settingsWindow(pane: "general" | "accounts") {
       <SettingsWindow />
     </Session>,
   );
-  const tab = await screen.findByRole("button", { name: pane === "general" ? "General" : "Accounts" });
+  const tab = await screen.findByRole("button", { name: PANE_LABEL[pane] });
   await waitFor(() => expect(document.activeElement).toBe(tab));
   return { mock, tab };
 }
 
-const press = (target: HTMLElement, key: string, shiftKey = false) =>
-  fireEvent.keyDown(target, { key, shiftKey, ctrlKey: false, altKey: false, metaKey: false });
+const press = (target: HTMLElement, key: string, shiftKey = false, code = "") =>
+  fireEvent.keyDown(target, { key, code, shiftKey, ctrlKey: false, altKey: false, metaKey: false });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -98,7 +100,8 @@ describe("Settings focus", () => {
 
   it("wraps Shift+Tab from General to a named control, and Tab back to General", async () => {
     const { tab } = await settingsWindow("general");
-    press(tab, "Tab", true);
+    // WebKitGTK sends Shift+Tab with key "Unidentified" and code "Tab".
+    press(tab, "Unidentified", true, "Tab");
     const wrapped = document.activeElement;
     expect(wrapped).not.toBe(document.body);
     expect(wrapped).not.toBe(tab);
@@ -106,6 +109,27 @@ describe("Settings focus", () => {
     expect(controlName(wrapped)).not.toBe("");
     press(wrapped as HTMLElement, "Tab");
     expect(document.activeElement).toBe(tab);
+  });
+
+  it("does not wrap from the document body, so blank space keeps native Tab order", async () => {
+    await settingsWindow("general");
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    expect(press(document.body, "Tab")).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("does not wrap Tab behind a modal sheet, even after clicking its backdrop", async () => {
+    await settingsWindow("rules");
+    fireEvent.click(screen.getByRole("button", { name: "Add Rule" }));
+    const dialog = screen.getByRole("dialog", { name: "New Rule" });
+    fireEvent.pointerDown(dialog.parentElement as HTMLElement);
+    (document.activeElement as HTMLElement).blur();
+    expect(document.activeElement).toBe(document.body);
+    expect(press(document.body, "Tab")).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+    expect(dialog.contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "General" }));
   });
 
   it("is opened by Ctrl+, and by the toolbar's Settings button", async () => {

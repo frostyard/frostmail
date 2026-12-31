@@ -37,9 +37,13 @@ this spec adds no tokens.
   when the main window closes: the shell closes it on the main window's
   `Destroyed` event, so that it never keeps the app running alone.
   Opening the window puts the keyboard on the open pane's tab, the pressed
-  button; Tab and Shift+Tab wrap within the window's enabled controls
-  (from the last to the first, and from the first, General, to the last)
-  so focus lands on a named control rather than the unnamed document.
+  button. Tab and Shift+Tab wrap within the window's enabled controls only
+  at its ends (from the last to the first, and from the first, General, to
+  the last), and only when no modal sheet is open: focus on the document
+  body or a sheet keeps its own Tab order, so the wrap never lands on a
+  control behind a sheet. Shift+Tab is handled also when WebKitGTK reports
+  it with key `Unidentified` and code `Tab`, so focus lands on a named
+  control rather than the unnamed document.
 - **Toolbar (52, `--bg-toolbar`, 1px `--separator` bottom, drag region):**
   the pane tabs centered, the Close button (`X`, as in the main toolbar) at
   the right. A tab is a `button` 72 × 44, rounded 6, an 18px Lucide icon
