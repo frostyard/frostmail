@@ -1,3 +1,4 @@
 ### Fixed
-- The Contacts list speaks the selected person and their place in the list to screen readers, including rows scrolled out of view.
-- Focus lands on a named control when Settings opens, when Tab or Shift+Tab wraps at the window's ends (also when WebKitGTK reports Shift+Tab), and when switching modules; the wrap does not act from the document body or behind a modal sheet.
+- The Contacts list exposes the selected person and their place in the list to screen readers, even when the row is scrolled out of view.
+- Settings opens with focus on the active tab and wraps Tab and Shift+Tab at the window's ends outside modal sheets. The rule sheet keeps focus after a backdrop click and wraps Shift+Tab within the sheet, including in WebKitGTK.
+- Switching modules focuses the pane that appears unless a modal is open. Opening an event from Reminders no longer moves focus from the command palette to Calendar.

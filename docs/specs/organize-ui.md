@@ -209,10 +209,12 @@ window, to make or edit a rule.
 └────────────────────────────────────────────────────────────────┘
 ```
 
-- The smart mailbox sheet's frame (a `role="dialog"` `div`,
-  `aria-modal`, named by its `h2` title "New Rule" or "Edit Rule", the
-  backdrop, focus on the first input when it opens and back where it was
-  when it closes, Tab kept inside, Escape cancels), 640 wide.
+- The rule sheet's frame (a `role="dialog"` `div`, `aria-modal`, named
+  by its `h2` title "New Rule" or "Edit Rule"), 640 wide. Focus starts on
+  the first input and returns to where it was when the sheet closes.
+  Clicking the backdrop neither dismisses the sheet nor moves focus.
+  Tab and Shift+Tab wrap inside the sheet, including when WebKitGTK
+  reports Shift+Tab with key `Unidentified` and code `Tab`. Escape cancels.
 - "Description:", a text input (at most 100 characters); the condition
   editor with "If" and "of the following conditions are met:"; the action
   editor; an `ALERT` with maild's error; Cancel (`BUTTON`) and OK

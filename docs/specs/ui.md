@@ -1298,6 +1298,10 @@ finds a menu command by name (parity P-958).
   (Redirect… on a read-only account, Select All outside the list).
 ### Keyboard map
 
+A modal sheet, including the command palette, handles keys inside it
+before the main window's shortcuts. A module switch requested by another
+window [does not move focus out of the modal](pim-ui.md#modules).
+
 Archive, Junk, Read/Unread and Flag act once per press, like Delete; their
 repeated keydowns are cancelled. Navigation keys still repeat.
 

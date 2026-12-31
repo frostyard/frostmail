@@ -26,12 +26,12 @@ selection, and its avatars are squares at the theme's corner.
 - Switching modules puts the keyboard in the pane the new module shows:
   the pane it last had there in a wide window, or the pane that appears in
   a narrow one. Focus moves there even when a button or tab that had it
-  closes with the old module. A contact being edited keeps the keyboard
-  and its module (Ctrl+1 to Ctrl+4 do nothing, below).
+  closes with the old module. If a modal is open, a module switch leaves
+  focus alone. A contact being edited keeps the keyboard and its module.
 - **Keys:** Ctrl+1 shows Mail and selects All Inboxes (as before); Ctrl+2
-  Calendar, Ctrl+3 People, Ctrl+4 Tasks. They work anywhere, text fields
-  included, like Ctrl+1 today. A module that is not built yet ignores its
-  key.
+  Calendar, Ctrl+3 People, Ctrl+4 Tasks. They work in text fields too, but
+  not inside a modal or while a contact is being edited. A module that is
+  not built yet ignores its key.
 
 ### Module bar
 
@@ -93,10 +93,10 @@ selection, and its avatars are squares at the theme's corner.
 - A `listbox` named "Contacts", virtualized, in `--bg-window`. Its
   `aria-activedescendant` names the selected row's ID
   (`contact-list-row-<id>`): each `role="option"` row has that ID and
-  carries `aria-posinset` and `aria-setsize` among the list's people, so a
-  screen reader speaks the contact and its place when the selection moves
-  by key or pointer. The selected row stays mounted (and kept in the
-  virtualizer's range) when it is outside the visible rows.
+  carries `aria-posinset` and `aria-setsize` to expose the contact's place
+  among the list's people to assistive technology. The selected row stays
+  mounted in the virtualizer's range even when it is outside the visible
+  rows.
 - **Index headers:** before the first person of each letter, a 24px
   header (`role="presentation"`), sticky at the top while its letter
   scrolls, `--bg-sidebar`, 12px left padding, 11/14 600
@@ -1073,7 +1073,8 @@ whatever the app shows.
   opens a menu of 5 minutes, 10 minutes, 15 minutes, 1 hour and Tomorrow
   (9:00 the next day), and **Dismiss** (28 × 28, `Check`). Clicking the
   title opens the occurrence in the Calendar module of the main window
-  (and keeps the reminder). A row is a `listitem`.
+  (and keeps the reminder). If a modal such as the command palette is
+  open there, the switch leaves keyboard focus alone. A row is a `listitem`.
 - **Footer** (44 high, 1px `--separator` top) with **Dismiss All**, shown
   when there are two or more.
 - **When** (`reminderWhen`): timed — "In N minutes" within the hour

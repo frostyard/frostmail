@@ -38,12 +38,12 @@ this spec adds no tokens.
   `Destroyed` event, so that it never keeps the app running alone.
   Opening the window puts the keyboard on the open pane's tab, the pressed
   button. Tab and Shift+Tab wrap within the window's enabled controls only
-  at its ends (from the last to the first, and from the first, General, to
-  the last), and only when no modal sheet is open: focus on the document
-  body or a sheet keeps its own Tab order, so the wrap never lands on a
-  control behind a sheet. Shift+Tab is handled also when WebKitGTK reports
-  it with key `Unidentified` and code `Tab`, so focus lands on a named
-  control rather than the unnamed document.
+  at its ends (from the last to the first, and from General to the last).
+  Settings does not apply its window-level wrap from the document body or
+  while a modal sheet is open. Shift+Tab is handled also when WebKitGTK
+  reports it with key `Unidentified` and code `Tab`.
+  The [rule sheet](organize-ui.md#the-rule-sheet) keeps its own focus on a
+  backdrop click and wraps Tab and Shift+Tab within the sheet.
 - **Toolbar (52, `--bg-toolbar`, 1px `--separator` bottom, drag region):**
   the pane tabs centered, the Close button (`X`, as in the main toolbar) at
   the right. A tab is a `button` 72 × 44, rounded 6, an 18px Lucide icon

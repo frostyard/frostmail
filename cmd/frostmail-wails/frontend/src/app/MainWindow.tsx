@@ -936,12 +936,13 @@ export function MainWindow() {
   const widths = usePaneWidths();
   const narrow = useNarrow();
   const narrowToolbar = useNarrowToolbar(narrow, calendar, people, tasks);
-  // A module switch lands the keyboard on the pane that appears, also when
-  // the control that had it (a button, a module tab) is gone.
+  // A module switch lands the keyboard on the pane that appears, even
+  // when the old control is gone. An open modal still owns its focus.
   const lastModule = useRef(module);
   useLayoutEffect(() => {
     if (lastModule.current === module) return;
     lastModule.current = module;
+    if (document.querySelector('[aria-modal="true"]') !== null) return;
     focusModulePane(handles, narrow);
   });
   useLayoutEffect(() => {

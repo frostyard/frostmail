@@ -1,7 +1,7 @@
 // Focus lands on a named control (frostyard/frostmail#200): Settings opens on
 // its open pane's tab, Shift+Tab from General stays among named controls, and
-// a module switch focuses the pane that appears, also from a button.
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+// a module switch focuses the pane that appears unless a modal is open.
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,7 @@ import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
 import { NARROW } from "./narrow";
+import type { OccurrenceRequest } from "./reminders";
 import { SettingsWindow } from "./SettingsWindow";
 import { useSettingsPane } from "./settingsPane";
 
@@ -119,17 +120,29 @@ describe("Settings focus", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("does not wrap Tab behind a modal sheet, even after clicking its backdrop", async () => {
+  it("keeps Shift+Tab in the rule sheet after a backdrop click", async () => {
+    const user = userEvent.setup();
+    await settingsWindow("rules");
+    await user.click(screen.getByRole("button", { name: "Add Rule" }));
+    const dialog = screen.getByRole("dialog", { name: "New Rule" });
+    const description = within(dialog).getByRole("textbox", { name: "Description:" });
+    expect(document.activeElement).toBe(description);
+    await user.click(dialog.parentElement as HTMLElement);
+    expect(document.activeElement).toBe(description);
+    expect(press(description, "Unidentified", true, "Tab")).toBe(false);
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+  });
+
+  it("does not wrap Settings' Shift+Tab if focus is on General behind an open rule sheet", async () => {
     await settingsWindow("rules");
     fireEvent.click(screen.getByRole("button", { name: "Add Rule" }));
-    const dialog = screen.getByRole("dialog", { name: "New Rule" });
-    fireEvent.pointerDown(dialog.parentElement as HTMLElement);
-    (document.activeElement as HTMLElement).blur();
-    expect(document.activeElement).toBe(document.body);
-    expect(press(document.body, "Tab")).toBe(true);
-    expect(document.activeElement).toBe(document.body);
-    expect(dialog.contains(document.activeElement)).toBe(false);
-    expect(document.activeElement).not.toBe(screen.getByRole("button", { name: "General" }));
+    expect(screen.getByRole("dialog", { name: "New Rule" }).getAttribute("aria-modal")).toBe("true");
+    // Put focus at the wrap boundary so only the modal guard stops the wrap.
+    const general = screen.getByRole("button", { name: "General" });
+    general.focus();
+    expect(document.activeElement).toBe(general);
+    expect(press(general, "Unidentified", true, "Tab")).toBe(true);
+    expect(document.activeElement).toBe(general);
   });
 
   it("is opened by Ctrl+, and by the toolbar's Settings button", async () => {
@@ -160,6 +173,27 @@ describe("module switches", () => {
     fireEvent.keyDown(tasks, { key: "1", ctrlKey: true });
     const mail = await screen.findByRole("listbox", { name: "Messages" });
     await waitFor(() => expect(document.activeElement).toBe(mail));
+  });
+
+  it("leave focus in the command palette when Reminders opens an event in Calendar", async () => {
+    const { messages } = await mainWindow();
+    messages.focus();
+    fireEvent.keyDown(messages, { key: "p", ctrlKey: true, shiftKey: true });
+    const palette = screen.getByRole("dialog", { name: "Commands" });
+    const command = within(palette).getByRole("combobox", { name: "Command" });
+    expect(document.activeElement).toBe(command);
+
+    const [, reveal] = env.listen.mock.calls.find(([name]) => name === "open-occurrence") as [
+      string,
+      (event: { payload: OccurrenceRequest }) => void,
+    ];
+    act(() => reveal({ payload: { eventId: 302, recurrenceId: "", date: "2026-10-08" } }));
+    await screen.findByRole("region", { name: "Calendar view" });
+    expect(useUI.getState().calendarSelected).toEqual({ eventId: 302, recurrenceId: "" });
+    expect(document.activeElement).toBe(command);
+
+    press(document.activeElement as HTMLElement, "Escape");
+    expect(palette.isConnected).toBe(false);
   });
 
   it("focus the one pane a narrow window shows", async () => {
