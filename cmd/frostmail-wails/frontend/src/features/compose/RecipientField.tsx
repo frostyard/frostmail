@@ -62,8 +62,9 @@ export function RecipientField(props: RecipientFieldProps) {
   const listId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   // The trimmed text the latest suggest call was made for, so results for
-  // text that has since changed are dropped.
+  // text that has since changed are dropped, and the request they belong to.
   const latestRef = useRef("");
+  const requestRef = useRef(0);
   const [text, setText] = useState("");
   const [suggestions, setSuggestions] = useState<Address[]>([]);
   const [open, setOpen] = useState(false);
@@ -76,6 +77,7 @@ export function RecipientField(props: RecipientFieldProps) {
 
   function closeList() {
     // Results still on their way are for text that is gone.
+    requestRef.current += 1;
     latestRef.current = "";
     setSuggestions([]);
     setOpen(false);
@@ -168,16 +170,30 @@ export function RecipientField(props: RecipientFieldProps) {
     setSelected(undefined);
     setHighlight(undefined);
     const trimmed = next.trim();
-    latestRef.current = trimmed;
     if (trimmed === "") {
       closeList();
       return;
     }
-    void suggest(trimmed).then((results) => {
-      if (latestRef.current !== trimmed) return;
-      setSuggestions(results);
-      setOpen(true);
-    });
+    latestRef.current = trimmed;
+    const request = requestRef.current + 1;
+    requestRef.current = request;
+    // The old choices are for earlier text and must not be selectable now.
+    setSuggestions([]);
+    setOpen(false);
+    void suggest(trimmed).then(
+      (results) => {
+        if (latestRef.current !== trimmed || requestRef.current !== request) return;
+        setSuggestions(results);
+        setOpen(true);
+        setHighlight(undefined);
+      },
+      () => {
+        if (latestRef.current !== trimmed || requestRef.current !== request) return;
+        setSuggestions([]);
+        setOpen(false);
+        setHighlight(undefined);
+      },
+    );
   }
 
   function onPaste(event: ClipboardEvent<HTMLInputElement>) {
