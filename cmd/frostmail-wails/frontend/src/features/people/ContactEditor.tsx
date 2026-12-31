@@ -3,6 +3,7 @@ import { type ReactNode, useId, useState } from "react";
 import {
   type Birthday,
   type ContactDraft,
+  type ContactValues,
   changedFields,
   type DraftErrors,
   draftOf,
@@ -11,7 +12,7 @@ import {
   nextLabel,
   validate,
 } from "../../lib/contactDraft";
-import type { Contact, ContactFields, PostalAddress } from "../../rpc/gen/api";
+import type { ContactFields, PostalAddress } from "../../rpc/gen/api";
 import { BUTTON, FIELD, PRIMARY_BUTTON } from "../settings/labels";
 
 /** BookChoice names an address book available for a new contact. */
@@ -22,7 +23,7 @@ export interface BookChoice {
 
 /** ContactEditorProps supplies a contact and callbacks without data access. */
 export interface ContactEditorProps {
-  contact: Contact | null;
+  contact: ContactValues | null;
   books?: BookChoice[];
   photo?: ReactNode;
   busy?: boolean;

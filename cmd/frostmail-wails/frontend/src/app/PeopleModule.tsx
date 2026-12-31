@@ -11,7 +11,7 @@ import { PersonPane } from "../features/people/PersonPane";
 import { IndexHeader, PersonRow } from "../features/people/PersonRow";
 import { PhotoWell } from "../features/people/PhotoWell";
 import { ModuleBar } from "../features/sidebar/ModuleBar";
-import { shownFields } from "../lib/contactDraft";
+import { type ContactValues, shownFields } from "../lib/contactDraft";
 import type { Command } from "../lib/keymap";
 import { panePercent } from "../lib/panes";
 import { type PeopleRow, peopleRows } from "../lib/peopleRows";
@@ -178,7 +178,11 @@ function PeopleList({ people }: { people: PersonSummary[] }) {
 // useOwnPhoto reads the contact's own photo once, as the editor opens: the
 // one the editor shows until it closes, and the one a save replaces. It is
 // undefined until it is there, and no other can be picked before.
-function useOwnPhoto(client: Client, contact: Contact | null, onError: (error: string) => void) {
+function useOwnPhoto(
+  client: Client,
+  contact: Pick<Contact, "id" | "hasPhoto"> | null,
+  onError: (error: string) => void,
+) {
   const [photo, setPhoto] = useState<ContactPhoto | undefined>(contact?.hasPhoto ? undefined : {});
   const id = contact?.hasPhoto ? contact.id : undefined;
   const failed = useRef(onError);
@@ -196,11 +200,16 @@ function useOwnPhoto(client: Client, contact: Contact | null, onError: (error: s
   return photo;
 }
 
-function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "contact" | "books">) {
+// Only values the editor opened with or sent in a successful save are a
+// baseline for later edits (ADR-0081). Only an opened card has a Delete action.
+type SavedContact = ContactValues &
+  Pick<Contact, "id" | "hasPhoto" | "unshown"> & {
+    opened?: Pick<Contact, "collectionId" | "displayName">;
+  };
+
+function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "books"> & { contact: Contact | null }) {
   const client = useClient();
-  // The contact as the editor showed it when it opened, not as it is now: a
-  // save compares and sends only what the user changed (ADR-0081).
-  const [contact, setContact] = useState(current);
+  const [contact, setContact] = useState<SavedContact | null>(() => (current ? { ...current, opened: current } : null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const ownPhoto = useOwnPhoto(client, contact, setError);
@@ -262,6 +271,23 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "con
         rememberRestore({ module: "people", restoreId: result.restoreId });
         id = result.contactId;
         saved = true;
+        // Keep the ID even if the photo fails. Compare the next submission
+        // to what we created, not to an unseen change in the returned person.
+        setContact({
+          id,
+          givenName: "",
+          familyName: "",
+          nickname: "",
+          organization: "",
+          title: "",
+          emails: [],
+          phones: [],
+          addresses: [],
+          urls: [],
+          birthday: "",
+          note: "",
+          ...fields,
+        });
         if (result.person) useUI.getState().selectPerson(result.person.id);
       }
       if (photo !== undefined && id !== undefined) {
@@ -281,12 +307,13 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "con
     }
   };
   const deleteContact = async () => {
-    if (!contact || busy || scaling) return;
+    if (!contact?.opened || busy || scaling) return;
     setBusy(true);
     setError(undefined);
     try {
-      const book = books?.find((item) => item.id === contact.collectionId)?.label ?? String(contact.collectionId);
-      const text = `Delete "${contact.displayName}" from ${book}? It is removed from every device that syncs this address book.`;
+      const { collectionId, displayName } = contact.opened;
+      const book = books?.find((item) => item.id === collectionId)?.label ?? String(collectionId);
+      const text = `Delete "${displayName}" from ${book}? It is removed from every device that syncs this address book.`;
       const confirmed = isDesktop()
         ? await ask(text, { title: "Delete Contact?", kind: "warning", okLabel: "Delete" })
         : window.confirm(text);
@@ -310,10 +337,10 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "con
       error={error}
       onSave={save}
       onCancel={cancel}
-      onDelete={contact ? deleteContact : undefined}
+      onDelete={contact?.opened ? deleteContact : undefined}
       photo={
         <PhotoWell
-          name={contact?.displayName ?? ""}
+          name={contact?.opened?.displayName ?? ""}
           email={contact?.emails[0]?.value ?? ""}
           photo={shownPhoto ? photoURL(shownPhoto) : undefined}
           disabled={!ownPhoto}
@@ -322,7 +349,9 @@ function PeopleEditor({ contact: current, books }: Pick<ContactEditorProps, "con
             if (busy) return;
             photoRequest.current++;
             setScaling(false);
-            setPhoto(null);
+            // A new card did not have a photo: drop the pending pick,
+            // not the photo of an existing card.
+            setPhoto(contact?.opened ? null : undefined);
           }}
         />
       }

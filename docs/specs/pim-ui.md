@@ -232,7 +232,11 @@ pane, since a person's contacts live in different address books.
   book** select comes first; its choices are named as the blocks'
   headings, and it starts on the first writable one. Done sends
   `people.create` (then `people.setPhoto`) and selects the new person.
-  Cancel returns to the person selected before.
+  If create succeeds but the photo is refused, the editor stays open
+  on that contact. Done saves any further field edits and retries the
+  photo unless it was removed from the draft. Cancel leaves the saved
+  contact selected and discards only the unsaved changes; before a
+  successful create, it returns to the person selected before.
 - **Delete Contact** asks first: a dialog titled "Delete Contact?", with
   the text `Delete "<name>" from <book> — <account>? It is removed from
   every device that syncs this address book.` and OK labeled Delete.
