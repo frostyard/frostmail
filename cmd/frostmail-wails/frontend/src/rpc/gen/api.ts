@@ -3087,6 +3087,11 @@ export interface Settings {
   previewLines?: number;
   /** default when absent. */
   textSize?: TextSize;
+  /**
+   * Use the desktop app’s fixed-width font for plain-text message bodies.
+   * False when absent.
+   */
+  plainTextFixedWidth?: boolean;
 }
 
 /** Params of settings.get. */
@@ -3107,6 +3112,7 @@ export interface SettingsSetParams {
   /** 0 to 5. */
   previewLines?: number;
   textSize?: TextSize;
+  plainTextFixedWidth?: boolean;
 }
 
 /** A preference changed. */

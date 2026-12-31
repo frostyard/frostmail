@@ -5273,6 +5273,9 @@ type Settings struct {
 	PreviewLines *int64 `json:"previewLines,omitzero"`
 	// default when absent.
 	TextSize *TextSize `json:"textSize,omitzero"`
+	// Use the desktop app’s fixed-width font for plain-text message bodies.
+	// False when absent.
+	PlainTextFixedWidth *bool `json:"plainTextFixedWidth,omitzero"`
 }
 
 // SettingsGetParams holds the params of settings.get.
@@ -5291,8 +5294,9 @@ type SettingsSetParams struct {
 	Favorites   []int64      `json:"favorites,omitzero"`
 	BlockAction *BlockAction `json:"blockAction,omitzero"`
 	// 0 to 5.
-	PreviewLines *int64    `json:"previewLines,omitzero"`
-	TextSize     *TextSize `json:"textSize,omitzero"`
+	PreviewLines        *int64    `json:"previewLines,omitzero"`
+	TextSize            *TextSize `json:"textSize,omitzero"`
+	PlainTextFixedWidth *bool     `json:"plainTextFixedWidth,omitzero"`
 }
 
 // SettingsService: Preferences maild keeps for every account, so they hold

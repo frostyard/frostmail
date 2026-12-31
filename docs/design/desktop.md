@@ -667,8 +667,13 @@ the list's rows and a plain-text message take it as a CSS zoom (the class
 `text-scale`), the list's virtual rows are measured at the same scale,
 and an HTML message's frame carries the rule `zoomStyle` writes
 (`frontend/src/lib/textSize.ts`), in a layer of its own
-before the message's. Settings, General shows the Text size row in the
-desktop app only.
+before the message's. Settings → General shows Text size and **Use a
+fixed-width font for plain-text messages** in the desktop app only. The
+checkbox saves `settings.plainTextFixedWidth` in maild, off by default or
+when absent on an older daemon. On `settings.changed`, open windows read
+the preference again. `PlainText` uses the app's `font-mono` utility when
+on, with the same text scale and wrapping for the body and its quotes.
+The HTML frame and compose editor do not use this preference.
 
 The main window opens as it was left: its size, and maximized if it was
 (`windowstate.go`). The shell reads the size GTK would open the window at

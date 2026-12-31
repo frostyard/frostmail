@@ -36,6 +36,7 @@ describe("MockTransport settings", () => {
       notifyScope: "inbox",
       flagNames: ["", "", "", "", "", "", ""],
       blockAction: "mark",
+      plainTextFixedWidth: false,
     });
     const s = await mock.call<Settings>("settings.set", {
       undoDelay: 30,
