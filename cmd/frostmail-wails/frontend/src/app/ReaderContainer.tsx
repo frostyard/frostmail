@@ -37,7 +37,6 @@ import { filterMailto } from "../lib/mailto";
 import { isVip, vipSet } from "../lib/vips";
 import type {
   Address,
-  Client,
   Invitation,
   Message,
   MessageSource,
@@ -194,13 +193,13 @@ function Empty({ text }: { text: string }) {
   return <div className="flex h-full items-center justify-center text-empty text-secondary">{text}</div>;
 }
 
-// Opening content is the only path that marks it read, and a selection
-// change while the window is hidden (e.g. to a new list row) isn't an open.
-function markOpened(client: Client, rows: MessageSummary[], readOnlyKey: string) {
-  if (document.hidden) return;
-  const readOnly = new Set(readOnlyKey === "" ? [] : readOnlyKey.split(",").map(Number));
-  const ids = rows.filter((r) => !r.flags.seen && !readOnly.has(r.accountId)).map((r) => r.id);
-  if (ids.length > 0) void client.message.setFlags({ ids, changes: { seen: true } }).catch(() => {});
+function visibleSelection(selectedId: number) {
+  const { selected } = useUI.getState();
+  return !document.hidden && selected.length === 1 && selected[0] === selectedId;
+}
+
+function accountIsReadOnly(accountId: number) {
+  return useMail.getState().accounts.some((account) => account.id === accountId && account.readOnly);
 }
 
 function Conversation({
@@ -266,6 +265,18 @@ function Conversation({
   // request (onMoreTaken), so a later mount does not replay it.
   const moreFrom = useRef(new Map<number, number>());
   const opened = useRef(false);
+  // Only an opening or an explicit row expansion can add a read mark.
+  // A body mount alone may be the result of a refresh or Show Earlier.
+  const pendingRead = useRef(new Set<number>());
+  const markRendered = useCallback(
+    (summary: MessageSummary) => {
+      if (!pendingRead.current.delete(summary.id) || !visibleSelection(id)) return;
+      if (summary.flags.seen || summary.flags.draft || accountIsReadOnly(summary.accountId)) return;
+      if (useMail.getState().mailboxes.some((mb) => mb.role === "drafts" && summary.mailboxIds.includes(mb.id))) return;
+      void client.message.setFlags({ ids: [summary.id], changes: { seen: true } }).catch(() => {});
+    },
+    [client, id],
+  );
   useEffect(() => {
     if (!moreRequest || moreRequest.count <= lastMoreRequest.current) return;
     lastMoreRequest.current = moreRequest.count;
@@ -282,6 +293,7 @@ function Conversation({
     let accountId: number | undefined;
     let known = new Map<number, MessageSummary>();
     const trash = new Set(trashKey === "" ? [] : trashKey.split(",").map(Number));
+    const readOnly = new Set(readOnlyKey === "" ? [] : readOnlyKey.split(",").map(Number));
     const draftMailboxes = new Set(draftsKey === "" ? [] : draftsKey.split(",").map(Number));
     const inTrash = (r: MessageSummary) => r.mailboxIds.some((mb) => trash.has(mb));
     const isDraft = (r: MessageSummary) => r.flags.draft || r.mailboxIds.some((mb) => draftMailboxes.has(mb));
@@ -312,18 +324,24 @@ function Conversation({
         for (const row of [...rows].reverse()) {
           if (row.id === id || !inTrash(row) || inTrash(s)) (isDraft(row) ? drafts : mail).push(row);
         }
-        setError(null);
-        setItems({ selectedId: id, mail, drafts });
-        // Only the opening decides what starts expanded. A refresh never
-        // changes read state or reopens anything the user collapsed.
+        const delivered = new Set(mail.map((row) => row.id));
+        for (const message of pendingRead.current) {
+          if (!delivered.has(message)) pendingRead.current.delete(message);
+        }
+        // Only the opening decides what starts expanded and what can be
+        // marked read. Refreshes can remove, but never add, pending marks.
         if (!opened.current) {
           opened.current = true;
           const unread = rows.filter((r) => !r.flags.seen).map((r) => (r.id === id ? readerKey : r.id));
           if (unread.length > 0) setExpanded((previous) => new Set([...previous, ...unread]));
-          const { selected } = useUI.getState();
-          if (opening && id === readerKey && selected.length === 1 && selected[0] === id)
-            markOpened(client, mail.slice(0, MAX_CONVERSATION), readOnlyKey);
+          if (opening && id === readerKey && visibleSelection(id)) {
+            for (const row of mail.slice(0, MAX_CONVERSATION)) {
+              if (!row.flags.seen && !readOnly.has(row.accountId)) pendingRead.current.add(row.id);
+            }
+          }
         }
+        setError(null);
+        setItems({ selectedId: id, mail, drafts });
       } catch (err: unknown) {
         // Keep the last successful conversation on a transient reload failure.
         if (!cancelled && !opened.current) setError(err instanceof Error ? err.message : String(err));
@@ -337,6 +355,7 @@ function Conversation({
       if (event.event === "outbox.changed") {
         if (loading || [...known.values()].some(isDraft)) soon();
       } else if (event.event === "message.removed") {
+        for (const message of event.data.ids) pendingRead.current.delete(message);
         if (loading || event.data.ids.some((message) => message === id || known.has(message))) soon();
       } else if (event.event === "message.changed") {
         const ids = event.data.ids;
@@ -392,8 +411,8 @@ function Conversation({
         summary={s}
         now={now}
         onExpand={() => {
+          if (!draft && visibleSelection(id) && !accountIsReadOnly(s.accountId)) pendingRead.current.add(s.id);
           setOpen(expansionId, true);
-          if (!draft) markOpened(client, [s], readOnlyKey);
         }}
       />
     );
@@ -419,10 +438,12 @@ function Conversation({
             moreRequest={moreRequest}
             moreFrom={moreFrom.current.get(s.id)}
             onMoreTaken={() => moreFrom.current.delete(s.id)}
+            onOpened={!draft && pendingRead.current.has(s.id) ? markRendered : undefined}
             onCollapse={
               collapsible
                 ? () => {
                     moreFrom.current.delete(s.id);
+                    pendingRead.current.delete(s.id);
                     setOpen(expansionId, false);
                   }
                 : undefined
@@ -456,6 +477,7 @@ function ConversationMessage({
   moreRequest,
   moreFrom,
   onMoreTaken,
+  onOpened,
   onCollapse,
 }: {
   summary: MessageSummary;
@@ -466,6 +488,8 @@ function ConversationMessage({
   moreFrom?: number | undefined;
   /** Says the message took the requests up to moreRequest's count. */
   onMoreTaken?: (() => void) | undefined;
+  /** Takes a pending read mark once the body renders in a visible window. */
+  onOpened?: ((summary: MessageSummary) => void) | undefined;
   /** Collapses the message to its row, in a conversation of 2 or more. */
   onCollapse?: (() => void) | undefined;
 }) {
@@ -482,7 +506,9 @@ function ConversationMessage({
   const [error, setError] = useState<string | null>(null);
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [remoteError, setRemoteError] = useState<string | null>(null);
-  const [currentSummary, setCurrentSummary] = useState(summary);
+  const [latestSummary, setCurrentSummary] = useState<MessageSummary | null>(null);
+  const openedSummary = latestSummary ?? message?.summary;
+  const currentSummary = latestSummary ?? summary;
   const senderAddress = currentSummary.from.address;
   const blocked = useMail((s) => s.blocked.some((sender) => sender.address === senderAddress.toLowerCase()));
   const [reminderSheet, setReminderSheet] = useState<Date | null>(null);
@@ -531,6 +557,21 @@ function ConversationMessage({
       cancelled = true;
     };
   }, [client, id]);
+
+  useEffect(() => {
+    if (!rendering || !openedSummary || !onOpened) return;
+    if (!document.hidden) {
+      onOpened(openedSummary);
+      return;
+    }
+    const onVisibilityChange = () => {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      onOpened(openedSummary);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [rendering, openedSummary, onOpened]);
 
   const updateRemote = useCallback(
     async (policy?: RemoteImagePolicy) => {

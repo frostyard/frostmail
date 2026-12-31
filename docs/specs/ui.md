@@ -558,13 +558,20 @@ message list when it receives keyboard focus. Cached mail remains usable.
     conversation open and preserves expansion and read state as the copy
     changes. Other replacement draft copies start collapsed unless the
     normal expansion rules open them.
-  - **Read state:** Mark-on-open applies to delivered mail when the reader
-    window is visible. A reply, including a sent reply, appears in an open
-    conversation as soon as sync adds it, without reselecting the message.
-    The refresh does not mark an unread reply seen; opening its collapsed
-    row marks it read. Refreshes never change read state, including after
-    Mark as Unread. If a refresh fails, keep showing the open conversation
-    until another refresh succeeds.
+  - **Read state:** Opening a conversation in a visible reader can mark
+    unread delivered messages in its initial view (up to 20) as read. So can
+    expanding a collapsed delivered message. Read-only accounts are left
+    unchanged. Each mark waits for that message's body to render in the
+    visible reader. A body that arrives while hidden can be marked when the
+    reader becomes visible again, if the message is still open. Loading a
+    conversation while hidden does not schedule a mark. A body that fails to
+    render stays unread; a later successful opening can mark it read.
+    A reply, including a sent reply, appears in an open conversation as soon
+    as sync adds it, without reselecting the message. Neither “Show Earlier
+    Messages” nor a refresh marks mail read, even when an expunge reveals
+    an older message or leaves a previously collapsed message as the sole
+    survivor. A refresh also preserves Mark as Unread. If a refresh fails,
+    keep showing the open conversation until another refresh succeeds.
   - **A collapsed message** is 1 row, a button (`aria-expanded="false"`)
     named by the sender's name and the long date ("Ann Smith, October 7,
     2026 at 9:41 AM"), 10 / 20 padding, at least 44 high: a 24px avatar
@@ -990,10 +997,8 @@ desktop window has a larger minimum width.
   non-draft message represents it. Matching drafts and unthreaded messages
   each keep their own row. The conversation badge counts non-draft
   messages; the dot reflects unread non-drafts in the source (Gutter).
-- **Opening** a message (selecting exactly one in a visible window) skips
-  drafts, which do not count toward the limit, and leaves read-only
-  accounts unchanged. For the remaining mail it marks what the
-  reader then shows seen at once: the whole conversation, up to the first 20.
+- **Opening** a message (selecting exactly one) shows its conversation in
+  the [reader](#reader).
 - **Selection** follows the selected IDs through deltas. Only a newly
   received reply identified by maild as displacing the selected conversation's
   still-matching representative takes over the selection. The app waits for
