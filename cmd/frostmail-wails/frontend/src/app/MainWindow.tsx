@@ -150,6 +150,10 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
   }
 }
 
+// These Mail commands act once for a held key. Delete has its own guard
+// below, including the focus restored after a toolbar click.
+const ONE_PER_PRESS: ReadonlySet<Command> = new Set(["archive", "junk", "toggleRead", "toggleFlag"]);
+
 // A toolbar control or menu does not lend its keys to the last Mail pane
 // or the current selection. Undo isn't selection-based: it uses history.
 const MAIL_PANE_COMMANDS: ReadonlySet<Command> = new Set([
@@ -497,6 +501,10 @@ function useWindowEvents(
           return;
         }
         if (event.repeat) return;
+      }
+      if (ui.module === "mail" && event.repeat && ONE_PER_PRESS.has(command)) {
+        event.preventDefault();
+        return;
       }
       if (ui.module === "people" && ui.peopleEditing !== null) {
         // Keep native editing, form submission and Tab navigation in the editor.

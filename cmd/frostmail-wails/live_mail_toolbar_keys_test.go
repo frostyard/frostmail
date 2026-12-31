@@ -148,8 +148,8 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 			window.toolbarPageKeys.push(e.key);
 		}, {capture:true, signal: controller.signal});`)
 	defer func() {
-		xdotool(t, "keyup", "space", "Return", "Delete")
-		ask(t, `window.toolbarKeysProbe.abort(); delete window.toolbarKeysProbe; delete window.toolbarRepeat; delete window.toolbarPageKeys;`)
+		xdotool(t, "keyup", "space", "Return", "Delete", "a", "alt", "ctrl")
+		ask(t, `window.toolbarKeysProbe.abort(); delete window.toolbarKeysProbe; delete window.toolbarRepeat; delete window.toolbarPageKeys; delete window.toolbarArchiveDefaults;`)
 	}()
 	hold := func(xKey, domKey string) {
 		t.Helper()
@@ -159,9 +159,9 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 	}
 	const getMail = `document.querySelector('[role="toolbar"] button[aria-label="Get Mail"]')`
 	const reader = `document.querySelector('section[aria-label="Message"]')`
+	const list = `document.querySelector('[role="listbox"][aria-label="Messages"]')`
 	click("rows[0]")
 	if pointer {
-		const list = `document.querySelector('[role="listbox"][aria-label="Messages"]')`
 		const sidebar = `document.querySelector('[role="tree"][aria-label="Mailboxes"]')`
 		const todoBar = `document.querySelector('[role="toolbar"] button[aria-label="To-Do Bar"]')`
 		const toggleSidebar = `document.querySelector('[role="toolbar"] button[aria-label="Toggle Sidebar"]')`
@@ -409,4 +409,28 @@ func checkMailToolbarKeys(t *testing.T, pointer bool) {
 	press("ctrl+z")
 	moved(third, 13, "inbox")
 	counts("Ctrl+Z from the actions group", 13, 1, 1)
+
+	ask(t, `(`+list+`).focus()`)
+	archived := openID()
+	ask(t, `window.toolbarRepeat = ''; window.toolbarArchiveDefaults = [];
+		window.addEventListener('keydown', e => {
+			if (e.key === 'a' && e.repeat) setTimeout(() => window.toolbarArchiveDefaults.push(e.defaultPrevented), 0);
+		}, {signal: window.toolbarKeysProbe.signal});`)
+	xdotool(t, "keydown", "ctrl", "keydown", "alt", "keydown", "a")
+	// The held chord is the input under test, not a synchronization wait.
+	time.Sleep(2 * time.Second)
+	waitFor(t, "autorepeat of the held Archive chord", func() bool {
+		return ask(t, `return window.toolbarRepeat`) == `"a"`
+	})
+	xdotool(t, "keyup", "a", "keyup", "alt", "keyup", "ctrl")
+	if got := ask(t, `return window.toolbarArchiveDefaults.length > 0 && window.toolbarArchiveDefaults.every(Boolean)`); got != "true" {
+		t.Fatalf("repeated Archive keydowns were not all cancelled: %s", ask(t, `return window.toolbarArchiveDefaults`))
+	}
+	moved(archived, 12, "archive")
+	counts("two-second held Ctrl+Alt+A from the list", 12, 1, 2)
+
+	fresh := openID()
+	press("ctrl+alt+a")
+	moved(fresh, 11, "archive")
+	counts("fresh Ctrl+Alt+A after releasing the held chord", 11, 1, 3)
 }
