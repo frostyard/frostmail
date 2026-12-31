@@ -1212,6 +1212,11 @@ export interface Draft {
   accountId: number;
   content: DraftContent;
   attachments: DraftAttachment[];
+  /**
+   * Total raw attachment budget in bytes, including zero for a very small
+   * server limit. Set by draft.get and draft.copyToAccount.
+   */
+  attachmentLimitBytes?: number;
   /** The message this draft replies to or forwards. */
   sourceId?: number;
   kind: DraftKind;
@@ -1292,7 +1297,9 @@ export interface DraftAttachDataParams {
   id: number;
   /** The file's name, without a directory. */
   filename: string;
-  /** The whole file's bytes; the draft's attachments may total 25 MB. */
+  /**
+   * The whole file's bytes, subject to the draft's total attachment budget.
+   */
   size: number;
   /** Where this chunk starts: 0, then the last result's received. */
   offset: number;
@@ -1351,9 +1358,10 @@ export interface DraftClient {
   create(params: DraftCreateParams): Promise<Draft>;
   /**
    * Store a new draft from a locally saved version of a new message, using
-   * another writable account's identity and the same attachment blobs. Marks
-   * the new draft for normal server upload; does not discard or send either
-   * draft. Refuses when the source has any outbox row.
+   * another writable account's identity and the same attachment blobs.
+   * Returns the destination's attachment budget without removing any files.
+   * Marks the new draft for normal server upload; does not discard or send
+   * either draft. Refuses when the source has any outbox row.
    */
   copyToAccount(params: DraftCopyToAccountParams): Promise<Draft>;
   /**
@@ -1361,7 +1369,7 @@ export interface DraftClient {
    * already is.
    */
   open(params: DraftOpenParams): Promise<Draft>;
-  /** One draft. */
+  /** One draft, with its current account's total raw attachment budget. */
   get(params: DraftGetParams): Promise<Draft>;
   /**
    * Name an existing cached image referenced by an img src in the saved
@@ -1393,7 +1401,8 @@ export interface DraftClient {
   update(params: DraftUpdateParams): Promise<Draft>;
   /**
    * Attach a local file; maild copies it, so later changes to the file do not
-   * matter.
+   * matter. Refuses if the draft's total would exceed its account's
+   * attachment budget.
    */
   attach(params: DraftAttachParams): Promise<DraftAttachment>;
   /**
@@ -1402,10 +1411,10 @@ export interface DraftClient {
    * first chunk (offset 0, without uploadId) starts an upload of size bytes
    * named filename; each later one names the upload and the offset it
    * continues at. The chunk that completes size attaches the file as
-   * draft.attach does, and the result carries it. maild checks the name and
-   * the size, names the type from the name and the bytes, and discards an
-   * upload its connection leaves unfinished, or that sends nothing for 10
-   * minutes.
+   * draft.attach does, checking the total attachment budget again at commit.
+   * The result carries the attachment. maild checks the name and the size,
+   * names the type from the name and the bytes, and discards an upload its
+   * connection leaves unfinished, or that sends nothing for 10 minutes.
    */
   attachData(params: DraftAttachDataParams): Promise<DraftUpload>;
   /** Remove an attachment from a draft. */
@@ -1415,8 +1424,9 @@ export interface DraftClient {
   /**
    * Queue a draft for sending after the undo delay, or at sendAt (Send
    * Later). Fails with invalidParams when it has no recipients, an address
-   * does not parse, or it is too large. Use outbox.retry or outbox.dismiss
-   * for an unchanged draft whose previous send is unconfirmed.
+   * does not parse, the attachments exceed their budget, or the built message
+   * exceeds a known SMTP SIZE limit. Use outbox.retry or outbox.dismiss for
+   * an unchanged draft whose previous send is unconfirmed.
    */
   send(params: DraftSendParams): Promise<OutboxItem>;
 }

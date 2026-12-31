@@ -2130,6 +2130,9 @@ type Draft struct {
 	AccountID   int64             `json:"accountId"`
 	Content     DraftContent      `json:"content"`
 	Attachments []DraftAttachment `json:"attachments"`
+	// Total raw attachment budget in bytes, including zero for a very small
+	// server limit. Set by draft.get and draft.copyToAccount.
+	AttachmentLimitBytes *int64 `json:"attachmentLimitBytes,omitzero"`
 	// The message this draft replies to or forwards.
 	SourceID  *int64    `json:"sourceId,omitzero"`
 	Kind      DraftKind `json:"kind"`
@@ -2206,7 +2209,7 @@ type DraftAttachDataParams struct {
 	ID int64 `json:"id"`
 	// The file's name, without a directory.
 	Filename string `json:"filename"`
-	// The whole file's bytes; the draft's attachments may total 25 MB.
+	// The whole file's bytes, subject to the draft's total attachment budget.
 	Size int64 `json:"size"`
 	// Where this chunk starts: 0, then the last result's received.
 	Offset int64 `json:"offset"`
@@ -2248,14 +2251,16 @@ type DraftService interface {
 	Create(ctx context.Context, p *DraftCreateParams) (*Draft, error)
 	// CopyToAccount implements draft.copyToAccount. Store a new draft from a
 	// locally saved version of a new message, using another writable account's
-	// identity and the same attachment blobs. Marks the new draft for normal
-	// server upload; does not discard or send either draft. Refuses when the
-	// source has any outbox row.
+	// identity and the same attachment blobs. Returns the destination's
+	// attachment budget without removing any files. Marks the new draft for
+	// normal server upload; does not discard or send either draft. Refuses when
+	// the source has any outbox row.
 	CopyToAccount(ctx context.Context, p *DraftCopyToAccountParams) (*Draft, error)
 	// Open implements draft.open. Turn a message in a Drafts mailbox into a
 	// draft, or return the draft it already is.
 	Open(ctx context.Context, p *DraftOpenParams) (*Draft, error)
-	// Get implements draft.get. One draft.
+	// Get implements draft.get. One draft, with its current account's total raw
+	// attachment budget.
 	Get(ctx context.Context, p *DraftGetParams) (*Draft, error)
 	// Image implements draft.image. Name an existing cached image referenced by
 	// an img src in the saved draft. Never fetches remote content. The path is
@@ -2279,17 +2284,19 @@ type DraftService interface {
 	// at once and updates the server copy later.
 	Update(ctx context.Context, p *DraftUpdateParams) (*Draft, error)
 	// Attach implements draft.attach. Attach a local file; maild copies it, so
-	// later changes to the file do not matter.
+	// later changes to the file do not matter. Refuses if the draft's total would
+	// exceed its account's attachment budget.
 	Attach(ctx context.Context, p *DraftAttachParams) (*DraftAttachment, error)
 	// AttachData implements draft.attachData. Attach a file by its bytes, for a
 	// client that cannot name a path on maild's filesystem, such as in the
 	// Flatpak: in chunks, in order. The first chunk (offset 0, without uploadId)
 	// starts an upload of size bytes named filename; each later one names the
 	// upload and the offset it continues at. The chunk that completes size
-	// attaches the file as draft.attach does, and the result carries it. maild
-	// checks the name and the size, names the type from the name and the bytes,
-	// and discards an upload its connection leaves unfinished, or that sends
-	// nothing for 10 minutes.
+	// attaches the file as draft.attach does, checking the total attachment
+	// budget again at commit. The result carries the attachment. maild checks the
+	// name and the size, names the type from the name and the bytes, and discards
+	// an upload its connection leaves unfinished, or that sends nothing for 10
+	// minutes.
 	AttachData(ctx context.Context, p *DraftAttachDataParams) (*DraftUpload, error)
 	// Detach implements draft.detach. Remove an attachment from a draft.
 	Detach(ctx context.Context, p *DraftDetachParams) error
@@ -2297,9 +2304,9 @@ type DraftService interface {
 	Delete(ctx context.Context, p *DraftDeleteParams) error
 	// Send implements draft.send. Queue a draft for sending after the undo delay,
 	// or at sendAt (Send Later). Fails with invalidParams when it has no
-	// recipients, an address does not parse, or it is too large. Use outbox.retry
-	// or outbox.dismiss for an unchanged draft whose previous send is
-	// unconfirmed.
+	// recipients, an address does not parse, the attachments exceed their budget,
+	// or the built message exceeds a known SMTP SIZE limit. Use outbox.retry or
+	// outbox.dismiss for an unchanged draft whose previous send is unconfirmed.
 	Send(ctx context.Context, p *DraftSendParams) (*OutboxItem, error)
 }
 

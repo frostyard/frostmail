@@ -541,8 +541,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
     when open, even if its send is queued or scheduled. Drafts don't count
     toward the delivered-message limit and aren't marked read. A saved or
     failed draft with `editableDraft` offers “Continue Writing” to open
-    the same draft in Compose. A copy queued, sending, or lingering after
-    acceptance doesn't offer ordinary editing. Over a copy whose row has
+    the same draft in Compose, where [the attachment strip](compose-ui.md#attachments)
+    warns if the saved files exceed the sending account's budget. A copy
+    queued, sending, or lingering after acceptance doesn't offer ordinary editing. Over a copy whose row has
     the badge “Newer on This Computer”, a line under “Draft” says “This is
     an older copy. A newer version of this draft is on this computer.” The
     reader follows changes to the copy and its Outbox state without

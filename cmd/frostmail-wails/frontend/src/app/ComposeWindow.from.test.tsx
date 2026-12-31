@@ -97,7 +97,10 @@ describe("changing From to another account", () => {
         const attachment = await orig("draft.attach", { id: draft.id, path: "/tmp/keep.txt" });
         return { attachment };
       }
-      if (method === "draft.copyToAccount") await copy.promise;
+      if (method === "draft.copyToAccount") {
+        await copy.promise;
+        return { ...((await orig(method, params)) as Draft), attachmentLimitBytes: 500 };
+      }
       return orig(method, params);
     });
     expect(screen.queryByRole("option", { name: /readonly@mailtest.test/ })).toBeNull();
@@ -118,6 +121,7 @@ describe("changing From to another account", () => {
     await waitFor(() => expect(from().value).toBe(String(b)));
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Subject" }).value).toBe("Keep these words");
     expect(screen.getByText("keep.txt")).toBeTruthy();
+    expect(screen.getByText("1 file, 1 KB — over the 500 bytes limit")).toBeTruthy();
     const drafts = await client.draft.list({});
     expect(drafts).toMatchObject([{ accountId: b, content: { subject: "Keep these words", to: [recipient] } }]);
     expect(drafts[0]?.id).not.toBe(draft.id);

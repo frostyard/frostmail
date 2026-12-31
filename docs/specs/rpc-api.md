@@ -1072,7 +1072,7 @@ Errors: `notFound`, `invalidParams`.
 
 ### `draft.copyToAccount`
 
-Store a new draft from a locally saved version of a new message, using another writable account's identity and the same attachment blobs. Marks the new draft for normal server upload; does not discard or send either draft. Refuses when the source has any outbox row.
+Store a new draft from a locally saved version of a new message, using another writable account's identity and the same attachment blobs. Returns the destination's attachment budget without removing any files. Marks the new draft for normal server upload; does not discard or send either draft. Refuses when the source has any outbox row.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1096,7 +1096,7 @@ Errors: `notFound`, `unavailable`.
 
 ### `draft.get`
 
-One draft.
+One draft, with its current account's total raw attachment budget.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1159,7 +1159,7 @@ Errors: `notFound`, `invalidParams`.
 
 ### `draft.attach`
 
-Attach a local file; maild copies it, so later changes to the file do not matter.
+Attach a local file; maild copies it, so later changes to the file do not matter. Refuses if the draft's total would exceed its account's attachment budget.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1171,13 +1171,13 @@ Errors: `notFound`, `invalidParams`.
 
 ### `draft.attachData`
 
-Attach a file by its bytes, for a client that cannot name a path on maild's filesystem, such as in the Flatpak: in chunks, in order. The first chunk (offset 0, without uploadId) starts an upload of size bytes named filename; each later one names the upload and the offset it continues at. The chunk that completes size attaches the file as draft.attach does, and the result carries it. maild checks the name and the size, names the type from the name and the bytes, and discards an upload its connection leaves unfinished, or that sends nothing for 10 minutes.
+Attach a file by its bytes, for a client that cannot name a path on maild's filesystem, such as in the Flatpak: in chunks, in order. The first chunk (offset 0, without uploadId) starts an upload of size bytes named filename; each later one names the upload and the offset it continues at. The chunk that completes size attaches the file as draft.attach does, checking the total attachment budget again at commit. The result carries the attachment. maild checks the name and the size, names the type from the name and the bytes, and discards an upload its connection leaves unfinished, or that sends nothing for 10 minutes.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `id` | `int` |  |
 | `filename` | `string` | The file's name, without a directory. |
-| `size` | `int` | The whole file's bytes; the draft's attachments may total 25 MB. |
+| `size` | `int` | The whole file's bytes, subject to the draft's total attachment budget. |
 | `offset` | `int` | Where this chunk starts: 0, then the last result's received. |
 | `data` | `string` | The chunk's bytes, base64 (standard alphabet, padded), 1 byte to 4 MiB decoded. |
 | `uploadId` | `string` (optional) | The upload, for every chunk after the first. |
@@ -1211,7 +1211,7 @@ Errors: `notFound`, `conflict`.
 
 ### `draft.send`
 
-Queue a draft for sending after the undo delay, or at sendAt (Send Later). Fails with invalidParams when it has no recipients, an address does not parse, or it is too large. Use outbox.retry or outbox.dismiss for an unchanged draft whose previous send is unconfirmed.
+Queue a draft for sending after the undo delay, or at sendAt (Send Later). Fails with invalidParams when it has no recipients, an address does not parse, the attachments exceed their budget, or the built message exceeds a known SMTP SIZE limit. Use outbox.retry or outbox.dismiss for an unchanged draft whose previous send is unconfirmed.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -1275,6 +1275,7 @@ A message being written.
 | `accountId` | `int` |  |
 | `content` | `DraftContent` |  |
 | `attachments` | `[]DraftAttachment` |  |
+| `attachmentLimitBytes` | `int` (optional) | Total raw attachment budget in bytes, including zero for a very small server limit. Set by draft.get and draft.copyToAccount. |
 | `sourceId` | `int` (optional) | The message this draft replies to or forwards. |
 | `kind` | `DraftKind` |  |
 | `updatedAt` | `time` |  |

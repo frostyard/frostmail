@@ -265,13 +265,24 @@ compose window ── draft.update ──► drafts (store) ──5 s quiet─�
 - `draft.attach {id, path}` reads a local file (the app's file dialog or a
   drop), stores it in the blob store, and adds `{blob, name, type, size}`
   to the draft; the type comes from the file name, then sniffing.
-- A draft's attachments and its built message count against the account's
-  size limit: the SMTP server's `SIZE` when known, else 25 MB of attachments.
-  `draft.send` refuses larger messages with `invalidParams`.
-  maild reads the server's `SIZE` at each submission and keeps it on the
-  account (`accounts.smtp_max_size`). Changing the SMTP settings forgets
-  it. Until a submission learns it, or when the server announces none, the
-  25 MB rule applies.
+- maild budgets the **total raw bytes** of a draft's attachments per
+  sending account ([ADR-0086](../adr/0086-budget-attachments-for-the-smtp-account.md)).
+  With a known SMTP `SIZE`, it reserves 1,000,000 bytes for the body and MIME
+  overhead, divides the remainder by 1.37 for base64 and wrapping, rounds
+  down, and clamps the result to 0–49,999,999 bytes. With no known `SIZE`
+  (including zero), the budget is 25,000,000 bytes.
+- `draft.get` and `draft.copyToAccount` return `attachmentLimitBytes`.
+  A forward, reopened draft or account switch keeps its existing files
+  even over budget. The window warns; `draft.attach` and `draft.attachData`
+  refuse additions that would exceed the budget and check it in the same
+  transaction as the attachment insert.
+- `draft.send` refuses an over-budget attachment total with `invalidParams`.
+  The built message still must fit known SMTP `SIZE`; if both limits are
+  exceeded, the built-message error takes precedence. A large body can
+  make the message too large even with attachments within budget.
+- maild reads `SIZE` at each submission and saves it on the account without
+  emitting an event, only if the SMTP settings still match the submission.
+  Changing the SMTP settings forgets it.
 
 ## Addresses
 
