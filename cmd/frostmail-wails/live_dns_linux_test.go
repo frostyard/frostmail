@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/frostyard/frostmail/internal/render"
 )
 
 // dnsQuestion reads the single, uncompressed question sent by the stub
@@ -143,7 +145,9 @@ func TestWebKitDNS(t *testing.T) {
 	var nonce [8]byte
 	rand.Read(nonce[:])
 	suffix := "." + hex.EncodeToString(nonce[:]) + ".test"
-	frameHint, frameLink := "reader-hint"+suffix, "reader-link"+suffix
+	warmup := "warmup-hint" + suffix
+	rawHint, rawLink := "reader-hint"+suffix, "reader-link"+suffix
+	mailHint, mailLink := "mail-hint"+suffix, "mail-link"+suffix
 	appHint, appLink := "app-hint"+suffix, "app-link"+suffix
 	control := "control" + suffix
 	count, seenControl := observeLiveDNS(t, control)
@@ -154,18 +158,46 @@ func TestWebKitDNS(t *testing.T) {
 		t.Fatal("the resolver did not see WebKit's control lookup")
 	}
 
+	hintMarkup := func(host string) string {
+		return fmt.Sprintf(`<link rel="dns-prefetch" href="https://%s/">`, host)
+	}
 	markup := func(hint, link string) string {
-		return fmt.Sprintf(`<link rel="dns-prefetch" href="https://%s/"><a href="https://%s/">link</a>`, hint, link)
+		return hintMarkup(hint) + fmt.Sprintf(`<a href="https://%s/">link</a>`, link)
 	}
 	t.Cleanup(func() {
 		ask(t, `document.querySelectorAll('iframe[data-live],#live-dns').forEach(n=>n.remove()); return true;`)
 	})
-	// Use the reader's sandbox and inherited CSP but not maild's sanitizer,
-	// which would remove the hint before it could exercise WebKit.
 	const probe = `Array.from(d.querySelectorAll('link[rel="dns-prefetch"],a'), n => n.href)`
 	wantURLs := func(hint, link string) string { return fmt.Sprintf(`["https://%s/","https://%s/"]`, hint, link) }
-	if got := frame(t, markup(frameHint, frameLink), probe, true); got != wantURLs(frameHint, frameLink) {
-		t.Fatalf("the reader's frame did not show the DNS probes: %s", got)
+	// A cold run can miss the first hint. Give a throwaway hint its own
+	// interval in the reader frame before measuring any of the probes.
+	if got := frame(t, hintMarkup(warmup), probe, true); got != fmt.Sprintf(`["https://%s/"]`, warmup) {
+		t.Fatalf("the reader's frame did not show the warm-up hint: %s", got)
+	}
+	<-time.After(time.Second)
+
+	// Use the same MIME renderer as maild's message.render. The anchor must
+	// survive so an empty rendering cannot pass as a sanitized message.
+	const observation = 3 * time.Second
+	message := "From: sender@example.test\r\nTo: reader@example.test\r\nSubject: DNS probe\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + markup(mailHint, mailLink)
+	renderer := &render.Renderer{Parts: &render.PartsCache{Root: t.TempDir()}}
+	out, err := renderer.Render(t.Context(), 1, []byte(message), false)
+	if err != nil {
+		t.Fatalf("rendering the DNS probe mail: %v", err)
+	}
+	const anchors = `Array.from(d.querySelectorAll('a'), n => n.href)`
+	if got := frame(t, out.HTML, anchors, true); got != fmt.Sprintf(`["https://%s/"]`, mailLink) {
+		t.Fatalf("the reader's frame did not show the rendered mail link: %s", got)
+	}
+	// No speculative lookup completion event: observe the loaded frame
+	// for the full interval before replacing it. Do not activate the link.
+	<-time.After(observation)
+	mailHintCount, mailLinkCount := count(mailHint), count(mailLink)
+
+	// Bypass the sanitizer for the raw reader probes, not the sandbox or
+	// inherited CSP. This shows what the engine sees if a hint survives.
+	if got := frame(t, markup(rawHint, rawLink), probe, true); got != wantURLs(rawHint, rawLink) {
+		t.Fatalf("the raw reader frame did not show the DNS probes: %s", got)
 	}
 
 	page, err := json.Marshal(markup(appHint, appLink))
@@ -181,19 +213,23 @@ func TestWebKitDNS(t *testing.T) {
 		t.Fatalf("the app's page did not show the DNS probes: %s", got)
 	}
 
-	// There is no completion event for a speculative lookup. Leave both
-	// pages in place for this observation window; do not activate the links.
-	const observation = 3 * time.Second
+	// Leave both documents in place for the observation window.
 	<-time.After(observation)
-	readerHintCount, readerLinkCount := count(frameHint), count(frameLink)
+	rawHintCount, rawLinkCount := count(rawHint), count(rawLink)
 	appHintCount, appLinkCount := count(appHint), count(appLink)
-	t.Logf("DNS questions: WebKit control %d; reader hint %d, reader link %d; app hint %d, app link %d (observed for %s)",
-		count(control), readerHintCount, readerLinkCount, appHintCount, appLinkCount, observation)
-	if readerHintCount+readerLinkCount+appLinkCount != 0 {
-		t.Error("the resolver saw a question for a reader probe or an unactivated app link")
+	t.Logf("DNS questions: WebKit control %d; sanitized mail hint %d, link %d; raw reader hint %d, link %d; app hint %d, link %d (%s observation windows)",
+		count(control), mailHintCount, mailLinkCount, rawHintCount, rawLinkCount, appHintCount, appLinkCount, observation)
+	if mailHintCount != 0 {
+		t.Errorf("the resolver saw %d questions for the sanitized mail hint, want 0", mailHintCount)
 	}
-	// WebKitGTK can send DNS for the app document's hint despite the sink.
-	// Record that case without requiring a leak or changing the view's policy.
+	if mailLinkCount+rawLinkCount+appLinkCount != 0 {
+		t.Error("the resolver saw a question for an unactivated link")
+	}
+	// WebKitGTK can look up raw hints despite the sink. Do not require
+	// those lookups or change the view's policy.
+	if rawHintCount > 0 {
+		t.Log("raw reader frame DNS hint reached the resolver despite the sink (known observation)")
+	}
 	if appHintCount > 0 {
 		t.Log("app document DNS hint reached the resolver despite the sink (known observation)")
 	}

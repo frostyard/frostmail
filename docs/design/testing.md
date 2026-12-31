@@ -125,14 +125,25 @@ WebKit keeps its own sandbox.
 not forward. An unproxied, test-only WebKit view loads a fresh `.test`
 name as a positive control; the load goes through WebKit's network
 process and the test fails unless the observer sees a question for that
-name. The test puts a `dns-prefetch` hint and an unactivated link in the
-raw reader frame and in the app document, each with a fresh name of its
-own. The sink and CSP stay on for both documents. Questions for the
-reader's probes or the app's unactivated link fail the test. The app
-document's hint count is reported without a zero-count assertion because
-it has been observed reaching the resolver. This covers the test's names
-and observation window, not arbitrary resolver mechanisms. See
-[the recorded run](../plans/0022-the-wails-client-on-windows.md#linux-dns-observation).
+name. The test then shows a throwaway hint in the reader frame and
+waits one second: in the earlier run, measuring the first hint missed a
+lookup that WebKitGTK made after warm-up.
+
+Each probe uses fresh names, with the sink and CSP still in place:
+
+- A synthetic HTML mail passes through maild's MIME renderer (remote
+  images off). The renderer's sanitizer removes `<link>` elements, so
+  the `dns-prefetch` hint is absent from the reader frame. The test
+  checks that the anchor survives and fails if the resolver sees any
+  questions for the mail's hint name or its unactivated anchor's name.
+- The raw reader frame and app document each show a `dns-prefetch` hint
+  and an unactivated anchor. Both hints have reached the resolver despite
+  the sink, so their counts are reported, not gated. Questions for either
+  unactivated anchor fail the test.
+
+The counts cover insertion through the three-second observation windows
+on Linux, not arbitrary resolver mechanisms. See [the recorded run and
+failure proof](../plans/0022-the-wails-client-on-windows.md#linux-dns-observation).
 
 ## CI
 
