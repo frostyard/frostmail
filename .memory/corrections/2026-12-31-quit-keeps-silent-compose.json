@@ -1,7 +1,7 @@
 {
   "date": "2026-12-31",
   "scope": "Quit with silent compose windows",
-  "correction": "Only the main page may stop holding Quit for missing its three-second acknowledgement. A failed or missing compose save answer still vetoes Quit and brings a compose window forward, including when a contact question is open.",
-  "evidence": "Blocking review of 46967516, point 1; TestQuitRaisesSilentComposeInsteadOfQuitting returned quit=true with an unanswered compose window before the fix.",
+  "correction": "A missing compose save answer must still veto Quit at the compose deadline, even if the main window already answered.",
+  "evidence": "Blocking review of 46967516, point 1; TestQuitRaisesSilentComposeInsteadOfQuitting checks that the result names the silent compose window first and does not permit Quit, for both main-page decisions.",
   "promoted_to": "cmd/frostmail-wails/quit.go and docs/design/desktop.md"
 }

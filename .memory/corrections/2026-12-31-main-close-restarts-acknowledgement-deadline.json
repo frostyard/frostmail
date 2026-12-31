@@ -1,7 +1,7 @@
 {
   "date": "2026-12-31",
   "scope": "Native main-window close",
-  "correction": "Acknowledgement stops only the current Close deadline. pending must not suppress a later Close while a question is open; that Close starts a new deadline so a page that freezes after acknowledging can still be closed.",
-  "evidence": "Blocking review of 0e95762d, point 2; TestNativeCloseRestartsDeadlineAfterAcknowledgement failed in a live window with pending included in the repeated-Close guard and passes with deadline alone guarding it.",
-  "promoted_to": "cmd/frostmail-wails/main_close.go, live_main_close_test.go and docs/specs/pim-ui.md"
+  "correction": "After the page acknowledges Close, a later Close must start a fresh acknowledgement deadline. If the page does not acknowledge the later request, the window can close.",
+  "evidence": "Blocking review of 0e95762d, point 2; TestNativeCloseRestartsDeadlineAfterAcknowledgement acknowledges the first Close, drops later Close events and checks the window closes.",
+  "promoted_to": "cmd/frostmail-wails/main_close.go, cmd/frostmail-wails/live_main_close_test.go and docs/specs/pim-ui.md"
 }

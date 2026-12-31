@@ -235,8 +235,8 @@ The Flatpak runs its own maild.
   opens the account's dialog over the welcome itself, once
   (`cmd/frostmail-wails/frontend/src/app/FirstRun.tsx`;
   [ui.md](../specs/ui.md#first-run-m6)).
-  Closing the main window ends the app unless it closes to the tray or the
-  person keeps editing a contact.
+  Closing the main window can end the app, hide it in the tray, or ask
+  what to do with [unsaved contact edits](../specs/pim-ui.md#editing-a-contact-contacteditor-photowell).
 - **Secrets.** maild keeps them in the Secret Service
   (`--talk-name=org.freedesktop.secrets`), in a namespace of its own:
   `application=org.frostyard.Frostmail`, `store=<store id>`, the id kept in
@@ -659,26 +659,17 @@ The first module the page loads reads it. A window starts hidden and
 shows when its page has rendered, or after 1.5 s. Settings closes with
 the main window; the others outlive it, and the app ends with its last
 window. With the tray chosen and hosted (ADR-0060), closing the main
-window hides it without asking the contact editor. With tray closing off,
-a main-window close gives its page the first chance to protect a contact
-edit: Keep editing leaves the draft and window intact, while Discard throws
-away the local edits without a server write. An unchanged editor closes as
-before, and an unanswered page is closed after three seconds with tray
-closing off. Acknowledgement stops only that Close's deadline: a later Close
-starts a new three-second deadline even while the earlier question is open
+window hides it. Otherwise Close gives the main page a chance to protect
+its [contact edits](../specs/pim-ui.md#editing-a-contact-contacteditor-photowell)
 (`main_close.go`).
 
 Quit, from the tray or Ctrl+Q, asks the main window about its contact editor
-and each compose window about its draft (`quit.go`). The main window has
-three seconds to acknowledge, not to answer its contact question. A later
-Quit starts another acknowledgement deadline after an acknowledgement, even
-with Close to tray on. A main page that does not acknowledge does not hold
-Quit. Compose windows still wait for the save in flight and edits queued
-behind it. A compose save failure or no answer within 30 seconds holds Quit
-and brings a compose window forward. Keep editing also holds Quit.
-Send, Send Later and Close wait
-for the same compose answer: nothing is sent from a draft maild did not
-take, and Close asks before it loses one.
+and each compose window about its draft (`quit.go`). Only the main page has
+an acknowledgement deadline. Compose windows still wait for the save in
+flight and edits queued behind it. A compose save failure or no answer
+within 30 seconds holds Quit and brings a compose window forward. Send,
+Send Later and Close wait for the same compose answer: nothing is sent from
+a draft maild did not take, and Close asks before it loses one.
 
 Every window draws its own title bar. The shell gives the window GTK's
 client-side frame with a hidden title bar, so the desktop draws the

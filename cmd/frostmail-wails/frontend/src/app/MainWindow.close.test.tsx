@@ -153,6 +153,40 @@ describe("closing the main window with a contact editor", () => {
     await waitFor(() => expect(shell.ask).toHaveBeenCalledTimes(3));
   });
 
+  it("lets Close and Quit proceed without waiting for a stalled contact save", async () => {
+    const mock = await setup();
+    const call = mock.call.bind(mock);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const rpc = vi.spyOn(mock, "call").mockImplementation(async <T,>(method: string, params: unknown) => {
+      if (method === "people.update") {
+        await held;
+        throw new Error("Write refused");
+      }
+      return call<T>(method, params);
+    });
+    await editExisting();
+    fireEvent.change(field("Company"), { target: { value: "Draft company" } });
+    click("Done");
+    try {
+      await waitFor(() => expect(rpc).toHaveBeenCalledWith("people.update", expect.anything()));
+      expect(editor().getByRole("button", { name: "Done" })).toHaveProperty("disabled", true);
+
+      await quit(1);
+      await close(1);
+      expect.soft(quitStates()).toEqual([
+        { id: 1, state: "ack" },
+        { id: 1, state: "finish" },
+      ]);
+      expect(shell.states).toContain("finish");
+      expect(shell.ask).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => release());
+    }
+  });
+
   it("protects a refused save and an editor held offscreen", async () => {
     const mock = await setup();
     const call = mock.call.bind(mock);

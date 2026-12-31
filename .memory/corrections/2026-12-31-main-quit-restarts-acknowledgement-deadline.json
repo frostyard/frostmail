@@ -1,7 +1,7 @@
 {
   "date": "2026-12-31",
   "scope": "Repeated Quit with a main-window contact question",
-  "correction": "A later Quit must renew the main page's acknowledgement deadline after it acknowledged the first request. A frozen page otherwise holds Quit indefinitely, with native Close only hiding it when Close to tray is on. Do not send compose another Quit or restart its deadline.",
-  "evidence": "Blocking review of 46967516, point 2; TestLaterQuitRestartsMainAcknowledgementDeadline failed because a later Quit did not release an acknowledged main page that stopped responding.",
+  "correction": "After the main page acknowledges Quit without answering, a later Quit must start a fresh main-page acknowledgement deadline.",
+  "evidence": "Blocking review of 46967516, point 2; TestLaterQuitRestartsMainAcknowledgementDeadline checks that a later Quit releases an acknowledged main page that no longer responds.",
   "promoted_to": "cmd/frostmail-wails/quit.go and docs/specs/pim-ui.md"
 }

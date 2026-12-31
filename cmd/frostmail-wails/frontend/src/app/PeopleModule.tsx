@@ -305,9 +305,8 @@ function PeopleEditor({
     // A repeated native Close or Quit shares the question already open.
     if (closeAnswer.current) return closeAnswer.current;
     const answer = (async () => {
-      // Do not discard a draft while its save or photo scaling is in flight.
-      // The next Close tries again after that work has settled.
-      if (latest.current.busy || latest.current.scaling) return false;
+      // Let Close and Quit proceed as before while contact work is in flight.
+      if (latest.current.busy || latest.current.scaling) return true;
       if (!editor.current?.hasUnsaved() && latest.current.photo === undefined) return true;
       const text = "Discard the unsaved changes to this contact?";
       try {

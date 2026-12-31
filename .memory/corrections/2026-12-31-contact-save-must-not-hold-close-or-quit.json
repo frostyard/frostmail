@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-31",
+  "scope": "Close and Quit while the contact editor is busy",
+  "correction": "Do not silently veto Close or Quit while waiting for a contact save. Let the request proceed without waiting for the save.",
+  "evidence": "Blocking review of c3f142e6, point 1; the stalled contact save test in MainWindow.close.test.tsx observed keep instead of finish before the fix. It now checks both Close and Quit report finish before releasing the save.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/PeopleModule.tsx, cmd/frostmail-wails/frontend/src/app/MainWindow.close.test.tsx and docs/specs/pim-ui.md"
+}
