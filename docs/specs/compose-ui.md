@@ -186,15 +186,21 @@ alone.
   disables Send while waiting. The desktop keeps both drafts assigned to
   the same window until discard is attempted. Maild creates an ordinary
   new draft with the same recipients, subject, body and attachment blobs.
-  Any signature already in the text stays as it was, so check it before
-  sending. Maild marks the new draft for ordinary server upload, which can
-  wait while offline.
+  Maild marks the new draft for ordinary server upload, which can wait
+  while offline.
 - After confirmation the editor switches to the new draft. It discards the
   old one through [the usual copy proof](../adr/0065-delete-a-draft-copy-only-when-its-content-proves-it.md),
   only if the old version still matches and no outbox row has appeared. If
   creation is unconfirmed or discard fails, there may be another copy in
   Drafts. Changing From does not send mail. Size checks for the new account
   still happen at Send.
+- In a fresh new message, changing From (including to an alias) replaces
+  the body with the new address's starter body only if the entire body
+  still exactly matches the previous address's starter and the editor
+  has recorded no body edits. This also adds or removes a signature when
+  one address has none. When switching to an alias replaces the starter,
+  the body cursor goes above the signature, as in a new message. Changing
+  From never replaces the body of a reply, forward or reopened draft.
 - The open editor refuses to change accounts after Send was pressed, even
   when Send failed before queueing. Maild refuses while any outbox row is
   linked to the draft, including a failed row. Undo deletes the row, so a
