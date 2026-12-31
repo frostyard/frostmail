@@ -243,8 +243,9 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 		logger.Warn("tracing DAV and Tasks sessions; the trace holds contacts, calendars and tasks", "file", f.Name())
 		davTrace = f
 	}
-	open := openInApp(logger)
-	desktop, err := notify.OpenDesktop(ctx, logger, open)
+	app := notificationLauncher()
+	open := openInApp(logger, app)
+	desktop, err := notify.OpenDesktop(ctx, logger, os.Getenv("FROSTMAIL_NOTIFICATION_APP_ID"), open)
 	if err != nil {
 		// With no session bus: each connected client shows
 		// new mail itself (message.announced).
@@ -257,7 +258,7 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	}
 	syncer := mailsync.New(db, sec, blobs, logger, syncCfg, broker.Publish)
 	if desktop != nil {
-		desktop.OnMail(mailActions(ctx, syncer.ActOnAnnounced, replyInApp(logger), logger))
+		desktop.OnMail(mailActions(ctx, syncer.ActOnAnnounced, replyInApp(logger, app), logger))
 	}
 	pimCfg := pimConfig(syncCfg.InsecureSkipVerify, tokens, davTrace, logger)
 	pimCfg.Activity = hub
@@ -387,7 +388,7 @@ func crashOutput(rec *problems.Recorder, logger *slog.Logger) {
 
 // newReminders fires calendar reminders (docs/design/pim.md, Reminders):
 // to the app while it is connected, else as desktop notifications, whose
-// Snooze (10 minutes) and Dismiss act here and whose click opens the app.
+// Snooze (10 minutes) and Dismiss act here and whose click opens the app if configured.
 // Each check also fires the messages' Remind Me reminders, and once an hour
 // erases the Trash and Junk mail the accounts' settings let it erase
 // (ADR-0051).
@@ -417,8 +418,10 @@ func newReminders(ctx context.Context, db *store.DB, cal api.CalendarService, sr
 				err = cal.Snooze(ctx, &api.CalendarSnoozeParams{IDs: []string{id}, Until: until})
 			case notify.ActionDismiss:
 				err = cal.Dismiss(ctx, &api.CalendarDismissParams{IDs: []string{id}})
-			default:
-				open(0) // the app raises its reminder window
+			case "default":
+				if open != nil {
+					open(0) // the app raises its reminder window
+				}
 			}
 			if err != nil {
 				log.Warn("reminder action", "action", action, "err", err)
@@ -465,12 +468,23 @@ func davTraceFile(dir string) (*os.File, error) {
 	return f, nil
 }
 
+// notificationLauncher returns no launcher if this daemon has no matching app.
+func notificationLauncher() string {
+	switch app := os.Getenv("FROSTMAIL_APP"); app {
+	case "off":
+		return ""
+	case "":
+		return "frostmail"
+	default:
+		return app
+	}
+}
+
 // openInApp runs the app on a clicked notification's message (or just the
 // app, for a group): frostmail --open-message <id>, or $FROSTMAIL_APP.
-func openInApp(logger *slog.Logger) func(messageID int64) {
-	app := os.Getenv("FROSTMAIL_APP")
+func openInApp(logger *slog.Logger, app string) func(messageID int64) {
 	if app == "" {
-		app = "frostmail"
+		return nil
 	}
 	return func(messageID int64) {
 		var args []string
@@ -484,10 +498,9 @@ func openInApp(logger *slog.Logger) func(messageID int64) {
 // replyInApp returns what a notification's Reply does: it runs the app
 // with --reply-message, which starts a reply to the message in a compose
 // window (docs/design/desktop.md, Notifications).
-func replyInApp(logger *slog.Logger) func(messageID int64) {
-	app := os.Getenv("FROSTMAIL_APP")
+func replyInApp(logger *slog.Logger, app string) func(messageID int64) {
 	if app == "" {
-		app = "frostmail"
+		return nil
 	}
 	return func(messageID int64) {
 		runApp(logger, app, []string{"--reply-message", strconv.FormatInt(messageID, 10)})
@@ -510,7 +523,9 @@ func mailActions(ctx context.Context, act func(context.Context, int64, string) e
 	logger *slog.Logger) func(messageID int64, action string) {
 	return func(messageID int64, action string) {
 		if action == notify.ActionReply {
-			reply(messageID)
+			if reply != nil {
+				reply(messageID)
+			}
 			return
 		}
 		if err := act(ctx, messageID, action); err != nil {

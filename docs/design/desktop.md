@@ -4,44 +4,68 @@ The desktop now uses only the local Unix socket. See
 ([ADR-0075](../adr/0075-use-only-the-local-mail-daemon.md),
 [ADR-0085](../adr/0085-leave-a-retired-server-from-the-window.md)).
 
-Living document. How Frostmail runs as the user's daily client before
-M6's release packaging: maild as a user service, the app as a local
-Flatpak, notifications, and one app instance. Rationale: [ADR-0002](../adr/0002-daemon-and-thin-clients.md).
+## Installing Frostmail Dev
 
-## Installing for one user
+[ADR-0089](../adr/0089-separate-the-development-flatpak.md) separates the
+local development bundle from the released Flatpak. No root is needed.
 
-No root is needed. This is the development path, with maild and mailctl on
-the host and the app in a local Flatpak, because the host may have no
-WebKitGTK ([ADR-0013](../adr/0013-app-as-a-local-flatpak.md)). The release
-Flatpak does not use it (see below).
+1. Install the runtime (`flatpak --user install flathub org.gnome.Platform//51`).
+2. Run `make build` for host maild and mailctl, and `make install-app`
+   to build the Wails client in nsl and install it for this user as
+   `org.frostyard.FrostmailDev`. The desktop entry and icon use that ID;
+   the app menu and main window say **Frostmail Dev**.
+3. Run `packaging/flatpak/dev-mail.sh maild` from the checkout in a host
+   terminal. Keep it running while using the app. In another terminal,
+   run `packaging/flatpak/dev-mail.sh mailctl hello` to check the connection.
+4. Open Frostmail Dev from the app menu or run `~/.local/bin/frostmail-dev`.
+   If you changed `PREFIX` for installation, use the same `PREFIX` for the
+   host maild helper, so notification clicks find the installed wrapper.
 
-- `make install` builds release binaries and installs maild and mailctl
-  in `~/.local/bin`, `packaging/systemd/maild.service` in
-  `~/.config/systemd/user/`, then enables and restarts the service.
-  Their licence texts are installed in `~/.local/share/licenses/frostmail-cli/`.
-  `make uninstall` reverses it and leaves the data.
-- `make install-app` builds the app, the Wails client (`make wails-build`,
-  in the nsl machine), and runs `packaging/flatpak/install.sh`: the binary,
-  which finds the runtime's GTK 4 and WebKitGTK 6.0, the desktop entry
-  (`org.frostyard.Frostmail.desktop`) and icons go into a Flatpak on
-  `org.gnome.Platform//51`, installed for the user, and
-  `~/.local/bin/frostmail` runs it. The runtime must be installed
-  (`flatpak --user install flathub org.gnome.Platform//51`). This bundle has
-  no launcher and no maild. It sets `FROSTMAIL_SOCKET` and
-  `FROSTMAIL_CACHE_DIR` in its sandbox to the host's paths, computed at
-  install time, since the app's own defaults in a Flatpak are the release's.
-  It has the release's app ID: install one of the two at a time.
+The development window uses its own Flatpak state under
+`~/.var/app/org.frostyard.FrostmailDev/`. The daemon’s data and file secrets
+stay under `$XDG_DATA_HOME/frostmail-flatpak-dev` (default base
+`~/.local/share`). The bundle only grants access to the daemon’s socket
+directory under `$XDG_RUNTIME_DIR/frostmail-flatpak-dev` and read-only
+access to `$XDG_CACHE_HOME/frostmail-flatpak-dev` (default base `~/.cache`)
+for decoded parts. Install and run it from the same desktop environment:
+the installer records these socket and cache paths. The bundle does not
+use the regular host maild service or the release daemon.
 
-maild's data stays in `$XDG_DATA_HOME/frostmail`, its cache in
-`$XDG_CACHE_HOME/frostmail`, its socket in
-`$XDG_RUNTIME_DIR/frostmail/maild.sock`. The Flatpak sees the socket's
-directory and the cache (read-only), but does not get home access.
+### Retiring the old development bundle
 
-`maild.service` is a simple service: `ExecStart` maild,
-`Restart=on-failure`, `RestartSec=2`, `FROSTMAIL_APP` set to
-`~/.local/bin/frostmail`, started with the user's session
-(`WantedBy=default.target`). maild keeps syncing, sending and notifying
-while the app is closed.
+Before opening the release or Frostmail Dev, retire the old setup even if
+its Flatpak has already been replaced:
+
+1. Quit the old development app, including from the tray if needed. If
+   `make install` or a manual setup installed the host service for it, stop
+   and disable it with `systemctl --user disable --now maild.service`. If
+   you ran its host maild by hand, stop that process too. Dismiss old
+   notifications without opening or replying: their message IDs refer to
+   the host store and can select unrelated mail in the release.
+2. If `~/.local/bin/frostmail` is the old bundle’s wrapper, remove it with
+   `rm ~/.local/bin/frostmail` (use the actual install prefix if different).
+   Keep any launcher you installed separately.
+3. If the old bundle still occupies the release ID as a user install,
+   reinstall the user release from its intended remote with `--reinstall`,
+   or remove just the old user bundle with
+   `flatpak uninstall --user org.frostyard.Frostmail` to reveal an existing
+   system release or to leave no app installed under that ID. **Do not use
+   `--delete-data`.** Do not open a store with an older release if an
+   incompatible newer release already opened it.
+
+These steps leave both stores on disk. To move host mail into a fresh
+release store, see [Moving from a host maild](#the-flatpaks-own-maild).
+Frostmail Dev starts fresh and does not migrate either store.
+
+### Installing maild as a host service
+
+`make install` is separate from the development bundle. It installs maild
+and mailctl under `~/.local/bin`, CLI licences under
+`~/.local/share/licenses/frostmail-cli/`, and enables and restarts the
+usual `maild.service`. `make uninstall` reverses it and leaves the data.
+Neither Flatpak uses this service’s store. Its notifications omit Open,
+Reply and the `desktop-entry` hint (`FROSTMAIL_APP=off`); Archive, Trash,
+Snooze and Dismiss still work where offered.
 
 ## The Flatpak in CI
 
@@ -74,8 +98,8 @@ and its build holds it no longer.
   golang extension can lag `go.mod`; `GOTOOLCHAIN=local` makes a mismatch
   fail the build.
 - **Licence texts.** The release and development Flatpaks put them in
-  `/app/share/licenses/org.frostyard.Frostmail/`. The Go collector copies
-  root licence and notice files for modules recorded in the built binaries
+  `/app/share/licenses/` under their respective app IDs. The Go collector
+  copies root licence and notice files for modules recorded in the built binaries
   (including local replacements) and for the Go toolchain. The UI collector
   identifies npm packages from Vite's JavaScript chunk modules and reported
   asset origins, plus Tailwind's CSS banner, and stages their texts with the
@@ -132,7 +156,7 @@ and its build holds it no longer.
   Then it copies that digest to `vX.Y.Z` and `latest`, builds and attests
   nothing, and asks flatpak-index to refresh. It refuses when the version
   tag already names another digest.
-- `make install-app` stays the way to run a local build, with a host maild.
+- `make install-app` builds Frostmail Dev; its own maild runs on the host.
 
 ## The Flatpak's own maild
 
@@ -244,8 +268,8 @@ The Flatpak runs its own maild.
   copies or stops a host maild, and never touches the host's data or its
   keyring items. When the release Flatpak's store has no account, the
   welcome offers the steps without checking for a host install. The user
-  can dismiss the note. The development bundle, whose maild is the host's,
-  does not offer the move ([ui.md](../specs/ui.md#first-run-m6)). If you
+  can dismiss the note. The development bundle, whose own maild runs on the
+  host, does not offer the move ([ui.md](../specs/ui.md#first-run-m6)). If you
   have a host install to move, run these commands in a host terminal, with
   the window open or not:
   1. `systemctl --user disable --now maild.service` (if you started the
@@ -369,17 +393,22 @@ desktop icon.
   stopped is announced at its next start. Announcements go out when a pass
   settles (`internal/mailsync/announce.go`).
 - One notification per message: the sender's name as the summary, the
-  subject and the start of the preview as the body, the app icon, and a
-  default action. Four or more in one pass become one notification:
-  "N new messages" with the first senders' names.
+  subject and the start of the preview as the body and the app icon.
+  Frostmail Dev’s host daemon uses the Frostmail Dev name, desktop entry
+  and icon. Only a daemon with an app launcher sends the `desktop-entry`
+  hint and offers a default action. Four or more in one pass become one
+  notification: "N new messages" with the first senders' names.
 - A group notification replaces the account's previous group notification
   (`replaces_id`), so a busy inbox does not fill the shade; one-message
   notifications stay until dismissed.
 - Clicking one (`ActionInvoked`, action `default`) runs
   `frostmail --open-message <id>` (a group runs `frostmail`);
-  `FROSTMAIL_APP` names another binary.
-- **Buttons** (parity P-805): a one-message notification also has Reply,
-  Archive and Trash (`Desktop.OnMail`; the D-Bus actions `reply`, `archive`
+  `FROSTMAIL_APP` names another binary. With `FROSTMAIL_APP=off`, mail
+  and reminder notifications omit Open and the `desktop-entry` hint, and
+  mail notifications also omit Reply. Without the hint, GNOME Shell cannot
+  use it to activate the Flatpak on a body click.
+- **Buttons** (parity P-805): a one-message notification can also have
+  Reply, Archive and Trash (`Desktop.OnMail`; the D-Bus actions `reply`, `archive`
   and `trash`). A group notification has none.
   - Reply runs `frostmail --reply-message <id>` (through `FROSTMAIL_APP`,
     as a click does): the app starts a reply to the message in its compose
@@ -421,9 +450,11 @@ GNOME's own dash shows no count.
   every inbox.
 - `internal/desktop/launcher` sends it as the signal
   `com.canonical.Unity.LauncherEntry.Update` on the session bus (godbus):
-  the app URI `application://org.frostyard.Frostmail.desktop` and the
-  properties `count` (int64) and `count-visible` (false for 0, which hides
-  the badge). The object path is libunity's,
+  the app URI and the properties `count` (int64) and `count-visible`
+  (false for 0, which hides the badge). The URI is
+  `application://org.frostyard.Frostmail.desktop` for Frostmail or
+  `application://org.frostyard.FrostmailDev.desktop` for Frostmail Dev.
+  The object path is libunity's,
   `/com/canonical/unity/launcherentry/<g_str_hash of the URI>`.
 - The client calls `Changed` after each change of the count the page
   gives it (`setUnread` in `cmd/frostmail-wails/host.go`), so the count
@@ -461,6 +492,7 @@ While the app runs, it shows an icon in the panel's tray, on Wails' tray (`start
 - **The menu:** Open Frostmail, New Message, Get Mail and Quit Frostmail;
   a press of the icon opens the window. The tooltip is
   "Frostmail · N unread", the same All Inboxes count as the launcher.
+  The development bundle uses "Frostmail Dev" in its menu and tooltip.
 - **The icon** is `packaging/icons/128x128.png` in color
   (`internal/desktop/icons/tray.png`, a copy that a test keeps equal).
   GNOME's top bar is dark in both modes, so it is never a template icon.
@@ -521,11 +553,12 @@ The former Windows build and installer are retired ([ADR-0072](../adr/0072-build
 
 ## One app instance
 
-The app is single-instance (Wails', under `FROSTMAIL_INSTANCE` when it is
-set; in the Flatpak a click in another sandbox reaches it): a second launch
-passes its arguments to the running app, which shows and focuses its
-window, and exits. The client reads `--open-message` and `--reply-message`
-from them (`cmd/frostmail-wails/host.go`). `--open-message
+The app is single-instance: a second launch passes its arguments to the
+running app of the same identity, which shows and focuses its window,
+and exits. Frostmail Dev has its own identity and never forwards to the
+release. Outside Frostmail Dev, `FROSTMAIL_INSTANCE` can suffix the
+identity for unbundled development and tests. The client reads
+`--open-message` and `--reply-message` from the arguments (`cmd/frostmail-wails/host.go`). `--open-message
 <id>` shows the window, selects the message's inbox (or All Inboxes)
 and the message, and focuses the window; with no running app it starts on
 that message. In a running window it switches to Mail only if the current
@@ -577,8 +610,9 @@ on Wails, GTK 4 and WebKitGTK 6.0, which serves the UI at
   that ends under a window, by maild's close or a failed read, is the
   problem record `bridge.socket_lost`.
 - **The service `Shell`** (`shell.go`, `frontend/src/shell/core.ts`): the
-  methods the page calls by name, which open windows, open a link or an
-  attachment after `opener`'s check, save an attachment and make its
+  methods the page calls by name, which open windows, open links and ordinary
+  attachments after `opener`'s check, read an attached message inside the app,
+  save an attachment and make its
   thumbnail, show notifications, read and change
   the close-to-tray choice, leave a saved server selection, write the activity
   entries' lines, and ask GTK for a menu or the window menu.
@@ -653,7 +687,7 @@ it drags the window, as a native title bar's does.
 
 The 3 layers of [ADR-0005](../adr/0005-html-mail-rendering.md), and
 under them the web view's proxy, which sends nothing on
-([No route to the network](#no-route-to-the-network)):
+([The no-forward proxy](#the-no-forward-proxy)):
 
 1. maild's sanitizer, unchanged.
 2. The frame: `MessageFrame` shows the message in a `srcdoc` frame whose
@@ -677,7 +711,7 @@ path inside the cache (`resolvePart`).
 An attachment's Save is the shell's (`parts.go`, `Shell.SavePart`): the
 page names the part and a file name to suggest, the shell shows GTK's
 save dialog on the calling window, and writes the part to the place the
-user chose, from maild's parts cache.
+user chose, from the parts cache (including files decoded from attached mail).
 The page never names a destination, so no page can write
 a file the user did not choose. The bytes go to a temporary file beside
 the choice, which takes the choice's place once it is whole
@@ -719,13 +753,16 @@ request waits for the main window, which takes it once
 through the single instance and arrives as the `open-message` event
 (`host.go`, `openLaunch`; `frontend/src/app/openMessage.ts`).
 
-### No route to the network
+<a id="no-route-to-the-network"></a>
 
-A web view of the app has no route to the network
+### The no-forward proxy
+
+The app sets the web view's proxy for every address to a local sink
 ([ADR-0071](../adr/0071-give-every-web-view-a-proxy-that-sends-nothing-on.md)).
-Nothing a web view shows needs one: the app's pages come from the app,
-mail parts from the shell's parts cache, and maild is reached by the
-shell.
+Nothing the web view shows needs a remote connection: the app's pages
+come from the app, mail parts from the shell's parts cache, and maild is
+reached by the shell. The sink does not intercept DNS questions the
+engine sends outside the proxy.
 
 **Why the 3 layers are not enough.** A web view opens a connection in
 places where no policy of the page's and no handler of the shell's is
@@ -742,8 +779,8 @@ connection and sends nothing on. The app does not start when the port
 does not open. A developer's run (`FROSTMAIL_DEV_URL`) has no sink,
 since its pages come from a server on that machine.
 
-**How a web view is given it.** Every address goes to the sink, loopback
-addresses too:
+**How a web view is given it.** The proxy applies to every address,
+including loopback:
 
 - `fm_prepare` sets it on the web view's network session
   (`webkit_network_session_set_proxy_settings`: a custom proxy, with no
@@ -751,7 +788,7 @@ addresses too:
   page commits. Wails gives every window WebKit's default network
   session, so the first window's preparing sets it for all.
 **What the tests observe** (`live_test.go`,
-`TestAWebViewHasNoRouteOut`; [design/testing.md](testing.md#the-observer-at-the-sink)).
+`TestWebViewConnectionsStopAtTheSink`; [design/testing.md](testing.md#the-observer-at-the-sink)).
 The canary is a loopback port that records every connection made to it,
 with or without a request. The test shows a `preconnect` hint to an
 `https` and to an `http` address and a `prerender` hint in the reader's
@@ -765,9 +802,10 @@ the sink did not see. `TestHostileMailInTheFrame` and
 `TestALinkOpensOutsideOnThePress` fail on a connection to their canary
 too.
 
-No run shows a name's lookup with no connection, anything that is not
-TCP, the app in its Flatpak, or a machine whose administrator sets the
-engine's proxy (ADR-0071).
+Linux's [DNS observer](testing.md#the-dns-observer) separately counts
+questions for names shown in the reader's frame and in the app document.
+Those runs do not cover the Flatpak, administrator-set proxies or other
+non-TCP traffic (ADR-0071).
 
 <a id="the-page-policy-on-webview2"></a>
 

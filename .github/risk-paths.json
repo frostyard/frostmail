@@ -43,7 +43,7 @@
       "why": "governance: the split of the race gate's packages over CI's shards"
     },
     {
-      "glob": "packaging/flatpak/{org.frostyard.Frostmail.json,frostmail,frostmail.sh,stamp-version.sh,request-background.py,install.sh,open.sh}",
+      "glob": "packaging/flatpak/{org.frostyard.Frostmail.json,frostmail.sh,stamp-version.sh,request-background.py,install.sh,open.sh,frostmail-dev,dev-paths.sh,dev-mail.sh}",
       "level": "L1",
       "why": "publication: the Flatpak manifest and its sandbox permissions, the launcher, the version stamp, the install wrapper and the wrapper it installs"
     },

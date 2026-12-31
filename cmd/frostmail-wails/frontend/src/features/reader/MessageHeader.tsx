@@ -24,7 +24,11 @@ export const AVATAR_CLASSES: Record<number, string> = {
 
 /** MessageHeaderProps are a header's inputs. */
 export interface MessageHeaderProps {
-  message: Message;
+  message: {
+    summary: Pick<Message["summary"], "from" | "subject"> & { date: string | null };
+    to: Address[];
+    cc: Address[];
+  };
   vip?: boolean;
   onAddress?: (address: Address, at: { x: number; y: number }) => void;
   onMore?: (at: { x: number; y: number }) => void;
@@ -119,7 +123,9 @@ export function MessageHeader(props: MessageHeaderProps) {
               <Star size={12} role="img" aria-label="VIP" className="shrink-0 fill-current text-secondary" />
             )}
           </span>
-          <span className="text-reader-meta text-secondary shrink-0">{formatHeaderDate(new Date(summary.date))}</span>
+          <span className="text-reader-meta text-secondary shrink-0">
+            {summary.date && formatHeaderDate(new Date(summary.date))}
+          </span>
           {props.onMore && (
             <button
               type="button"
@@ -180,12 +186,12 @@ function Thumbnail({ part, load }: { part: Part; load: (part: Part) => Promise<s
 }
 
 /**
- * isAttachment is whether a part is listed as a file: marked attachment, or
+ * isAttachment is whether a part is listed as a file: marked attachment, attached mail, or
  * named and not an image marked inline. maild has the same rule
- * (mimex.IsAttachment).
+ * (mimex.IsReaderAttachment).
  */
 function isAttachment(part: Part): boolean {
-  if (part.disposition === "attachment") return true;
+  if (part.disposition === "attachment" || part.contentType === "message/rfc822") return true;
   return part.filename !== "" && (part.disposition !== "inline" || !part.contentType.startsWith("image/"));
 }
 
@@ -244,8 +250,9 @@ export interface RemoteBannerProps {
   /** Tracking images removed. */
   trackers: number;
   /** A load or preference change is in progress. */
-  loading: boolean;
-  onLoad: () => void;
+  loading?: boolean;
+  /** Omit for read-only attached mail, which never loads remote content. */
+  onLoad?: () => void;
   policy?: RemoteImagePolicy | undefined;
   onPolicyChange?: (policy: RemoteImagePolicy) => void;
 }
@@ -269,7 +276,7 @@ export function RemoteBanner(props: RemoteBannerProps) {
     <div className="flex flex-wrap items-center gap-2 bg-banner px-5 py-2 text-[12px]">
       <span role="status">{sentences.join(" ")}</span>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        {remote > 0 && policy !== "never" && (
+        {onLoad && remote > 0 && policy !== "never" && (
           <button
             type="button"
             className="h-6 shrink-0 whitespace-nowrap rounded border border-separator bg-window px-2"

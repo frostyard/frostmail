@@ -27,8 +27,8 @@ selection, and its avatars are squares at the theme's corner.
   the pane it last had there in a wide window, or the pane that appears in
   a narrow one. Focus moves there even when a button or tab that had it
   closes with the old module. If a modal is open, a module switch leaves
-  focus alone. Returning to People with a contact edit in progress puts
-  the keyboard in the contact details pane.
+  focus alone. If no modal is open, returning to People with a contact
+  edit in progress puts the keyboard in the contact details pane.
 - **Keys:** Ctrl+1 shows Mail and selects All Inboxes (as before); Ctrl+2
   Calendar, Ctrl+3 People, Ctrl+4 Tasks. They work in text fields too, but
   not inside a modal or while People is showing a contact editor. A
@@ -296,8 +296,9 @@ Settings, window controls); `Toolbar`'s `mode` is `"people"`:
   of their first email for Recent Mail, and `people.photo` when
   `hasPhoto`. A `people.changed` event refetches the list and the selected
   person within 100 ms; `account.changed` refetches the address books.
-- **Selection** follows the person's ID across refetches; when the person
-  is gone, nothing is selected.
+- **Selection** follows the person's ID across refetches. If a refetch
+  leaves the person out of the list, it clears the selection unless a
+  contact edit is open.
 - **Focus:** Tab and Shift+Tab move between sidebar, list and pane as in
   Mail. Ctrl+F (and Ctrl+Alt+F) focus the search field. Ctrl+N starts a
   new contact (M5.5; before, it started a new message, which the toolbar's

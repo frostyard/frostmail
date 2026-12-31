@@ -56,7 +56,7 @@ install: build ## Install maild and mailctl for this user and (re)start maild as
 	systemctl --user enable maild.service
 	systemctl --user restart maild.service
 
-install-app: wails-build ## Package the app as a local Flatpak and install it for this user (ADR-0013; the client is built in nsl)
+install-app: wails-build ## Package and install Frostmail Dev for this user (ADR-0089; the client is built in nsl)
 	packaging/flatpak/install.sh
 
 # The Flatpak's offline sources (docs/adr/0045-the-desktop-app-builds-as-a-flatpak-in-ci.md):

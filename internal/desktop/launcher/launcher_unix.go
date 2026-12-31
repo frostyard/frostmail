@@ -33,8 +33,6 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
-
-	"github.com/frostyard/frostmail/internal/config"
 )
 
 const (
@@ -43,8 +41,6 @@ const (
 	member = "Update"
 	// signalName is the signal's D-Bus name.
 	signalName = iface + "." + member
-	// appURI is the entry's app URI, the desktop entry of ADR-0013.
-	appURI = "application://" + config.AppID + ".desktop"
 	// connectLimit bounds the dial, the auth and the hello together: a wedged bus
 	// must not keep the app from starting.
 	connectLimit = 2 * time.Second
@@ -56,7 +52,9 @@ const (
 
 // entryPath is libunity's object path for the entry: the decimal
 // g_str_hash of the URI.
-var entryPath = dbus.ObjectPath("/com/canonical/unity/launcherentry/" + strconv.FormatUint(uint64(strHash(appURI)), 10))
+func entryPath(uri string) dbus.ObjectPath {
+	return dbus.ObjectPath("/com/canonical/unity/launcherentry/" + strconv.FormatUint(uint64(strHash(uri)), 10))
+}
 
 // strHash is glib's g_str_hash, djb2 on the bytes: h = h*33 + c.
 func strHash(s string) uint32 {
@@ -117,6 +115,8 @@ func unixEntry(entry string) (string, bool) {
 // Entry is the app's launcher entry: the count it shows, kept up to date by
 // one goroutine.
 type Entry struct {
+	uri   string
+	path  dbus.ObjectPath
 	log   *slog.Logger
 	count func() int64
 	emit  func(path dbus.ObjectPath, name string, values ...any) error
@@ -134,14 +134,14 @@ type Entry struct {
 // Open dials the session bus and returns the entry; count reads the count
 // to show, on the entry's own goroutine. With no session bus the entry does
 // nothing: no error, one Debug log line.
-func Open(log *slog.Logger, count func() int64) *Entry {
+func Open(log *slog.Logger, appID string, count func() int64) *Entry {
 	if log == nil {
 		log = slog.Default()
 	}
 	addr := sessionSocket(os.Getenv)
 	if addr == "" {
 		log.Debug("launcher count", "err", "no session bus address")
-		return newEntry(log, count, nil, nil, nil)
+		return newEntry(log, appID, count, nil, nil, nil)
 	}
 	// One deadline covers the dial, the auth and the hello.
 	deadline := time.Now().Add(connectLimit)
@@ -149,31 +149,32 @@ func Open(log *slog.Logger, count func() int64) *Entry {
 	c, err := dialer.Dial("unix", addr)
 	if err != nil {
 		log.Debug("launcher count", "err", err)
-		return newEntry(log, count, nil, nil, nil)
+		return newEntry(log, appID, count, nil, nil, nil)
 	}
 	raw, ok := c.(*net.UnixConn)
 	if !ok { // net.Dialer makes a *net.UnixConn for "unix"
 		_ = c.Close()
 		log.Debug("launcher count", "err", "the session bus socket is not a unix socket")
-		return newEntry(log, count, nil, nil, nil)
+		return newEntry(log, appID, count, nil, nil, nil)
 	}
 	_ = raw.SetDeadline(deadline)
 	conn, err := dbus.ConnectUnix(raw) // Auth and Hello
 	if err != nil {
 		_ = raw.Close()
 		log.Debug("launcher count", "err", err)
-		return newEntry(log, count, nil, nil, nil)
+		return newEntry(log, appID, count, nil, nil, nil)
 	}
 	_ = raw.SetDeadline(time.Time{})
-	return newEntry(log, count, conn.Emit, conn.Close, raw.Close)
+	return newEntry(log, appID, count, conn.Emit, conn.Close, raw.Close)
 }
 
 // newEntry starts the entry's goroutine over emit, closeBus and hardClose;
 // nil emit makes an inert entry. Tests may lower the entry's limit before
 // they call Close.
-func newEntry(log *slog.Logger, count func() int64, emit func(path dbus.ObjectPath, name string, values ...any) error,
+func newEntry(log *slog.Logger, appID string, count func() int64, emit func(path dbus.ObjectPath, name string, values ...any) error,
 	closeBus, hardClose func() error) *Entry {
-	e := &Entry{log: log, count: count, emit: emit, bus: closeBus, hard: hardClose, limit: closeLimit}
+	uri := "application://" + appID + ".desktop"
+	e := &Entry{uri: uri, path: entryPath(uri), log: log, count: count, emit: emit, bus: closeBus, hard: hardClose, limit: closeLimit}
 	if emit == nil {
 		return e
 	}
@@ -262,7 +263,7 @@ func (e *Entry) send(n int64) {
 	if n < 0 {
 		n = 0
 	}
-	err := e.emit(entryPath, signalName, appURI, map[string]dbus.Variant{
+	err := e.emit(e.path, signalName, e.uri, map[string]dbus.Variant{
 		"count":         dbus.MakeVariant(n),
 		"count-visible": dbus.MakeVariant(n > 0),
 	})

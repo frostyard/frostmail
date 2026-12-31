@@ -74,7 +74,8 @@ func newHost(getenv func(string) string, socketLost func(error)) *host {
 func (h *host) start(app *application.App) {
 	h.app = app
 	app.HandleStream(bridgeStream, h.handleMaild)
-	h.badge = launcher.Open(slog.Default(), h.unread.Load)
+	id, _ := desktopIdentity(h.getenv)
+	h.badge = launcher.Open(slog.Default(), id, h.unread.Load)
 	app.OnShutdown(func() {
 		h.stopped.Store(true)
 		h.mu.Lock()
@@ -106,13 +107,14 @@ func (h *host) startTray() {
 	h.hosts = trayhost.New()
 	tray := h.app.SystemTray.New()
 	tray.SetIcon(icons.Tray())
-	tray.SetTooltip("Frostmail")
+	_, name := desktopIdentity(h.getenv)
+	tray.SetTooltip(name)
 	menu := h.app.NewMenu()
-	menu.Add("Open Frostmail").OnClick(func(*application.Context) { h.openMessage(0) })
+	menu.Add("Open " + name).OnClick(func(*application.Context) { h.openMessage(0) })
 	menu.Add("New Message").OnClick(func(*application.Context) { h.command("compose") })
 	menu.Add("Get Mail").OnClick(func(*application.Context) { h.command("getMail") })
 	menu.AddSeparator()
-	menu.Add("Quit Frostmail").OnClick(func(*application.Context) { h.quit() })
+	menu.Add("Quit " + name).OnClick(func(*application.Context) { h.quit() })
 	tray.SetMenu(menu)
 	tray.OnClick(func() { h.openMessage(0) })
 	h.tray = tray
@@ -138,9 +140,10 @@ func (h *host) setUnread(n int64) {
 	}
 	h.badge.Changed()
 	if h.tray != nil {
-		tip := "Frostmail"
+		_, name := desktopIdentity(h.getenv)
+		tip := name
 		if n > 0 {
-			tip = fmt.Sprintf("Frostmail · %d unread", n)
+			tip = fmt.Sprintf("%s · %d unread", name, n)
 		}
 		h.tray.SetTooltip(tip)
 	}

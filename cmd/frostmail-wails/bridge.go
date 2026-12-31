@@ -35,8 +35,8 @@ type greeting struct {
 	StoreTooNew bool   `json:"storeTooNew,omitzero"`
 	// ServerMode says app.json still selects a server (ADR-0085).
 	ServerMode bool `json:"serverMode,omitzero"`
-	// Flatpak says the app runs in its Flatpak, whose maild cannot read
-	// the paths the window sees (ADR-0046, Files in the sandbox).
+	// Flatpak says the app runs in either Flatpak, so attachments cross
+	// the sandbox boundary as bytes (ADR-0046, Files in the sandbox).
 	Flatpak bool `json:"flatpak"`
 }
 
@@ -53,7 +53,7 @@ func (h *host) handleMaild(c *application.StreamConn) {
 		return
 	}
 	defer h.forget(id)
-	g := greeting{OK: true, Flatpak: config.InFlatpak(h.getenv)}
+	g := greeting{OK: true, Flatpak: inAppFlatpak(h.getenv)}
 	if err := c.SendJSON(g); err != nil {
 		return
 	}

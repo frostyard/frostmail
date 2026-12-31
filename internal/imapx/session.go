@@ -647,7 +647,7 @@ func convertHeader(m *imapclient.FetchMessageBuffer, extra []byte) (store.Messag
 			}
 			p := convertPart(path, sp)
 			h.Parts = append(h.Parts, p)
-			if mimex.IsAttachment(p.Disposition, p.Filename, p.ContentType) {
+			if mimex.IsReaderAttachment(p.Disposition, p.Filename, p.ContentType) {
 				h.HasAttachments = true
 			}
 			if p.Disposition == "attachment" || (p.Filename != "" && p.Disposition != "inline") {
