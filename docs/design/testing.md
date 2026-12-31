@@ -347,3 +347,16 @@ compositor (plan 0015).
   suite asserting zero network requests on hostile HTML.
 - **Performance budgets (M2):** 200k seeded messages; list range < 10 ms,
   search < 150 ms, open < 50 ms, maild RSS < 300 MB.
+
+### Dovecot proof for server search
+
+Run `go test -tags integration ./internal/serversearch -run TestDovecotServerSearch -count=1 -v`
+with `FROSTMAIL_SEARCH_IT_ADDR` set to a disposable dev Dovecot's loopback
+host and plaintext IMAP port. Give that instance a static `passdb` with
+`password=frostmail-test` and a distinct Maildir per username. The test uses
+a new user name each run; dispose of the instance and its test maildirs
+when finished. Do not point it at mail you use. It appends a known old hit
+and a boundary-day control, checks counts, flags, local mail, files and
+announcements before and after, gates sync and search independently at
+the IMAP connection, and resets the test folder to reuse the old UID in a
+new generation.

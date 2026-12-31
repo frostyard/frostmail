@@ -125,3 +125,42 @@ func (h *harness) inboxHas(mailboxID int64) func(want ...string) func() bool {
 		}
 	}
 }
+
+func TestServerSearchUsesTheSyncDayEvenAcrossMidnight(t *testing.T) {
+	mem, gates := imapxtest.StartMemFullGated(t)
+	midnight := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	clock := newTestClock(midnight.Add(-time.Second))
+	keep := midnight.AddDate(0, 0, -8) // first day of the seven-day window before midnight
+	imapxtest.AppendAt(t, mem.DialOptions(), "Archive", "Subject: Boundary\r\nMessage-ID: <at@example.test>\r\n\r\nbody\r\n", keep)
+	imapxtest.AppendAt(t, mem.DialOptions(), "Archive", "Subject: Before boundary\r\nMessage-ID: <before@example.test>\r\n\r\nbody\r\n", keep.Add(-time.Second))
+	h := newHarnessAt(t, mem.DialOptions(), "", clock.Now)
+	ctx := t.Context()
+	if _, err := h.c.Account().Update(ctx, &api.AccountUpdateParams{ID: h.acct, SyncDays: ptr(int64(7))}); err != nil {
+		t.Fatal(err)
+	}
+	hold := gates.HoldFetch()
+	t.Cleanup(hold.Release)
+	if err := h.c.Account().SetPassword(ctx, &api.AccountSetPasswordParams{ID: h.acct, Password: imapxtest.Password}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-hold.Reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sync did not reach the held fetch")
+	}
+	clock.Set(midnight)
+	hold.Release()
+	h.waitPhase(api.SyncPhaseIdle)
+	mb, err := h.srv.DB.MailboxByPath(ctx, h.acct, "Archive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := h.subjects(mb.ID); !slices.Equal(got, []string{"Boundary"}) {
+		t.Fatalf("sync kept %q", got)
+	}
+	got, err := h.c.Serversearch().Search(ctx, &api.ServersearchSearchParams{AccountID: h.acct, MailboxID: mb.ID, Query: "subject:boundary"})
+	if err != nil || got.Status != api.ServerSearchStatusOk || got.Cutoff == nil || !got.Cutoff.Equal(keep) ||
+		len(got.Hits) != 1 || got.Hits[0].Subject != "Before boundary" {
+		t.Fatalf("search did not complement the window sync used before midnight: %+v, %v", got, err)
+	}
+}

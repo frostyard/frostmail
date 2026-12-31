@@ -612,6 +612,18 @@ func (m *Manager) AccessTokenFor(ctx context.Context, accountID int64, audience 
 	return tok.Access, nil
 }
 
+// CachedMailToken returns the still-valid mail token without refreshing it,
+// touching account state or waiting for an in-flight token exchange.
+func (m *Manager) CachedMailToken(accountID int64) (string, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	tok, ok := m.tokens[tokenKey{account: accountID}]
+	if !ok || !tok.Expiry.After(m.now()) {
+		return "", false
+	}
+	return tok.Access, true
+}
+
 func (m *Manager) cached(key tokenKey) (string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

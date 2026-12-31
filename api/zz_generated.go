@@ -5174,6 +5174,151 @@ func (RuleChanged) EventName() string { return "rule.changed" }
 // Durable reports whether RuleChanged is kept in the changes log.
 func (RuleChanged) Durable() bool { return true }
 
+// ---- serversearch ----
+
+// ServerSearchStatus: Outcome, distinct from an invalid request or a busy
+// account.
+type ServerSearchStatus string
+
+const (
+	ServerSearchStatusOk ServerSearchStatus = "ok"
+	// No matches.
+	ServerSearchStatusEmpty ServerSearchStatus = "empty"
+	// The hit or read limit was reached; results are not exhaustive.
+	ServerSearchStatusLimited ServerSearchStatus = "limited"
+	// Narrow the query before trying again.
+	ServerSearchStatusToobroad  ServerSearchStatus = "toobroad"
+	ServerSearchStatusTimeout   ServerSearchStatus = "timeout"
+	ServerSearchStatusOffline   ServerSearchStatus = "offline"
+	ServerSearchStatusFailed    ServerSearchStatus = "failed"
+	ServerSearchStatusCancelled ServerSearchStatus = "cancelled"
+	// The result is no longer available; search again.
+	ServerSearchStatusStale ServerSearchStatus = "stale"
+)
+
+// Valid reports whether v is one of the declared values.
+func (v ServerSearchStatus) Valid() bool {
+	switch v {
+	case ServerSearchStatusOk, ServerSearchStatusEmpty, ServerSearchStatusLimited, ServerSearchStatusToobroad, ServerSearchStatusTimeout, ServerSearchStatusOffline, ServerSearchStatusFailed, ServerSearchStatusCancelled, ServerSearchStatusStale:
+		return true
+	}
+	return false
+}
+
+// ServerSearchHit: Header summary, never a stored message or a local message
+// ID.
+type ServerSearchHit struct {
+	// Opaque to the client; valid only on this connection and for this search.
+	Handle  string `json:"handle"`
+	From    string `json:"from"`
+	Subject string `json:"subject"`
+	// The message's date, or its server arrival time if absent.
+	Date time.Time `json:"date"`
+}
+
+type ServerSearchResult struct {
+	Status ServerSearchStatus `json:"status"`
+	// Server folder path, when resolved.
+	Folder string `json:"folder"`
+	// Exclusive IMAP arrival day; only present once the local cutoff is known.
+	Cutoff *time.Time        `json:"cutoff,omitzero"`
+	Hits   []ServerSearchHit `json:"hits"`
+}
+
+type ServerSearchText struct {
+	Status ServerSearchStatus `json:"status"`
+	// Plain text, never HTML or an attachment.
+	Text string `json:"text"`
+}
+
+// ServersearchSearchParams holds the params of serversearch.search.
+type ServersearchSearchParams struct {
+	AccountID int64  `json:"accountId"`
+	MailboxID int64  `json:"mailboxId"`
+	Query     string `json:"query"`
+}
+
+// ServersearchOpenParams holds the params of serversearch.open.
+type ServersearchOpenParams struct {
+	Handle string `json:"handle"`
+}
+
+// ServersearchCancelParams holds the params of serversearch.cancel.
+type ServersearchCancelParams struct{}
+
+// ServersearchService: Read-only search of one server folder outside its
+// local sync window.
+type ServersearchService interface {
+	// Search implements serversearch.search. Replace this connection's previous
+	// server search. Search only before the local sync window in one folder, with
+	// words, quoted text, from: and subject:. The answer can differ from local
+	// search. At most 50 hits.
+	Search(ctx context.Context, p *ServersearchSearchParams) (*ServerSearchResult, error)
+	// Open implements serversearch.open. Return a hit's readable text without
+	// storing it or marking it read.
+	Open(ctx context.Context, p *ServersearchOpenParams) (*ServerSearchText, error)
+	// Cancel implements serversearch.cancel. Cancel this connection's running
+	// server search or open and discard its handles.
+	Cancel(ctx context.Context, p *ServersearchCancelParams) error
+}
+
+func registerServersearch(r *Router, s ServersearchService) {
+	r.handle("serversearch.search", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p ServersearchSearchParams
+		if err := decodeParams(raw, &p, []string{"accountId", "mailboxId", "query"}); err != nil {
+			return nil, err
+		}
+		return s.Search(ctx, &p)
+	})
+	r.handle("serversearch.open", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p ServersearchOpenParams
+		if err := decodeParams(raw, &p, []string{"handle"}); err != nil {
+			return nil, err
+		}
+		return s.Open(ctx, &p)
+	})
+	r.handle("serversearch.cancel", func(ctx context.Context, raw jsontext.Value) (any, error) {
+		var p ServersearchCancelParams
+		if err := decodeParams(raw, &p, nil); err != nil {
+			return nil, err
+		}
+		return nil, s.Cancel(ctx, &p)
+	})
+}
+
+// ServersearchClient calls the serversearch methods; it implements ServersearchService.
+type ServersearchClient struct{ c *Client }
+
+// Serversearch returns the serversearch methods.
+func (c *Client) Serversearch() ServersearchClient { return ServersearchClient{c} }
+
+var _ ServersearchService = ServersearchClient{}
+
+// Search calls serversearch.search.
+func (x ServersearchClient) Search(ctx context.Context, p *ServersearchSearchParams) (*ServerSearchResult, error) {
+	var r ServerSearchResult
+	err := x.c.Call(ctx, "serversearch.search", p, &r)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// Open calls serversearch.open.
+func (x ServersearchClient) Open(ctx context.Context, p *ServersearchOpenParams) (*ServerSearchText, error) {
+	var r ServerSearchText
+	err := x.c.Call(ctx, "serversearch.open", p, &r)
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
+
+// Cancel calls serversearch.cancel.
+func (x ServersearchClient) Cancel(ctx context.Context, p *ServersearchCancelParams) error {
+	return x.c.Call(ctx, "serversearch.cancel", p, nil)
+}
+
 // ---- settings ----
 
 // NotifyScope: Which new mail notifies, after each account's own notify
@@ -6626,30 +6771,31 @@ func (VipChanged) Durable() bool { return true }
 
 // Services is one implementation per domain, for NewRouter.
 type Services struct {
-	Account  AccountService
-	Activity ActivityService
-	Address  AddressService
-	Block    BlockService
-	Calendar CalendarService
-	Draft    DraftService
-	Events   EventsService
-	Identity IdentityService
-	Kept     KeptService
-	Mailbox  MailboxService
-	Message  MessageService
-	Oauth    OauthService
-	Outbox   OutboxService
-	People   PeopleService
-	RPC      RPCService
-	Rule     RuleService
-	Settings SettingsService
-	Smart    SmartService
-	Snippet  SnippetService
-	Sync     SyncService
-	Tasks    TasksService
-	Thread   ThreadService
-	View     ViewService
-	Vip      VipService
+	Account      AccountService
+	Activity     ActivityService
+	Address      AddressService
+	Block        BlockService
+	Calendar     CalendarService
+	Draft        DraftService
+	Events       EventsService
+	Identity     IdentityService
+	Kept         KeptService
+	Mailbox      MailboxService
+	Message      MessageService
+	Oauth        OauthService
+	Outbox       OutboxService
+	People       PeopleService
+	RPC          RPCService
+	Rule         RuleService
+	Serversearch ServersearchService
+	Settings     SettingsService
+	Smart        SmartService
+	Snippet      SnippetService
+	Sync         SyncService
+	Tasks        TasksService
+	Thread       ThreadService
+	View         ViewService
+	Vip          VipService
 }
 
 func (s Services) register(r *Router) error {
@@ -6717,6 +6863,10 @@ func (s Services) register(r *Router) error {
 		return errors.New("api: Services.Rule is nil")
 	}
 	registerRule(r, s.Rule)
+	if s.Serversearch == nil {
+		return errors.New("api: Services.Serversearch is nil")
+	}
+	registerServersearch(r, s.Serversearch)
 	if s.Settings == nil {
 		return errors.New("api: Services.Settings is nil")
 	}
@@ -6866,6 +7016,9 @@ var Methods = []string{
 	"rule.delete",
 	"rule.move",
 	"rule.apply",
+	"serversearch.search",
+	"serversearch.open",
+	"serversearch.cancel",
 	"settings.get",
 	"settings.set",
 	"smart.list",

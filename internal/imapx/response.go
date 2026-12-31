@@ -24,10 +24,13 @@ func WithReadSilence(ctx context.Context, silence time.Duration) context.Context
 // cleartext and TLS, including when go-imap layers STARTTLS over it.
 type responseConn struct {
 	net.Conn
-	mu       sync.Mutex
-	deadline time.Time // last deadline from go-imap, restored after the command
-	silence  time.Duration
-	stalled  bool // a timeout in a read pass makes this connection unusable
+	mu        sync.Mutex
+	deadline  time.Time // last deadline from go-imap, restored after the command
+	silence   time.Duration
+	stalled   bool // a timeout in a read pass makes this connection unusable
+	budget    int  // maximum bytes, zero when unlimited
+	read      int
+	budgetHit bool
 }
 
 func (c *responseConn) start(silence time.Duration) {
@@ -60,16 +63,43 @@ func (c *responseConn) SetReadDeadline(t time.Time) error {
 	return c.Conn.SetReadDeadline(t)
 }
 
+func (c *responseConn) extendBudget(budget int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.budget = budget
+}
+
+func (c *responseConn) budgetExceeded() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.budgetHit
+}
+
 func (c *responseConn) Read(p []byte) (int, error) {
 	c.mu.Lock()
 	if c.silence > 0 && !c.stalled {
 		_ = c.Conn.SetReadDeadline(time.Now().Add(c.silence))
 	}
+	limited := c.budget > 0
+	if limited {
+		left := c.budget - c.read
+		if left <= 0 {
+			c.budgetHit = true
+			c.mu.Unlock()
+			return 0, ErrArchiveReadLimit
+		}
+		p = p[:min(len(p), left)]
+	}
 	c.mu.Unlock()
 	n, err := c.Conn.Read(p)
-	if errors.Is(err, os.ErrDeadlineExceeded) {
+	if limited || errors.Is(err, os.ErrDeadlineExceeded) {
 		c.mu.Lock()
-		c.stalled = c.stalled || c.silence > 0
+		if limited {
+			c.read += n
+		}
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			c.stalled = c.stalled || c.silence > 0
+		}
 		c.mu.Unlock()
 	}
 	return n, err

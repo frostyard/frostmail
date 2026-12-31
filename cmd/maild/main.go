@@ -44,6 +44,7 @@ import (
 	"github.com/frostyard/frostmail/internal/render"
 	"github.com/frostyard/frostmail/internal/rpcserver"
 	"github.com/frostyard/frostmail/internal/secrets"
+	"github.com/frostyard/frostmail/internal/serversearch"
 	"github.com/frostyard/frostmail/internal/store"
 	"github.com/frostyard/frostmail/internal/unsubscribe"
 	"github.com/frostyard/frostmail/internal/view"
@@ -286,7 +287,8 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 	}
 	var sched *reminders.Scheduler // the app coming or going checks reminders
 	srv := rpcserver.New(rpcserver.Options{Name: "maild " + version, Broker: broker, Activity: hub, Logger: logger,
-		OnAttended: func(bool) { sched.Kick() }, Build: serverBuild(logger), Shutdown: shutdown})
+		ServerSearch: serversearch.New(db, sec, tokens.CachedMailToken, syncCfg.InsecureSkipVerify),
+		OnAttended:   func(bool) { sched.Kick() }, Build: serverBuild(logger), Shutdown: shutdown})
 	eng := engine.New(engine.Deps{
 		DB: db, Secrets: sec, Log: logger, Sync: syncer, Blobs: blobs, Views: views, Render: renderer, UndoDelay: undo, Activity: hub,
 		OAuth: tokens, PIM: pim, Unsubscriber: unsubscribe.New(),
@@ -298,7 +300,7 @@ func runWith(ctx context.Context, args []string, opts runOptions) error {
 		Draft: eng.Drafts(), Outbox: eng.Outbox(), Address: eng.Addresses(), Identity: eng.Identities(),
 		Oauth: eng.Oauth(), People: eng.People(), Calendar: eng.Calendar(), Tasks: eng.Tasks(),
 		Settings: eng.Settings(), Vip: eng.Vips(), Block: eng.Blocks(), Smart: eng.Smart(), Rule: eng.Rules(), Snippet: eng.Snippets(), Kept: eng.Kept(),
-		Activity: srv.Activity(),
+		Activity: srv.Activity(), Serversearch: srv.ServerSearch(),
 	}
 	if opts.services != nil {
 		opts.services(&services)

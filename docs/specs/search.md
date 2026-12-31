@@ -109,7 +109,59 @@ func ParseRelative(v string, now time.Time, loc *time.Location) (time.Time, bool
 | `say "hi` | Terms `[{"" say} {"" hi phrase}]` |
 | `it's 5"x` | Match `"it's"* "5""x"*` (a quote inside a word is text) |
 
+## Older mail on the server
+
+`serversearch.search`, `serversearch.open` and `serversearch.cancel` are
+additive maild calls. The window does not call them yet. They do not change
+`view.open`, `message.get`, local search, the sync window, or mail on the
+server. See the [RPC contract](rpc-api.md#serversearch) for the wire types.
+
+- **Scope.** Search one selectable server folder by account and mailbox
+  ID. The result names its server path and exclusive cutoff day when known.
+  The cutoff is the same day that the last completed pass used for the
+  folder's inclusive IMAP `SINCE`; the server search uses `BEFORE` on that
+  day. Both use IMAP arrival days, not the Date header or a comparison of
+  UTC timestamps. If the folder hasn't finished syncing its window (also
+  after changing the window), wait for it; an account that keeps every day
+  has nothing outside its window to search.
+- **Query.** Space-separated words, quoted text, `from:` and `subject:`
+  (case-insensitive names). Quote a term to include literal spaces or a
+  leading operator. All predicates must match. The limit is 4,096 bytes and
+  32 terms. Maild rejects unsupported operators or negation by name, for
+  example `filename: works only in mail on this computer`. A malformed
+  `from:` or `subject:` is refused, not searched as a general word. IMAP
+  `TEXT`, `FROM` and `SUBJECT` match substrings; results can differ from
+  local search. No provider-specific search language is accepted.
+- **Limits and outcomes.** One running operation per account (a second
+  client gets `conflict`), a ten-second deadline per search or open, and a
+  2 MiB read budget per operation. The byte limit before header fetching
+  is 64 KiB; more than 4,096 candidate UIDs or an over-budget SEARCH reply
+  is `toobroad`. Return at most 50 hits, newest UIDs first. `empty` means
+  no hits; `limited` means the hit or read budget was reached, and is not
+  proof that no other mail matched. Timeout, unreachable server, and
+  other failure are separate outcomes. For OAuth, search only uses a
+  still-valid mail access token already in memory. If none is available,
+  the call answers `unavailable`; it never refreshes a token or changes
+  the account's sign-in state.
+- **Lifetime and opening.** Only the requesting connection can open its
+  current search's handles. They expire five minutes after starting the
+  search, and a new search (even if refused), `cancel`, or disconnect
+  discards them and stops outstanding work. A client ignores replies to
+  requests it has already cancelled or replaced. The handle identifies
+  no stored message. On a new, separate IMAP session, `open` uses `EXAMINE`,
+  checks UIDVALIDITY and fetches the exact UID with `PEEK`. A stale handle,
+  reset folder, or missing UID tells the client to search again. Open
+  returns only readable plain text. A large read can return `limited`
+  without text. The daemon does not retain the returned text.
+- **No effects.** Search and open use their own disposable, untraced
+  read-only IMAP sessions. They do not use sync's sessions or queue,
+  insert messages, write blobs, emit arrivals, update flags or counts,
+  announce mail, or apply retention. Search terms are not logged, even
+  when a server error repeats them.
+
 ## References
 
-- Context: [design/storage.md](../design/storage.md) (the FTS table),
-  [specs/ui.md](ui.md) (the search field)
+- Local search: [storage design](../design/storage.md) (the FTS table),
+  [reader UI](ui.md) (the search field)
+- Server search cutoff: [sync window decision](../adr/0016-sync-a-window-of-recent-mail.md)
+  and [sync design](../design/sync.md)

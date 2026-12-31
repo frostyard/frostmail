@@ -34,6 +34,10 @@ const (
 // mailbox: its BODYSTRUCTURE and header, then the MIME headers of its
 // parts and the content of those a reader shows (shown).
 func (s *Session) FetchDisplay(ctx context.Context, uid uint32) ([]byte, error) {
+	return s.fetchDisplay(ctx, uid, shown)
+}
+
+func (s *Session) fetchDisplay(ctx context.Context, uid uint32, include func(*imap.BodyStructureSinglePart) bool) ([]byte, error) {
 	header := &imap.FetchItemBodySection{Specifier: imap.PartSpecifierHeader, Peek: true}
 	var first []*imapclient.FetchMessageBuffer
 	err := s.read(ctx, func() error {
@@ -46,14 +50,14 @@ func (s *Session) FetchDisplay(ctx context.Context, uid uint32) ([]byte, error) 
 	if err != nil {
 		return nil, fmt.Errorf("fetch the structure of message %d: %w", uid, err)
 	}
-	if len(first) == 0 {
+	if len(first) == 0 || first[0].UID != imap.UID(uid) {
 		return nil, ErrNoMessage
 	}
 	bs := first[0].BodyStructure
 	if bs == nil {
 		return nil, fmt.Errorf("%w: message %d has no body structure", ErrNoDisplay, uid)
 	}
-	plan := planDisplay(bs)
+	plan := planDisplayParts(bs, include)
 	var second []*imapclient.FetchMessageBuffer
 	if len(plan.sections) > 0 {
 		err = s.read(ctx, func() error {
@@ -65,7 +69,7 @@ func (s *Session) FetchDisplay(ctx context.Context, uid uint32) ([]byte, error) 
 		if err != nil {
 			return nil, fmt.Errorf("fetch the parts of message %d: %w", uid, err)
 		}
-		if len(second) == 0 {
+		if len(second) == 0 || second[0].UID != imap.UID(uid) {
 			return nil, ErrNoMessage
 		}
 	}
@@ -97,7 +101,7 @@ func pathKey(path []int) string {
 	return strings.Join(parts, ".")
 }
 
-func planDisplay(bs imap.BodyStructure) *displayPlan {
+func planDisplayParts(bs imap.BodyStructure, include func(*imap.BodyStructureSinglePart) bool) *displayPlan {
 	p := &displayPlan{mime: map[string]*imap.FetchItemBodySection{}, content: map[string]*imap.FetchItemBodySection{}}
 	add := func(m map[string]*imap.FetchItemBodySection, key string, sec *imap.FetchItemBodySection) {
 		m[key] = sec
@@ -106,7 +110,7 @@ func planDisplay(bs imap.BodyStructure) *displayPlan {
 	// A message that is one part has its own header and its body as TEXT;
 	// Walk would call it part 1.
 	if sp, ok := bs.(*imap.BodyStructureSinglePart); ok {
-		if shown(sp) {
+		if include(sp) {
 			add(p.content, "", &imap.FetchItemBodySection{Specifier: imap.PartSpecifierText, Peek: true})
 		}
 		return p
@@ -120,7 +124,7 @@ func planDisplay(bs imap.BodyStructure) *displayPlan {
 		if !ok {
 			return true
 		}
-		if shown(sp) {
+		if include(sp) {
 			add(p.content, key, &imap.FetchItemBodySection{Part: path, Peek: true})
 		}
 		return false // a message/rfc822 part is shown or omitted whole

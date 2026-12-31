@@ -2715,6 +2715,86 @@ What a rule does to a message that meets its conditions.
 | `notify` | Notify, whatever the notification scope. |
 | `stop` | Stop evaluating rules for this message. |
 
+## serversearch
+
+Read-only search of one server folder outside its local sync window.
+
+### `serversearch.search`
+
+Replace this connection's previous server search. Search only before the local sync window in one folder, with words, quoted text, from: and subject:. The answer can differ from local search. At most 50 hits.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `accountId` | `int` |  |
+| `mailboxId` | `int` |  |
+| `query` | `string` |  |
+
+Result: `ServerSearchResult`.
+Errors: `invalidParams`, `notFound`, `conflict`, `unavailable`.
+
+### `serversearch.open`
+
+Return a hit's readable text without storing it or marking it read.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `handle` | `string` |  |
+
+Result: `ServerSearchText`.
+Errors: `conflict`, `unavailable`.
+
+### `serversearch.cancel`
+
+Cancel this connection's running server search or open and discard its handles.
+
+No params.
+
+Result: none (`null`).
+Errors: `unavailable`.
+
+### Type `ServerSearchHit`
+
+Header summary, never a stored message or a local message ID.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `handle` | `string` | Opaque to the client; valid only on this connection and for this search. |
+| `from` | `string` |  |
+| `subject` | `string` |  |
+| `date` | `time` | The message's date, or its server arrival time if absent. |
+
+### Type `ServerSearchResult`
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `status` | `ServerSearchStatus` |  |
+| `folder` | `string` | Server folder path, when resolved. |
+| `cutoff` | `time` (optional) | Exclusive IMAP arrival day; only present once the local cutoff is known. |
+| `hits` | `[]ServerSearchHit` |  |
+
+### Type `ServerSearchText`
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `status` | `ServerSearchStatus` |  |
+| `text` | `string` | Plain text, never HTML or an attachment. |
+
+### Enum `ServerSearchStatus`
+
+Outcome, distinct from an invalid request or a busy account.
+
+| Value | Meaning |
+| --- | --- |
+| `ok` |  |
+| `empty` | No matches. |
+| `limited` | The hit or read limit was reached; results are not exhaustive. |
+| `toobroad` | Narrow the query before trying again. |
+| `timeout` |  |
+| `offline` |  |
+| `failed` |  |
+| `cancelled` |  |
+| `stale` | The result is no longer available; search again. |
+
 ## settings
 
 Preferences maild keeps for every account, so they hold with the app closed and look the same from mailctl (ADR-0026, docs/design/organize.md).

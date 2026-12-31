@@ -423,3 +423,23 @@ func TestFinishWithoutAScheme(t *testing.T) {
 		t.Fatalf("Finish without a scheme = %v", err)
 	}
 }
+
+func TestCachedMailTokenDoesNotRefreshOrUseAnotherAudience(t *testing.T) {
+	now := time.Now()
+	// Missing DB and Secrets are deliberate: this path must only read memory.
+	m := &Manager{Now: func() time.Time { return now }}
+	key := tokenKey{account: 1}
+	m.remember(tokenKey{account: 1, audience: AudienceGraph}, Token{Access: "other", Expiry: now.Add(time.Hour)})
+	if token, ok := m.CachedMailToken(1); token != "" || ok {
+		t.Fatalf("missing mail token: (%q, %v)", token, ok)
+	}
+	// Inside the refresh margin, but still good for a new IMAP login.
+	m.remember(key, Token{Access: "current", Expiry: now.Add(time.Minute)})
+	if token, ok := m.CachedMailToken(1); token != "current" || !ok {
+		t.Fatalf("unexpired mail token: (%q, %v)", token, ok)
+	}
+	now = now.Add(time.Minute)
+	if token, ok := m.CachedMailToken(1); token != "" || ok {
+		t.Fatalf("expired mail token: (%q, %v)", token, ok)
+	}
+}

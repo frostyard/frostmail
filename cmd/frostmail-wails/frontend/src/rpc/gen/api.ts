@@ -3036,6 +3036,81 @@ function ruleClient(t: Transport): RuleClient {
   };
 }
 
+// ---- serversearch ----
+
+/** Outcome, distinct from an invalid request or a busy account. */
+export type ServerSearchStatus = "ok" | "empty" | "limited" | "toobroad" | "timeout" | "offline" | "failed" | "cancelled" | "stale";
+export const ServerSearchStatusValues: readonly ServerSearchStatus[] = ["ok", "empty", "limited", "toobroad", "timeout", "offline", "failed", "cancelled", "stale"];
+
+/** Header summary, never a stored message or a local message ID. */
+export interface ServerSearchHit {
+  /**
+   * Opaque to the client; valid only on this connection and for this search.
+   */
+  handle: string;
+  from: string;
+  subject: string;
+  /** The message's date, or its server arrival time if absent. */
+  date: string /* RFC 3339 */;
+}
+
+export interface ServerSearchResult {
+  status: ServerSearchStatus;
+  /** Server folder path, when resolved. */
+  folder: string;
+  /**
+   * Exclusive IMAP arrival day; only present once the local cutoff is known.
+   */
+  cutoff?: string /* RFC 3339 */;
+  hits: ServerSearchHit[];
+}
+
+export interface ServerSearchText {
+  status: ServerSearchStatus;
+  /** Plain text, never HTML or an attachment. */
+  text: string;
+}
+
+/** Params of serversearch.search. */
+export interface ServersearchSearchParams {
+  accountId: number;
+  mailboxId: number;
+  query: string;
+}
+
+/** Params of serversearch.open. */
+export interface ServersearchOpenParams {
+  handle: string;
+}
+
+/** Params of serversearch.cancel. */
+export type ServersearchCancelParams = Record<string, never>;
+
+/** Read-only search of one server folder outside its local sync window. */
+export interface ServersearchClient {
+  /**
+   * Replace this connection's previous server search. Search only before the
+   * local sync window in one folder, with words, quoted text, from: and
+   * subject:. The answer can differ from local search. At most 50 hits.
+   */
+  search(params: ServersearchSearchParams): Promise<ServerSearchResult>;
+  /** Return a hit's readable text without storing it or marking it read. */
+  open(params: ServersearchOpenParams): Promise<ServerSearchText>;
+  /**
+   * Cancel this connection's running server search or open and discard its
+   * handles.
+   */
+  cancel(params?: ServersearchCancelParams): Promise<void>;
+}
+
+function serversearchClient(t: Transport): ServersearchClient {
+  return {
+    search: (params) => t.call<ServerSearchResult>("serversearch.search", params),
+    open: (params) => t.call<ServerSearchText>("serversearch.open", params),
+    cancel: (params = {}) => t.call<null>("serversearch.cancel", params).then(() => undefined),
+  };
+}
+
 // ---- settings ----
 
 /** Which new mail notifies, after each account's own notify switch. */
@@ -3969,6 +4044,9 @@ export const METHODS = [
   "rule.delete",
   "rule.move",
   "rule.apply",
+  "serversearch.search",
+  "serversearch.open",
+  "serversearch.cancel",
   "settings.get",
   "settings.set",
   "smart.list",
@@ -4019,6 +4097,7 @@ export class Client {
   readonly people: PeopleClient;
   readonly rpc: RPCClient;
   readonly rule: RuleClient;
+  readonly serversearch: ServersearchClient;
   readonly settings: SettingsClient;
   readonly smart: SmartClient;
   readonly snippet: SnippetClient;
@@ -4045,6 +4124,7 @@ export class Client {
     this.people = peopleClient(transport);
     this.rpc = rpcClient(transport);
     this.rule = ruleClient(transport);
+    this.serversearch = serversearchClient(transport);
     this.settings = settingsClient(transport);
     this.smart = smartClient(transport);
     this.snippet = snippetClient(transport);
