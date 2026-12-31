@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Session } from "../data/session";
 import type { ActivityEntry } from "../rpc/gen/api";
-import { mockData } from "../rpc/mock/fixture";
+import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { ActivityWindow } from "./ActivityWindow";
 
@@ -98,7 +98,11 @@ describe("ActivityWindow", () => {
     await setup([entry(1)]);
     await waitFor(() => expect(shell.invoke.mock.calls.some(([cmd]) => cmd === "activity_lines")).toBe(true));
     const call = shell.invoke.mock.calls.find(([cmd]) => cmd === "activity_lines");
-    const args = call?.[1] as { mailboxPaths: Record<string, string> };
+    const args = call?.[1] as {
+      mailboxes: Record<number, string>;
+      mailboxPaths: Record<string, string>;
+    };
+    expect(args.mailboxes[FIXTURE.frost]).toBe("Frost");
     expect(args.mailboxPaths["Projects/Frost"]).toBe("Frost");
   });
 

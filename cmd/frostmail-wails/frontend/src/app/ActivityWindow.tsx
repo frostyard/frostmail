@@ -49,7 +49,7 @@ export function ActivityWindow() {
     const n: ActivityNames = { accounts: {}, mailboxes: {}, mailboxPaths: {} };
     for (const a of accounts) n.accounts[a.id] = a.email;
     for (const m of mailboxes) {
-      n.mailboxes[m.id] = m.path;
+      n.mailboxes[m.id] = m.name;
       n.mailboxPaths[m.path] = m.name;
     }
     return n;
