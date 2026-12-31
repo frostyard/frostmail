@@ -23,6 +23,11 @@ selection, and its avatars are squares at the theme's corner.
   its own selection; switching back to a module finds it as it was left.
   A narrow window (a phone) shows each module one pane at a time instead,
   as [ui.md's Narrow windows](ui.md#narrow-windows-m8) specify.
+- Switching modules puts the keyboard in the pane the new module shows:
+  the pane it last had there in a wide window, or the pane that appears in
+  a narrow one. Focus moves there even when a button or tab that had it
+  closes with the old module. A contact being edited keeps the keyboard
+  and its module (Ctrl+1 to Ctrl+4 do nothing, below).
 - **Keys:** Ctrl+1 shows Mail and selects All Inboxes (as before); Ctrl+2
   Calendar, Ctrl+3 People, Ctrl+4 Tasks. They work anywhere, text fields
   included, like Ctrl+1 today. A module that is not built yet ignores its
@@ -85,7 +90,13 @@ selection, and its avatars are squares at the theme's corner.
 
 ### People list (`PeopleList`)
 
-- A `listbox` named "Contacts", virtualized, in `--bg-window`.
+- A `listbox` named "Contacts", virtualized, in `--bg-window`. Its
+  `aria-activedescendant` names the selected row's ID
+  (`contact-list-row-<id>`): each `role="option"` row has that ID and
+  carries `aria-posinset` and `aria-setsize` among the list's people, so a
+  screen reader speaks the contact and its place when the selection moves
+  by key or pointer. The selected row stays mounted (and kept in the
+  virtualizer's range) when it is outside the visible rows.
 - **Index headers:** before the first person of each letter, a 24px
   header (`role="presentation"`), sticky at the top while its letter
   scrolls, `--bg-sidebar`, 12px left padding, 11/14 600
@@ -107,7 +118,8 @@ selection, and its avatars are squares at the theme's corner.
   text while the list has focus, `--selection-inactive` otherwise. There is
   no multiple selection.
 - **Empty:** "No Contacts" centered, 15/400 `--text-secondary`; while
-  searching, "No Results".
+  searching, "No Results". With no row to name, there is no
+  `aria-activedescendant`.
 
 ### Person pane (`PersonPane`)
 

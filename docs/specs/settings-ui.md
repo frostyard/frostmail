@@ -36,6 +36,10 @@ this spec adds no tokens.
   hidden and shown after its first render, like compose windows. It closes
   when the main window closes: the shell closes it on the main window's
   `Destroyed` event, so that it never keeps the app running alone.
+  Opening the window puts the keyboard on the open pane's tab, the pressed
+  button; Tab and Shift+Tab wrap within the window's enabled controls
+  (from the last to the first, and from the first, General, to the last)
+  so focus lands on a named control rather than the unnamed document.
 - **Toolbar (52, `--bg-toolbar`, 1px `--separator` bottom, drag region):**
   the pane tabs centered, the Close button (`X`, as in the main toolbar) at
   the right. A tab is a `button` 72 × 44, rounded 6, an 18px Lucide icon
