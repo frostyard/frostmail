@@ -186,8 +186,8 @@ the desktop platform.
   attestation proves where bytes were built, not that a gate installed them.
   It keeps every pre-release check of an Accepted ADR unless another ADR
   supersedes that check.
-- Internal Go modules (`go.mod`): `github.com/frostyard/clix` v0.5.0,
-  `github.com/frostyard/std` v0.5.0 (direct:
+- Internal Go modules (`go.mod`): `github.com/frostyard/clix` v0.5.3,
+  `github.com/frostyard/std` v0.5.2 (direct:
   `problems`; clix needs it too). Neither `go.mod` requires MyGo
   (`github.com/egoist/mygo`) or frostui's root module
   (`github.com/frostyard/frostui`) since plan 0017's Phase 3.
@@ -195,10 +195,10 @@ the desktop platform.
   (`github.com/frostyard/frostui/workspaceui`) since plan 0022's Phase 6
   (`internal/workflowcheck`, `TestNoModuleNeedsNSGo`).
 - The Wails client's own module (`cmd/frostmail-wails/go.mod`) requires
-  `github.com/wailsapp/wails/v3` v3.1.0, which frostyard does not own, and
+  `github.com/wailsapp/wails/v3` v3.2.0, which frostyard does not own, and
   needs cgo with GTK 4 and WebKitGTK 6.0. Its UI
   (`cmd/frostmail-wails/frontend/package.json`) takes `@wailsio/runtime`
-  3.1.0. The UI's primitives
+  3.2.0. The UI's primitives
   and theme are local ([ADR-0073](docs/adr/0073-own-the-web-ui-primitives.md)).
 - The Wails UI is the only npm package.
 - The generated `packaging/flatpak/go-sources.json` (`make flatpak-sources`) mirrors
