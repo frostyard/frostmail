@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useClient } from "../data/session";
 import { useMail } from "../data/stores";
 import { mailboxLabel } from "../lib/mailboxTree";
-import { ErrorCode } from "../rpc/gen/api";
+import { ErrorCode, type Mailbox } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 import { isDesktop } from "../shell/core";
 import { CloseButton } from "../shell/WindowButtons";
@@ -34,6 +34,17 @@ const LEVEL_CLASS: Record<string, string> = {
   error: "text-flag-1",
   warn: "text-flag-2",
 };
+
+/** activityMailboxLabel names a sync path for the account that owns it. */
+export function activityMailboxLabel(
+  accountId: number,
+  path: string | undefined,
+  mailboxes: readonly Mailbox[],
+): string | undefined {
+  if (path === undefined) return undefined;
+  const mailbox = mailboxes.find((m) => m.accountId === accountId && m.path === path);
+  return mailbox ? mailboxLabel(mailbox) : path;
+}
 
 /** ActivityWindow shows what maild does in the background. */
 export function ActivityWindow() {
@@ -151,7 +162,8 @@ export function ActivityWindow() {
         <ul aria-label="Accounts" className="shrink-0 border-b border-separator py-1">
           {accounts.map((account) => {
             const status = sync[account.id];
-            const state = [status?.phase ?? "idle", status?.mailbox, status?.error].filter(Boolean).join(" · ");
+            const mailbox = activityMailboxLabel(account.id, status?.mailbox, mailboxes);
+            const state = [status?.phase ?? "idle", mailbox, status?.error].filter(Boolean).join(" · ");
             return (
               <li key={account.id} className="flex h-7 items-center gap-2 px-3">
                 <span className="min-w-0 flex-1 truncate text-[13px]">{account.email}</span>
