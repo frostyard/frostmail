@@ -152,7 +152,7 @@ function Composer(props: {
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [identitiesSettled, setIdentitiesSettled] = useState(false);
-  const [showBcc, setShowBcc] = useState(initial.content.bcc.length > 0);
+  const [showBcc, setShowBcc] = useState(content.bcc.length > 0);
   const [bccFocusRequest, setBccFocusRequest] = useState(0);
   const [toFocusRequest, setToFocusRequest] = useState(0);
   const [formatBar, setFormatBar] = useState(false);
@@ -811,6 +811,7 @@ function Composer(props: {
         canSend={canSend}
         formatBarShown={formatBar}
         maximized={maximized}
+        bccCount={content.bcc.length}
         laterChoices={laterChoices}
         snippets={snippets}
         {...(signatureHtml === ""

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail compose recipient visibility",
+  "correction": "Keep the compose header scrollable without moving the toolbar or editor. Keep a populated Bcc count visible in the toolbar and wrap long recipient tokens rather than clipping their domains.",
+  "evidence": "Blocking review of 9dc8964a: a mail link with 60 Cc recipients hid the Bcc address and subject at the default window size. TestComposeManyMailtoRecipients uses a 720 × 560 GTK window and checks both the Cc-only link and the variant with a To recipient. Before the layout fix, the wheel did not reveal Bcc and Subject in either case; with the fix it does, and the long Cc address wraps inside the window.",
+  "promoted_to": "docs/specs/compose-ui.md and cmd/frostmail-wails/live_compose_mailto_test.go"
+}

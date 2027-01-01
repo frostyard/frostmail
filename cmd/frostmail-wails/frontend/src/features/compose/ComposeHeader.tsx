@@ -41,7 +41,7 @@ function Row(props: { label: string; children: ReactNode }) {
       <span
         data-header-label
         aria-hidden="true"
-        className="w-16 shrink-0 pr-2 text-right text-[13px] leading-[18px] text-secondary"
+        className="w-16 shrink-0 self-start pt-[5px] pr-2 text-right text-[13px] leading-[18px] text-secondary"
       >
         {props.label}:
       </span>
@@ -56,7 +56,7 @@ export function ComposeHeader(props: ComposeHeaderProps) {
     props;
   const hasFrom = identities.some((identity) => identity.id === content.identityId);
   return (
-    <div>
+    <div data-compose-header className="max-h-1/2 shrink-0 overflow-y-auto">
       <Row label="To">
         <div className="flex min-w-0 flex-1 items-start">
           <RecipientField

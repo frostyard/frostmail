@@ -41,7 +41,9 @@ alone.
     it, Send Later (M5): a 16 × 28 button with a 12px `chevron-down`,
     named "Send Later", enabled with Send, which opens the Send Later menu.
   - Then the title (toolbar title role, truncated) in the flexible middle,
-    which is part of the drag region.
+    which is part of the drag region. When the draft has Bcc recipients,
+    `Bcc: N` beside the title shows how many, even when the Bcc row is
+    scrolled out of view.
   - Right: Insert Snippet (`ScrollText`, plan 0014 Phase 3; it opens the
     Snippets menu), Attach Files (`Paperclip`), Show Format Bar (`Type`,
     pressed while the format bar shows), Delete Draft (`Trash2`), then the
@@ -49,8 +51,10 @@ alone.
   - Buttons are the main toolbar's: 28 × 28, 16px icons in
     `--text-secondary`, hover `--selection-inactive`, a tooltip naming the
     action and its shortcut.
-- **Header (`ComposeHeader`):** rows in this order: To, Cc, Bcc (only while
-  Bcc is shown), Subject, From (when more than one identity is available; see
+- **Header (`ComposeHeader`):** scrolls independently when its rows take
+  more than half the space below the toolbar. Scrolling it does not move
+  the toolbar or body. Rows in this order: To, Cc, Bcc (only
+  while Bcc is shown), Subject, From (when more than one identity is available; see
   [Changing From](#changing-from)). Each row is at least 30 high with a 1px `--separator` bottom,
   16px left padding and 16px right padding; a 64px label column holds the
   label ("To:", "Cc:", "Bcc:", "Subject:", "From:") right-aligned in 13/18
@@ -66,15 +70,18 @@ alone.
 - **Recipient field (`RecipientField`):** the field's addresses as tokens,
   then a borderless text input (minimum 80 wide, flexible), wrapping onto
   more lines as needed with 4px gaps and 4px vertical padding.
-  - A token is 22 high, 6px horizontal padding, rounded 4, 13/18; it shows
-    the name, or the address when there is no name, and its tooltip is
-    "Name <address>" (or the address).
+  - A token is at least 22 high, 6px horizontal padding, rounded 4, 13/18;
+    it shows the name, or the address when there is no name, and its
+    tooltip is "Name <address>" (or the address). Long addresses wrap
+    within the field rather than losing their ends off the right edge.
   - Tokens are drawn in `--accent`; a selected token is `--accent` filled
     with `--accent-contrast` text; an invalid address is drawn in
     `--flag-1`.
   - **Suggestions:** a list below the field (`--bg-window`, 1px
-    `--separator` border, rounded 6, shadow, at most 8 rows, above the
-    editor). Each row is 36 high with 8px padding: the name (13/18
+    `--separator` border, rounded 6, shadow, at most 8 rows). In the
+    compose window it opens below the input, over the editor rather than
+    being clipped at the bottom of the header. Each row is 36 high with
+    8px padding: the name (13/18
     `--text-primary`) over the address (12/16 `--text-secondary`), or only
     the address. The highlighted row is `--accent` filled with
     `--accent-contrast` text for both lines.
@@ -402,8 +409,10 @@ Named pieces of text kept by maild
   the desktop app (ui.md, Reply with the selected text).
 - If Frostmail is the system's mail link handler, a readable `mailto:`
   link opens its own new compose window. It uses the same account as New
-  Message, shows every To, Cc and Bcc recipient, and fills the subject and
-  plain-text body. The link supplies no attachments and sends nothing.
+  Message and fills the To, Cc and Bcc fields, subject and plain-text
+  body. Scroll a long header to review its recipients. If the link fills
+  Bcc, the header includes a Bcc row and the toolbar shows the count.
+  The link supplies no attachments and sends nothing.
   Closing the fresh editor untouched discards this draft too.
 - Replies, forwards and mail links that start a draft show “Opening
   compose window…” in an overlay in the main window. It clears when the
