@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail Quit with an open event question",
+  "correction": "Resolve the event questions before asking about the contact editor or taking the list of compose drafts to settle.",
+  "evidence": "On aff7013e, TestQuitAsksAboutContactEditedDuringEventQuestion sees an attempted shutdown and no contact question. With the fix it sees the contact question and Keep editing retains the new company. TestQuitWithTwoEventsComposeAndContact also sees Quit ask a composer opened during an event question and finds its edited draft saved before shutdown.",
+  "promoted_to": "docs/design/desktop.md and cmd/frostmail-wails/live_event_close_test.go"
+}

@@ -665,13 +665,14 @@ its [contact edits](../specs/pim-ui.md#editing-a-contact-contacteditor-photowell
 about its [event edits](../specs/pim-ui.md#event-editor-window-eventeditor)
 before a desktop Close.
 
-Quit, from the tray or Ctrl+Q, asks the main page about the contact editor,
-each event window about its edits, and each compose window about its draft
-(`quit.go`). Quit can proceed without an acknowledgement from a main or
-event page. After acknowledgement, it waits for the user's decision; a
-repeated Quit asks the page to acknowledge again. Compose windows still wait
-for the save in flight and edits queued behind it. A compose save failure or
-no answer within 30 seconds holds Quit and brings a compose window forward.
+Quit, from the tray or Ctrl+Q, asks the event editors first. If those
+answers let Quit proceed, it asks the main page about the contact editor
+and the compose windows then open about their drafts (`quit.go`). Quit can
+proceed without an acknowledgement from a main or event page. An
+acknowledged question has no fixed decision deadline; a repeated Quit
+asks the page to acknowledge again. Compose windows still wait for the
+save in flight and edits queued behind it. A compose save failure or no
+answer within 30 seconds holds Quit and brings a compose window forward.
 Send, Send Later and Close wait for the same compose answer: nothing is sent from
 a draft maild did not take, and Close asks before it loses one.
 

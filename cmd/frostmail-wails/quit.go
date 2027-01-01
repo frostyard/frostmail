@@ -188,30 +188,19 @@ func (h *host) quitWindows() []string {
 	return names
 }
 
-// quit handles Quit from the tray or Ctrl+Q. Unlike Close to tray, it can
-// end the app when the main or an event page becomes unresponsive.
-func (h *host) quit() {
-	h.mu.Lock()
-	if h.stopped.Load() {
-		h.mu.Unlock()
-		return
-	}
-	main := h.open[mainWindow]
-	names := h.quitWindows()
-	q := h.quitting
-	first := q == nil
-	if first {
-		q = newQuitWait(names)
-		h.quitID++
-		q.id = h.quitID
-		h.quitting = q
-	}
-	windows := make(map[string]application.Window, len(names))
+// quitSnapshot records the recipients and the main window under h.mu.
+// A repeated Quit can renew the main deadline even after it unwatched.
+func (h *host) quitSnapshot(names []string) map[string]application.Window {
+	windows := make(map[string]application.Window, len(names)+1)
+	windows[mainWindow] = h.open[mainWindow]
 	for _, name := range names {
 		windows[name] = h.open[name]
 	}
-	h.mu.Unlock()
-	if main != nil {
+	return windows
+}
+
+func requestQuit(q *quitWait, names []string, windows map[string]application.Window, first bool) {
+	if main := windows[mainWindow]; main != nil {
 		q.requestPage(mainWindow, main)
 	}
 	for _, name := range names {
@@ -223,13 +212,60 @@ func (h *host) quit() {
 			q.requestPage(name, windows[name])
 		}
 	}
-	if !first {
+}
+
+// quit handles Quit from the tray or Ctrl+Q. Unlike Close to tray, it can
+// end the app when the main or an event page becomes unresponsive.
+func (h *host) quit() {
+	h.mu.Lock()
+	if h.stopped.Load() {
+		h.mu.Unlock()
 		return
 	}
+	names := h.quitWindows()
+	windows := h.quitSnapshot(names)
+	q := h.quitting
+	if q != nil {
+		h.mu.Unlock()
+		requestQuit(q, names, windows, false)
+		return
+	}
+
+	events := slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !eventLabel(name) })
+	eventsFirst := len(events) > 0
+	if eventsFirst {
+		names = events
+	}
+	q = newQuitWait(names)
+	h.quitID++
+	q.id = h.quitID
+	h.quitting = q
+	h.mu.Unlock()
+	requestQuit(q, names, windows, true)
 	go func() {
-		timer := time.NewTimer(quitTimeout)
-		defer timer.Stop()
-		ok, held := q.result(timer.C)
+		ok := true
+		var held []string
+		if eventsFirst {
+			ok, held = q.result(nil)
+			if ok {
+				// Do not take a contact or compose answer before an event
+				// question that can be left open while those editors change.
+				h.mu.Lock()
+				names := slices.DeleteFunc(h.quitWindows(), eventLabel)
+				current := h.quitSnapshot(names)
+				next := newQuitWait(names)
+				next.id = q.id
+				h.quitting = next
+				h.mu.Unlock()
+				requestQuit(next, names, current, true)
+				q = next
+			}
+		}
+		if ok {
+			timer := time.NewTimer(quitTimeout)
+			defer timer.Stop()
+			ok, held = q.result(timer.C)
+		}
 		h.mu.Lock()
 		if ok {
 			// While an editor was answering, another event could have opened

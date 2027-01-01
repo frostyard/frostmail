@@ -30,8 +30,8 @@ const existing: EditorTarget = { kind: "edit", id: 302, recurrenceId: "" };
 const fresh: EditorTarget = {
   kind: "new",
   allDay: false,
-  start: "2026-10-09T14:00:00Z",
-  end: "2026-10-09T15:00:00Z",
+  start: "2026-10-05T14:00:00Z",
+  end: "2026-10-05T15:00:00Z",
   startDate: "",
   endDate: "",
 };
@@ -80,6 +80,25 @@ it.each([
   fireEvent.click(question().getByRole("button", { name: "Don't Save" }));
   expect(shell.closeState).toHaveBeenCalledWith("finish");
   expect(mock.calls.filter(({ method }) => method === "calendar.update" || method === "calendar.create")).toEqual([]);
+});
+
+it("keeps the event length when a cleared start date is retyped", async () => {
+  await setup(fresh);
+  edit("Start date", "");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+  edit("Start date", "2026-11-05");
+  expect(input("End date").value).toBe("2026-11-05");
+  expect(input("End time").value).toBe("15:00");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false);
+});
+
+it("keeps the event length when a cleared start time is retyped", async () => {
+  await setup(fresh);
+  edit("Start time", "");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+  edit("Start time", "09:00");
+  expect(input("End time").value).toBe("10:00");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false);
 });
 
 it.each([

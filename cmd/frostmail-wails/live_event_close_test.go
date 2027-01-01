@@ -210,6 +210,41 @@ func TestQuitWithTwoEventsComposeAndContact(t *testing.T) {
 	editLiveEventTitle(t, fresh, "New appointment")
 	editLiveEventTitle(t, existing, "Edited appointment")
 
+	openLiveContactEditor(t, fixture)
+	editLiveContactCompany(t, "Typed in People")
+	answerLiveContactDialog(t, "Discard")
+	main, _ := live.host.window(mainWindow)
+	for _, w := range []application.Window{main, fresh, existing} {
+		liveQuitBindings(t, w)
+	}
+	t.Cleanup(func() {
+		ask(t, `window.restoreLiveQuitBindings?.(); window.restoreLiveContactDialog?.();
+			document.querySelector('button[aria-label="Mail"]')?.click(); return true`)
+	})
+
+	existing.Minimise()
+	waitFor(t, "the existing event to minimize", existing.IsMinimised)
+	eventDesktopKey(t, fresh, "ctrl+q")
+	eventQuestion(t, fresh, "New appointment")
+	eventQuestion(t, existing, "Edited appointment")
+	waitFor(t, "Quit to raise the minimized event's question", func() bool { return !existing.IsMinimised() })
+	answerLiveEvent(t, fresh, "Cancel")
+	waitFor(t, "Quit to be cancelled with the other event question still open", func() bool {
+		live.host.mu.Lock()
+		defer live.host.mu.Unlock()
+		return live.host.quitting == nil
+	})
+	if got := askIn(t, fresh, `return document.querySelector('[aria-label="Title"]').value`); got != `"New appointment"` {
+		t.Errorf("Cancel lost the event draft: %s", got)
+	}
+	select {
+	case <-requests:
+		t.Fatal("Cancel let Quit end the app")
+	default:
+	}
+
+	eventDesktopKey(t, fresh, "ctrl+q")
+	eventQuestion(t, fresh, "New appointment")
 	draft, err := fixture.client.Draft().Create(ctx, &api.DraftCreateParams{Kind: api.DraftKindNew, AccountID: &fixture.accountID})
 	if err != nil {
 		t.Fatal(err)
@@ -235,48 +270,16 @@ func TestQuitWithTwoEventsComposeAndContact(t *testing.T) {
 		return document.execCommand('insertText', false, 'Typed in compose')`); got != "true" {
 		t.Fatalf("could not edit the compose subject: %s", got)
 	}
-
-	openLiveContactEditor(t, fixture)
-	editLiveContactCompany(t, "Typed in People")
-	answerLiveContactDialog(t, "Discard")
-	main, _ := live.host.window(mainWindow)
-	for _, w := range []application.Window{main, compose, fresh, existing} {
-		liveQuitBindings(t, w)
-	}
-	t.Cleanup(func() {
-		ask(t, `window.restoreLiveQuitBindings?.(); window.restoreLiveContactDialog?.();
-			document.querySelector('button[aria-label="Mail"]')?.click(); return true`)
-	})
-
-	existing.Minimise()
-	waitFor(t, "the existing event to minimize", existing.IsMinimised)
-	eventDesktopKey(t, fresh, "ctrl+q")
-	eventQuestion(t, fresh, "New appointment")
-	eventQuestion(t, existing, "Edited appointment")
-	waitFor(t, "Quit to raise the minimized event's question", func() bool { return !existing.IsMinimised() })
-	answerLiveEvent(t, fresh, "Cancel")
-	waitFor(t, "Quit to be cancelled with the other event question still open", func() bool {
-		live.host.mu.Lock()
-		defer live.host.mu.Unlock()
-		return live.host.quitting == nil
-	})
-	if got := askIn(t, fresh, `return document.querySelector('[aria-label="Title"]').value`); got != `"New appointment"` {
-		t.Errorf("Cancel lost the event draft: %s", got)
-	}
-	if got := ask(t, `return window.liveContactDialogs.map(dialog => dialog.Title)`); got != `["Discard Contact Changes?"]` {
-		t.Errorf("Quit did not ask about the contact edit: %s", got)
-	}
-	if saved, err := fixture.client.Draft().Get(ctx, &api.DraftGetParams{ID: draft.ID}); err != nil || saved.Content.Subject != "Typed in compose" {
-		t.Errorf("Quit did not settle the compose draft: %+v, %v", saved, err)
-	}
-	select {
-	case <-requests:
-		t.Fatal("Cancel let Quit end the app")
-	default:
-	}
-
-	eventDesktopKey(t, fresh, "ctrl+q")
-	eventQuestion(t, fresh, "New appointment")
+	liveQuitBindings(t, compose)
+	composeAsked := make(chan struct{}, 1)
+	t.Cleanup(live.app.Event.On(eventQuitting, func(e *application.CustomEvent) {
+		if e.Sender == compose.Name() {
+			select {
+			case composeAsked <- struct{}{}:
+			default:
+			}
+		}
+	}))
 	answerLiveEvent(t, fresh, "Don't Save")
 	answerLiveEvent(t, existing, "Save")
 	select {
@@ -284,8 +287,78 @@ func TestQuitWithTwoEventsComposeAndContact(t *testing.T) {
 	case <-time.After(8 * time.Second):
 		t.Fatal("Quit did not finish after both event decisions")
 	}
+	if got := ask(t, `return window.liveContactDialogs.map(dialog => dialog.Title)`); got != `["Discard Contact Changes?"]` {
+		t.Errorf("Quit did not ask about the contact edit: %s", got)
+	}
+	select {
+	case <-composeAsked:
+	case <-time.After(8 * time.Second):
+		t.Error("Quit did not ask the compose window opened during the event question")
+	}
+	if saved, err := fixture.client.Draft().Get(ctx, &api.DraftGetParams{ID: draft.ID}); err != nil || saved.Content.Subject != "Typed in compose" {
+		t.Errorf("Quit did not settle the compose draft: %+v, %v", saved, err)
+	}
 	if saved, err := fixture.client.Calendar().Event(ctx, &api.CalendarEventParams{ID: created.Event.ID}); err != nil || saved.Summary != "Edited appointment" {
 		t.Errorf("the existing event was not saved before shutdown: %+v, %v", saved, err)
+	}
+}
+
+func TestQuitAsksAboutContactEditedDuringEventQuestion(t *testing.T) {
+	requests := make(chan struct{}, 1)
+	live.quitRequests.Store(&requests)
+	t.Cleanup(func() {
+		live.quitRequests.Store(nil)
+		live.host.stopped.Store(false)
+	})
+	fixture := serveLiveContact(t)
+	w := openLiveNewEvent(t, addLiveCalendar(t, fixture))
+	editLiveEventTitle(t, w, "Draft appointment")
+	openLiveContactEditor(t, fixture)
+	answerLiveContactDialog(t, "Keep editing")
+	main, _ := live.host.window(mainWindow)
+	liveQuitBindings(t, main)
+	liveQuitBindings(t, w)
+	t.Cleanup(func() {
+		ask(t, `window.restoreLiveQuitBindings?.(); window.restoreLiveContactDialog?.();
+			const buttons = document.querySelectorAll('form[aria-label="Contact editor"] button');
+			[...buttons].find(b => b.textContent.trim() === 'Cancel')?.click(); return true`)
+		waitFor(t, "the kept contact editor to close in cleanup", func() bool {
+			return ask(t, `return !document.querySelector('form[aria-label="Contact editor"]')`) == "true"
+		})
+		ask(t, `document.querySelector('button[aria-label="Mail"]')?.click(); return true`)
+	})
+
+	eventDesktopKey(t, w, "ctrl+q")
+	eventQuestion(t, w, "Draft appointment")
+	// Let any request already sent to the clean contact editor finish so
+	// the edit happens after that answer, not while it is still in flight.
+	waitFor(t, "only the event decision to be pending", func() bool {
+		live.host.mu.Lock()
+		q := live.host.quitting
+		live.host.mu.Unlock()
+		if q == nil {
+			return false
+		}
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		return q.waiting[w.Name()] && !q.waiting[mainWindow]
+	})
+	editLiveContactCompany(t, "Typed while Quit waited")
+	answerLiveEvent(t, w, "Don't Save")
+	waitFor(t, "the contact answer to settle Quit", func() bool {
+		live.host.mu.Lock()
+		defer live.host.mu.Unlock()
+		return live.host.quitting == nil
+	})
+	if live.host.stopped.Load() {
+		t.Error("Quit tried to end the app with the contact edit still unsaved")
+	}
+	if got := ask(t, `return window.liveContactDialogs.map(dialog => dialog.Title)`); got != `["Discard Contact Changes?"]` {
+		t.Errorf("Quit did not ask about the new contact edit: %s", got)
+	}
+	if got := ask(t, `const input = [...document.querySelectorAll('form[aria-label="Contact editor"] input')]
+		.find(input => input.labels?.[0]?.textContent === 'Company'); return input?.value`); got != `"Typed while Quit waited"` {
+		t.Errorf("Keep editing lost the company: %s", got)
 	}
 }
 

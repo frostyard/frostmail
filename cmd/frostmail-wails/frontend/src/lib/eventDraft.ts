@@ -23,6 +23,8 @@ export interface EventDraft {
   allDay: boolean;
   startDate: string;
   startTime: string;
+  /** The start to move from while the date or time input is incomplete. */
+  startBeforeClear?: { date: string; time: string };
   endDate: string;
   endTime: string;
   timeZone: string;
@@ -149,16 +151,20 @@ function validateTimes(d: EventDraft): DraftErrors {
 
 /** moveStart moves a draft's start, keeping its length, and a rule naming the old start's day follows. */
 export function moveStart(d: EventDraft, startDate: string, startTime = d.startTime): EventDraft {
-  const moved = { ...d, startDate, startTime };
-  // A partial input still belongs to the draft, but cannot move the end.
-  if (!dateShape.test(startDate) || !dateShape.test(d.startDate) || !dateShape.test(d.endDate)) return moved;
-  moved.rrule = followStart(d.rrule, d.startDate, startDate);
+  const { startBeforeClear, ...draft } = d;
+  const before = startBeforeClear ?? { date: d.startDate, time: d.startTime };
+  const moved = { ...draft, startDate, startTime };
+  if (!dateShape.test(startDate) || (!d.allDay && !timeShape.test(startTime))) {
+    return { ...moved, startBeforeClear: before };
+  }
+  if (!dateShape.test(before.date) || !dateShape.test(d.endDate)) return moved;
+  moved.rrule = followStart(d.rrule, before.date, startDate);
   if (d.allDay) {
-    const days = (new Date(startDate).getTime() - new Date(d.startDate).getTime()) / 86_400_000;
+    const days = (new Date(startDate).getTime() - new Date(before.date).getTime()) / 86_400_000;
     return { ...moved, endDate: addDays(d.endDate, days) };
   }
-  if (!timeShape.test(startTime) || !timeShape.test(d.startTime) || !timeShape.test(d.endTime)) return moved;
-  const { start, end } = instants(d);
+  if (!timeShape.test(before.time) || !timeShape.test(d.endTime)) return moved;
+  const { start, end } = instants({ ...d, startDate: before.date, startTime: before.time });
   const newStart = instantAt(startDate, minutesOf(startTime), d.timeZone);
   const newEnd = zoned(new Date(newStart.getTime() + end.getTime() - start.getTime()), d.timeZone);
   return { ...moved, endDate: newEnd.date, endTime: wallTime(newEnd.minutes) };

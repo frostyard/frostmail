@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail event editor start fields",
+  "correction": "Keep the start to move from when a date or time input is cleared, without treating the incomplete input as saveable.",
+  "evidence": "The tests in EventWindow.close.test.tsx and eventDraft.moveStart.test.ts fail on aff7013e: after retyping, the end date stays October 5, the end time stays 15:00, and the explicit weekly rule stays on Monday. The fixed tests see November 5, 10:00, and Thursday respectively.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/lib/eventDraft.ts"
+}
