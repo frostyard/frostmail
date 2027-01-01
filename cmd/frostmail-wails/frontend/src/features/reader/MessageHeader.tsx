@@ -38,10 +38,12 @@ function AddressButton({
   address,
   onAddress,
   className,
+  comma,
 }: {
   address: Address;
   onAddress: NonNullable<MessageHeaderProps["onAddress"]>;
   className?: string;
+  comma?: boolean;
 }) {
   const name = displayName(address);
   return (
@@ -49,13 +51,14 @@ function AddressButton({
       type="button"
       aria-label={name === address.address ? address.address : `${name}, ${address.address}`}
       title={address.address}
-      className={className}
+      className={className ? `text-left ${className}` : "text-left"}
       onClick={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
         onAddress(address, { x: rect.left, y: rect.bottom });
       }}
     >
       {name}
+      {comma && <span aria-hidden="true">,</span>}
     </button>
   );
 }
@@ -81,38 +84,45 @@ function AddressLine({
     return { address, key: count === 0 ? base : `${base}#${count}` };
   });
   const hidden = addresses.length - 3;
+  if (!onAddress) {
+    return (
+      <div className="text-reader-meta text-secondary truncate">
+        {`${label}: `}
+        {formatAddressList(addresses)}
+      </div>
+    );
+  }
   return (
-    <div className={`text-reader-meta text-secondary ${open ? "break-words" : "truncate"}`}>
-      {`${label}: `}
-      {onAddress ? (
-        <>
-          {keyed.map(({ address, key }, index) => (
+    <div className={`text-reader-meta text-secondary ${open ? "break-words wrap-anywhere" : "flex min-w-0"}`}>
+      <span className={open ? "contents" : "min-w-0 flex-1 truncate"}>
+        {`${label}: `}
+        {keyed.map(({ address, key }, index) => {
+          const comma = index < keyed.length - 1;
+          return (
             <Fragment key={key}>
-              {index > 0 && ", "}
-              <AddressButton address={address} onAddress={onAddress} />
+              <AddressButton address={address} onAddress={onAddress} comma={open && comma} />
+              {comma && (open ? " " : ", ")}
             </Fragment>
-          ))}
-          {hasMore && (
-            <>
-              {" "}
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-label={open ? `Show less in ${label}` : `Show ${hidden} more in ${label}`}
-                className={open ? "print:hidden" : undefined}
-                onClick={() => setOpen((value) => !value)}
-                onKeyDown={(event) => {
-                  // Space pages the reader at window level. Here it clicks the button.
-                  if (event.key === " " || event.key === "Enter") event.stopPropagation();
-                }}
-              >
-                {open ? "Show less" : `& ${hidden} more`}
-              </button>
-            </>
-          )}
+          );
+        })}
+      </span>
+      {hasMore && (
+        <>
+          {" "}
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={open ? `Show less in ${label}` : `Show ${hidden} more in ${label}`}
+            className={open ? "print:hidden" : "ml-1 shrink-0"}
+            onClick={() => setOpen((value) => !value)}
+            onKeyDown={(event) => {
+              // Space pages the reader at window level. Here it clicks the button.
+              if (event.key === " " || event.key === "Enter") event.stopPropagation();
+            }}
+          >
+            {open ? "Show less" : `& ${hidden} more`}
+          </button>
         </>
-      ) : (
-        formatAddressList(addresses)
       )}
     </div>
   );

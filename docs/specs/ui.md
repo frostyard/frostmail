@@ -610,12 +610,15 @@ message list when it receives keyboard focus. Cached mail remains usable.
   separated). Without a contact action the line is text, truncated with
   "& N more" after 3. With one (the desktop reader), the first 3 are
   buttons and, when there are more, "& N more" is a button too (named
-  "Show N more in To" or "Show N more in Cc", `aria-expanded="false"`); it
-  shows every address of that line as a button, wraps the line, and ends
-  with a "Show less" button (`aria-expanded="true"`) that folds it again
-  and keeps focus. To and Cc open separately; another message starts folded
-  and an update of the same message keeps it open. "Show less" does not
-  print.
+  "Show N more in To" or "Show N more in Cc", `aria-expanded="false"`).
+  Folded, the addresses are cut with an ellipsis in their own box and the
+  button stays visible at the end of the line at any width, outside that
+  box. The button shows every address of that line as a button, wrapping
+  the line inside the pane, with each comma in the address button before
+  it, and ends with a "Show less" button (`aria-expanded="true"`) that is
+  the same button and folds it again. To and Cc open separately; another
+  message starts folded and an update of the same message keeps it open.
+  "Show less" does not print.
 - **Sender check banner** (plan 0014 Phase 1,
   [ADR-0050](../adr/0050-warn-when-the-providers-sender-checks-fail.md);
   the first banner under the header, before the reminder banner, drawn as

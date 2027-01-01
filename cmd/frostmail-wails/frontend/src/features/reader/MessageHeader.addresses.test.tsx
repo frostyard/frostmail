@@ -54,7 +54,7 @@ describe("MessageHeader names", () => {
     }
     expect(screen.queryByRole("button", { name: /eve@x\.test$/ })).toBeNull();
     expect(screen.getByRole("button", { name: "carol@x.test" }).textContent).toBe("carol@x.test");
-    const to = screen.getByRole("button", { name: /bob@x\.test$/ }).parentElement;
+    const to = screen.getByRole("button", { name: /bob@x\.test$/ }).closest("div");
     expect(to?.textContent).toBe("To: Bob, carol@x.test, Dan & 2 more");
     fireEvent.click(screen.getByRole("button", { name: /gus@x\.test$/ }));
     expect(onAddress).toHaveBeenLastCalledWith({ name: "Gus", address: "gus@x.test" }, { x: 0, y: 0 });
@@ -115,6 +115,8 @@ describe("MessageHeader recipient expansion", () => {
     expect(line?.textContent).toBe("To: Bob, carol@x.test, Dan, Eve, Fay Show less");
     expect(line?.className).not.toContain("truncate");
     expect(line?.className).toContain("break-words");
+    expect(line?.className).toContain("wrap-anywhere");
+    expect(screen.getByRole("button", { name: /eve@x\.test$/ }).textContent).toBe("Eve,");
     expect(screen.getByRole("button", { name: /gus@x\.test$/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /bob@x\.test$/ })).toBeTruthy();
 
@@ -161,6 +163,52 @@ describe("MessageHeader recipient expansion", () => {
     expect(folded).toBe(more);
     expect(folded.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(folded);
+  });
+
+  it("keeps the more button outside the truncated addresses when folded", () => {
+    const to = addresses("A very long recipient name", 5);
+    render(<MessageHeader message={{ ...message, to, cc: [] }} onAddress={vi.fn()} />);
+    const more = screen.getByRole("button", { name: "Show 2 more in To" });
+    expect(more.closest(".truncate, .overflow-hidden")).toBeNull();
+    expect(more.className).toContain("shrink-0");
+    const first = screen.getByRole("button", { name: /a very long recipient name 1/i });
+    const clipped = first.closest(".truncate");
+    expect(clipped).not.toBeNull();
+    expect(clipped?.contains(more)).toBe(false);
+    expect(clipped?.textContent).toBe(
+      "To: A very long recipient name 1, A very long recipient name 2, A very long recipient name 3",
+    );
+    const line = more.parentElement;
+    expect(line?.textContent).toBe(`${clipped?.textContent} & 2 more`);
+    expect(line?.className).toContain("flex");
+    expect(line?.className).toContain("min-w-0");
+  });
+
+  it("folds and unfolds with Enter and Space after a click, keeping focus and letting no shortcut see them", async () => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    const onKey = (event: KeyboardEvent) => seen.push(event.key);
+    window.addEventListener("keydown", onKey);
+    try {
+      render(<MessageHeader message={message} onAddress={vi.fn()} />);
+      const more = screen.getByRole("button", { name: "Show 2 more in To" });
+      await user.click(more);
+      expect(document.activeElement).toBe(more);
+      expect(more.getAttribute("aria-expanded")).toBe("true");
+
+      await user.keyboard("{Enter}");
+      expect(document.activeElement).toBe(more);
+      expect(more.getAttribute("aria-expanded")).toBe("false");
+      expect(screen.queryByRole("button", { name: /eve@x\.test$/ })).toBeNull();
+
+      await user.keyboard(" ");
+      expect(document.activeElement).toBe(more);
+      expect(more.getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByRole("button", { name: /eve@x\.test$/ })).toBeTruthy();
+      expect(seen).toEqual([]);
+    } finally {
+      window.removeEventListener("keydown", onKey);
+    }
   });
 
   it("keeps single-key shortcuts bubbling like the address buttons", () => {
