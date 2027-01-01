@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "cmd/frostmail-wails/frontend (reader recipient line)",
+  "correction": "Keep the folded recipient \"& N more\" button outside the truncated address box so it stays visible at any width. In the open state, wrap long bare addresses inside the pane and keep each comma inside the preceding address button so no line starts with a comma.",
+  "evidence": "Review of dbad5011 found the folded button clipped and focusing it scrolled the line; MessageHeader.addresses.test.tsx guards the button outside .truncate and Enter/Space stopping at the button, and the built UI checked in Chromium at 1000x700 and 800x500.",
+  "promoted_to": "docs/specs/ui.md"
+}

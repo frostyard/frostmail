@@ -357,12 +357,15 @@ func seedReaderWidth(t *testing.T, bodies ...string) (*api.Client, []int64) {
 	subjects := [...]string{"Direct debit notice", "Ordinary message", "Bottom overflow", "Clipped receipt", "Responsive receipt", "Scrolling receipt"}
 	messages := make([]readerFixture, len(bodies))
 	for i, body := range bodies {
-		messages[i] = readerFixture{subjects[i], "text/html", body}
+		messages[i] = readerFixture{subject: subjects[i], mime: "text/html", body: body}
 	}
 	return seedReader(t, messages...)
 }
 
-type readerFixture struct{ subject, mime, body string }
+type readerFixture struct {
+	subject, mime, body string
+	to, cc              []store.Address
+}
 
 func seedReader(t *testing.T, messages ...readerFixture) (*api.Client, []int64) {
 	t.Helper()
@@ -386,7 +389,7 @@ func seedReader(t *testing.T, messages ...readerFixture) (*api.Client, []int64) 
 			t.Fatal(err)
 		}
 		blobs = append(blobs, blob)
-		headers = append(headers, store.MessageHeader{UID: uint32(i + 1), Subject: message.subject, InternalDate: time.Date(2026, 11, 19, 10, 0, i, 0, time.UTC), MessageID: fmt.Sprintf("width-%d@mailtest.test", i), From: store.Address{Name: "Notices", Addr: "notices@mailtest.test"}, Flags: store.Flags{Seen: true}})
+		headers = append(headers, store.MessageHeader{UID: uint32(i + 1), Subject: message.subject, InternalDate: time.Date(2026, 11, 19, 10, 0, i, 0, time.UTC), MessageID: fmt.Sprintf("width-%d@mailtest.test", i), From: store.Address{Name: "Notices", Addr: "notices@mailtest.test"}, Flags: store.Flags{Seen: true}, To: message.to, Cc: message.cc})
 	}
 	var ids []int64
 	if err := srv.DB.Tx(ctx, func(tx *store.Tx) error {

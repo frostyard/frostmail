@@ -25,7 +25,7 @@ export const AVATAR_CLASSES: Record<number, string> = {
 /** MessageHeaderProps are a header's inputs. */
 export interface MessageHeaderProps {
   message: {
-    summary: Pick<Message["summary"], "from" | "subject"> & { date: string | null };
+    summary: Pick<Message["summary"], "from" | "subject"> & { date: string | null; id?: number };
     to: Address[];
     cc: Address[];
   };
@@ -38,10 +38,12 @@ function AddressButton({
   address,
   onAddress,
   className,
+  comma,
 }: {
   address: Address;
   onAddress: NonNullable<MessageHeaderProps["onAddress"]>;
   className?: string;
+  comma?: boolean;
 }) {
   const name = displayName(address);
   return (
@@ -49,13 +51,14 @@ function AddressButton({
       type="button"
       aria-label={name === address.address ? address.address : `${name}, ${address.address}`}
       title={address.address}
-      className={className}
+      className={className ? `text-left ${className}` : "text-left"}
       onClick={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
         onAddress(address, { x: rect.left, y: rect.bottom });
       }}
     >
       {name}
+      {comma && <span aria-hidden="true">,</span>}
     </button>
   );
 }
@@ -69,22 +72,57 @@ function AddressLine({
   addresses: Address[];
   onAddress: MessageHeaderProps["onAddress"];
 }) {
+  const [open, setOpen] = useState(false);
   if (addresses.length === 0) return null;
+  const hasMore = addresses.length > 3;
+  const shown = open ? addresses : addresses.slice(0, 3);
+  const seen = new Map<string, number>();
+  const keyed = shown.map((address) => {
+    const base = `${address.address}:${address.name}`;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return { address, key: count === 0 ? base : `${base}#${count}` };
+  });
+  const hidden = addresses.length - 3;
+  if (!onAddress) {
+    return (
+      <div className="text-reader-meta text-secondary truncate">
+        {`${label}: `}
+        {formatAddressList(addresses)}
+      </div>
+    );
+  }
   return (
-    <div className="text-reader-meta text-secondary truncate">
-      {`${label}: `}
-      {onAddress ? (
-        <>
-          {addresses.slice(0, 3).map((address, index) => (
-            <Fragment key={`${address.address}:${address.name}`}>
-              {index > 0 && ", "}
-              <AddressButton address={address} onAddress={onAddress} />
+    <div className={`text-reader-meta text-secondary ${open ? "break-words wrap-anywhere" : "flex min-w-0"}`}>
+      <span className={open ? "contents" : "min-w-0 truncate"}>
+        {`${label}: `}
+        {keyed.map(({ address, key }, index) => {
+          const comma = index < keyed.length - 1;
+          return (
+            <Fragment key={key}>
+              <AddressButton address={address} onAddress={onAddress} comma={open && comma} />
+              {comma && (open ? " " : ", ")}
             </Fragment>
-          ))}
-          {addresses.length > 3 && ` & ${addresses.length - 3} more`}
+          );
+        })}
+      </span>
+      {hasMore && (
+        <>
+          {" "}
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={open ? `Show less in ${label}` : `Show ${hidden} more in ${label}`}
+            className={open ? "print:hidden" : "ml-1 shrink-0"}
+            onClick={() => setOpen((value) => !value)}
+            onKeyDown={(event) => {
+              // Space pages the reader at window level. Here it clicks the button.
+              if (event.key === " " || event.key === "Enter") event.stopPropagation();
+            }}
+          >
+            {open ? "Show less" : `& ${hidden} more`}
+          </button>
         </>
-      ) : (
-        formatAddressList(addresses)
       )}
     </div>
   );
@@ -143,8 +181,8 @@ export function MessageHeader(props: MessageHeaderProps) {
           )}
         </div>
         <div className="text-reader-subject">{subject === "" ? "(No Subject)" : subject}</div>
-        <AddressLine label="To" addresses={to} onAddress={props.onAddress} />
-        <AddressLine label="Cc" addresses={cc} onAddress={props.onAddress} />
+        <AddressLine key={`${summary.id ?? ""}:to`} label="To" addresses={to} onAddress={props.onAddress} />
+        <AddressLine key={`${summary.id ?? ""}:cc`} label="Cc" addresses={cc} onAddress={props.onAddress} />
       </div>
     </header>
   );
