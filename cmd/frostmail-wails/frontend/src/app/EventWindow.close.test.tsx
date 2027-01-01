@@ -94,16 +94,31 @@ it.each(["Start date", "Start time"])("native Close protects a title edit after 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("Escape commits a typed invitee address before asking", async () => {
+it.each(["Cancel", "Escape"] as const)("Escape commits a typed invitee and returns focus after %s", async (answer) => {
   await setup(fresh);
   input("Add Invitee").focus();
   edit("Add Invitee", "guest@example.test");
   fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
-  if (screen.queryByRole("dialog") === null) fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
   expect(screen.getByRole("dialog", { name: 'Save changes to "New Event"?' })).toBeTruthy();
-  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  const dialog = screen.getByRole("dialog", { name: 'Save changes to "New Event"?' });
+  if (answer === "Cancel") fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  else fireEvent.keyDown(dialog, { key: "Escape" });
   expect(screen.getByRole("button", { name: "Remove guest@example.test" })).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(input("Add Invitee"));
+});
+
+it("Escape closes only an open Add Invitee suggestion list", async () => {
+  await setup(fresh);
+  const field = input("Add Invitee");
+  field.focus();
+  edit("Add Invitee", "e");
+  expect(await screen.findByRole("listbox", { name: "Add Invitee suggestions" })).toBeTruthy();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(screen.queryByRole("listbox", { name: "Add Invitee suggestions" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: /^Save changes to/ })).toBeNull();
+  expect(input("Add Invitee").value).toBe("e");
+  expect(input("Title")).toBeTruthy();
 });
 
 it("Escape preserves invalid typed invitee text and asks without enabling Save", async () => {

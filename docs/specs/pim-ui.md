@@ -699,7 +699,9 @@ and draws its own 32-high title strip with a Close button.
   the sheet into an `RRULE` and back.
 - **Escape:** when the Add Invitee suggestion list is open, Escape closes
   only that list. Otherwise it decides like desktop Close: it commits the
-  Add Invitee field before asking or closing.
+  Add Invitee field before asking or closing. While a write is running,
+  Escape does nothing (desktop Close or Quit still asks); open sheets own
+  Escape and are an exception.
 - **Footer:** for an existing event, **Delete Event** at the left
   (13/16 `--flag-1`); at the right **Cancel** and **Save** (primary,
   disabled while saving or while a field is invalid, an invalid invitee
@@ -723,7 +725,8 @@ and draws its own 32-high title strip with a Close button.
   with **Save**, **Don't Save** and **Cancel**. Desktop Close and Quit commit
   the **Add Invitee** field before checking for changes. **Cancel** keeps
   the edits in the window and calls off Quit. If a write is already in
-  progress, Close and Quit do not start another one. A desktop Close can
+  progress, desktop Close and Quit still ask, and neither starts another
+  write; open sheets own Escape. A desktop Close can
   still close a page that does not acknowledge it.
 - **Read-only and invited:** in a read-only calendar every field is
   disabled, a line "Read-only" with a 12px `Lock` sits under the title,

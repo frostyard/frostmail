@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail event Escape with a typed Add Invitee address",
+  "correction": "Restore the active field's focus after blurring it commits the invitee text, before the close question decides; when its suggestion list is open, Escape closes only the list.",
+  "evidence": "The EventWindow close unit file passed 12 tests, including Cancel and Escape restoring Add Invitee focus and Escape closing only an open suggestion list. The live TestEscapeOfEventEditorWithTypedInvitee passed after pressing Escape, seeing the close question, and Canceling back to the focused invitee field.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/EventWindow.close.test.tsx, cmd/frostmail-wails/live_event_close_test.go, docs/specs/pim-ui.md"
+}

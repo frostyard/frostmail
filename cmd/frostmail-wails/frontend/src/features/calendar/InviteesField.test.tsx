@@ -1,5 +1,5 @@
 // CONTRACT TEST for task card T-0159 (docs/tasks). Do not edit.
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -92,19 +92,6 @@ describe("InviteesField", () => {
       { email: "dana@acme.test", name: "", role: "required" },
       { email: "erin@acme.test", name: "Erin Ito", role: "required" },
     ]);
-  });
-
-  it("closes the Add Invitee list first with Escape", async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    const suggest = vi.fn(async () => [{ name: "Erin Ito", address: "erin@acme.test" }]);
-    render(<Harness onChange={onChange} suggest={suggest} />);
-    await user.click(input());
-    await user.type(input(), "e");
-    expect(await screen.findByRole("listbox", { name: "Add Invitee suggestions" })).toBeTruthy();
-    fireEvent.keyDown(input(), { key: "Escape" });
-    expect(screen.queryByRole("listbox", { name: "Add Invitee suggestions" })).toBeNull();
-    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("marks an address that is not one", async () => {

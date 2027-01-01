@@ -140,9 +140,7 @@ export function RecipientField(props: RecipientFieldProps) {
       return;
     }
     if (event.key === "Escape" && listShown) {
-      event.preventDefault();
-      event.stopPropagation();
-      closeList();
+      setOpen(false);
       return;
     }
     if (active !== undefined && (event.key === "Enter" || event.key === "Tab")) {

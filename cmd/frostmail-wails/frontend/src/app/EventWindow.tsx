@@ -200,9 +200,12 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
     requestClose.current = close;
   }, [close]);
   const settleClose = useCallback(() => {
-    // Add Invitee commits on blur; read the close decision after React applies that edit.
+    // Add Invitee commits on blur; restore focus and read the close decision after React applies that edit.
     const active = document.activeElement;
-    if (active instanceof HTMLElement) flushSync(() => active.blur());
+    if (active instanceof HTMLElement) {
+      flushSync(() => active.blur());
+      if (active.isConnected) active.focus();
+    }
     return requestClose.current();
   }, []);
   useLayoutEffect(() => {
@@ -237,6 +240,15 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   useEffect(() => {
     const onKey = (key: KeyboardEvent) => {
       if (key.key !== "Escape" || key.defaultPrevented) return;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active.getAttribute("aria-label") === "Add Invitee" &&
+        document.querySelector('[role="listbox"][aria-label="Add Invitee suggestions"]')
+      ) {
+        key.preventDefault();
+        return;
+      }
       key.preventDefault();
       if (timeWarning) {
         setTimeWarning(null);

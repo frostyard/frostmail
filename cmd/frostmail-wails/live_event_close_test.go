@@ -145,6 +145,33 @@ func TestNativeCloseOfEventEditor(t *testing.T) {
 	}
 }
 
+func TestEscapeOfEventEditorWithTypedInvitee(t *testing.T) {
+	fixture := serveLiveContact(t)
+	ctx := t.Context()
+	account, err := fixture.client.Account().Create(ctx, &api.AccountCreateParams{
+		Kind: api.AccountKindICloud, Auth: api.AuthKindPassword, Email: "organizer@mailtest.test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := openLiveNewEvent(t, addLiveCalendar(t, fixture.db, account.ID))
+	waitFor(t, "the Add Invitee field to render", func() bool {
+		return askIn(t, w, `return !!document.querySelector('[aria-label="Add Invitee"]')`) == "true"
+	})
+	if got := askIn(t, w, `const input = document.querySelector('[aria-label="Add Invitee"]');
+		input.focus(); return document.execCommand('insertText', false, 'guest@example.test')`); got != "true" {
+		t.Fatalf("could not type an invitee: %s", got)
+	}
+	eventDesktopKey(t, w, "Escape")
+	eventQuestion(t, w, "New Event")
+	answerLiveEvent(t, w, "Cancel")
+	if got := askIn(t, w, `const input = document.querySelector('[aria-label="Add Invitee"]');
+		return !!document.querySelector('[aria-label="Remove guest@example.test"]') &&
+			document.activeElement === input`); got != "true" {
+		t.Errorf("Cancel lost the invitee or keyboard focus: %s", got)
+	}
+}
+
 func TestDesktopCloseAndQuitWithTypedInvitee(t *testing.T) {
 	fixture := serveLiveContact(t)
 	ctx := t.Context()
