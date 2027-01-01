@@ -1,4 +1,4 @@
 ### Fixed
-- Web links in plain-text mail and calendar events no longer take nearby Japanese punctuation or closing quotes into the address.
+- In plain-text mail and calendar events, `。、，．！？：；（）「」『』【】《》` and `”` now end a web link even without a space. `’` and `»` are trimmed only from the end.
 ### Added
 - Calendar event locations and notes also link bare www. addresses.
