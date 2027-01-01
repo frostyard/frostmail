@@ -104,6 +104,22 @@ describe("the message list's context menu", () => {
     await waitFor(() => expect(calls(mock, "message.move")).toEqual([{ ids: [id], mailboxId: FIXTURE.junk }]));
   });
 
+  it("moves to the same mailbox from the Move to submenu", async () => {
+    const { mock } = setup();
+    const row = await firstRow();
+    const menu = await openMenu(row);
+    fireEvent.click(item(menu, "Move to"));
+    const sub = await waitFor(() => {
+      const menus = screen.getAllByRole("menu");
+      expect(menus).toHaveLength(2);
+      return menus[1] as HTMLElement;
+    });
+    fireEvent.click(item(sub, "Projects / Frost"));
+    await waitFor(() =>
+      expect(calls(mock, "message.move")).toContainEqual(expect.objectContaining({ mailboxId: FIXTURE.frost })),
+    );
+  });
+
   it("copies to a mailbox from the Copy to submenu", async () => {
     const { mock } = setup();
     const row = await firstRow();
@@ -122,7 +138,7 @@ describe("the message list's context menu", () => {
       "Trash",
       "Archive",
       "Projects",
-      "Projects/Frost",
+      "Projects / Frost",
       "Receipts",
     ]);
     fireEvent.click(item(sub, "Receipts"));

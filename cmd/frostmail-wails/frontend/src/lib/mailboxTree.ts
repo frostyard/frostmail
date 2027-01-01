@@ -324,3 +324,60 @@ export function buildSidebar(accounts: Account[], mailboxes: Mailbox[], extras: 
         ];
   return [favorites, ...smart, ...sections];
 }
+
+/** One destination in a flat mailbox menu and its display label. */
+export interface MailboxMenuEntry {
+  mailbox: Mailbox;
+  label: string;
+}
+
+/**
+ * mailboxMenuEntries puts one account's targets in sidebar order and names
+ * them for a flat menu. Parents, including synthesized ones, stay in front;
+ * a target without a sidebar row keeps its path. Equal names in one account
+ * keep their paths in parentheses so the destinations remain distinguishable.
+ */
+export function mailboxMenuEntries(accounts: Account[], mailboxes: Mailbox[], targets: Mailbox[]): MailboxMenuEntry[] {
+  if (targets.length === 0) return [];
+  const rows = new Map<string, { label: string; section: number; index: number }>();
+  buildSidebar(accounts, mailboxes).forEach((section, sectionIndex) => {
+    if (section.accountId === undefined) return;
+    const parents: SidebarItem[] = [];
+    section.items.forEach((item, index) => {
+      if (item.mailboxId !== undefined && item.selectable) {
+        const lineage = [...parents.slice(0, item.depth), item];
+        rows.set(`${section.accountId}\0${item.mailboxId}`, {
+          label: lineage.map((row) => row.label).join(" / "),
+          section: sectionIndex,
+          index,
+        });
+      }
+      parents[item.depth] = item;
+      parents.length = item.depth + 1;
+    });
+  });
+  const entries = targets.map((mailbox, original) => {
+    const row = rows.get(`${mailbox.accountId}\0${mailbox.id}`);
+    return { mailbox, original, row, label: row?.label ?? mailbox.path };
+  });
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    const key = `${entry.mailbox.accountId}\0${entry.label}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return entries
+    .sort((a, b) => {
+      if (a.row === undefined || b.row === undefined) {
+        if (a.row !== b.row) return a.row === undefined ? 1 : -1;
+        return a.original - b.original;
+      }
+      return a.row.section - b.row.section || a.row.index - b.row.index || a.original - b.original;
+    })
+    .map((entry) => ({
+      mailbox: entry.mailbox,
+      label:
+        (counts.get(`${entry.mailbox.accountId}\0${entry.label}`) ?? 0) > 1
+          ? `${entry.label} (${entry.mailbox.path})`
+          : entry.label,
+    }));
+}

@@ -40,6 +40,7 @@ import { SenderCheckBanner } from "../features/reader/SenderCheckBanner";
 import { UnsubscribeBanner } from "../features/reader/UnsubscribeBanner";
 import { zoned } from "../lib/calendarDates";
 import { whenText } from "../lib/later";
+import { mailboxMenuEntries } from "../lib/mailboxTree";
 import { filterMailto } from "../lib/mailto";
 import { readingFont as readingFontChoice } from "../lib/textSize";
 import { isVip, vipSet } from "../lib/vips";
@@ -527,6 +528,7 @@ function ConversationMessage({
   const [reminderSheet, setReminderSheet] = useState<Date | null>(null);
   const [more, setMore] = useState<{ x: number; y: number; target: ReturnType<typeof messageTarget> } | null>(null);
   const mailboxes = useMail((s) => s.mailboxes);
+  const accounts = useMail((s) => s.accounts);
   const [headers, setHeaders] = useState<string | null>(null);
   const [source, setSource] = useState<MessageSource | null>(null);
   const readOnly = useMail((s) => s.accounts.find((account) => account.id === summary.accountId)?.readOnly === true);
@@ -736,11 +738,11 @@ function ConversationMessage({
                     kind: "submenu",
                     id: "move",
                     label: "Move This Message to",
-                    items: moveTargets(currentSummary, mailboxes).map(
-                      (mb): MenuItem => ({
+                    items: mailboxMenuEntries(accounts, mailboxes, moveTargets(currentSummary, mailboxes)).map(
+                      ({ mailbox: mb, label }): MenuItem => ({
                         kind: "item",
                         id: `move:${mb.id}`,
-                        label: mb.path,
+                        label,
                       }),
                     ),
                   } as const,
