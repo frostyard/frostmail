@@ -94,7 +94,7 @@ export function EventPane({ event, calendar, timeZone, locale, onPerson, onEdit,
           <h2 className="text-[17px] font-semibold leading-[22px]">{event.summary || "No Title"}</h2>
           {event.location && (
             <div className="break-words text-[13px] leading-4 text-secondary">
-              {linkNodes(event.location, "location", openLink, HTTP_LINK_PATTERN)}
+              {linkNodes(event.location, "location", openLink, { pattern: HTTP_LINK_PATTERN, balancedBrackets: true })}
             </div>
           )}
           {event.status === "cancelled" && (
@@ -139,7 +139,7 @@ export function EventPane({ event, calendar, timeZone, locale, onPerson, onEdit,
         <People title="Invitees" people={event.attendees} onPerson={onPerson} />
         {event.description && (
           <div className="select-text whitespace-pre-wrap break-words text-[13px] leading-[18px]">
-            {linkNodes(event.description, "notes", openLink, HTTP_LINK_PATTERN)}
+            {linkNodes(event.description, "notes", openLink, { pattern: HTTP_LINK_PATTERN, balancedBrackets: true })}
           </div>
         )}
       </div>

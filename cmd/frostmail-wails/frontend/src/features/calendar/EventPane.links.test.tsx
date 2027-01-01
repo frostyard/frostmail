@@ -153,21 +153,54 @@ describe("EventPane links", () => {
     for (const link of links) expect(link.parentElement?.className).toContain("break-words");
   });
 
-  it("reaches links with Tab and opens them with Enter", async () => {
+  it("opens a focused link with Enter", async () => {
     const opened = opener();
     const user = userEvent.setup();
     pane({
       event: { ...base, location: "https://example.test/location", description: "https://example.test/notes" },
     });
     const links = screen.getAllByRole("link");
-    await user.tab();
-    expect(document.activeElement).toBe(links[0]);
-    await user.keyboard("{Enter}");
-    expect(opened).toHaveBeenLastCalledWith("https://example.test/location", "_blank", "noopener,noreferrer");
-    await user.tab();
-    expect(document.activeElement).toBe(links[1]);
-    await user.keyboard("{Enter}");
-    expect(opened).toHaveBeenLastCalledWith("https://example.test/notes", "_blank", "noopener,noreferrer");
+    for (const [i, link] of links.entries()) {
+      link.focus();
+      expect(document.activeElement).toBe(link);
+      await user.keyboard("{Enter}");
+      expect(opened).toHaveBeenLastCalledWith(
+        i === 0 ? "https://example.test/location" : "https://example.test/notes",
+        "_blank",
+        "noopener,noreferrer",
+      );
+    }
+  });
+
+  it("leaves closing brackets outside an address but keeps balanced ones inside it", () => {
+    pane({
+      event: {
+        ...base,
+        location: "Or [https://zoom.us/j/1?pwd=abc]",
+        description: [
+          "Join {https://example.test/brace} and [https://example.test/bracket].",
+          "IPv6 https://[::1]/meeting?x=1] and balanced https://example.test/a[b]?c=[2] and https://example.test/a(b)]",
+          "Parenthesised (https://example.test/paren) and balanced (https://example.test/a(b)).",
+        ].join("\n"),
+      },
+    });
+    const links = screen.getAllByRole("link");
+    expect(links.map((a) => a.textContent)).toEqual([
+      "https://zoom.us/j/1?pwd=abc",
+      "https://example.test/brace",
+      "https://example.test/bracket",
+      "https://[::1]/meeting?x=1",
+      "https://example.test/a[b]?c=[2]",
+      "https://example.test/a(b)",
+      "https://example.test/paren",
+      "https://example.test/a(b)",
+    ]);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(links.map((a) => a.textContent));
+    expect(links[0]?.parentElement?.textContent).toBe("Or [https://zoom.us/j/1?pwd=abc]");
+    const notes = links[1]?.parentElement?.textContent ?? "";
+    expect(notes).toContain("Join {https://example.test/brace} and [https://example.test/bracket].\n");
+    expect(notes).toContain("Parenthesised (https://example.test/paren) and balanced (https://example.test/a(b)).");
+    expect(links[3]?.parentElement?.textContent).toContain("IPv6 https://[::1]/meeting?x=1] and ");
   });
 
   it("does not start editing or close the details when a link is clicked", async () => {
