@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
 import type { MessageSummary } from "../rpc/gen/api";
-import { mockData } from "../rpc/mock/fixture";
+import { FIXTURE, mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
 import { MainWindow } from "./MainWindow";
 
@@ -87,6 +87,20 @@ describe("the reader's More Actions", () => {
     expect(sheet.querySelector("pre")?.textContent).toContain(`Subject: ${summary?.subject}`);
     fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("moves to the same mailbox from Move This Message to", async () => {
+    const { reader, calls, id } = await setup();
+    fireEvent.click(within(more(reader)).getByRole("menuitem", { name: "Move This Message to" }));
+    const sub = await waitFor(() => {
+      const menus = screen.getAllByRole("menu");
+      expect(menus).toHaveLength(2);
+      return menus[1] as HTMLElement;
+    });
+    fireEvent.click(within(sub).getByRole("menuitem", { name: "Projects / Frost" }));
+    await waitFor(() =>
+      expect(calls("message.move")).toContainEqual(expect.objectContaining({ ids: [id], mailboxId: FIXTURE.frost })),
+    );
   });
 
   it("prints, and saves nothing outside the app", async () => {

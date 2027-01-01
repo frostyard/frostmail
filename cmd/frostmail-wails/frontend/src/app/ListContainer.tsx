@@ -25,6 +25,7 @@ import { FLAG_NAMES, flagLabel } from "../lib/flags";
 import type { Command } from "../lib/keymap";
 import { remindChoices } from "../lib/later";
 import { previewLines, rowHeight } from "../lib/listPreview";
+import { mailboxMenuEntries } from "../lib/mailboxTree";
 import { isVip, vipSet } from "../lib/vips";
 import type { Client } from "../rpc/gen/api";
 import { ContextMenu, type MenuItem } from "../shell/ContextMenu";
@@ -534,8 +535,8 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
       const allMuted = rows.length > 0 && rows.every((r) => r.muted);
       const accountId = rows[0]?.accountId;
       const readOnly = accounts.find((account) => account.id === accountId)?.readOnly === true;
-      const targets = moveTargets(rows[0], mailboxes);
-      const copies = copyTargets(rows[0], mailboxes);
+      const targets = mailboxMenuEntries(accounts, mailboxes, moveTargets(rows[0], mailboxes));
+      const copies = mailboxMenuEntries(accounts, mailboxes, copyTargets(rows[0], mailboxes));
       const spam = menu.spam;
       const items: MenuItem[] = [
         { kind: "item", id: "reply", label: "Reply", keys: "Ctrl+R" },
@@ -564,7 +565,12 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
           label: "Move to",
           disabled: readOnly || targets.length === 0,
           items: targets.map(
-            (mb): MenuItem => ({ kind: "item", id: `move:${mb.id}`, label: mb.path, disabled: readOnly }),
+            ({ mailbox: mb, label }): MenuItem => ({
+              kind: "item",
+              id: `move:${mb.id}`,
+              label,
+              disabled: readOnly,
+            }),
           ),
         },
         {
@@ -573,7 +579,12 @@ export const ListContainer = forwardRef<ListHandle, { model: ViewModel | null }>
           label: "Copy to",
           disabled: readOnly || copies.length === 0,
           items: copies.map(
-            (mb): MenuItem => ({ kind: "item", id: `copy:${mb.id}`, label: mb.path, disabled: readOnly }),
+            ({ mailbox: mb, label }): MenuItem => ({
+              kind: "item",
+              id: `copy:${mb.id}`,
+              label,
+              disabled: readOnly,
+            }),
           ),
         },
         { kind: "separator" },

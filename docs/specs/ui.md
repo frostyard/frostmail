@@ -1075,8 +1075,11 @@ desktop window has a larger minimum width.
     needed for the action.
   - Move to ▸ and Copy to ▸, each the account's mailboxes except those
     holding the first message (Copy to on a Gmail account: only labels, and
-    not Starred), by path; disabled when empty. A Copy to whose request
-    fails shows the mail action toast as drag-to-copy does.
+    not Starred), in the sidebar's order and named by its labels with parents
+    joined by " / ". If two entries would read the same, both add their path
+    in parentheses; a mailbox without a sidebar row keeps its path. Disabled
+    when empty. A Copy to whose request fails shows the mail action toast as
+    drag-to-copy does.
   - Flag or Unflag (as Toggle Flag), Flag Color ▸ the 7 colors (the first
     message's checked) and Clear Flag, then Mark as Read or Mark as Unread.
     It reads Mark as Read when a row of the menu's set shows the unread
