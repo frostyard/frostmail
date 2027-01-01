@@ -145,7 +145,8 @@ func TestNativeCloseOfEventEditor(t *testing.T) {
 	}
 }
 
-func TestEscapeOfEventEditorWithTypedInvitee(t *testing.T) {
+func openLiveEventWithInvitees(t *testing.T) application.Window {
+	t.Helper()
 	fixture := serveLiveContact(t)
 	ctx := t.Context()
 	account, err := fixture.client.Account().Create(ctx, &api.AccountCreateParams{
@@ -158,6 +159,11 @@ func TestEscapeOfEventEditorWithTypedInvitee(t *testing.T) {
 	waitFor(t, "the Add Invitee field to render", func() bool {
 		return askIn(t, w, `return !!document.querySelector('[aria-label="Add Invitee"]')`) == "true"
 	})
+	return w
+}
+
+func TestEscapeOfEventEditorWithTypedInvitee(t *testing.T) {
+	w := openLiveEventWithInvitees(t)
 	if got := askIn(t, w, `const input = document.querySelector('[aria-label="Add Invitee"]');
 		input.focus(); return document.execCommand('insertText', false, 'guest@example.test')`); got != "true" {
 		t.Fatalf("could not type an invitee: %s", got)
@@ -169,6 +175,42 @@ func TestEscapeOfEventEditorWithTypedInvitee(t *testing.T) {
 		return !!document.querySelector('[aria-label="Remove guest@example.test"]') &&
 			document.activeElement === input`); got != "true" {
 		t.Errorf("Cancel lost the invitee or keyboard focus: %s", got)
+	}
+}
+
+func TestEscapeOfEventEditorWithInviteeSuggestions(t *testing.T) {
+	w := openLiveEventWithInvitees(t)
+	if got := askIn(t, w, `const input = document.querySelector('[aria-label="Add Invitee"]');
+		input.focus(); return document.execCommand('insertText', false, 'ada')`); got != "true" {
+		t.Fatalf("could not type an invitee prefix: %s", got)
+	}
+	waitFor(t, "the Add Invitee list to suggest Ada", func() bool {
+		return askIn(t, w, `const input = document.querySelector('[aria-label="Add Invitee"]');
+			const option = document.querySelector('[aria-label="Add Invitee suggestions"] [role="option"]');
+			return document.activeElement === input && input.value === 'ada' &&
+				option?.textContent.includes('ada@example.com')`) == "true"
+	})
+	eventDesktopKey(t, w, "Escape")
+	waitFor(t, "the Add Invitee list to close", func() bool {
+		if _, open := live.host.window(w.Name()); !open {
+			t.Fatal("Escape closed the event window along with the suggestion list")
+		}
+		return askIn(t, w, `return !document.querySelector('[aria-label="Add Invitee suggestions"]')`) == "true"
+	})
+	got := askIn(t, w, `const input = document.querySelector('[aria-label="Add Invitee"]');
+		return { question: document.querySelector('[role="dialog"] h2')?.textContent ?? null,
+			text: input.value, focused: document.activeElement === input,
+			added: !!document.querySelector('[aria-label="Remove ada"]') }`)
+	const want = `{"question":null,"text":"ada","focused":true,"added":false}`
+	if got != want {
+		t.Fatalf("first Escape did more than dismiss suggestions: got %s, want %s", got, want)
+	}
+
+	eventDesktopKey(t, w, "Escape")
+	eventQuestion(t, w, "New Event")
+	answerLiveEvent(t, w, "Cancel")
+	if got := askIn(t, w, `return !!document.querySelector('[aria-label="Remove ada"]')`); got != "true" {
+		t.Errorf("second Escape did not add the typed invitee: %s", got)
 	}
 }
 

@@ -140,6 +140,7 @@ export function RecipientField(props: RecipientFieldProps) {
       return;
     }
     if (event.key === "Escape" && listShown) {
+      event.preventDefault();
       setOpen(false);
       return;
     }

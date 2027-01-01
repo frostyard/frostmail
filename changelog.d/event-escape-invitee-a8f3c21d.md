@@ -1,2 +1,2 @@
 ### Fixed
-- In an event window, Escape now commits a typed Add Invitee address before deciding whether to ask or close, after any open suggestion list closes first.
+- In an event window, Escape dismisses open Add Invitee suggestions without adding the typed text. If no list or sheet is open and no write is running, Escape follows desktop Close and commits the Add Invitee field before deciding whether to ask about changes.

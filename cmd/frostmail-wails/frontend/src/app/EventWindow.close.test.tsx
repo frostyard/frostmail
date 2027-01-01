@@ -112,13 +112,24 @@ it("Escape closes only an open Add Invitee suggestion list", async () => {
   await setup(fresh);
   const field = input("Add Invitee");
   field.focus();
-  edit("Add Invitee", "e");
+  edit("Add Invitee", "elif");
   expect(await screen.findByRole("listbox", { name: "Add Invitee suggestions" })).toBeTruthy();
-  fireEvent.keyDown(field, { key: "Escape" });
+  // Observe the key after React's handler, before the window listener can cancel it.
+  const beforeWindow = vi.fn();
+  const observeKey = (key: KeyboardEvent) => beforeWindow(key.defaultPrevented);
+  document.addEventListener("keydown", observeKey);
+  try {
+    fireEvent.keyDown(field, { key: "Escape" });
+  } finally {
+    document.removeEventListener("keydown", observeKey);
+  }
+  expect(beforeWindow).toHaveBeenCalledWith(true);
   expect(screen.queryByRole("listbox", { name: "Add Invitee suggestions" })).toBeNull();
-  expect(screen.queryByRole("dialog", { name: /^Save changes to/ })).toBeNull();
-  expect(input("Add Invitee").value).toBe("e");
-  expect(input("Title")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(field.value).toBe("elif");
+  expect(document.activeElement).toBe(field);
+  expect(screen.queryByRole("button", { name: "Remove elif" })).toBeNull();
+  expect(shell.closeState).not.toHaveBeenCalledWith("finish");
 });
 
 it("Escape preserves invalid typed invitee text and asks without enabling Save", async () => {
@@ -132,6 +143,15 @@ it("Escape preserves invalid typed invitee text and asks without enabling Save",
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
   expect(screen.getByRole("button", { name: "Remove erin" })).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("Escape closes a clean event without asking", async () => {
+  await setup(fresh);
+  const field = input("Add Invitee");
+  field.focus();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(shell.closeState).toHaveBeenCalledWith("finish");
 });
 
 it.each([
@@ -158,6 +178,9 @@ it("uses the existing save when Close and Quit arrive during a write", async () 
   try {
     edit("Title", "New appointment");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.keyDown(input("Title"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shell.closeState).not.toHaveBeenCalledWith("finish");
     nativeClose(1);
     quit(2);
     expect(shell.closeState).toHaveBeenCalledWith(1);

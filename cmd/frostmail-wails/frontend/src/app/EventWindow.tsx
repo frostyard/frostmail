@@ -240,15 +240,6 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   useEffect(() => {
     const onKey = (key: KeyboardEvent) => {
       if (key.key !== "Escape" || key.defaultPrevented) return;
-      const active = document.activeElement;
-      if (
-        active instanceof HTMLElement &&
-        active.getAttribute("aria-label") === "Add Invitee" &&
-        document.querySelector('[role="listbox"][aria-label="Add Invitee suggestions"]')
-      ) {
-        key.preventDefault();
-        return;
-      }
       key.preventDefault();
       if (timeWarning) {
         setTimeWarning(null);
