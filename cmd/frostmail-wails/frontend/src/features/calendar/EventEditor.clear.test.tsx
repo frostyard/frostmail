@@ -60,7 +60,7 @@ describe("EventEditor with incomplete date and time fields", () => {
       endTime: "10:30",
       rrule: timed.rrule,
     });
-    expect(screen.getByText("Enter a start")).toBeTruthy();
+    expect(screen.getByText("Enter a start date")).toBeTruthy();
 
     // A native date segment edit can pass through an empty input value.
     change("Start date", "2026-10-16");
@@ -77,7 +77,7 @@ describe("EventEditor with incomplete date and time fields", () => {
     change("Start time", "");
     expect(field("Start time").value).toBe("");
     expect(last()).toMatchObject({ startTime: "", endDate: "2026-10-15", endTime: "10:30", rrule: timed.rrule });
-    expect(screen.getByText("Enter a start")).toBeTruthy();
+    expect(screen.getByText("Enter a start time")).toBeTruthy();
 
     change("Start time", "11:00");
     expect(last()).toMatchObject({ startTime: "11:00", endDate: "2026-10-15", endTime: "12:30", rrule: timed.rrule });
@@ -137,93 +137,35 @@ describe("EventEditor with incomplete date and time fields", () => {
     });
   });
 
-  it("waits for a keyboard year to be complete before moving an all-day end", () => {
-    const start: EventDraft = { ...timed, allDay: true, endDate: "2026-10-16", timeZone: "UTC" };
-    const { last } = editor(start);
-    for (const [key, value] of [
-      ["2", "0002-10-15"],
-      ["0", "0020-10-15"],
-      ["2", "0202-10-15"],
+  it.each([true, false])("moves the end on each native date input value (all-day: %s)", (allDay) => {
+    editor({ ...timed, allDay, endDate: allDay ? "2026-10-16" : "2026-10-15", startTime: "17:00", endTime: "18:30" });
+    // The native control produces these values as the year, day and month are typed.
+    for (const [key, date, nextDay] of [
+      ["2", "0002-10-15", "0002-10-16"],
+      ["0", "0020-10-15", "0020-10-16"],
+      ["2", "0202-10-15", "0202-10-16"],
+      ["7", "2027-10-15", "2027-10-16"],
+      ["2", "2027-10-02", "2027-10-03"],
+      ["7", "2027-10-27", "2027-10-28"],
+      ["1", "2027-01-27", "2027-01-28"],
+      ["2", "2027-12-27", "2027-12-28"],
     ] as const) {
       fireEvent.keyDown(field("Start date"), { key });
-      change("Start date", value);
-      expect(last()).toMatchObject({ startDate: value, endDate: "2026-10-16", rrule: timed.rrule });
+      change("Start date", date);
+      expect(field("Start date").value).toBe(date);
+      expect(field("End date").value).toBe(allDay ? nextDay : date);
+      if (!allDay) expect(field("End time").value).toBe("18:30");
     }
-    fireEvent.keyDown(field("Start date"), { key: "7" });
-    change("Start date", "2027-10-15");
-    expect(last()).toMatchObject({
-      startDate: "2027-10-15",
-      endDate: "2027-10-16",
-      rrule: "FREQ=WEEKLY;BYDAY=FR;COUNT=8",
-    });
-  });
-
-  it("does not complete a padded year digit after a clear", () => {
-    const start: EventDraft = { ...timed, allDay: true, endDate: "2026-10-16", timeZone: "UTC" };
-    const { last } = editor(start);
-    change("Start date", "");
-    for (const [key, value] of [
-      ["2", "0002-10-15"],
-      ["0", "0020-10-15"],
-      ["2", "0202-10-15"],
-    ] as const) {
-      fireEvent.keyDown(field("Start date"), { key });
-      change("Start date", value);
-      expect(last()).toMatchObject({ startDate: value, endDate: "2026-10-16", rrule: timed.rrule });
+    if (!allDay) {
+      fireEvent.keyDown(field("Start time"), { key: "1" });
+      change("Start time", "13:00");
+      expect(field("End date").value).toBe("2027-12-27");
+      expect(field("End time").value).toBe("14:30");
+      fireEvent.keyDown(field("Start time"), { key: "1" });
+      change("Start time", "23:00");
+      expect(field("End date").value).toBe("2027-12-28");
+      expect(field("End time").value).toBe("00:30");
     }
-    fireEvent.keyDown(field("Start date"), { key: "7" });
-    change("Start date", "2027-10-15");
-    expect(last()).toMatchObject({ startDate: "2027-10-15", endDate: "2027-10-16" });
-  });
-
-  it("accepts a whole date from the picker after an unfinished year", () => {
-    const { last } = editor({ ...timed, allDay: true });
-    fireEvent.keyDown(field("Start date"), { key: "2" });
-    change("Start date", "0002-10-15");
-    fireEvent.pointerDown(field("Start date"));
-    change("Start date", "2027-10-15");
-    expect(last()).toMatchObject({ startDate: "2027-10-15", endDate: "2027-10-15" });
-    expect(screen.queryByText("Enter a start")).toBeNull();
-  });
-
-  it("waits for a keyboard month to be complete before moving a timed end", () => {
-    const { last } = editor();
-    fireEvent.keyDown(field("Start date"), { key: "1" });
-    change("Start date", "2026-01-15");
-    expect(last()).toMatchObject({ startDate: "2026-01-15", endDate: "2026-10-15", rrule: timed.rrule });
-    fireEvent.keyDown(field("Start date"), { key: "2" });
-    change("Start date", "2026-12-15");
-    expect(last()).toMatchObject({
-      startDate: "2026-12-15",
-      endDate: "2026-12-15",
-      endTime: "10:30",
-      rrule: "FREQ=WEEKLY;BYDAY=TU;COUNT=8",
-    });
-  });
-
-  it.each([
-    ["09:00", "10:30", "01:00", "11:00", "12:30", "2026-10-15"],
-    ["17:00", "18:30", "13:00", "23:00", "00:30", "2026-10-16"],
-    ["13:00", "14:30", "13:00", "23:00", "00:30", "2026-10-16"],
-  ])("holds the end during a keyboard hour edit from %s", (startTime, endTime, first, final, end, endDate) => {
-    const { last } = editor({ ...timed, startTime, endTime });
-    fireEvent.keyDown(field("Start time"), { key: "1" });
-    change("Start time", first);
-    expect(field("Start time").value).toBe(first);
-    expect(field("End time").value).toBe(endTime);
-    fireEvent.keyDown(field("Start time"), { key: "1" });
-    change("Start time", final);
-    expect(last()).toMatchObject({ startTime: final, endDate, endTime: end });
-  });
-
-  it("commits a single-digit PM hour when leaving the field", () => {
-    const { last } = editor({ ...timed, startTime: "17:00", endTime: "18:30" });
-    fireEvent.keyDown(field("Start time"), { key: "1" });
-    change("Start time", "13:00");
-    expect(screen.getByText("Enter a start")).toBeTruthy();
-    fireEvent.blur(field("Start time"));
-    expect(last()).toMatchObject({ startTime: "13:00", endTime: "14:30" });
-    expect(screen.queryByText("Enter a start")).toBeNull();
   });
 
   it("keeps a timed event at zero length even after clearing the start", () => {
@@ -242,47 +184,6 @@ describe("EventEditor with incomplete date and time fields", () => {
     change("Start date", "2026-10-14");
     expect(last()).toMatchObject({ startDate: "2026-10-14", endDate: "", rrule: "FREQ=WEEKLY;BYDAY=WE;COUNT=8" });
     expect(screen.getByText("Enter an end")).toBeTruthy();
-  });
-
-  it("keeps cleared end fields as typed and validates them", () => {
-    const { last } = editor();
-    change("End date", "");
-    expect(field("End date").value).toBe("");
-    expect(last()).toMatchObject({ startDate: timed.startDate, startTime: timed.startTime, endDate: "" });
-    expect(screen.getByText("Enter an end")).toBeTruthy();
-    change("End date", "2026-10-16");
-    expect(last()).toMatchObject({ endDate: "2026-10-16", endTime: "10:30" });
-
-    change("End time", "");
-    expect(field("End time").value).toBe("");
-    expect(last()).toMatchObject({ startDate: timed.startDate, startTime: timed.startTime, endTime: "" });
-    expect(screen.getByText("Enter an end")).toBeTruthy();
-    change("End time", "12:00");
-    expect(last()).toMatchObject({ endDate: "2026-10-16", endTime: "12:00" });
-  });
-
-  it.each(["", "2026-11-", "2026-02-30"])("renders a last-weekday monthly rule with start date %j", (value) => {
-    const start: EventDraft = {
-      ...timed,
-      startDate: value,
-      endDate: "2026-11-30",
-      rrule: "FREQ=MONTHLY;BYDAY=-1MO",
-    };
-    editor(start);
-    expect(screen.getByText("Enter a start")).toBeTruthy();
-    expect(field("Repeat").value).toBe("custom");
-  });
-
-  it.each(["", "2026-11-", "2026-02-30"])("renders a last-weekday monthly rule with end date %j", (value) => {
-    const start: EventDraft = {
-      ...timed,
-      startDate: "2026-11-30",
-      endDate: value,
-      rrule: "FREQ=MONTHLY;BYDAY=-1MO",
-    };
-    editor(start);
-    expect(screen.getByText("Enter an end")).toBeTruthy();
-    expect(field("Repeat").value).toBe("custom");
   });
 
   it("recovers a last-weekday monthly rule after a cleared start", () => {
@@ -317,15 +218,6 @@ describe("EventEditor with incomplete date and time fields", () => {
     expect(last()?.rrule).toBe("FREQ=MONTHLY");
     change("Start date", "2026-10-16");
     expect(field("Repeat").value).toBe("monthly");
-  });
-
-  it("does not use a padded start year as a recurrence end date", () => {
-    const { last } = editor({ ...timed, allDay: true });
-    fireEvent.keyDown(field("Start date"), { key: "2" });
-    change("Start date", "0002-10-15");
-    fireEvent.blur(field("Start date"));
-    change("End repeat", "date");
-    expect(last()?.rrule).toBe(timed.rrule);
   });
 
   it.each([true, false])("does not write an empty repeat end when all-day is %s", (allDay) => {

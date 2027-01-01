@@ -178,7 +178,7 @@ describe("event drafts", () => {
     expect(validate(d)).toEqual({});
     expect(validate({ ...d, endTime: "08:00" })).toEqual({ end: "The end is before the start" });
     expect(validate({ ...d, endTime: "09:00" })).toEqual({ end: "The end is before the start" });
-    expect(validate({ ...d, startTime: "" })).toEqual({ start: "Enter a start" });
+    expect(validate({ ...d, startTime: "" })).toEqual({ start: "Enter a start time" });
     expect(validate({ ...d, timeZone: "" })).toMatchObject({ timeZone: "Choose a time zone" });
     const day = draftOf(conference, "UTC");
     expect(validate({ ...day, endDate: "2026-10-14" })).toEqual({});

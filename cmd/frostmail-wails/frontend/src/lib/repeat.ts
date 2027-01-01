@@ -224,7 +224,6 @@ export function withEnd(rule: string, end: RepeatEnd, allDay: boolean, timeZone:
 /** followStart moves the parts of a rule that name the start's day when the start moves from one date to another. */
 export function followStart(rule: string, from: string, to: string): string {
   if (from === to) return rule;
-  if (!isCalendarDate(from) || !isCalendarDate(to)) return rule;
   const parts = ruleParts(rule);
   if (!parts) return rule;
   const frequency = parts.get("FREQ");

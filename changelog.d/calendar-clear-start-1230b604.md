@@ -1,2 +1,2 @@
 ### Fixed
-- Clearing or partly typing an event's start leaves the end and repeat rule unchanged. A completed start keeps the event's duration. Incomplete dates block saving; clearing Start no longer breaks the repeat controls, and On Date leaves the rule unchanged if its date is incomplete.
+- Clearing a calendar event’s start leaves its end in place. Valid edits keep the event’s duration, and Save asks for a missing start date or time. Clearing Start no longer breaks last-weekday repeats, and **On Date** leaves the repeat rule unchanged when there’s no valid date.

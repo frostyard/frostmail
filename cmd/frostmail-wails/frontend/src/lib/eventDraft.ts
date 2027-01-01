@@ -23,8 +23,6 @@ export interface EventDraft {
   allDay: boolean;
   startDate: string;
   startTime: string;
-  /** A native digit edit that has not yet committed, even if the input reports a complete value. */
-  pendingStart?: "date" | "time";
   endDate: string;
   endTime: string;
   timeZone: string;
@@ -129,25 +127,27 @@ const TIME_SHAPE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 type Start = Pick<EventDraft, "startDate" | "startTime">;
 
-function completeStart({ startDate, startTime }: Start, allDay: boolean): boolean {
-  return isCalendarDate(startDate) && (allDay || TIME_SHAPE.test(startTime));
+/** startInputError describes a missing or invalid date or clock reading, before time zone validation. */
+export function startInputError({ startDate, startTime, allDay }: Start & { allDay: boolean }): string | undefined {
+  if (!isCalendarDate(startDate)) return "Enter a start date";
+  if (!allDay && !TIME_SHAPE.test(startTime)) return "Enter a start time";
 }
 
 function completeEnd(d: EventDraft): boolean {
   return isCalendarDate(d.endDate) && (d.allDay || TIME_SHAPE.test(d.endTime));
 }
 
-/** validStart reports whether the draft's start is a complete date and, if timed, a real wall time. */
+/** validStart reports whether the draft's start is a real date and, if timed, an existing wall time. */
 export function validStart(d: EventDraft): boolean {
   return (
-    !d.pendingStart &&
-    completeStart(d, d.allDay) &&
+    !startInputError(d) &&
     (d.allDay || (Boolean(d.timeZone) && wallTimeExists(d.startDate, minutesOf(d.startTime), d.timeZone)))
   );
 }
 
 function validateTimes(d: EventDraft): DraftErrors {
-  if (d.pendingStart || !completeStart(d, d.allDay)) return { start: "Enter a start" };
+  const startError = startInputError(d);
+  if (startError) return { start: startError };
   if (!completeEnd(d)) return { end: "Enter an end" };
   if (!d.allDay && !d.timeZone) return { timeZone: "Choose a time zone" };
   if (d.allDay) return d.endDate < d.startDate ? { end: "The end is before the start" } : {};
@@ -163,11 +163,11 @@ function validateTimes(d: EventDraft): DraftErrors {
   return end <= start ? { end: "The end is before the start" } : {};
 }
 
-/** moveStart moves a complete start, keeping the length and moving a rule naming the old start's day.
- *  previous is the committed start when the draft still contains an unfinished edit. */
+/** moveStart moves a valid start, keeping the length and moving a rule naming the old start's day.
+ *  previous is the last valid start when the current start is invalid. */
 export function moveStart(d: EventDraft, startDate: string, startTime = d.startTime, previous: Start = d): EventDraft {
-  const moved = { ...d, startDate, startTime, pendingStart: undefined };
-  if (!validStart(moved) || !completeStart(previous, d.allDay)) return moved;
+  const moved = { ...d, startDate, startTime };
+  if (!validStart(moved) || startInputError({ ...previous, allDay: d.allDay })) return moved;
   const withRule = { ...moved, rrule: followStart(d.rrule, previous.startDate, startDate) };
   if (!completeEnd(d)) return withRule;
   if (d.allDay) {

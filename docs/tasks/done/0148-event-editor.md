@@ -12,7 +12,7 @@ given:
 acceptance: make ui-vitest F="src/features/calendar/EventEditor src/features/calendar/RepeatSheet"
 ---
 > Historical task record: the current contract is `docs/specs/pim-ui.md`,
-> including incomplete and keyboard-edited start fields.
+> including how the editor handles missing or invalid dates.
 
 # T-0148: The event editor's form and the Custom Repeat sheet
 

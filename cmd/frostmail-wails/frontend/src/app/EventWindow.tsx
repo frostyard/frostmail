@@ -15,6 +15,7 @@ import {
   repeatedTimeShifts,
   sendsInvitees,
   shownFields,
+  startInputError,
   validate,
 } from "../lib/eventDraft";
 import { withNotify } from "../lib/notify";
@@ -144,6 +145,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const { ask, sheet } = useNotify();
   const { event, initial, calendars, readOnly } = loaded;
   const [draft, setDraft] = useState(initial);
+  const [showStartError, setShowStartError] = useState(false);
   const [busy, setBusy] = useState(false);
   const writing = useRef(false);
   const finished = useRef(false);
@@ -154,12 +156,14 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const [timeWarning, setTimeWarning] = useState<{ fields: EventFields; times: string } | null>(null);
   const title = draft.summary || "New Event";
   const errors = validate(draft);
+  const missingStart = startInputError(draft);
   const invalid = Object.keys(errors).length > 0;
   const invited = Boolean(event?.organizer && !event.organizer.isUser);
   const original = event ? initial : null;
   const cannotInvite = sendsInvitees(original, draft) && !calendars.find((c) => c.id === draft.calendarId)?.invites;
   const cannotSave = invalid || cannotInvite;
-  // An incomplete date still counts as an edit, but cannot be converted to RPC fields yet.
+  const canReportMissingStart = missingStart && !errors.invitees && !cannotInvite;
+  // An invalid draft still counts as an edit, but cannot be converted to RPC fields yet.
   const dirty = !readOnly && (invalid || Object.keys(changedFields(initial, draft)).length > 0);
   const zones = useMemo(
     () => [...new Set([appZone, ...(event?.timeZone ? [event.timeZone] : []), ...Intl.supportedValuesOf("timeZone")])],
@@ -301,7 +305,11 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
     }
   };
   const request = (action: "change" | "delete") => {
-    if (timeWarning || writing.current || finished.current || readOnly || (action === "change" && cannotSave)) return;
+    if (timeWarning || writing.current || finished.current || readOnly) return;
+    if (action === "change" && cannotSave) {
+      if (missingStart) setShowStartError(true);
+      return;
+    }
     if (action === "delete" && invited) return;
     setClosing(false);
     if (action === "change" && event && !dirty) {
@@ -318,6 +326,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
       <TitleStrip title={title} onClose={() => !writing.current && close()} busy={busy} />
       <form
         className="flex min-h-0 flex-1 flex-col"
+        noValidate={missingStart !== undefined}
         onSubmit={(submit) => {
           submit.preventDefault();
           request("change");
@@ -327,8 +336,17 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
           <fieldset disabled={busy}>
             <EventEditor
               draft={draft}
-              onChange={setDraft}
-              errors={errors}
+              onChange={(next) => {
+                if (
+                  next.startDate !== draft.startDate ||
+                  next.startTime !== draft.startTime ||
+                  next.allDay !== draft.allDay
+                ) {
+                  setShowStartError(false);
+                }
+                setDraft(next);
+              }}
+              errors={missingStart && !showStartError ? { ...errors, start: undefined } : errors}
               calendars={calendars}
               zones={zones}
               locale={navigator.language}
@@ -364,7 +382,11 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
                 <button type="button" className={BUTTON} disabled={busy} onClick={close}>
                   Cancel
                 </button>
-                <button type="submit" className={PRIMARY_BUTTON} disabled={busy || cannotSave}>
+                <button
+                  type="submit"
+                  className={PRIMARY_BUTTON}
+                  disabled={busy || (cannotSave && !canReportMissingStart)}
+                >
                   Save
                 </button>
               </>

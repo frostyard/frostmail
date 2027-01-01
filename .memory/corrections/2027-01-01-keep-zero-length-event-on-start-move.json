@@ -1,7 +1,7 @@
 {
   "date": "2027-01-01",
   "scope": "Frostmail event editor duration",
-  "correction": "Keep a zero-length timed event at zero length when moving its start. The editor must continue to reject it until the end is edited.",
-  "evidence": "The moveStart and editor regressions failed on the previous branch: moving the start a day earlier kept the old end date or reused the earlier 90-minute duration. They now require the end to match the moved start and validation to block Save.",
+  "correction": "Keep a zero-length timed event at zero length when moving its start. A timed event with equal start and end remains invalid.",
+  "evidence": "The moveStart and editor tests both check equal start and end after a move; the editor test also clears the start before entering the new date.",
   "promoted_to": "docs/specs/pim-ui.md"
 }

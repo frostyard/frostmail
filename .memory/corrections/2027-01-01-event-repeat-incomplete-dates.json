@@ -1,7 +1,7 @@
 {
   "date": "2027-01-01",
   "scope": "Frostmail event editor recurrence dates",
-  "correction": "Do not compute recurrence presets, follow a start, open Custom Repeat, or write an On Date end from an empty, partial or impossible date. Leave the rule unchanged until a complete real date is available, including for last-weekday monthly rules, so recovery cannot retain an empty UNTIL=.",
-  "evidence": "Review of ba88fc8b found the last-weekday render crash and the empty UNTIL= save path. The new repeat, editor and window regressions failed on that head and pass with the date guards.",
+  "correction": "Do not match a recurrence to an invalid start date or write an On Date end from an invalid date. An empty start must not break a last-weekday monthly rule or let the editor write an empty UNTIL=.",
+  "evidence": "The editor clears the start of a last-Monday monthly event and moves it to a valid date. A window test chooses On Date while the start is empty, restores the start and checks the saved rule has no UNTIL.",
   "promoted_to": "docs/specs/pim-ui.md"
 }

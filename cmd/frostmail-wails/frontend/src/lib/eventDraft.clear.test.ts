@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type EventDraft, moveStart, validate } from "./eventDraft";
+import { type EventDraft, instants, moveStart, validate } from "./eventDraft";
 
 const timed: EventDraft = {
   summary: "Design review",
@@ -66,6 +66,15 @@ describe("moving a start through an incomplete value", () => {
     });
   });
 
+  it("keeps the length when a zone offset crosses from year 1 into year 0", () => {
+    const earlier = moveStart(timed, "0001-01-01");
+    expect(earlier).toMatchObject({ startDate: "0001-01-01", endDate: "0001-01-01", endTime: "10:30" });
+    const { start, end } = instants(earlier);
+    expect(start.toISOString().slice(0, 10)).toBe("0001-01-01");
+    expect(end.getTime() - start.getTime()).toBe(90 * 60_000);
+    expect(validate(earlier)).toEqual({});
+  });
+
   it("moves a zero-length timed event without making it saveable", () => {
     const sameTime = { ...timed, endTime: timed.startTime };
     const moved = moveStart(sameTime, "2026-10-14");
@@ -86,9 +95,9 @@ describe("moving a start through an incomplete value", () => {
 
 describe("validating complete calendar dates", () => {
   it("refuses impossible start and end dates", () => {
-    expect(validate({ ...timed, startDate: "2026-02-30" })).toEqual({ start: "Enter a start" });
+    expect(validate({ ...timed, startDate: "2026-02-30" })).toEqual({ start: "Enter a start date" });
     expect(validate({ ...timed, endDate: "2026-02-30" })).toEqual({ end: "Enter an end" });
-    expect(validate({ ...allDay, startDate: "2026-02-30" })).toEqual({ start: "Enter a start" });
+    expect(validate({ ...allDay, startDate: "2026-02-30" })).toEqual({ start: "Enter a start date" });
     expect(validate({ ...allDay, endDate: "2026-02-30" })).toEqual({ end: "Enter an end" });
   });
 });

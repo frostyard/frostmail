@@ -63,6 +63,13 @@ describe("EventWindow with incomplete times", () => {
       endDate: "",
     });
     change("Title", "Planning");
+    const missingStart = (message: string) => {
+      expect(screen.queryByText(message)).toBeNull();
+      expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+      click("Save");
+      expect(screen.getByText(message)).toBeTruthy();
+      expect(calls("calendar.create")).toHaveLength(0);
+    };
     const blocked = (message: string) => {
       expect(screen.getByText(message)).toBeTruthy();
       expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
@@ -71,10 +78,10 @@ describe("EventWindow with incomplete times", () => {
     };
 
     change("Start date", "");
-    blocked("Enter a start");
+    missingStart("Enter a start date");
     change("Start date", "2026-10-10");
     change("Start time", "");
-    blocked("Enter a start");
+    missingStart("Enter a start time");
     change("Start time", "16:00");
     change("End date", "");
     blocked("Enter an end");
@@ -98,49 +105,13 @@ describe("EventWindow with incomplete times", () => {
     });
   });
 
-  it("cannot submit a native padded year even after leaving the start date field", async () => {
-    const { calls } = await setup({
-      kind: "new",
-      allDay: false,
-      start: "2026-10-15T17:00:00.000Z",
-      end: "2026-10-15T18:30:00.000Z",
-      startDate: "",
-      endDate: "",
-    });
-    change("Title", "Planning");
-    change("Repeat", "daily");
-    fireEvent.keyDown(field("Start date"), { key: "2" });
-    change("Start date", "0002-10-15");
-    fireEvent.blur(field("Start date"));
-    expect(field("Start date").value).toBe("0002-10-15");
-    expect(field("End date").value).toBe("2026-10-15");
-    expect(screen.getByText("Enter a start")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
-    submit();
-    expect(calls("calendar.create")).toHaveLength(0);
-    change("End repeat", "date");
-    expect(field("End repeat").value).toBe("never");
-
-    for (const [key, value] of [
-      ["2", "0002-10-15"],
-      ["0", "0020-10-15"],
-      ["2", "0202-10-15"],
-      ["7", "2027-10-15"],
-    ] as const) {
-      fireEvent.keyDown(field("Start date"), { key });
-      change("Start date", value);
-    }
-    expect(field("End date").value).toBe("2027-10-15");
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
   it("saves nothing empty from a repeating event, then sends its recovered length", async () => {
     const recurrenceId = "2026-10-06T10:00:00.000Z";
     const { calls, close } = await setup({ kind: "edit", id: 308, recurrenceId }, true);
     change("Start date", "");
-    expect(screen.getByText("Enter a start")).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
-    submit();
+    expect(screen.queryByText("Enter a start date")).toBeNull();
+    click("Save");
+    expect(screen.getByText("Enter a start date")).toBeTruthy();
     expect(calls("calendar.update")).toHaveLength(0);
 
     change("Start date", "2026-10-07");
@@ -174,8 +145,8 @@ describe("EventWindow with incomplete times", () => {
     change("Repeat", "daily");
     change("Start date", "");
     change("End repeat", "date");
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
-    submit();
+    click("Save");
+    expect(screen.getByText("Enter a start date")).toBeTruthy();
     expect(calls("calendar.create")).toHaveLength(0);
 
     change("Start date", "2026-10-16");

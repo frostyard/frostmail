@@ -1,12 +1,5 @@
 import { Lock } from "lucide-react";
-import {
-  type FocusEvent as ReactFocusEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { isCalendarDate } from "../../lib/calendarDates";
 import { type DraftErrors, type EventDraft, moveStart, validStart } from "../../lib/eventDraft";
 import { alarmText, calendarColor, describeRecurrence } from "../../lib/eventText";
@@ -91,103 +84,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-type DraftControls = Pick<EventEditorProps, "draft" | "onChange"> & {
-  disabled?: boolean;
-};
-
-type StartField = "date" | "time";
-type StartSegment = "year" | "month" | "day" | "hour" | "minute";
-type KeyboardStart = { before: string; segment?: StartSegment; digits: number; key: string };
-
-function shapedStart(value: string, field: StartField): boolean {
-  return field === "date" ? /^\d{4}-\d{2}-\d{2}$/.test(value) : /^\d{2}:\d{2}$/.test(value);
-}
-
-function changedStartSegment(before: string, after: string, field: StartField): StartSegment | undefined {
-  if (!shapedStart(before, field) || !shapedStart(after, field)) return undefined;
-  if (field === "time") {
-    if (before.slice(0, 2) !== after.slice(0, 2)) return "hour";
-    if (before.slice(3, 5) !== after.slice(3, 5)) return "minute";
-    return undefined;
-  }
-  if (before.slice(0, 4) !== after.slice(0, 4)) return "year";
-  if (before.slice(5, 7) !== after.slice(5, 7)) return "month";
-  if (before.slice(8, 10) !== after.slice(8, 10)) return "day";
-  return undefined;
-}
-
-const firstDigitLimit = { month: 1, day: 3, hour: 2, minute: 5 };
-
-function startSegmentComplete(segment: StartSegment, digits: number, key: string): boolean {
-  if (segment === "year") return digits >= 4;
-  // WebKit can expose the first digit as a complete-looking value, e.g. 1 PM as 13:00.
-  return digits >= 2 || Number(key) > firstDigitLimit[segment];
-}
-
-/** useStartKeyboard keeps a digit-key interim value from moving the end while its segment is being typed. */
-function useStartKeyboard(field: StartField, onValue: (value: string, complete: boolean) => void) {
-  const keyboard = useRef<KeyboardStart | null>(null);
-  const edited = useRef(false);
-  const partialYear = useRef<string | null>(null);
-  const commit = (value: string) => {
-    keyboard.current = null;
-    if (!edited.current || partialYear.current !== null) return;
-    edited.current = false;
-    onValue(value, true);
-  };
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      commit(event.currentTarget.value);
-      return;
-    }
-    if (/^\d$/.test(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      const previous = keyboard.current;
-      keyboard.current = {
-        before: event.currentTarget.value,
-        segment: previous?.segment,
-        digits: (previous?.digits ?? 0) + 1,
-        key: event.key,
-      };
-      edited.current = true;
-    } else {
-      keyboard.current = null;
-    }
-  };
-  const onBlur = (event: ReactFocusEvent<HTMLInputElement>) => commit(event.currentTarget.value);
-  const change = (value: string) => {
-    const current = keyboard.current;
-    if (!current) {
-      if (field === "date" && value.slice(0, 4) !== partialYear.current) partialYear.current = null;
-      edited.current = false;
-      onValue(value, partialYear.current === null);
-      return;
-    }
-    if (!shapedStart(value, field)) {
-      partialYear.current = null;
-      keyboard.current = null;
-      onValue(value, false);
-      return;
-    }
-    const segment = changedStartSegment(current.before, value, field);
-    if (segment && current.segment && current.segment !== segment) current.digits = 1;
-    current.segment = segment ?? current.segment;
-    const complete =
-      current.segment !== undefined && startSegmentComplete(current.segment, current.digits, current.key);
-    if (field === "date") {
-      if (current.segment === "year") partialYear.current = complete ? null : value.slice(0, 4);
-      else if (!current.segment && value.startsWith("0")) partialYear.current = value.slice(0, 4);
-    }
-    onValue(value, complete && partialYear.current === null);
-    if (complete) {
-      edited.current = false;
-      keyboard.current = null;
-    }
-  };
-  const onPointerDown = () => {
-    keyboard.current = null;
-  };
-  return { onKeyDown, onBlur, onPointerDown, change };
-}
+type DraftControls = Pick<EventEditorProps, "draft" | "onChange"> & { disabled?: boolean };
 
 function DateRow({
   draft,
@@ -195,17 +92,15 @@ function DateRow({
   disabled,
   part,
   error,
-  onStart,
-}: DraftControls & {
-  part: "start" | "end";
-  error?: string;
-  onStart?: (field: StartField, value: string, complete: boolean) => void;
-}) {
+}: DraftControls & { part: "start" | "end"; error?: string }) {
   const id = useId();
   const label = part === "start" ? "Start" : "End";
   const invalid = { "aria-invalid": Boolean(error), "aria-describedby": error ? id : undefined };
-  const dateKeyboard = useStartKeyboard("date", (value, complete) => onStart?.("date", value, complete));
-  const timeKeyboard = useStartKeyboard("time", (value, complete) => onStart?.("time", value, complete));
+  const previous = useRef(draft);
+  const changeStart = (date: string, time: string) => {
+    if (validStart(draft)) previous.current = draft;
+    onChange(moveStart(draft, date, time, previous.current));
+  };
   return (
     <Row label={part === "start" ? "Starts" : "Ends"}>
       <div className="flex gap-2">
@@ -216,11 +111,8 @@ function DateRow({
           disabled={disabled}
           {...invalid}
           value={draft[`${part}Date`]}
-          onKeyDown={part === "start" ? dateKeyboard.onKeyDown : undefined}
-          onBlur={part === "start" ? dateKeyboard.onBlur : undefined}
-          onPointerDown={part === "start" ? dateKeyboard.onPointerDown : undefined}
           onChange={(event) => {
-            if (part === "start") dateKeyboard.change(event.currentTarget.value);
+            if (part === "start") changeStart(event.currentTarget.value, draft.startTime);
             else onChange({ ...draft, endDate: event.currentTarget.value });
           }}
         />
@@ -232,11 +124,8 @@ function DateRow({
             disabled={disabled}
             {...invalid}
             value={draft[`${part}Time`]}
-            onKeyDown={part === "start" ? timeKeyboard.onKeyDown : undefined}
-            onBlur={part === "start" ? timeKeyboard.onBlur : undefined}
-            onPointerDown={part === "start" ? timeKeyboard.onPointerDown : undefined}
             onChange={(event) => {
-              if (part === "start") timeKeyboard.change(event.currentTarget.value);
+              if (part === "start") changeStart(draft.startDate, event.currentTarget.value);
               else onChange({ ...draft, endTime: event.currentTarget.value });
             }}
           />
@@ -251,12 +140,10 @@ function DateRow({
   );
 }
 
-function EndRepeat({ draft, onChange, disabled, start }: DraftControls & { start: string }) {
+function EndRepeat({ draft, onChange, disabled }: DraftControls) {
   const end = endOf(draft.rrule, draft.timeZone);
-  const change = (value: RepeatEnd) => {
-    if (value.kind === "date" && !isCalendarDate(value.date)) return;
+  const change = (value: RepeatEnd) =>
     onChange({ ...draft, rrule: withEnd(draft.rrule, value, draft.allDay, draft.timeZone) });
-  };
   return (
     <Row label="End repeat">
       <div className="flex items-center gap-2 text-[13px]">
@@ -268,7 +155,7 @@ function EndRepeat({ draft, onChange, disabled, start }: DraftControls & { start
           onChange={(event) =>
             change(
               event.currentTarget.value === "date"
-                ? { kind: "date", date: start }
+                ? { kind: "date", date: draft.startDate }
                 : event.currentTarget.value === "count"
                   ? { kind: "count", count: 10 }
                   : { kind: "never" },
@@ -402,21 +289,9 @@ export function EventEditor({
   const [repeatOpen, setRepeatOpen] = useState(false);
   const zoneErrorId = useId();
   const disabled = Boolean(readOnly || invited);
-  const committedStart = useRef({ startDate: draft.startDate, startTime: draft.startTime });
   const controls = { draft, onChange, disabled };
-  const editStart = (field: StartField, value: string, complete: boolean) => {
-    if (validStart(draft)) committedStart.current = { startDate: draft.startDate, startTime: draft.startTime };
-    const edited = { ...draft, [field === "date" ? "startDate" : "startTime"]: value };
-    if (!complete || (field === "time" && draft.pendingStart === "date")) {
-      onChange({ ...edited, pendingStart: draft.pendingStart ?? field });
-      return;
-    }
-    const { startDate, startTime } = edited;
-    onChange(moveStart(draft, startDate, startTime, committedStart.current));
-  };
-  const repeatStart = draft.pendingStart === "date" ? "" : draft.startDate;
-  const startDateValid = isCalendarDate(repeatStart);
-  const preset = presetOf(draft.rrule, repeatStart);
+  const startDateValid = isCalendarDate(draft.startDate);
+  const preset = presetOf(draft.rrule, draft.startDate);
   const availableZones = zones.includes(draft.timeZone) ? zones : [...zones, draft.timeZone];
   const changeRule = (rule: string) =>
     onChange({ ...draft, rrule: withEnd(rule, endOf(draft.rrule, draft.timeZone), draft.allDay, draft.timeZone) });
@@ -454,7 +329,7 @@ export function EventEditor({
           onChange={(event) => onChange({ ...draft, allDay: event.currentTarget.checked })}
         />
       </Row>
-      <DateRow {...controls} part="start" error={errors.start} onStart={editStart} />
+      <DateRow {...controls} part="start" error={errors.start} />
       <DateRow {...controls} part="end" error={errors.end} />
       {!draft.allDay && (
         <Row label="Time zone">
@@ -502,7 +377,7 @@ export function EventEditor({
           <option value="edit">Custom…</option>
         </select>
       </Row>
-      {draft.rrule && <EndRepeat {...controls} start={repeatStart} />}
+      {draft.rrule && <EndRepeat {...controls} />}
       <CalendarSelect {...controls} calendars={calendars} />
       <Row label="Invitees">
         <InviteesField
