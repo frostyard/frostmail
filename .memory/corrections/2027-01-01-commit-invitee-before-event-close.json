@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail event editor Close and Quit",
+  "correction": "Commit the active Add Invitee field and check the updated draft before closing an event editor on desktop Close or Quit.",
+  "evidence": "On 61618f0e, all four cases in TestDesktopCloseAndQuitWithTypedInvitee observed the window close without a question. With the fix, both desktop commands ask for both new and existing events, and Cancel keeps the invitee.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/live_event_close_test.go"
+}

@@ -15,15 +15,15 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
-func addLiveCalendar(t *testing.T, fixture liveContactFixture) int64 {
+func addLiveCalendar(t *testing.T, db *store.DB, accountID int64) int64 {
 	t.Helper()
 	ctx := t.Context()
 	var calendarID int64
-	if err := fixture.db.Tx(ctx, func(tx *store.Tx) error {
-		if err := tx.SetService(ctx, fixture.accountID, api.ServiceKindCalendar, true, "https://dav.test/"); err != nil {
+	if err := db.Tx(ctx, func(tx *store.Tx) error {
+		if err := tx.SetService(ctx, accountID, api.ServiceKindCalendar, true, "https://dav.test/"); err != nil {
 			return err
 		}
-		calendars, err := tx.ReplaceCollections(ctx, fixture.accountID, api.CollectionKindCalendar, []store.RemoteCollection{
+		calendars, err := tx.ReplaceCollections(ctx, accountID, api.CollectionKindCalendar, []store.RemoteCollection{
 			{Href: "/calendar/", Name: "Calendar", Components: []string{"VEVENT"}},
 		})
 		if err != nil {
@@ -126,7 +126,7 @@ func eventDesktopKey(t *testing.T, w application.Window, key string) {
 
 func TestNativeCloseOfEventEditor(t *testing.T) {
 	fixture := serveLiveContact(t)
-	w := openLiveNewEvent(t, addLiveCalendar(t, fixture))
+	w := openLiveNewEvent(t, addLiveCalendar(t, fixture.db, fixture.accountID))
 	editLiveEventTitle(t, w, "Draft appointment")
 	eventDesktopKey(t, w, "alt+F4")
 	eventQuestion(t, w, "Draft appointment")
@@ -145,9 +145,85 @@ func TestNativeCloseOfEventEditor(t *testing.T) {
 	}
 }
 
+func TestDesktopCloseAndQuitWithTypedInvitee(t *testing.T) {
+	fixture := serveLiveContact(t)
+	ctx := t.Context()
+	account, err := fixture.client.Account().Create(ctx, &api.AccountCreateParams{
+		Kind: api.AccountKindICloud, Auth: api.AuthKindPassword, Email: "organizer@mailtest.test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calendarID := addLiveCalendar(t, fixture.db, account.ID)
+	start := time.Now().UTC().Truncate(time.Hour).Add(time.Hour)
+	end, title, zone, allDay := start.Add(time.Hour), "Original appointment", "UTC", false
+	created, err := fixture.client.Calendar().Create(ctx, &api.CalendarCreateParams{
+		CalendarID: &calendarID,
+		Fields:     api.EventFields{Summary: &title, Start: &start, End: &end, TimeZone: &zone, AllDay: &allDay},
+	})
+	if err != nil || created.Event == nil {
+		t.Fatalf("create the existing event: %v", err)
+	}
+	main, _ := live.host.window(mainWindow)
+	liveQuitBindings(t, main)
+	t.Cleanup(func() { ask(t, `window.restoreLiveQuitBindings?.(); return true`) })
+	for _, command := range []struct{ name, key string }{{"Close", "alt+F4"}, {"Quit", "ctrl+q"}} {
+		for _, kind := range []string{"New", "Existing"} {
+			t.Run(command.name+"/"+kind, func(t *testing.T) {
+				quitSettled := func() bool {
+					live.host.mu.Lock()
+					defer live.host.mu.Unlock()
+					return live.host.quitting == nil
+				}
+				if command.name == "Quit" {
+					requests := make(chan struct{}, 1)
+					live.quitRequests.Store(&requests)
+					t.Cleanup(func() {
+						live.quitRequests.Store(nil)
+						live.host.stopped.Store(false)
+					})
+					t.Cleanup(func() { waitFor(t, "Quit to settle after cleanup", quitSettled) })
+				}
+				var w application.Window
+				wantTitle := title
+				if kind == "New" {
+					w = openLiveNewEvent(t, calendarID)
+					wantTitle = "New Event"
+				} else {
+					w = openLiveEvent(t, fmt.Sprintf("event-%d", created.Event.ID), map[string]any{
+						"kind": "edit", "id": created.Event.ID,
+					})
+				}
+				liveQuitBindings(t, w)
+				if got := askIn(t, w, `const input = document.querySelector('[aria-label="Add Invitee"]');
+					input.focus(); return document.execCommand('insertText', false, 'guest@example.test')`); got != "true" {
+					t.Fatalf("could not type an invitee: %s", got)
+				}
+				if got := askIn(t, w, `const input = document.querySelector('[aria-label="Add Invitee"]');
+					return document.activeElement === input && input.value === 'guest@example.test' &&
+						!document.querySelector('[aria-label="Remove guest@example.test"]')`); got != "true" {
+					t.Fatalf("expected an invitee still typed in the focused field: %s", got)
+				}
+				eventDesktopKey(t, w, command.key)
+				eventQuestion(t, w, wantTitle)
+				answerLiveEvent(t, w, "Cancel")
+				if got := askIn(t, w, `return !!document.querySelector('[aria-label="Remove guest@example.test"]')`); got != "true" {
+					t.Errorf("Cancel lost the invitee: %s", got)
+				}
+				if command.name == "Quit" {
+					waitFor(t, "Cancel to settle Quit", quitSettled)
+					if live.host.stopped.Load() {
+						t.Error("Cancel let Quit end the app")
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestNativeCloseOfEventEditorAfterPageStopsAnswering(t *testing.T) {
 	fixture := serveLiveContact(t)
-	w := openLiveNewEvent(t, addLiveCalendar(t, fixture))
+	w := openLiveNewEvent(t, addLiveCalendar(t, fixture.db, fixture.accountID))
 	editLiveEventTitle(t, w, "Page stopped")
 	acknowledged := make(chan struct{}, 1)
 	off := live.app.Event.On(eventEventCloseState, func(e *application.CustomEvent) {
@@ -191,7 +267,7 @@ func TestQuitWithTwoEventsComposeAndContact(t *testing.T) {
 	})
 	ctx := t.Context()
 	fixture := serveLiveContact(t)
-	calendarID := addLiveCalendar(t, fixture)
+	calendarID := addLiveCalendar(t, fixture.db, fixture.accountID)
 	start := time.Now().UTC().Truncate(time.Hour).Add(time.Hour)
 	summary, zone := "Original appointment", "UTC"
 	end := start.Add(time.Hour)
@@ -311,7 +387,7 @@ func TestQuitAsksAboutContactEditedDuringEventQuestion(t *testing.T) {
 		live.host.stopped.Store(false)
 	})
 	fixture := serveLiveContact(t)
-	w := openLiveNewEvent(t, addLiveCalendar(t, fixture))
+	w := openLiveNewEvent(t, addLiveCalendar(t, fixture.db, fixture.accountID))
 	editLiveEventTitle(t, w, "Draft appointment")
 	openLiveContactEditor(t, fixture)
 	answerLiveContactDialog(t, "Keep editing")

@@ -1,6 +1,7 @@
 // One event's draft and the requests that save it (docs/specs/pim-ui.md).
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useClient } from "../data/session";
 import { type CalendarChoice, EventEditor } from "../features/calendar/EventEditor";
 import { useNotify } from "../features/calendar/NotifySheet";
@@ -202,11 +203,17 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
     if (!isDesktop()) return;
     let live = true;
     let lastQuit: number | null = null;
+    const settleClose = () => {
+      // Add Invitee commits on blur; read the close decision after React applies that edit.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) flushSync(() => active.blur());
+      return requestClose.current();
+    };
     const off = [
       listen<{ id: number }>(EVENT_CLOSE, ({ payload }) => {
         if (!live) return;
         void eventCloseState(payload.id).catch(closeError);
-        requestClose.current();
+        settleClose();
       }),
       listen<number>(EVENT_QUITTING, ({ payload: id }) => {
         if (!live) return;
@@ -214,7 +221,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
         if (lastQuit !== id) {
           lastQuit = id;
           quitID.current = id;
-          if (requestClose.current()) state = "ask";
+          if (settleClose()) state = "ask";
         }
         void invoke("event_quit_state", { id, state }).catch(closeError);
       }),
