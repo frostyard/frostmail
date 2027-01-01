@@ -236,10 +236,9 @@ alone.
   picture reads before saving or discarding. An already absent draft counts
   as discarded. If the page does not acknowledge a desktop close request
   within three seconds, the window closes without saving or discarding
-  anything further. Quit also settles each compose window.
-  When that save fails, the window stays open and says "The draft was not saved", with a sheet
-  "Close without saving?" (Close Anyway, Keep Open); closing again tries
-  the save again. Pasted pictures are kept while the draft's HTML stays
+  anything further. Quit settles compose drafts after the event questions.
+  When saving on Close fails, Close asks before losing the unsaved changes.
+  Pasted pictures are kept while the draft's HTML stays
   within 8 MiB in all; remote pictures are never kept.
 - Send (Ctrl+Enter) is enabled when the draft has at least one valid
   recipient and no invalid one, and nothing is still being attached or

@@ -176,10 +176,10 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 	if s.role.Compose != nil {
 		composeClose = h.watchComposeClose(w, *s.role.Compose)
 	}
-	var mainClose func(*application.WindowEvent)
-	var mainClosePending atomic.Bool
-	if s.name == mainWindow {
-		mainClose = h.watchMainClose(w, &mainClosePending)
+	var pageClose func(*application.WindowEvent)
+	var pageClosePending atomic.Bool
+	if s.name == mainWindow || len(s.role.Event) != 0 {
+		pageClose = h.watchPageClose(w, &pageClosePending)
 	}
 	w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		if e.IsCancelled() {
@@ -191,7 +191,7 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 		// Close to tray is only a hide, so it must not ask the contact
 		// editor to discard anything. A close already approved by the page
 		// (or forced after no answer) is not a hide.
-		if s.name == mainWindow && h.keepInTray() && !mainClosePending.Load() {
+		if s.name == mainWindow && h.keepInTray() && !pageClosePending.Load() {
 			e.Cancel()
 			w.Hide()
 			return
@@ -202,13 +202,13 @@ func (h *host) openWindow(s spec) (application.Window, error) {
 				return
 			}
 		}
-		if mainClose != nil && !h.stopped.Load() {
-			mainClose(e)
+		if pageClose != nil && !h.stopped.Load() {
+			pageClose(e)
 			if e.IsCancelled() {
 				return
 			}
 		}
-		mainClosePending.Store(false)
+		pageClosePending.Store(false)
 		h.closed(s.name)
 	})
 	time.AfterFunc(showAfter, func() { h.show(s.name) })

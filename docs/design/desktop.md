@@ -661,14 +661,19 @@ the main window; the others outlive it, and the app ends with its last
 window. With the tray chosen and hosted (ADR-0060), closing the main
 window hides it. Otherwise Close gives the main page a chance to protect
 its [contact edits](../specs/pim-ui.md#editing-a-contact-contacteditor-photowell)
-(`main_close.go`).
+(`main_close.go`). The same watcher gives an event window a chance to ask
+about its [event edits](../specs/pim-ui.md#event-editor-window-eventeditor)
+before a desktop Close.
 
-Quit, from the tray or Ctrl+Q, asks the main window about its contact editor
-and each compose window about its draft (`quit.go`). Only the main page has
-an acknowledgement deadline. Compose windows still wait for the save in
-flight and edits queued behind it. A compose save failure or no answer
-within 30 seconds holds Quit and brings a compose window forward. Send,
-Send Later and Close wait for the same compose answer: nothing is sent from
+Quit, from the tray or Ctrl+Q, asks the event editors first. If those
+answers let Quit proceed, it asks the main page about the contact editor
+and the compose windows then open about their drafts (`quit.go`). Quit can
+proceed without an acknowledgement from a main or event page. An
+acknowledged question has no fixed decision deadline; a repeated Quit
+asks the page to acknowledge again. Compose windows still wait for the
+save in flight and edits queued behind it. A compose save failure or no
+answer within 30 seconds holds Quit and brings a compose window forward.
+Send, Send Later and Close wait for the same compose answer: nothing is sent from
 a draft maild did not take, and Close asks before it loses one.
 
 Every window draws its own title bar. The shell gives the window GTK's

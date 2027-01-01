@@ -1,6 +1,7 @@
 // One event's draft and the requests that save it (docs/specs/pim-ui.md).
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useClient } from "../data/session";
 import { type CalendarChoice, EventEditor } from "../features/calendar/EventEditor";
 import { useNotify } from "../features/calendar/NotifySheet";
@@ -18,7 +19,8 @@ import {
 } from "../lib/eventDraft";
 import { withNotify } from "../lib/notify";
 import type { CalendarEvent, Client, EventFields, EventScope } from "../rpc/gen/api";
-import { isDesktop } from "../shell/core";
+import { invoke, isDesktop } from "../shell/core";
+import { EVENT_CLOSE, EVENT_QUITTING, eventCloseState, listen } from "../shell/event";
 import { CloseButton } from "../shell/WindowButtons";
 import { getCurrentWindow } from "../shell/window";
 import { Sheet } from "../ui/Sheet";
@@ -134,11 +136,18 @@ function TitleStrip({ title, onClose, busy }: { title: string; onClose: () => vo
   );
 }
 
+function closeError(err: unknown) {
+  console.warn("event window close", err);
+}
+
 function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: LoadedEvent; appZone: string }) {
   const { ask, sheet } = useNotify();
   const { event, initial, calendars, readOnly } = loaded;
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const finished = useRef(false);
+  const quitID = useRef<number | null>(null);
   const [failure, setFailure] = useState("");
   const [closing, setClosing] = useState(false);
   const [scopeAction, setScopeAction] = useState<"change" | "delete" | null>(null);
@@ -156,26 +165,95 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
     () => [...new Set([appZone, ...(event?.timeZone ? [event.timeZone] : []), ...Intl.supportedValuesOf("timeZone")])],
     [appZone, event?.timeZone],
   );
+  const finish = useCallback(() => {
+    if (finished.current) return;
+    if (isDesktop()) {
+      finished.current = true;
+      void eventCloseState("finish").catch(closeError);
+    } else closeWindow();
+  }, []);
+  const keep = useCallback(() => {
+    setClosing(false);
+    if (!isDesktop()) return;
+    void eventCloseState("keep").catch(closeError);
+    const id = quitID.current;
+    if (id !== null) {
+      quitID.current = null;
+      void invoke("event_quit_state", { id, state: "keep" }).catch(closeError);
+    }
+  }, []);
   const close = useCallback(() => {
-    if (busy) return;
-    if (dirty) setClosing(true);
-    else closeWindow();
-  }, [busy, dirty]);
+    if (finished.current) return false;
+    if (writing.current || dirty) {
+      setScopeAction(null);
+      setTimeWarning(null);
+      setClosing(true);
+      return true;
+    }
+    finish();
+    return false;
+  }, [dirty, finish]);
+
+  // Register once: an edit updates the decision without unwatching the window.
+  const requestClose = useRef(close);
+  useLayoutEffect(() => {
+    requestClose.current = close;
+  }, [close]);
+  useLayoutEffect(() => {
+    if (!isDesktop()) return;
+    let live = true;
+    let lastQuit: number | null = null;
+    const settleClose = () => {
+      // Add Invitee commits on blur; read the close decision after React applies that edit.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement) flushSync(() => active.blur());
+      return requestClose.current();
+    };
+    const off = [
+      listen<{ id: number }>(EVENT_CLOSE, ({ payload }) => {
+        if (!live) return;
+        void eventCloseState(payload.id).catch(closeError);
+        settleClose();
+      }),
+      listen<number>(EVENT_QUITTING, ({ payload: id }) => {
+        if (!live) return;
+        let state = "ack";
+        if (lastQuit !== id) {
+          lastQuit = id;
+          quitID.current = id;
+          if (settleClose()) state = "ask";
+        }
+        void invoke("event_quit_state", { id, state }).catch(closeError);
+      }),
+    ];
+    // Wails registers each listener synchronously, before listen returns its promise.
+    void eventCloseState("watch").catch(closeError);
+    return () => {
+      live = false;
+      for (const cleanup of off) void cleanup.then((stop) => stop());
+      void eventCloseState("unwatch").catch(closeError);
+    };
+  }, []);
   useEffect(() => {
     const onKey = (key: KeyboardEvent) => {
       if (key.key !== "Escape" || key.defaultPrevented) return;
       key.preventDefault();
-      if (timeWarning) setTimeWarning(null);
-      else if (scopeAction) setScopeAction(null);
-      else if (closing) setClosing(false);
-      else close();
+      if (timeWarning) {
+        setTimeWarning(null);
+        keep();
+      } else if (scopeAction) {
+        setScopeAction(null);
+        keep();
+      } else if (closing) keep();
+      else if (!writing.current) close();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, closing, scopeAction, timeWarning]);
+  }, [close, closing, keep, scopeAction, timeWarning]);
 
   const perform = async (action: "change" | "delete", scope?: EventScope, confirmedFields?: EventFields) => {
-    if (busy || readOnly || (action === "change" && cannotSave) || (action === "delete" && invited)) return;
+    if (writing.current || finished.current || readOnly || (action === "change" && cannotSave)) return;
+    if (action === "delete" && (!event || invited)) return;
     const fields = confirmedFields ?? (action === "change" ? changedFields(original, draft) : {});
     if (event && !confirmedFields) {
       const times = repeatedTimeShifts(event, initial, draft, fields);
@@ -185,13 +263,13 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
       }
     }
     setTimeWarning(null);
+    writing.current = true;
     setBusy(true);
     setFailure("");
     setScopeAction(null);
     try {
       const occurrence =
         event?.recurring && event.recurrenceId && scope ? { recurrenceId: event.recurrenceId, scope } : {};
-      if (action === "delete" && !event) return;
       const result = await withNotify((notify) => {
         const notification = notify ? { notify } : {};
         if (action === "delete" && event)
@@ -206,23 +284,28 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
             })
           : client.calendar.create({ calendarId: draft.calendarId, fields, ...notification });
       }, ask);
-      if (result === null) return;
+      if (result === null) {
+        keep();
+        return;
+      }
       await announceRestore({ module: "calendar", restoreId: result.restoreId }).catch((err: unknown) =>
         console.warn("announce event restore", err),
       );
-      closeWindow();
+      finish();
     } catch (error) {
       setFailure(message(error));
+      keep();
     } finally {
+      writing.current = false;
       setBusy(false);
     }
   };
   const request = (action: "change" | "delete") => {
-    if (timeWarning || busy || readOnly || (action === "change" && cannotSave) || (action === "delete" && invited))
-      return;
+    if (timeWarning || writing.current || finished.current || readOnly || (action === "change" && cannotSave)) return;
+    if (action === "delete" && invited) return;
     setClosing(false);
     if (action === "change" && event && !dirty) {
-      closeWindow();
+      finish();
     } else if (event?.recurring && event.recurrenceId) {
       setScopeAction(action);
     } else {
@@ -232,7 +315,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
 
   return (
     <div className="flex h-full flex-col bg-window text-primary" inert={timeWarning !== null}>
-      <TitleStrip title={title} onClose={close} busy={busy} />
+      <TitleStrip title={title} onClose={() => !writing.current && close()} busy={busy} />
       <form
         className="flex min-h-0 flex-1 flex-col"
         onSubmit={(submit) => {
@@ -294,15 +377,20 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
           action={scopeAction}
           first={event?.first ?? false}
           onChoose={(scope) => void perform(scopeAction, scope)}
-          onCancel={() => setScopeAction(null)}
+          onCancel={() => {
+            setScopeAction(null);
+            keep();
+          }}
         />
       )}
-      {closing && (
+      {closing && !sheet && (
         <CloseSheet
           title={title}
+          busy={busy}
           canSave={!busy && !cannotSave}
           onSave={() => request("change")}
-          onCancel={() => setClosing(false)}
+          onDiscard={() => !writing.current && finish()}
+          onCancel={keep}
         />
       )}
       {sheet}
@@ -316,10 +404,20 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
           showClose={false}
           closeOnOverlay={false}
           initialFocus="first"
-          onClose={() => setTimeWarning(null)}
+          onClose={() => {
+            setTimeWarning(null);
+            keep();
+          }}
         >
           <div className="flex justify-end gap-2">
-            <button type="button" className={BUTTON} onClick={() => setTimeWarning(null)}>
+            <button
+              type="button"
+              className={BUTTON}
+              onClick={() => {
+                setTimeWarning(null);
+                keep();
+              }}
+            >
               Back
             </button>
             <button
@@ -338,13 +436,17 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
 
 function CloseSheet({
   title,
+  busy,
   canSave,
   onSave,
+  onDiscard,
   onCancel,
 }: {
   title: string;
+  busy: boolean;
   canSave: boolean;
   onSave: () => void;
+  onDiscard: () => void;
   onCancel: () => void;
 }) {
   const titleId = useId();
@@ -382,11 +484,16 @@ function CloseSheet({
         <h2 id={titleId} className="mb-4 text-[13px] font-semibold">
           Save changes to "{title}"?
         </h2>
+        {busy && (
+          <p role="status" className="mb-4 text-[13px]">
+            An event change is in progress.
+          </p>
+        )}
         <div className="flex flex-col items-end gap-2">
           <button type="button" className={PRIMARY_BUTTON} disabled={!canSave} onClick={onSave}>
             Save
           </button>
-          <button type="button" className={BUTTON} onClick={closeWindow}>
+          <button type="button" className={BUTTON} disabled={busy} onClick={onDiscard}>
             Don't Save
           </button>
           <button type="button" className={BUTTON} onClick={onCancel}>

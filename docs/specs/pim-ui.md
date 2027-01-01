@@ -715,8 +715,12 @@ and draws its own 32-high title strip with a Close button.
   save and the window stays open with the draft. A save, or Delete Event,
   that would tell invitees asks first with the notify sheet; Cancel
   there leaves the editor open with the draft.
-  Closing the window with changes asks "Save changes to "<title>"?" with
-  Save, Don't Save and Cancel.
+- **Close and Quit:** with changes, the window asks `Save changes to "<title>"?`
+  with **Save**, **Don't Save** and **Cancel**. Desktop Close and Quit commit
+  the **Add Invitee** field before checking for changes. **Cancel** keeps
+  the edits in the window and calls off Quit. If a write is already in
+  progress, Close and Quit do not start another one. A desktop Close can
+  still close a page that does not acknowledge it.
 - **Read-only and invited:** in a read-only calendar every field is
   disabled, a line "Read-only" with a 12px `Lock` sits under the title,
   and the footer is **Close**. For an event the user is invited to, only

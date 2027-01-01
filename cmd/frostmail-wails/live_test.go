@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,9 +33,10 @@ import (
 // policy. No maild runs: the window shows that it is connecting.
 
 var live struct {
-	app  *application.App
-	host *host
-	open string // FROSTMAIL_OPEN_LOG
+	app          *application.App
+	host         *host
+	open         string                        // FROSTMAIL_OPEN_LOG
+	quitRequests atomic.Pointer[chan struct{}] // let a Quit test observe shutdown without ending the test process
 
 	mu      sync.Mutex
 	answers map[string]chan string
@@ -173,6 +175,16 @@ func TestMain(m *testing.M) {
 	}
 	live.app, err = newApp(live.host, dist, func(o *application.Options) {
 		o.Logger = slog.New(listen{slog.Default().Handler()})
+		o.ShouldQuit = func() bool {
+			if requests := live.quitRequests.Load(); requests != nil {
+				select {
+				case *requests <- struct{}{}:
+				default:
+				}
+				return false
+			}
+			return true
+		}
 		if strings.Contains(os.Getenv("FROSTMAIL_LIVE_SKIP"), "csp") {
 			policy := o.Assets.Middleware
 			o.Assets.Middleware = func(next http.Handler) http.Handler {
