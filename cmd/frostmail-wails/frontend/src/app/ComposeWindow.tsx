@@ -770,16 +770,10 @@ function Composer(props: {
       if (e.key.toLowerCase() !== "b") return;
       e.preventDefault();
       e.stopImmediatePropagation();
-      if (content.bcc.length > 0) {
-        setShowBcc(true);
-        setBccFocusRequest((request) => request + 1);
-        return;
-      }
-      if (showBcc) {
-        const active = document.activeElement;
-        if (active instanceof HTMLElement && active.getAttribute("aria-label") === "Bcc") {
-          setToFocusRequest((request) => request + 1);
-        }
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
+      const bcc = document.querySelector<HTMLInputElement>('input[aria-label="Bcc"]');
+      if (showBcc && content.bcc.length === 0 && !bcc?.value) {
+        if (bcc === document.activeElement) setToFocusRequest((request) => request + 1);
         setShowBcc(false);
         return;
       }

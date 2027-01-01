@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -273,19 +273,54 @@ describe("ComposeWindow", () => {
     expect(calls("draft.update")).toHaveLength(0);
   });
 
-  it("uses Ctrl+Shift+B in the message body only for Bcc and does not change or save the body", async () => {
+  it("uses Ctrl+Shift+B in the message body only for Bcc and does not change or save the draft", async () => {
     const user = userEvent.setup();
-    const { calls } = await setup();
+    const { calls } = await setup({ content: { html: "<p>Body text</p>" } });
     const body = screen.getByRole("textbox", { name: "Message body" });
     await user.click(body);
-    await user.type(body, "Body text");
+    expect(document.activeElement).toBe(body);
     const before = body.innerHTML;
-    await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
-    expect(screen.getByRole("combobox", { name: "Bcc" })).toBeTruthy();
-    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Bcc" }));
-    expect(body.innerHTML).toBe(before);
-    expect(calls("draft.update")).toHaveLength(0);
+    const updatesBefore = calls("draft.update").length;
+    vi.useFakeTimers();
+    try {
+      fireEvent.keyDown(body, { key: "B", code: "KeyB", keyCode: 66, ctrlKey: true, shiftKey: true });
+      expect(body.innerHTML).toBe(before);
+      expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Bcc" }));
+      await act(() => vi.advanceTimersByTimeAsync(SAVE_MS + 1));
+      expect(calls("draft.update")).toHaveLength(updatesBefore);
+    } finally {
+      vi.useRealTimers();
+    }
+    await user.click(button("Show Format Bar"));
+    await user.click(button("Quote"));
+    expect(body.querySelector("blockquote")?.textContent).toBe("Body text");
   });
+
+  it.each(["Send without an attachment?", "Send Later"])(
+    "leaves Bcc and focus alone while %s is open, and Escape still closes it",
+    async (title) => {
+      const user = userEvent.setup();
+      await setup({ content: { html: "<p>See attached</p>", to: [{ name: "", address: "bob@x.test" }] } });
+      await waitFor(() => expect(button("Send").disabled).toBe(false));
+      if (title === "Send Later") {
+        await user.click(button("Send Later"));
+        await user.click(screen.getByRole("menuitem", { name: "Send Later…" }));
+      } else {
+        await user.click(button("Send"));
+      }
+      const sheet = await screen.findByRole("dialog", { name: title });
+      const focused = document.activeElement;
+      expect(sheet.contains(focused)).toBe(true);
+      expect(screen.queryByRole("combobox", { name: "Bcc" })).toBeNull();
+      await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+      expect(document.activeElement).toBe(focused);
+      expect(screen.queryByRole("combobox", { name: "Bcc" })).toBeNull();
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog", { name: title })).toBeNull();
+      await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+      expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Bcc" }));
+    },
+  );
 
   it("keeps Tab from To on Cc when the Bcc button is hidden", async () => {
     const user = userEvent.setup();
@@ -337,6 +372,18 @@ describe("ComposeWindow", () => {
     await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
     expect(screen.queryByRole("combobox", { name: "Bcc" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "To" }));
+  });
+
+  it("keeps uncommitted Bcc text in the field when the shortcut is pressed", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+    const bcc = screen.getByRole<HTMLInputElement>("combobox", { name: "Bcc" });
+    await user.type(bcc, "blind@x.test");
+    await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+    expect(screen.queryByRole("combobox", { name: "Bcc" })).toBe(bcc);
+    expect(document.activeElement).toBe(bcc);
+    expect(bcc.value).toBe("blind@x.test");
   });
 
   it("keeps Bcc open with addresses and moves the cursor there", async () => {

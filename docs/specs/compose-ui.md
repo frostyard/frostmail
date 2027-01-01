@@ -58,9 +58,9 @@ alone.
   - To, Cc, Bcc: a `RecipientField`.
   - While Bcc is hidden, the right end of the To row has the quiet text
     button "Bcc". It is named "Show Bcc", has the tooltip
-    "Show Bcc (Ctrl+Shift+B)", and takes no part in tab order; its shortcut
-    is announced for assistive technology. Clicking it shows Bcc and puts
-    the cursor in Bcc. Showing or hiding the row never updates the draft.
+    "Show Bcc (Ctrl+Shift+B)", and takes no part in tab order. It exposes its
+    shortcut through `aria-keyshortcuts`. Clicking it shows Bcc and puts the
+    cursor in Bcc. Showing or hiding the row does not itself edit the draft.
   - Subject: a borderless text input, 13/18 `--text-primary`.
   - From: a borderless `select` listing "Name <email>" per identity.
 - **Recipient field (`RecipientField`):** the field's addresses as tokens,
@@ -421,24 +421,24 @@ Named pieces of text kept by maild
 | --- | --- |
 | Ctrl+Enter | Send |
 | Ctrl+Shift+A | Attach Files |
-| Ctrl+Shift+B | In the compose window, show Bcc and put the cursor there, hide an empty Bcc field and put the cursor in To if it was in Bcc, or keep Bcc open and move the cursor there when it has addresses; this applies wherever focus is, including the message body, and never updates or saves the draft |
+| Ctrl+Shift+B | Show Bcc and put the cursor there, or hide it if it has no addresses or typed text. If the cursor was in Bcc when it hides, move it to To. If Bcc has addresses or typed text, keep it shown and put the cursor there. This works in the message body too, but not while a modal sheet is open. |
 | Ctrl+Backspace | Delete Draft |
 | Ctrl+W | Close the window (discards a fresh, untouched draft; keeps edited or reopened drafts) |
 | Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K | Bold, Italic, Underline, Link |
 
 ## Rules
 
-- In the compose window the Ctrl+Shift+B keydown is handled at the window
-  capture level before the TipTap editor sees it. The editor receives no
-  quote command for this chord. Quote formatting remains available from the
-  format bar's Quote control for this compose UI.
+- With no modal sheet open, the compose window handles Ctrl+Shift+B at the
+  capture level before the TipTap editor sees it. The chord does not format
+  the message body or itself edit the draft.
 - Components use tokens only and import nothing from `cmd/frostmail-wails/frontend/src/data/` or
   `cmd/frostmail-wails/frontend/src/rpc/` except generated types.
 - The compose window never loads remote content: the editor's paste
   handling drops remote images, and quoted messages are maild's sanitized
   rendering.
-- Every control is reachable by keyboard and has an accessible name; format
-  toggles expose `aria-pressed`; the recipient input is a combobox
+- Controls have accessible names and are reachable by keyboard, with Show
+  Bcc available through its shortcut instead of Tab. Format toggles expose
+  `aria-pressed`; the recipient input is a combobox
   (`aria-expanded`, `aria-controls`, `aria-activedescendant`).
 
 ## References

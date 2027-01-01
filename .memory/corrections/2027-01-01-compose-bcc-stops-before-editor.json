@@ -1,7 +1,7 @@
 {
   "date": "2027-01-01",
   "scope": "Compose Bcc shortcut",
-  "correction": "Ctrl+Shift+B in the compose window used to reach StarterKit after the compose window handled it, so a press in the message body could toggle blockquote and autosave; it now stops in the compose window at capture level and acts only on Bcc, while Quote remains available from the format bar.",
-  "evidence": "The unit regression in ComposeWindow.test.tsx presses Ctrl+Shift+B with the message body focused and proves Bcc is toggled without changing body HTML or calling draft.update. The live GTK/WebKit TestComposeVisibleBcc presses Ctrl+Shift+B and again to hide Bcc with real xdotool keys and proves the body HTML is unchanged and draft.update remains at zero.",
+  "correction": "StarterKit could quote the line before the compose window saw Ctrl+Shift+B. With no modal sheet open, the window now handles the chord in capture for Bcc before it reaches the editor. The format bar's Quote control still quotes the line.",
+  "evidence": "ComposeWindow.test.tsx starts with prefilled body text and no typing, then advances fake time beyond the 500 ms autosave after Ctrl+Shift+B. A window bubble listener fails the body HTML assertion, and an injected autosave fails the draft.update count assertion. The test also quotes the text with the format bar. TestComposeVisibleBcc shows and hides Bcc with real GTK/WebKit keys and checks unchanged body HTML and zero draft.update calls after the autosave delay.",
   "promoted_to": "docs/specs/compose-ui.md"
 }

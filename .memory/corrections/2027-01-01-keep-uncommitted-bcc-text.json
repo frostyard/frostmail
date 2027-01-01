@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Uncommitted Bcc text",
+  "correction": "Only hide Bcc on Ctrl+Shift+B when it has neither address tokens nor text in the input.",
+  "evidence": "On 481310d8, the shortcut hid the field while it held uncommitted text. ComposeWindow.test.tsx types an address without committing it, presses the chord, and checks the same focused input and text. Without the check for text, the field is gone.",
+  "promoted_to": "docs/specs/compose-ui.md"
+}
