@@ -2,7 +2,9 @@
 
 import { Check, CircleHelp, Pencil, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { openLink } from "../../app/ReaderContainer";
 import { alarmText, answerText, calendarColor, dateText, describeRecurrence, timeRange } from "../../lib/eventText";
+import { HTTP_LINK_PATTERN, linkNodes } from "../../lib/links";
 import type { Attendee, CalendarEvent } from "../../rpc/gen/api";
 import { IconButton } from "../../ui/IconButton";
 import { Avatar } from "../people/Avatar";
@@ -90,7 +92,11 @@ export function EventPane({ event, calendar, timeZone, locale, onPerson, onEdit,
       <header className="mb-4 flex items-start gap-1 select-text">
         <div className="min-w-0 flex-1">
           <h2 className="text-[17px] font-semibold leading-[22px]">{event.summary || "No Title"}</h2>
-          {event.location && <div className="text-[13px] leading-4 text-secondary">{event.location}</div>}
+          {event.location && (
+            <div className="break-words text-[13px] leading-4 text-secondary">
+              {linkNodes(event.location, "location", openLink, { pattern: HTTP_LINK_PATTERN, balancedBrackets: true })}
+            </div>
+          )}
           {event.status === "cancelled" && (
             <div className="text-[12px] font-semibold leading-4 text-flag-1">Cancelled</div>
           )}
@@ -132,7 +138,9 @@ export function EventPane({ event, calendar, timeZone, locale, onPerson, onEdit,
         <People title="Organizer" people={event.organizer ? [event.organizer] : []} onPerson={onPerson} />
         <People title="Invitees" people={event.attendees} onPerson={onPerson} />
         {event.description && (
-          <div className="select-text whitespace-pre-wrap text-[13px] leading-[18px]">{event.description}</div>
+          <div className="select-text whitespace-pre-wrap break-words text-[13px] leading-[18px]">
+            {linkNodes(event.description, "notes", openLink, { pattern: HTTP_LINK_PATTERN, balancedBrackets: true })}
+          </div>
         )}
       </div>
     </div>
