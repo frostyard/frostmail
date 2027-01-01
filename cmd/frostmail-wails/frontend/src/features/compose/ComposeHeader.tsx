@@ -14,6 +14,12 @@ export interface ComposeHeaderProps {
   /** The identities the draft may choose from. */
   identities: Identity[];
   showBcc: boolean;
+  /** Shows the Bcc row without changing the draft. */
+  onShowBcc?: () => void;
+  /** A change asks the Bcc input to take the cursor. */
+  bccFocusRequest?: number;
+  /** A change asks the To input to take the cursor. */
+  toFocusRequest?: number;
   /** Called with the fields that changed. */
   onChange: (patch: Partial<DraftContent>) => void;
   onFromChange?: (identityId: number) => void;
@@ -46,25 +52,48 @@ function Row(props: { label: string; children: ReactNode }) {
 
 /** ComposeHeader is the stack of header rows above the editor. */
 export function ComposeHeader(props: ComposeHeaderProps) {
-  const { content, identities, showBcc, onChange, suggest, autoFocusTo } = props;
+  const { content, identities, showBcc, onShowBcc, bccFocusRequest, toFocusRequest, onChange, suggest, autoFocusTo } =
+    props;
   const hasFrom = identities.some((identity) => identity.id === content.identityId);
   return (
     <div>
       <Row label="To">
-        <RecipientField
-          label="To"
-          value={content.to}
-          suggest={suggest}
-          autoFocus={autoFocusTo}
-          onChange={(to) => onChange({ to })}
-        />
+        <div className="flex min-w-0 flex-1 items-start">
+          <RecipientField
+            label="To"
+            value={content.to}
+            suggest={suggest}
+            autoFocus={autoFocusTo}
+            focusRequest={toFocusRequest}
+            onChange={(to) => onChange({ to })}
+          />
+          {!showBcc && (
+            <button
+              type="button"
+              aria-label="Show Bcc"
+              aria-keyshortcuts="Control+Shift+B"
+              title="Show Bcc (Ctrl+Shift+B)"
+              tabIndex={-1}
+              className="mt-1 h-[22px] shrink-0 rounded px-1 text-[13px] leading-[18px] text-secondary hover:bg-selection-inactive"
+              onClick={() => onShowBcc?.()}
+            >
+              Bcc
+            </button>
+          )}
+        </div>
       </Row>
       <Row label="Cc">
         <RecipientField label="Cc" value={content.cc} suggest={suggest} onChange={(cc) => onChange({ cc })} />
       </Row>
       {showBcc && (
         <Row label="Bcc">
-          <RecipientField label="Bcc" value={content.bcc} suggest={suggest} onChange={(bcc) => onChange({ bcc })} />
+          <RecipientField
+            label="Bcc"
+            value={content.bcc}
+            suggest={suggest}
+            focusRequest={bccFocusRequest}
+            onChange={(bcc) => onChange({ bcc })}
+          />
         </Row>
       )}
       <Row label="Subject">

@@ -153,6 +153,8 @@ function Composer(props: {
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [identitiesSettled, setIdentitiesSettled] = useState(false);
   const [showBcc, setShowBcc] = useState(initial.content.bcc.length > 0);
+  const [bccFocusRequest, setBccFocusRequest] = useState(0);
+  const [toFocusRequest, setToFocusRequest] = useState(0);
   const [formatBar, setFormatBar] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [error, setError] = useState(
@@ -763,6 +765,26 @@ function Composer(props: {
   );
 
   useEffect(() => {
+    const onBccKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey || !e.shiftKey) return;
+      if (e.key.toLowerCase() !== "b") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (document.querySelector('[aria-modal="true"]') !== null) return;
+      const bcc = document.querySelector<HTMLInputElement>('input[aria-label="Bcc"]');
+      if (showBcc && content.bcc.length === 0 && !bcc?.value) {
+        if (bcc === document.activeElement) setToFocusRequest((request) => request + 1);
+        setShowBcc(false);
+        return;
+      }
+      setShowBcc(true);
+      setBccFocusRequest((request) => request + 1);
+    };
+    window.addEventListener("keydown", onBccKey, true);
+    return () => window.removeEventListener("keydown", onBccKey, true);
+  }, [content.bcc.length, showBcc]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.metaKey) return;
       const k = e.key.toLowerCase();
@@ -772,7 +794,6 @@ function Composer(props: {
       };
       if (k === "enter" && !e.shiftKey) run(() => void send());
       else if (k === "a" && e.shiftKey) run(() => void pickFiles());
-      else if (k === "b" && e.shiftKey) run(() => setShowBcc((v) => !v));
       else if (k === "backspace" && !e.shiftKey) run(() => void discard());
       else if (k === "w" && !e.shiftKey) run(() => void close());
       else if (k === "k" && !e.shiftKey) run(() => onFormat("link"));
@@ -846,6 +867,12 @@ function Composer(props: {
           identities={fromChoices}
           onFromChange={(identityId) => void changeFrom(identityId)}
           showBcc={showBcc}
+          onShowBcc={() => {
+            setShowBcc(true);
+            setBccFocusRequest((request) => request + 1);
+          }}
+          bccFocusRequest={bccFocusRequest}
+          toFocusRequest={toFocusRequest}
           onChange={change}
           suggest={suggest}
           autoFocusTo={initial.content.to.length === 0}

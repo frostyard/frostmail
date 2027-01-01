@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Compose Bcc shortcut with an open sheet",
+  "correction": "Consume Ctrl+Shift+B without toggling or focusing Bcc while a modal sheet is open. Leave Escape to the sheet.",
+  "evidence": "Review of 481310d8 found that Ctrl+Shift+B focused Bcc behind the backdrop, taking Escape away from the sheet. The attachment-reminder and Send Later cases in ComposeWindow.test.tsx both fail on focus without the guard. With it, the row stays hidden, Escape closes the sheet, and the chord works again.",
+  "promoted_to": "docs/specs/compose-ui.md"
+}

@@ -4,7 +4,7 @@
 // Recipient field and Behavior: Recipients). The container owns the address
 // list and asks maild for suggestions through `suggest`.
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { isValidAddress, parseAddresses } from "../../lib/addressParse";
 import type { Address } from "../../rpc/gen/api";
@@ -20,6 +20,8 @@ export interface RecipientFieldProps {
   /** Suggestions for typed text; the container asks maild. */
   suggest: (prefix: string) => Promise<Address[]>;
   autoFocus?: boolean;
+  /** A change asks the input to take the cursor. */
+  focusRequest?: number;
 }
 
 /** MAX_SUGGESTIONS is how many suggestions the list shows at most. */
@@ -58,9 +60,12 @@ function tokenTitle(addr: Address): string {
 
 /** RecipientField is a token field for addresses. */
 export function RecipientField(props: RecipientFieldProps) {
-  const { label, value, onChange, suggest, autoFocus } = props;
+  const { label, value, onChange, suggest, autoFocus, focusRequest } = props;
   const listId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (focusRequest !== undefined && focusRequest > 0) inputRef.current?.focus();
+  }, [focusRequest]);
   // The trimmed text the latest suggest call was made for, so results for
   // text that has since changed are dropped, and the request they belong to.
   const latestRef = useRef("");
