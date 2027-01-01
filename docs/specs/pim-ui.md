@@ -640,27 +640,26 @@ and draws its own 32-high title strip with a Close button.
     - **starts** and **ends**: a date input, and a time input unless
       all-day. Moving a complete, valid start keeps the duration, and a
       rule naming its old day follows it. Clearing or partly typing a
-      start keeps the edited value in the input and leaves the end and
-      rule unchanged; a complete valid value then moves the end to keep
-      the duration from before the edit. A digit-key segment edit leaves
-      the end alone while that segment is being typed. An end
-      before the start marks the field invalid. An empty or impossible
-      date marks its field invalid with "Enter a start" or "Enter an
-      end". A time that does not exist that day (a clock change) marks
-      its field invalid with "This time doesn't exist on this day" and
-      stays as typed; a nonexistent start time leaves the end unchanged.
-      While the start date is incomplete, a nonempty rule shows Custom and
-      Custom… does not open the repeat sheet; no start-based recurrence
-      calculation uses the incomplete value. Times are read in the event's
-      own time zone;
+      start leaves the end and rule unchanged. For example, the first
+      `1` when typing `11` over a PM hour does not move the end. An
+      unfinished start blocks Save with "Enter a start"; an empty or
+      impossible end gives "Enter an end". Moving the start does not
+      fill an empty end or turn a zero-length timed event into a longer
+      one. A timed end at or before the start is invalid. A time that
+      does not exist that day (a clock change) marks its field invalid
+      with "This time doesn't exist on this day" and stays as typed;
+      a nonexistent start time leaves the end unchanged. Times are read
+      in the event's own time zone;
     - **time zone**: a select (timed events only), the app's zone first,
       then the event's own, then every IANA zone the webview knows, by
       name;
     - **repeat**: Never, Every Day, Every Weekday, Every Week, Every 2
-      Weeks, Every Month, Every Year, and Custom… (with a complete start),
-      which opens the repeat sheet. A rule the presets do not cover shows
-      as its description (`describeRecurrence`) and keeps its `RRULE` until
-      changed;
+      Weeks, Every Month, Every Year, and Custom… (opens the repeat
+      sheet only when the start date is complete). While the date
+      is incomplete the presets can still be selected, but a nonempty
+      rule shows as its description, without matching it to the start
+      date. A rule the presets do not cover also shows as its description
+      (`describeRecurrence`) and keeps its `RRULE` until changed;
     - **end repeat** (when it repeats): Never, On Date (with a date
       input), or After (with a count field and "times"). Editing the
       repeat frequency or interval preserves an existing UNTIL timestamp;

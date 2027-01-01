@@ -23,6 +23,8 @@ export interface EventDraft {
   allDay: boolean;
   startDate: string;
   startTime: string;
+  /** A native digit edit that has not yet committed, even if the input reports a complete value. */
+  pendingStart?: "date" | "time";
   endDate: string;
   endTime: string;
   timeZone: string;
@@ -125,23 +127,27 @@ export function validate(d: EventDraft): DraftErrors {
 
 const TIME_SHAPE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
-function completeStart(d: EventDraft): boolean {
-  return isCalendarDate(d.startDate) && (d.allDay || TIME_SHAPE.test(d.startTime));
+type Start = Pick<EventDraft, "startDate" | "startTime">;
+
+function completeStart({ startDate, startTime }: Start, allDay: boolean): boolean {
+  return isCalendarDate(startDate) && (allDay || TIME_SHAPE.test(startTime));
 }
 
 function completeEnd(d: EventDraft): boolean {
   return isCalendarDate(d.endDate) && (d.allDay || TIME_SHAPE.test(d.endTime));
 }
 
-function existingStart(d: EventDraft): boolean {
+/** validStart reports whether the draft's start is a complete date and, if timed, a real wall time. */
+export function validStart(d: EventDraft): boolean {
   return (
-    completeStart(d) &&
+    !d.pendingStart &&
+    completeStart(d, d.allDay) &&
     (d.allDay || (Boolean(d.timeZone) && wallTimeExists(d.startDate, minutesOf(d.startTime), d.timeZone)))
   );
 }
 
 function validateTimes(d: EventDraft): DraftErrors {
-  if (!completeStart(d)) return { start: "Enter a start" };
+  if (d.pendingStart || !completeStart(d, d.allDay)) return { start: "Enter a start" };
   if (!completeEnd(d)) return { end: "Enter an end" };
   if (!d.allDay && !d.timeZone) return { timeZone: "Choose a time zone" };
   if (d.allDay) return d.endDate < d.startDate ? { end: "The end is before the start" } : {};
@@ -157,28 +163,18 @@ function validateTimes(d: EventDraft): DraftErrors {
   return end <= start ? { end: "The end is before the start" } : {};
 }
 
-/** validTimes reports whether both ends are complete, real and in order. */
-export function validTimes(d: EventDraft): boolean {
-  return Object.keys(validateTimes(d)).length === 0;
-}
-
-/** moveStart moves a draft's start, keeping its length, and a rule naming the old start's day follows.
- *  previous is the last complete draft while an input is incomplete. An invalid new start changes only the start. */
-export function moveStart(
-  d: EventDraft,
-  startDate: string,
-  startTime = d.startTime,
-  previous: EventDraft = d,
-): EventDraft {
-  const moved = { ...d, startDate, startTime };
-  if (!existingStart(moved)) return moved;
-  if (!validTimes(previous) || previous.allDay !== d.allDay || previous.timeZone !== d.timeZone) return moved;
+/** moveStart moves a complete start, keeping the length and moving a rule naming the old start's day.
+ *  previous is the committed start when the draft still contains an unfinished edit. */
+export function moveStart(d: EventDraft, startDate: string, startTime = d.startTime, previous: Start = d): EventDraft {
+  const moved = { ...d, startDate, startTime, pendingStart: undefined };
+  if (!validStart(moved) || !completeStart(previous, d.allDay)) return moved;
   const withRule = { ...moved, rrule: followStart(d.rrule, previous.startDate, startDate) };
+  if (!completeEnd(d)) return withRule;
   if (d.allDay) {
     const days = (new Date(startDate).getTime() - new Date(previous.startDate).getTime()) / 86_400_000;
-    return { ...withRule, endDate: addDays(previous.endDate, days) };
+    return { ...withRule, endDate: addDays(d.endDate, days) };
   }
-  const { start, end } = instants(previous);
+  const { start, end } = instants({ ...d, startDate: previous.startDate, startTime: previous.startTime });
   const newStart = instantAt(startDate, minutesOf(startTime), d.timeZone);
   const newEnd = zoned(new Date(newStart.getTime() + end.getTime() - start.getTime()), d.timeZone);
   return { ...withRule, endDate: newEnd.date, endTime: wallTime(newEnd.minutes) };

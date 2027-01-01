@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail event editor repeat controls",
+  "correction": "Distinguish opening Custom Repeat and matching to the start date from choosing a preset that writes a date-independent rule. Only the first two need a complete start date.",
+  "evidence": "The editor test selects Every Month with an empty start, observes FREQ=MONTHLY, and sees Every Month selected after entering a valid date. A separate test requires Custom Repeat to stay closed when the date is empty.",
+  "promoted_to": "docs/specs/pim-ui.md"
+}

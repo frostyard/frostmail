@@ -1,2 +1,2 @@
 ### Fixed
-- Event start date and time fields keep cleared or partial keyboard input without moving the end or changing the repeat rule. Completed values restore the previous duration and move start-based repeat rules to the completed date; empty or impossible dates block saving. Recurrence presets and Custom Repeat wait for a complete start date, and End repeat On Date leaves the rule unchanged for an incomplete date instead of writing an empty UNTIL=.
+- Clearing or partly typing an event's start leaves the end and repeat rule unchanged. A completed start keeps the event's duration. Incomplete dates block saving; clearing Start no longer breaks the repeat controls, and On Date leaves the rule unchanged if its date is incomplete.

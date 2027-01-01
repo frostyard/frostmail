@@ -66,6 +66,13 @@ describe("moving a start through an incomplete value", () => {
     });
   });
 
+  it("moves a zero-length timed event without making it saveable", () => {
+    const sameTime = { ...timed, endTime: timed.startTime };
+    const moved = moveStart(sameTime, "2026-10-14");
+    expect(moved).toMatchObject({ startDate: "2026-10-14", endDate: "2026-10-14", endTime: timed.startTime });
+    expect(validate(moved)).toEqual({ end: "The end is before the start" });
+  });
+
   it("does not move the end to a start time that does not exist", () => {
     const daylight = { ...timed, startDate: "2027-03-14", endDate: "2027-03-14", rrule: "" };
     expect(moveStart(daylight, daylight.startDate, "02:30")).toEqual({ ...daylight, startTime: "02:30" });

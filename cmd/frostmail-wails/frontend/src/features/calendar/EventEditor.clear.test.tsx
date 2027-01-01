@@ -112,6 +112,16 @@ describe("EventEditor with incomplete date and time fields", () => {
     expect(last()).toMatchObject({ startTime: "11:00", endDate: "2026-10-15", endTime: "14:00" });
   });
 
+  it("uses the displayed start once changing zones makes a skipped time valid", () => {
+    const { last } = editor({ ...timed, startDate: "2027-03-14", endDate: "2027-03-14", rrule: "" });
+    change("Start time", "02:30");
+    expect(screen.getByText("This time doesn't exist on this day")).toBeTruthy();
+    change("Time zone", "UTC");
+    expect(screen.queryByText("This time doesn't exist on this day")).toBeNull();
+    change("Start time", "03:30");
+    expect(last()).toMatchObject({ startTime: "03:30", endTime: "11:30" });
+  });
+
   it("keeps other edits made while the start is incomplete", () => {
     const { last } = editor();
     change("Start date", "");
@@ -166,6 +176,16 @@ describe("EventEditor with incomplete date and time fields", () => {
     expect(last()).toMatchObject({ startDate: "2027-10-15", endDate: "2027-10-16" });
   });
 
+  it("accepts a whole date from the picker after an unfinished year", () => {
+    const { last } = editor({ ...timed, allDay: true });
+    fireEvent.keyDown(field("Start date"), { key: "2" });
+    change("Start date", "0002-10-15");
+    fireEvent.pointerDown(field("Start date"));
+    change("Start date", "2027-10-15");
+    expect(last()).toMatchObject({ startDate: "2027-10-15", endDate: "2027-10-15" });
+    expect(screen.queryByText("Enter a start")).toBeNull();
+  });
+
   it("waits for a keyboard month to be complete before moving a timed end", () => {
     const { last } = editor();
     fireEvent.keyDown(field("Start date"), { key: "1" });
@@ -181,14 +201,47 @@ describe("EventEditor with incomplete date and time fields", () => {
     });
   });
 
-  it("waits for a keyboard hour to be complete before moving the end", () => {
-    const { last } = editor();
+  it.each([
+    ["09:00", "10:30", "01:00", "11:00", "12:30", "2026-10-15"],
+    ["17:00", "18:30", "13:00", "23:00", "00:30", "2026-10-16"],
+    ["13:00", "14:30", "13:00", "23:00", "00:30", "2026-10-16"],
+  ])("holds the end during a keyboard hour edit from %s", (startTime, endTime, first, final, end, endDate) => {
+    const { last } = editor({ ...timed, startTime, endTime });
     fireEvent.keyDown(field("Start time"), { key: "1" });
-    change("Start time", "01:00");
-    expect(last()).toMatchObject({ startTime: "01:00", endTime: "10:30" });
-    fireEvent.keyDown(field("Start time"), { key: "2" });
-    change("Start time", "12:00");
-    expect(last()).toMatchObject({ startTime: "12:00", endTime: "13:30" });
+    change("Start time", first);
+    expect(field("Start time").value).toBe(first);
+    expect(field("End time").value).toBe(endTime);
+    fireEvent.keyDown(field("Start time"), { key: "1" });
+    change("Start time", final);
+    expect(last()).toMatchObject({ startTime: final, endDate, endTime: end });
+  });
+
+  it("commits a single-digit PM hour when leaving the field", () => {
+    const { last } = editor({ ...timed, startTime: "17:00", endTime: "18:30" });
+    fireEvent.keyDown(field("Start time"), { key: "1" });
+    change("Start time", "13:00");
+    expect(screen.getByText("Enter a start")).toBeTruthy();
+    fireEvent.blur(field("Start time"));
+    expect(last()).toMatchObject({ startTime: "13:00", endTime: "14:30" });
+    expect(screen.queryByText("Enter a start")).toBeNull();
+  });
+
+  it("keeps a timed event at zero length even after clearing the start", () => {
+    const { last } = editor();
+    change("End time", "09:00");
+    change("Start date", "");
+    change("Start date", "2026-10-14");
+    expect(last()).toMatchObject({ startDate: "2026-10-14", endDate: "2026-10-14", endTime: "09:00" });
+    expect(screen.getByText("The end is before the start")).toBeTruthy();
+  });
+
+  it("does not fill a cleared end date when replacing a cleared start", () => {
+    const { last } = editor();
+    change("End date", "");
+    change("Start date", "");
+    change("Start date", "2026-10-14");
+    expect(last()).toMatchObject({ startDate: "2026-10-14", endDate: "", rrule: "FREQ=WEEKLY;BYDAY=WE;COUNT=8" });
+    expect(screen.getByText("Enter an end")).toBeTruthy();
   });
 
   it("keeps cleared end fields as typed and validates them", () => {
@@ -255,6 +308,24 @@ describe("EventEditor with incomplete date and time fields", () => {
     change("Repeat", "edit");
     expect(screen.queryByRole("dialog", { name: "Custom Repeat" })).toBeNull();
     expect(last()?.rrule).toBe("FREQ=WEEKLY");
+  });
+
+  it("lets a date-independent preset be selected before the start date is entered", () => {
+    const { last } = editor({ ...timed, rrule: "" });
+    change("Start date", "");
+    change("Repeat", "monthly");
+    expect(last()?.rrule).toBe("FREQ=MONTHLY");
+    change("Start date", "2026-10-16");
+    expect(field("Repeat").value).toBe("monthly");
+  });
+
+  it("does not use a padded start year as a recurrence end date", () => {
+    const { last } = editor({ ...timed, allDay: true });
+    fireEvent.keyDown(field("Start date"), { key: "2" });
+    change("Start date", "0002-10-15");
+    fireEvent.blur(field("Start date"));
+    change("End repeat", "date");
+    expect(last()?.rrule).toBe(timed.rrule);
   });
 
   it.each([true, false])("does not write an empty repeat end when all-day is %s", (allDay) => {

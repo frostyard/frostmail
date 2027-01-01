@@ -137,7 +137,6 @@ export function ruleOf(r: Repeat, start: string): string {
 /** presetOf is the editor's choice a rule shows as; its end does not count. */
 export function presetOf(rule: string, start: string): RepeatPreset {
   if (rule === "") return "never";
-  if (!isCalendarDate(start)) return "custom";
   const repeat = repeatOf(rule, start);
   if (!repeat) return "custom";
   const { frequency, interval, weekdays, byWeekday } = repeat;
