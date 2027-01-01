@@ -1,6 +1,7 @@
 // The task pane's drafts: what the user typed over a task's fields, until it
 // is saved (ADR-0081).
 import { useSyncExternalStore } from "react";
+import { emptyNewTaskDraft, hasUnsentTitle, type NewTaskDraft } from "../data/newTaskDrafts";
 import { ErrorCode, type Task, type TaskShown } from "../rpc/gen/api";
 import { RPCError } from "../rpc/transport";
 
@@ -32,6 +33,10 @@ export type SaveTask = (id: number, change: TaskShown, shown: TaskShown) => Prom
  *  answers was not shown, and may hold another device's change. */
 export class TaskDrafts {
   private readonly drafts = new Map<string, TaskDraft>();
+  private readonly subtasks = new Map<number, NewTaskDraft>();
+  private readonly closeReaders = new Set<() => void>();
+  checkingClose = false;
+  private writes = 0;
   private readonly listeners = new Set<() => void>();
   private version = 0;
 
@@ -64,6 +69,47 @@ export class TaskDrafts {
       if (draft.text !== draft.shown || draft.sent !== undefined || draft.error !== undefined) return true;
     }
     return false;
+  }
+
+  /** watchInput lets Close read the focused text without triggering a save by blurring it. */
+  watchInput(read: () => void): () => void {
+    this.closeReaders.add(read);
+    return () => this.closeReaders.delete(read);
+  }
+
+  captureInputs(): void {
+    for (const read of this.closeReaders) read();
+  }
+
+  /** hasUnwritten excludes edits already sent, but includes the next edit in a save queue. */
+  hasUnwritten(): boolean {
+    for (const draft of this.drafts.values()) {
+      if (draft.error !== undefined || draft.next !== undefined || draft.text !== (draft.sent ?? draft.shown))
+        return true;
+    }
+    return [...this.subtasks.values()].some(hasUnsentTitle);
+  }
+
+  get writeVersion(): number {
+    return this.writes;
+  }
+
+  saving(): boolean {
+    for (const draft of this.drafts.values()) if (draft.sent !== undefined) return true;
+    return [...this.subtasks.values()].some((draft) => draft.sentRevision !== undefined);
+  }
+
+  subtask(id: number): NewTaskDraft {
+    return this.subtasks.get(id) ?? emptyNewTaskDraft();
+  }
+
+  updateSubtask(id: number, update: (draft: NewTaskDraft) => NewTaskDraft): void {
+    const before = this.subtask(id);
+    const draft = update(before);
+    if (draft.sentRevision !== undefined && before.sentRevision === undefined) this.writes++;
+    if (draft.title === "" && draft.error === "" && draft.sentRevision === undefined) this.subtasks.delete(id);
+    else this.subtasks.set(id, draft);
+    this.notify();
   }
 
   /** type takes what the user typed in a field of the task shown. */
@@ -119,11 +165,16 @@ export class TaskDrafts {
     if (draft === this.get(id, field)) return;
     if (draft) this.drafts.set(`${id}:${field}`, draft);
     else this.drafts.delete(`${id}:${field}`);
+    this.notify();
+  }
+
+  private notify(): void {
     this.version++;
     for (const listener of this.listeners) listener();
   }
 
   private send(id: number, field: TaskField, { text, shown, left }: TaskDraft, value: string): void {
+    this.writes++;
     this.put(id, field, { text, shown, left, sent: value });
     void this.save(id, { [field]: value }, { [field]: shown }).then(
       () => {

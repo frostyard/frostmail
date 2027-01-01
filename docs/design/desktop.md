@@ -236,7 +236,8 @@ The Flatpak runs its own maild.
   (`cmd/frostmail-wails/frontend/src/app/FirstRun.tsx`;
   [ui.md](../specs/ui.md#first-run-m6)).
   Closing the main window can end the app, hide it in the tray, or ask
-  what to do with [unsaved contact edits](../specs/pim-ui.md#editing-a-contact-contacteditor-photowell).
+  what to do with [unsaved contact edits](../specs/pim-ui.md#editing-a-contact-contacteditor-photowell)
+  or [unsaved task text](../specs/pim-ui.md#task-drafts-on-close-and-quit).
 - **Secrets.** maild keeps them in the Secret Service
   (`--talk-name=org.freedesktop.secrets`), in a namespace of its own:
   `application=org.frostyard.Frostmail`, `store=<store id>`, the id kept in
@@ -661,13 +662,14 @@ the main window; the others outlive it, and the app ends with its last
 window. With the tray chosen and hosted (ADR-0060), closing the main
 window hides it. Otherwise Close gives the main page a chance to protect
 its [contact edits](../specs/pim-ui.md#editing-a-contact-contacteditor-photowell)
+and [task drafts](../specs/pim-ui.md#task-drafts-on-close-and-quit)
 (`main_close.go`). The same watcher gives an event window a chance to ask
 about its [event edits](../specs/pim-ui.md#event-editor-window-eventeditor)
 before a desktop Close.
 
 Quit, from the tray or Ctrl+Q, asks the event editors first. If those
-answers let Quit proceed, it asks the main page about the contact editor
-and the compose windows then open about their drafts (`quit.go`). Quit can
+answers let Quit proceed, it asks the main page about contact and task
+edits and the compose windows then open about their drafts (`quit.go`). Quit can
 proceed without an acknowledgement from a main or event page. An
 acknowledged question has no fixed decision deadline; a repeated Quit
 asks the page to acknowledge again. Compose windows still wait for the

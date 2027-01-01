@@ -39,6 +39,11 @@ task pane replaced what the user was typing when the task changed.
   an opaque value that the editor sends back, and a change there refuses the
   save too.
 - A refused draft stays until the user discards it.
+- Desktop Close and Quit distinguish unsent task text from a write already
+  handed to maild. Once admitted, a task create or update runs under maild’s
+  lifetime, not the editor connection’s. The page can confirm handoff with
+  a later `rpc.ping` on the same ordered stream, without waiting for the
+  write or sending it again.
 
 ## Consequences
 

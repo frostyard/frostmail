@@ -367,6 +367,8 @@ export class MockTransport implements Transport {
 
   private dispatch(method: string, p: Params): unknown {
     switch (method) {
+      case "rpc.ping":
+        return null;
       case "rpc.hello":
         return { protocol: 1, server: "mock" };
       case "events.subscribe":

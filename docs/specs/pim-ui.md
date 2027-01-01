@@ -940,6 +940,22 @@ in Mail.app's panes, with Outlook's keys.
   sender and date 13/18 `--text-secondary`, and two text buttons:
   **Open in Mail** and **Clear Flag**.
 
+### Task drafts on Close and Quit
+
+When the main window is actually closing or the app is quitting, it asks
+`Discard the unsaved task changes?` with **Keep editing** and **Discard**.
+This covers typed new tasks (in Tasks or To-Do), new subtasks, unwritten
+Title or Notes edits and refused changes, including when another module
+is showing. Keep editing leaves the draft in the window and calls off
+Quit. An unchanged or just-saved field does not ask.
+
+Close and Quit do not send the text again. When a save is under way, the
+page gives maild up to one second to answer a ping following the write on
+the same stream. The answer confirms receipt, not a successful save. A
+handed-off write alone does not prompt or hold the window open for its
+result. Unconfirmed handoff or newer text still waiting to be sent asks
+before closing. See [ADR-0081](../adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md).
+
 ### Tasks toolbar
 
 `Toolbar`'s `mode` is `"tasks"`, laid out as Calendar's: the middle
