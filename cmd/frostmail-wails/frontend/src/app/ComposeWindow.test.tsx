@@ -258,14 +258,81 @@ describe("ComposeWindow", () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it("shows Bcc from the To-row button and puts the cursor in Bcc without saving", async () => {
+    const user = userEvent.setup();
+    const { calls } = await setup();
+    const show = button("Show Bcc");
+    expect(show.textContent).toBe("Bcc");
+    expect(show.getAttribute("title")).toBe("Show Bcc (Ctrl+Shift+B)");
+    expect(show.getAttribute("aria-keyshortcuts")).toBe("Control+Shift+B");
+    expect(show.tabIndex).toBe(-1);
+    await user.click(show);
+    const bcc = screen.getByRole("combobox", { name: "Bcc" });
+    expect(document.activeElement).toBe(bcc);
+    expect(screen.queryByRole("button", { name: "Show Bcc" })).toBeNull();
+    expect(calls("draft.update")).toHaveLength(0);
+  });
+
+  it("keeps Tab from To on Cc when the Bcc button is hidden", async () => {
+    const user = userEvent.setup();
+    await setup();
+    const to = screen.getByRole("combobox", { name: "To" });
+    await user.click(to);
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Cc" }));
+  });
+
+  it("keeps the Bcc button in the To row with many recipients", async () => {
+    await setup({
+      content: {
+        to: [
+          { name: "One", address: "one@x.test" },
+          { name: "Two", address: "two@x.test" },
+          { name: "Three", address: "three@x.test" },
+          { name: "Four", address: "four@x.test" },
+          { name: "Five", address: "five@x.test" },
+        ],
+      },
+    });
+    const to = screen.getByRole("combobox", { name: "To" });
+    const show = button("Show Bcc");
+    const toLabel = Array.from(document.querySelectorAll("[data-header-label]")).find((el) => el.textContent === "To:");
+    const row = toLabel?.parentElement;
+    expect(row?.contains(show)).toBe(true);
+    expect(show.className).toContain("shrink-0");
+    expect(show.className).not.toContain("absolute");
+  });
+
   it("shows Bcc on Ctrl+Shift+B and the format bar from the toolbar", async () => {
     const user = userEvent.setup();
     await setup();
     expect(screen.queryByRole("combobox", { name: "Bcc" })).toBeNull();
     await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
-    expect(screen.getByRole("combobox", { name: "Bcc" })).toBeTruthy();
+    const bcc = screen.getByRole("combobox", { name: "Bcc" });
+    expect(document.activeElement).toBe(bcc);
     await user.click(button("Show Format Bar"));
     expect(screen.getByRole("toolbar", { name: "Format" })).toBeTruthy();
     expect(button("Show Format Bar").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("hides an empty Bcc row with the shortcut and returns the cursor to To", async () => {
+    const user = userEvent.setup();
+    await setup();
+    await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Bcc" }));
+    await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+    expect(screen.queryByRole("combobox", { name: "Bcc" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "To" }));
+  });
+
+  it("keeps Bcc open with addresses and moves the cursor there", async () => {
+    const user = userEvent.setup();
+    await setup({ content: { bcc: [{ name: "", address: "blind@x.test" }] } });
+    expect(screen.getByRole("combobox", { name: "Bcc" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Show Bcc" })).toBeNull();
+    await user.click(screen.getByRole("combobox", { name: "To" }));
+    await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+    expect(screen.getByRole("combobox", { name: "Bcc" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Bcc" }));
   });
 });

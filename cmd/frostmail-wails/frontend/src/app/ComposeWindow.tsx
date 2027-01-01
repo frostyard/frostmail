@@ -153,6 +153,8 @@ function Composer(props: {
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [identitiesSettled, setIdentitiesSettled] = useState(false);
   const [showBcc, setShowBcc] = useState(initial.content.bcc.length > 0);
+  const [bccFocusRequest, setBccFocusRequest] = useState(0);
+  const [toFocusRequest, setToFocusRequest] = useState(0);
   const [formatBar, setFormatBar] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [error, setError] = useState(
@@ -772,14 +774,31 @@ function Composer(props: {
       };
       if (k === "enter" && !e.shiftKey) run(() => void send());
       else if (k === "a" && e.shiftKey) run(() => void pickFiles());
-      else if (k === "b" && e.shiftKey) run(() => setShowBcc((v) => !v));
+      else if (k === "b" && e.shiftKey)
+        run(() => {
+          if (content.bcc.length > 0) {
+            setShowBcc(true);
+            setBccFocusRequest((request) => request + 1);
+            return;
+          }
+          if (showBcc) {
+            const active = document.activeElement;
+            if (active instanceof HTMLElement && active.getAttribute("aria-label") === "Bcc") {
+              setToFocusRequest((request) => request + 1);
+            }
+            setShowBcc(false);
+            return;
+          }
+          setShowBcc(true);
+          setBccFocusRequest((request) => request + 1);
+        });
       else if (k === "backspace" && !e.shiftKey) run(() => void discard());
       else if (k === "w" && !e.shiftKey) run(() => void close());
       else if (k === "k" && !e.shiftKey) run(() => onFormat("link"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [send, pickFiles, discard, close, onFormat]);
+  }, [send, pickFiles, discard, close, onFormat, content.bcc.length, showBcc]);
 
   const suggest = useMemo(() => (prefix: string) => client.address.suggest({ prefix, limit: 8 }), [client]);
 
@@ -846,6 +865,12 @@ function Composer(props: {
           identities={fromChoices}
           onFromChange={(identityId) => void changeFrom(identityId)}
           showBcc={showBcc}
+          onShowBcc={() => {
+            setShowBcc(true);
+            setBccFocusRequest((request) => request + 1);
+          }}
+          bccFocusRequest={bccFocusRequest}
+          toFocusRequest={toFocusRequest}
           onChange={change}
           suggest={suggest}
           autoFocusTo={initial.content.to.length === 0}

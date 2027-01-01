@@ -56,6 +56,11 @@ alone.
   label ("To:", "Cc:", "Bcc:", "Subject:", "From:") right-aligned in 13/18
   `--text-secondary` with 8px space after it.
   - To, Cc, Bcc: a `RecipientField`.
+  - While Bcc is hidden, the right end of the To row has the quiet text
+    button "Bcc". It is named "Show Bcc", has the tooltip
+    "Show Bcc (Ctrl+Shift+B)", and takes no part in tab order; its shortcut
+    is announced for assistive technology. Clicking it shows Bcc and puts
+    the cursor in Bcc.
   - Subject: a borderless text input, 13/18 `--text-primary`.
   - From: a borderless `select` listing "Name <email>" per identity.
 - **Recipient field (`RecipientField`):** the field's addresses as tokens,
@@ -415,7 +420,7 @@ Named pieces of text kept by maild
 | --- | --- |
 | Ctrl+Enter | Send |
 | Ctrl+Shift+A | Attach Files |
-| Ctrl+Shift+B | Show or hide the Bcc field |
+| Ctrl+Shift+B | Show Bcc and put the cursor there; hide an empty Bcc field, putting the cursor in To if it was in Bcc; keep Bcc open and move the cursor there when it has addresses |
 | Ctrl+Backspace | Delete Draft |
 | Ctrl+W | Close the window (discards a fresh, untouched draft; keeps edited or reopened drafts) |
 | Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K | Bold, Italic, Underline, Link |
