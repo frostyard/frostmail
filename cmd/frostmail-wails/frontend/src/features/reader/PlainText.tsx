@@ -4,15 +4,13 @@
 
 import { type ReactNode, useMemo, useState } from "react";
 
+import { linkNodes } from "../../lib/links";
 import type { ReadingFont } from "../../rpc/gen/api";
 
 /** TextBlock is a run of lines at one quote level, or the signature. */
 export type TextBlock = { kind: "text"; quote: number; lines: string[] } | { kind: "signature"; lines: string[] };
 
 type TextRun = Extract<TextBlock, { kind: "text" }>;
-
-const LINK_PATTERN = /https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
-const TRAILING_PUNCTUATION = ".,;:!?)";
 
 function splitQuote(line: string): { level: number; content: string } {
   let i = 0;
@@ -68,48 +66,6 @@ export function parsePlainText(text: string): TextBlock[] {
     blocks.push({ kind: "signature", lines: raw.slice(sigStart + 1, end) });
   }
   return blocks;
-}
-
-function hrefFor(match: string): string {
-  if (match.startsWith("www.")) return `https://${match}`;
-  if (/^https?:\/\//.test(match)) return match;
-  return `mailto:${match}`;
-}
-
-function linkNodes(line: string, key: string, onOpenLink: (url: string) => void): ReactNode[] {
-  const re = new RegExp(LINK_PATTERN.source, "g");
-  const nodes: ReactNode[] = [];
-  let last = 0;
-  let n = 0;
-  let match = re.exec(line);
-  while (match !== null) {
-    const full = match[0] ?? "";
-    let cut = full.length;
-    while (cut > 0 && TRAILING_PUNCTUATION.includes(full[cut - 1] ?? "")) cut -= 1;
-    if (cut > 0) {
-      const text = full.slice(0, cut);
-      if (match.index > last) nodes.push(line.slice(last, match.index));
-      const href = hrefFor(text);
-      nodes.push(
-        <a
-          key={`${key}-${n}`}
-          href={href}
-          className="text-accent"
-          onClick={(event) => {
-            event.preventDefault();
-            onOpenLink(href);
-          }}
-        >
-          {text}
-        </a>,
-      );
-      last = match.index + cut;
-      n += 1;
-    }
-    match = re.exec(line);
-  }
-  if (last < line.length) nodes.push(line.slice(last));
-  return nodes;
 }
 
 function lineNodes(lines: string[], key: string, onOpenLink: (url: string) => void): ReactNode[] {

@@ -47,6 +47,7 @@ const COMMANDS = {
   badge: (a: Args) => ["SetBadge", a.count],
   tray_choice: () => ["TrayChoice"],
   set_tray_choice: (a: Args) => ["SetTrayChoice", a.on],
+  event_quit_state: (p: Args) => ["EventQuitState", p.id, p.state],
   main_quit_state: (p: Args) => ["MainQuitState", p.id, p.state],
   quit_saved: (a: Args) => ["QuitSaved", a.ok],
 } as const satisfies Record<string, (a: Args) => readonly [string, ...unknown[]]>;

@@ -29,9 +29,9 @@ func TestReaderPrintKeepsTheWholeMessage(t *testing.T) {
 		}
 		body.WriteString(`</p>`)
 	}
-	mail, ids := seedReader(t, readerFixture{subject, "text/html", body.String()},
-		readerFixture{control, "text/html", `<p id="control">Print settings control</p>`},
-		readerFixture{plain, "text/plain", "Plain body on paper."})
+	mail, ids := seedReader(t, readerFixture{subject: subject, mime: "text/html", body: body.String()},
+		readerFixture{subject: control, mime: "text/html", body: `<p id="control">Print settings control</p>`},
+		readerFixture{subject: plain, mime: "text/plain", body: "Plain body on paper."})
 	w, wid := prepareReaderWindow(t)
 	// Take fewer pixels for the list and sidebar so even the message
 	// frame, not just the window, straddles the paper width.
@@ -174,8 +174,8 @@ func TestReaderPrintIgnoresReadingFont(t *testing.T) {
 	ready(t)
 	const plainSubject, htmlSubject = "Plain font fixture", "HTML font fixture"
 	body := strings.Repeat("The quick brown fox jumps over the lazy dog. ", 6) + "EndBody"
-	mail, ids := seedReader(t, readerFixture{plainSubject, "text/plain", body},
-		readerFixture{htmlSubject, "text/html", `<p id="sample">` + body + `</p><p id="sender" style="font-family:monospace">Senderfont</p>`})
+	mail, ids := seedReader(t, readerFixture{subject: plainSubject, mime: "text/plain", body: body},
+		readerFixture{subject: htmlSubject, mime: "text/html", body: `<p id="sample">` + body + `</p><p id="sender" style="font-family:monospace">Senderfont</p>`})
 	w, _ := prepareReaderWindow(t)
 	for i, fixture := range []struct {
 		subject string
@@ -291,7 +291,7 @@ func openReaderFixture(t *testing.T, id int64, subject string) {
 func TestPlainTextReadingFontOnScreen(t *testing.T) {
 	ready(t)
 	const subject = "Plain font fixture"
-	mail, ids := seedReader(t, readerFixture{subject, "text/plain", "Plain font fixture body"})
+	mail, ids := seedReader(t, readerFixture{subject: subject, mime: "text/plain", body: "Plain font fixture body"})
 	openReaderFixture(t, ids[0], subject)
 	const body = `const body=document.querySelector('[data-print-area] .text-scale > .text-reader-body');`
 	const family = body + `return getComputedStyle(body).fontFamily;`

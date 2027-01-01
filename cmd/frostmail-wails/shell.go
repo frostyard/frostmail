@@ -338,8 +338,21 @@ func (s *Shell) MainQuitState(ctx context.Context, id int, state string) error {
 	if err != nil {
 		return err
 	}
-	if w.Name() == mainWindow {
-		s.h.mainQuitState(id, state)
+	if w.Name() == mainWindow && state != "ask" {
+		s.h.pageQuitState(w.Name(), id, state)
+	}
+	return nil
+}
+
+// EventQuitState records the calling editor's acknowledgement or veto, and
+// raises the window when the acknowledgement says it needs a decision.
+func (s *Shell) EventQuitState(ctx context.Context, id int, state string) error {
+	w, err := window(ctx)
+	if err != nil {
+		return err
+	}
+	if eventLabel(w.Name()) && (state == "ack" || state == "ask" || state == "keep") {
+		s.h.pageQuitState(w.Name(), id, state)
 	}
 	return nil
 }

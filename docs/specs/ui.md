@@ -593,10 +593,8 @@ message list when it receives keyboard focus. Cached mail remains usable.
     long conversation loads only what it shows in full.
   - **Collapsing:** in a conversation of 2 or more, a click on an expanded
     message's header collapses it again, except a click on a button in it
-    (an address, More Actions) or a click that ends a text selection. The
-    collapse is for the pointer; from the keyboard, Tab reaches the next
-    message's row. The narrow layout shows the same
-    rows.
+    or a click that ends a text selection. The narrow layout shows the
+    same rows.
   - A More Actions request for the selected message by its keys
     (Ctrl+Shift+H, Ctrl+Alt+U) expands it first when it is collapsed.
 - **Header (per message, 16 / 20 padding):** a 40px avatar circle with up to
@@ -607,7 +605,20 @@ message list when it receives keyboard focus. Cached mail remains usable.
   right-aligned (12/400 `--text-secondary`, long form: "October 7, 2026 at
   9:41 AM"); line 2 the subject (13/600); then "To:" and, when present,
   "Cc:" lines (12/400 `--text-secondary`, names, else addresses, comma
-  separated, truncated with "& N more" after 3).
+  separated). Without a contact action the line is text, truncated with
+  "& N more" after 3. With one (the desktop reader), the first 3 are
+  buttons and, when there are more, "& N more" is a button too (named
+  "Show N more in To" or "Show N more in Cc", `aria-expanded="false"`).
+  Folded, the button sits just after the recipients. When space runs
+  short, the recipients are clipped with an ellipsis in their own box.
+  The button stays outside that box. It shows every address of that line
+  as a button, wrapping the line inside the pane, with each comma in the
+  address button before it, and ends with a "Show less" button
+  (`aria-expanded="true"`) that is the same button and folds it again.
+  To and Cc open separately; another message starts folded and an update
+  of the same message keeps it open.
+  Tab in the main window does not reach the recipient button.
+  "Show less" does not print.
 - **Sender check banner** (plan 0014 Phase 1,
   [ADR-0050](../adr/0050-warn-when-the-providers-sender-checks-fail.md);
   the first banner under the header, before the reminder banner, drawn as
@@ -1413,8 +1424,8 @@ name; the dialog names it:
 - No view of messages is built in the app except through `view.open`.
 - The reader frame never has `allow-scripts`; the app never fetches remote
   content (ADR-0005).
-- Every interactive element is reachable by keyboard and has an accessible
-  name.
+- Give every interactive element an accessible name and a keyboard path.
+  For the current recipient button limitation, see [Reader](#reader).
 - When the system asks for reduced motion (`prefers-reduced-motion:
   reduce`), no animation or transition runs (`cmd/frostmail-wails/frontend/src/styles/app.css`).
 

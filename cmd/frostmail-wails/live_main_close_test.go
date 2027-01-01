@@ -18,8 +18,10 @@ import (
 // liveContactFixture is one writable address book and one contact, served
 // over the real socket to the main window.
 type liveContactFixture struct {
-	client   *api.Client
-	personID int64
+	client    *api.Client
+	db        *store.DB
+	accountID int64
+	personID  int64
 }
 
 func serveLiveContact(t *testing.T) liveContactFixture {
@@ -77,7 +79,7 @@ func serveLiveContact(t *testing.T) liveContactFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(socket) })
-	return liveContactFixture{client: client, personID: people[0].ID}
+	return liveContactFixture{client: client, db: srv.DB, accountID: account.ID, personID: people[0].ID}
 }
 
 // keepLiveMainAlive holds a second window open while the test closes main,

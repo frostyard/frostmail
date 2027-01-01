@@ -9,23 +9,34 @@ import (
 )
 
 const (
-	eventMainClose      = "frostmail:main-close"
-	eventMainCloseState = "frostmail:main-close-state"
-	mainCloseTimeout    = composeCloseTimeout
+	eventMainClose       = "frostmail:main-close"
+	eventMainCloseState  = "frostmail:main-close-state"
+	eventEventClose      = "frostmail:event-close"
+	eventEventCloseState = "frostmail:event-close-state"
+	mainCloseTimeout     = composeCloseTimeout
 )
 
-type mainCloseRequest struct {
+type pageCloseRequest struct {
 	ID int `json:"id"`
 }
 
-// watchMainClose gives the main window's page the first chance to protect a
-// contact edit before the desktop closes the window. The page acknowledges a
-// request before asking its question, so a responsive dialog is not timed out.
-// If the page never acknowledges, the native window closes as usual with
-// tray closing off. A later Close starts a new acknowledgement deadline even
-// while an earlier question is open. pending lets the window hook distinguish
-// that forced close from Close to tray.
-func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*application.WindowEvent) {
+// watchPageClose gives the main and event pages a chance to protect edits
+// before a native close. An acknowledged request can wait for the user's
+// decision; a later Close starts a new acknowledgement deadline. pending
+// also tells the main window not to hide an approved or forced close.
+func (h *host) watchPageClose(w application.Window, pending *atomic.Bool) func(*application.WindowEvent) {
+	isMain := w.Name() == mainWindow
+	stateEvent := eventEventCloseState
+	unresponsive := "closing an unresponsive event window"
+	if isMain {
+		stateEvent = eventMainCloseState
+		unresponsive = "closing an unresponsive main window"
+	}
+	setMainWatching := func(watching bool) {
+		if isMain {
+			h.mainCloseWatching.Store(watching)
+		}
+	}
 	var mu sync.Mutex
 	var watching, closing bool
 	var requestID int
@@ -36,7 +47,7 @@ func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*
 			deadline = nil
 		}
 	}
-	off := h.app.Event.On(eventMainCloseState, func(e *application.CustomEvent) {
+	off := h.app.Event.On(stateEvent, func(e *application.CustomEvent) {
 		if e.Sender != w.Name() {
 			return
 		}
@@ -49,10 +60,10 @@ func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*
 		switch state {
 		case "watch":
 			watching = true
-			h.mainCloseWatching.Store(true)
+			setMainWatching(true)
 		case "unwatch":
 			watching = false
-			h.mainCloseWatching.Store(false)
+			setMainWatching(false)
 			pending.Store(false)
 			stopWaiting()
 		case "keep":
@@ -62,7 +73,7 @@ func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*
 			stopWaiting()
 		case "finish":
 			closing = true
-			h.mainCloseWatching.Store(false)
+			setMainWatching(false)
 			stopWaiting()
 			// Finish is an approved close, not a request to hide to tray.
 			pending.Store(true)
@@ -83,7 +94,7 @@ func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*
 		mu.Lock()
 		if !watching || closing {
 			closing = true
-			h.mainCloseWatching.Store(false)
+			setMainWatching(false)
 			stopWaiting()
 			mu.Unlock()
 			off()
@@ -104,13 +115,19 @@ func (h *host) watchMainClose(w application.Window, pending *atomic.Bool) func(*
 				return
 			}
 			closing = true
-			h.mainCloseWatching.Store(false)
+			setMainWatching(false)
 			deadline = nil
 			mu.Unlock()
-			h.app.Logger.Warn("closing an unresponsive main window", "window", w.Name())
+			h.app.Logger.Warn(unresponsive, "window", w.Name())
 			w.Close()
 		})
 		mu.Unlock()
-		w.EmitEvent(eventMainClose, mainCloseRequest{ID: id})
+		request := pageCloseRequest{ID: id}
+		if isMain {
+			w.EmitEvent(eventMainClose, request)
+		} else {
+			// EmitEvent broadcasts, so it could ask the wrong event editor.
+			w.DispatchWailsEvent(&application.CustomEvent{Name: eventEventClose, Data: request, Sender: w.Name()})
+		}
 	}
 }

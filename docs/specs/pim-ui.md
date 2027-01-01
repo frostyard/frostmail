@@ -496,7 +496,14 @@ editor window (ADR-0020), changes in the views, and undo, below.
   `--flag-1` (declined), `CircleHelp` in `--flag-2` (tentative), nothing
   for no answer; the icon's `aria-label` is the answer. A person's name is
   a button that opens the contact card.
-- **Notes:** the description 13/18, line breaks kept, links not made.
+- **Notes:** the description 13/18, line breaks kept; the location and
+  description wrap long words. `http://` and `https://` addresses in the
+  location and notes are links shown as the address itself that open in the
+  system browser (the click is the app's, never the webview's); no other
+  schemes, `www.` addresses or email addresses are links. A closing bracket
+  after an address is not part of the link unless it closes an opening one in
+  it: `[https://zoom.us/j/1]` links the address and `https://[::1]` keeps its
+  host. The keyboard cannot reach these links yet.
 - **Edit and Delete** (M5.5): at the pane's top right, two 28 × 28 icon
   buttons, `Pencil` named "Edit Event" and `Trash2` named "Delete Event",
   for an event in a writable calendar. Edit opens the event editor for
@@ -708,8 +715,12 @@ and draws its own 32-high title strip with a Close button.
   save and the window stays open with the draft. A save, or Delete Event,
   that would tell invitees asks first with the notify sheet; Cancel
   there leaves the editor open with the draft.
-  Closing the window with changes asks "Save changes to "<title>"?" with
-  Save, Don't Save and Cancel.
+- **Close and Quit:** with changes, the window asks `Save changes to "<title>"?`
+  with **Save**, **Don't Save** and **Cancel**. Desktop Close and Quit commit
+  the **Add Invitee** field before checking for changes. **Cancel** keeps
+  the edits in the window and calls off Quit. If a write is already in
+  progress, Close and Quit do not start another one. A desktop Close can
+  still close a page that does not acknowledge it.
 - **Read-only and invited:** in a read-only calendar every field is
   disabled, a line "Read-only" with a 12px `Lock` sits under the title,
   and the footer is **Close**. For an event the user is invited to, only
@@ -1194,7 +1205,8 @@ The reader shows an invitation as a card above the message's body
   props, no imports from `cmd/frostmail-wails/frontend/src/data/` or `cmd/frostmail-wails/frontend/src/rpc/` except types.
 - Tokens only; no literal colors. Photos are data: URLs from
   `people.photo`; nothing is fetched from the network.
-- Every control is reachable by keyboard and has an accessible name.
+- Every control is reachable by keyboard and has an accessible name,
+  except the event details' links, which the keyboard cannot reach yet.
 
 ## References
 

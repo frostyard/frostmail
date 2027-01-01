@@ -52,8 +52,7 @@ type host struct {
 	// mainCloseWatching says the main page has registered its close handler;
 	// a connecting page does not hold up Quit.
 	mainCloseWatching atomic.Bool
-	// quitting is the Quit that waits for the main and compose windows'
-	// answers, if one does (quit.go).
+	// quitting waits for the windows taking part in Quit (quit.go).
 	quitting *quitWait
 	quitID   int // incremented under mu for each new Quit
 	// sink is the proxy every web view is given, which sends nothing on

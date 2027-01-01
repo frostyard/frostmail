@@ -45,3 +45,11 @@ export async function composeCloseState(state: "watch" | "unwatch" | "finish" | 
 export async function mainCloseState(state: "watch" | "unwatch" | "keep" | "finish" | number): Promise<void> {
   await Events.Emit("frostmail:main-close-state", state);
 }
+
+/** EVENT_CLOSE and EVENT_QUITTING ask only the event editor they are sent to. */
+export const EVENT_CLOSE = "frostmail:event-close";
+export const EVENT_QUITTING = "frostmail:event-quitting";
+
+export async function eventCloseState(state: "watch" | "unwatch" | "keep" | "finish" | number): Promise<void> {
+  await Events.Emit("frostmail:event-close-state", state);
+}
