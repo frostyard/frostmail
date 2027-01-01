@@ -158,6 +158,30 @@ describe("a conversation's collapsed messages", () => {
     expect(gets()).not.toContain(middle.id);
   });
 
+  it("neither opens nor folds the message when showing or hiding recipients", async () => {
+    const recipients = Array.from({ length: 5 }, (_, i) => ({
+      name: `Person ${i + 1}`,
+      address: `person${i + 1}@x.test`,
+    }));
+    const { reader, newest, data } = await setup(true, (mocked) => {
+      const threadId = mocked.messages[0]?.summary.threadId;
+      for (const m of mocked.messages) if (m.summary.threadId === threadId) m.to = recipients;
+    });
+    open(newest.id);
+    const [article] = (await expandedArticles(reader, 1)) as [HTMLElement];
+    const more = within(article).getByRole("button", { name: "Show 2 more in To" });
+    const selection = useUI.getState().selected;
+    fireEvent.click(more);
+    expect(within(article).getByRole("button", { name: "Show less in To" })).toBeTruthy();
+    expect(within(reader).queryAllByRole("article")).toHaveLength(1);
+    expect(useUI.getState().selected).toEqual(selection);
+    fireEvent.click(within(article).getByRole("button", { name: "Show less in To" }));
+    expect(within(article).getByRole("button", { name: "Show 2 more in To" })).toBeTruthy();
+    expect(within(reader).queryAllByRole("article")).toHaveLength(1);
+    expect(useUI.getState().selected).toEqual(selection);
+    expect(data.messages.some((m) => m.summary.id === newest.id)).toBe(true);
+  });
+
   it("shows a conversation of 1 message expanded, with no row", async () => {
     const { data, reader } = await setup(true);
     const single = data.messages.find((m) => m.summary.subject === "Signed contract and invoice")?.summary;

@@ -1,5 +1,6 @@
 // CONTRACT TEST for task card T-0065 (docs/tasks). Do not edit.
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Message } from "../../rpc/gen/api";
@@ -73,5 +74,155 @@ describe("MessageHeader names", () => {
     render(<MessageHeader message={message} />);
     expect(screen.queryAllByRole("button")).toHaveLength(0);
     expect(screen.getByText("To: Bob, carol@x.test, Dan & 2 more")).toBeTruthy();
+  });
+});
+
+describe("MessageHeader recipient expansion", () => {
+  const addresses = (prefix: string, count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      name: `${prefix} ${index + 1}`,
+      address: `${prefix.toLowerCase()}${index + 1}@x.test`,
+    }));
+
+  it("leaves three or fewer recipients as they are, with no more button", () => {
+    const to = addresses("To", 3);
+    const { container } = render(<MessageHeader message={{ ...message, to, cc: [] }} onAddress={vi.fn()} />);
+    const line = screen.getByRole("button", { name: /to1@x\.test$/ }).parentElement;
+    expect(line?.textContent).toBe("To: To 1, To 2, To 3");
+    expect(line?.className).toContain("truncate");
+    expect(screen.queryByRole("button", { name: /Show .* more|Show less/ })).toBeNull();
+    expect(container.querySelectorAll("button")).toHaveLength(4);
+  });
+
+  it("opens all recipients of a line and folds them again", () => {
+    render(<MessageHeader message={message} onAddress={vi.fn()} />);
+    const more = screen.getByRole("button", { name: "Show 2 more in To" });
+    expect(more.textContent).toBe("& 2 more");
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("button", { name: /eve@x\.test$/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /bob@x\.test$/ })).toBeTruthy();
+
+    fireEvent.click(more);
+    const less = screen.getByRole("button", { name: "Show less in To" });
+    expect(less).toBe(more);
+    expect(less.textContent).toBe("Show less");
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    expect(less.className).toContain("print:hidden");
+    for (const a of ["eve@x.test", "fay@x.test"]) {
+      expect(screen.getByRole("button", { name: new RegExp(`${a}$`) })).toBeTruthy();
+    }
+    const line = less.parentElement;
+    expect(line?.textContent).toBe("To: Bob, carol@x.test, Dan, Eve, Fay Show less");
+    expect(line?.className).not.toContain("truncate");
+    expect(line?.className).toContain("break-words");
+    expect(screen.getByRole("button", { name: /gus@x\.test$/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /bob@x\.test$/ })).toBeTruthy();
+
+    fireEvent.click(less);
+    expect(screen.getByRole("button", { name: "Show 2 more in To" }).textContent).toBe("& 2 more");
+    expect(screen.queryByRole("button", { name: /eve@x\.test$/ })).toBeNull();
+  });
+
+  it("opens To and Cc separately", () => {
+    const cc = addresses("Cc", 4);
+    render(<MessageHeader message={{ ...message, cc }} onAddress={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more in To" }));
+    expect(screen.getByRole("button", { name: "Show 1 more in Cc" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /cc4@x\.test$/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show 1 more in Cc" }));
+    expect(screen.getByRole("button", { name: "Show less in To" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show less in Cc" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /cc4@x\.test$/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show less in To" }));
+    expect(screen.getByRole("button", { name: "Show 2 more in To" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show less in Cc" })).toBeTruthy();
+  });
+
+  it("is reachable with Tab, works with Enter and Space, and keeps focus", async () => {
+    const user = userEvent.setup();
+    render(<MessageHeader message={message} onAddress={vi.fn()} />);
+    const sender = screen.getByRole("button", { name: /^Ann Smith/ });
+    sender.focus();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    const more = screen.getByRole("button", { name: "Show 2 more in To" });
+    expect(document.activeElement).toBe(more);
+
+    await user.keyboard("{Enter}");
+    const less = screen.getByRole("button", { name: "Show less in To" });
+    expect(less.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(less);
+    expect(screen.getByRole("button", { name: /eve@x\.test$/ })).toBeTruthy();
+
+    await user.keyboard(" ");
+    const folded = screen.getByRole("button", { name: "Show 2 more in To" });
+    expect(folded).toBe(more);
+    expect(folded.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(folded);
+  });
+
+  it("keeps single-key shortcuts bubbling like the address buttons", () => {
+    const seen: string[] = [];
+    const onKey = (event: KeyboardEvent) => seen.push(event.key);
+    window.addEventListener("keydown", onKey);
+    try {
+      render(<MessageHeader message={message} onAddress={vi.fn()} />);
+      const sender = screen.getByRole("button", { name: /^Ann Smith/ });
+      sender.focus();
+      fireEvent.keyDown(sender, { key: "a" });
+      const more = screen.getByRole("button", { name: "Show 2 more in To" });
+      more.focus();
+      fireEvent.keyDown(more, { key: "a" });
+      expect(seen).toEqual(["a", "a"]);
+    } finally {
+      window.removeEventListener("keydown", onKey);
+    }
+  });
+
+  it("starts another message folded but keeps the same message open on update", () => {
+    const { rerender } = render(<MessageHeader message={message} onAddress={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more in To" }));
+    expect(screen.getByRole("button", { name: "Show less in To" })).toBeTruthy();
+
+    rerender(<MessageHeader message={{ ...message, cc: [...message.cc] }} onAddress={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Show less in To" })).toBeTruthy();
+
+    rerender(<MessageHeader message={{ ...message, summary: { ...message.summary, id: 2 } }} onAddress={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Show 2 more in To" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /eve@x\.test$/ })).toBeNull();
+  });
+
+  it("shows 200 recipients in a wrapped header with the date and menu", () => {
+    const to = addresses("Person", 200);
+    const onMore = vi.fn();
+    render(<MessageHeader message={{ ...message, to }} onAddress={vi.fn()} onMore={onMore} />);
+    const more = screen.getByRole("button", { name: "Show 197 more in To" });
+    fireEvent.click(more);
+    const line = screen.getByRole("button", { name: "Show less in To" }).parentElement;
+    expect(line?.className).toContain("break-words");
+    expect(line?.className).not.toContain("truncate");
+    expect(within(line as HTMLElement).getAllByRole("button")).toHaveLength(201);
+    expect(screen.getByRole("button", { name: /person200@x\.test$/ })).toBeTruthy();
+    expect(screen.getByText(/2026/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "More Actions" })).toBeTruthy();
+  });
+
+  it("shows a repeated address twice without a key warning", () => {
+    const to = [
+      { name: "Eve", address: "eve@x.test" },
+      { name: "Eve", address: "eve@x.test" },
+      ...addresses("Other", 3),
+    ];
+    const problems = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render(<MessageHeader message={{ ...message, to }} onAddress={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Show 2 more in To" }));
+      expect(screen.getAllByRole("button", { name: "Eve, eve@x.test" })).toHaveLength(2);
+      expect(problems.mock.calls.some((args) => String(args[0]).includes("same key"))).toBe(false);
+    } finally {
+      problems.mockRestore();
+    }
   });
 });

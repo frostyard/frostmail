@@ -25,7 +25,7 @@ export const AVATAR_CLASSES: Record<number, string> = {
 /** MessageHeaderProps are a header's inputs. */
 export interface MessageHeaderProps {
   message: {
-    summary: Pick<Message["summary"], "from" | "subject"> & { date: string | null };
+    summary: Pick<Message["summary"], "from" | "subject"> & { date: string | null; id?: number };
     to: Address[];
     cc: Address[];
   };
@@ -69,19 +69,47 @@ function AddressLine({
   addresses: Address[];
   onAddress: MessageHeaderProps["onAddress"];
 }) {
+  const [open, setOpen] = useState(false);
   if (addresses.length === 0) return null;
+  const hasMore = addresses.length > 3;
+  const shown = open ? addresses : addresses.slice(0, 3);
+  const seen = new Map<string, number>();
+  const keyed = shown.map((address) => {
+    const base = `${address.address}:${address.name}`;
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    return { address, key: count === 0 ? base : `${base}#${count}` };
+  });
+  const hidden = addresses.length - 3;
   return (
-    <div className="text-reader-meta text-secondary truncate">
+    <div className={`text-reader-meta text-secondary ${open ? "break-words" : "truncate"}`}>
       {`${label}: `}
       {onAddress ? (
         <>
-          {addresses.slice(0, 3).map((address, index) => (
-            <Fragment key={`${address.address}:${address.name}`}>
+          {keyed.map(({ address, key }, index) => (
+            <Fragment key={key}>
               {index > 0 && ", "}
               <AddressButton address={address} onAddress={onAddress} />
             </Fragment>
           ))}
-          {addresses.length > 3 && ` & ${addresses.length - 3} more`}
+          {hasMore && (
+            <>
+              {" "}
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-label={open ? `Show less in ${label}` : `Show ${hidden} more in ${label}`}
+                className={open ? "print:hidden" : undefined}
+                onClick={() => setOpen((value) => !value)}
+                onKeyDown={(event) => {
+                  // Space pages the reader at window level. Here it clicks the button.
+                  if (event.key === " " || event.key === "Enter") event.stopPropagation();
+                }}
+              >
+                {open ? "Show less" : `& ${hidden} more`}
+              </button>
+            </>
+          )}
         </>
       ) : (
         formatAddressList(addresses)
@@ -143,8 +171,8 @@ export function MessageHeader(props: MessageHeaderProps) {
           )}
         </div>
         <div className="text-reader-subject">{subject === "" ? "(No Subject)" : subject}</div>
-        <AddressLine label="To" addresses={to} onAddress={props.onAddress} />
-        <AddressLine label="Cc" addresses={cc} onAddress={props.onAddress} />
+        <AddressLine key={`${summary.id ?? ""}:to`} label="To" addresses={to} onAddress={props.onAddress} />
+        <AddressLine key={`${summary.id ?? ""}:cc`} label="Cc" addresses={cc} onAddress={props.onAddress} />
       </div>
     </header>
   );
