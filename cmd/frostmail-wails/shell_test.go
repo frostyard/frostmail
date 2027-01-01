@@ -677,10 +677,22 @@ func TestWebKitWorkarounds(t *testing.T) {
 	}
 }
 
+func TestQuitConsultsBothEventEditors(t *testing.T) {
+	h := newHost(nil, nil)
+	h.mainCloseWatching.Store(true)
+	for _, name := range []string{mainWindow, "compose-2", "event-new-1", "event-42", settingsWindow} {
+		h.open[name] = nil
+	}
+	want := []string{"compose-2", "event-42", "event-new-1", mainWindow}
+	if got := h.quitWindows(); !slices.Equal(got, want) {
+		t.Fatalf("Quit windows = %v, want %v", got, want)
+	}
+}
+
 // Quit consults both the contact editor and the compose windows.
 func TestQuitWindowsIncludeMainAndCompose(t *testing.T) {
 	h := newHost(nil, nil)
-	for _, name := range []string{mainWindow, "compose-2", "event-1", settingsWindow} {
+	for _, name := range []string{mainWindow, "compose-2", settingsWindow} {
 		h.open[name] = nil // only the registry's names are needed
 	}
 	if got := h.quitWindows(); !slices.Equal(got, []string{"compose-2"}) {
@@ -740,9 +752,30 @@ func TestQuitWaitsForEverySave(t *testing.T) {
 func TestQuitDoesNotWaitForSilentPage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		q := newQuitWait([]string{mainWindow})
-		q.requestMain(silentQuitWindow{})
+		q.requestPage(mainWindow, silentQuitWindow{})
 		if ok, held := q.result(nil); !ok || len(held) != 0 {
 			t.Errorf("a main page that never acknowledged held Quit: quit %v, held %v", ok, held)
+		}
+	})
+}
+
+func TestQuitEventAcknowledgementsArePerWindow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		q := newQuitWait([]string{"event-1", "event-2"})
+		q.requestPage("event-1", silentQuitWindow{})
+		q.requestPage("event-2", silentQuitWindow{})
+		q.acknowledge("event-1")
+		time.Sleep(quitAckTimeout + time.Second)
+		synctest.Wait()
+		q.mu.Lock()
+		first, second := q.waiting["event-1"], q.waiting["event-2"]
+		q.mu.Unlock()
+		if !first || second {
+			t.Errorf("waiting after deadline: acknowledged=%v, silent=%v; want true, false", first, second)
+		}
+		q.answer("event-1", false)
+		if ok, held := q.result(nil); ok || !slices.Equal(held, []string{"event-1"}) {
+			t.Errorf("Keep editing: quit %v, held %v", ok, held)
 		}
 	})
 }
@@ -752,7 +785,7 @@ func TestQuitWaitsForAcknowledgedAnswer(t *testing.T) {
 		t.Run(fmt.Sprintf("saved=%t", saved), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				q := newQuitWait([]string{mainWindow, "compose-1"})
-				q.requestMain(silentQuitWindow{})
+				q.requestPage(mainWindow, silentQuitWindow{})
 				q.acknowledge(mainWindow)
 				q.answer("compose-1", true)
 				deadline := time.NewTimer(quitTimeout)
@@ -790,14 +823,16 @@ func TestQuitWaitsForAcknowledgedAnswer(t *testing.T) {
 
 func TestQuitRaisesSilentComposeInsteadOfQuitting(t *testing.T) {
 	for _, saved := range []bool{true, false} {
-		q := newQuitWait([]string{mainWindow, "compose-1"})
+		q := newQuitWait([]string{mainWindow, "compose-1", "event-1"})
 		q.answer(mainWindow, saved)
+		q.answer("event-1", false)
 		timeout := make(chan time.Time, 1)
 		timeout <- time.Time{}
 		wantHeld := []string{"compose-1"}
 		if !saved {
 			wantHeld = append(wantHeld, mainWindow)
 		}
+		wantHeld = append(wantHeld, "event-1")
 		if ok, held := q.result(timeout); ok || !slices.Equal(held, wantHeld) {
 			t.Errorf("compose gave no save answer: quit %v, held %v; want Quit held by %v", ok, held, wantHeld)
 		}
@@ -806,7 +841,8 @@ func TestQuitRaisesSilentComposeInsteadOfQuitting(t *testing.T) {
 
 type silentQuitWindow struct{ application.Window }
 
-func (silentQuitWindow) EmitEvent(string, ...any) bool { return false }
+func (silentQuitWindow) EmitEvent(string, ...any) bool               { return false }
+func (silentQuitWindow) DispatchWailsEvent(*application.CustomEvent) {}
 
 func TestLaterQuitRestartsMainAcknowledgementDeadline(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -816,7 +852,7 @@ func TestLaterQuitRestartsMainAcknowledgementDeadline(t *testing.T) {
 		h.mainCloseWatching.Store(true)
 		q := newQuitWait([]string{mainWindow})
 		h.quitting = q
-		q.requestMain(w)
+		q.requestPage(mainWindow, w)
 		q.acknowledge(mainWindow)
 		time.Sleep(quitAckTimeout + time.Second)
 		synctest.Wait()
@@ -827,7 +863,8 @@ func TestLaterQuitRestartsMainAcknowledgementDeadline(t *testing.T) {
 		}
 
 		// The main window acknowledged the first Quit, then stopped responding.
-		// Try Quit again, not native Close (which could just hide to tray).
+		// Even if it unregistered, another Quit must renew its deadline.
+		h.mainCloseWatching.Store(false)
 		h.quit()
 		select {
 		case <-q.done:

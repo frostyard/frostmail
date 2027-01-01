@@ -123,9 +123,10 @@ export function validate(d: EventDraft): DraftErrors {
   return errors;
 }
 
+const dateShape = /^\d{4}-\d{2}-\d{2}$/;
+const timeShape = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
 function validateTimes(d: EventDraft): DraftErrors {
-  const dateShape = /^\d{4}-\d{2}-\d{2}$/;
-  const timeShape = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   if (!dateShape.test(d.startDate) || (!d.allDay && !timeShape.test(d.startTime))) {
     return { start: "Enter a start" };
   }
@@ -148,11 +149,15 @@ function validateTimes(d: EventDraft): DraftErrors {
 
 /** moveStart moves a draft's start, keeping its length, and a rule naming the old start's day follows. */
 export function moveStart(d: EventDraft, startDate: string, startTime = d.startTime): EventDraft {
-  const moved = { ...d, startDate, startTime, rrule: followStart(d.rrule, d.startDate, startDate) };
+  const moved = { ...d, startDate, startTime };
+  // A partial input still belongs to the draft, but cannot move the end.
+  if (!dateShape.test(startDate) || !dateShape.test(d.startDate) || !dateShape.test(d.endDate)) return moved;
+  moved.rrule = followStart(d.rrule, d.startDate, startDate);
   if (d.allDay) {
     const days = (new Date(startDate).getTime() - new Date(d.startDate).getTime()) / 86_400_000;
     return { ...moved, endDate: addDays(d.endDate, days) };
   }
+  if (!timeShape.test(startTime) || !timeShape.test(d.startTime) || !timeShape.test(d.endTime)) return moved;
   const { start, end } = instants(d);
   const newStart = instantAt(startDate, minutesOf(startTime), d.timeZone);
   const newEnd = zoned(new Date(newStart.getTime() + end.getTime() - start.getTime()), d.timeZone);

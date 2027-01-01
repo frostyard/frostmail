@@ -12,32 +12,39 @@ import (
 const (
 	// A silent compose window vetoes Quit; it may hold the only copy of a draft.
 	quitTimeout = 30 * time.Second
-	// Only the main page has an acknowledgement deadline. Once it answers
-	// that it received the request, its contact question can stay open.
-	quitAckTimeout    = mainCloseTimeout
-	eventMainQuitting = "frostmail:main-quitting"
+	// Main and event pages acknowledge before asking about edits. A question
+	// on a responsive page can stay open past the acknowledgement deadline.
+	quitAckTimeout     = mainCloseTimeout
+	eventMainQuitting  = "frostmail:main-quitting"
+	eventEventQuitting = "frostmail:event-quitting"
 )
 
-// quitWait waits for the main window's contact decision and for compose
-// windows to settle their drafts, including any edits queued behind a save.
+// quitWait waits for contact and event decisions and for compose windows
+// to settle their drafts, including any edits queued behind a save.
 type quitWait struct {
-	id           int // identifies this Quit to the main page
-	mu           sync.Mutex
-	waiting      map[string]bool // windows that have not given a final answer
-	failed       []string        // windows whose edits were not settled
-	mainDeadline *time.Timer
-	composeLeft  int
-	composeDone  chan struct{}
-	done         chan struct{}
-	finished     bool
+	id          int // identifies this Quit to the contact and event pages
+	mu          sync.Mutex
+	waiting     map[string]bool // windows that have not given a final answer
+	failed      []string        // windows whose edits were not settled
+	deadlines   map[string]*time.Timer
+	composeLeft int
+	composeDone chan struct{}
+	vetoed      chan struct{}
+	done        chan struct{}
+	finished    bool
 }
+
+func isCompose(name string) bool { return strings.HasPrefix(name, "compose-") }
 
 // newQuitWait waits for the named windows. With none it is done at once.
 func newQuitWait(names []string) *quitWait {
-	q := &quitWait{waiting: map[string]bool{}, composeDone: make(chan struct{}), done: make(chan struct{})}
+	q := &quitWait{
+		waiting: map[string]bool{}, deadlines: map[string]*time.Timer{},
+		composeDone: make(chan struct{}), vetoed: make(chan struct{}), done: make(chan struct{}),
+	}
 	for _, name := range names {
 		q.waiting[name] = true
-		if name != mainWindow {
+		if isCompose(name) {
 			q.composeLeft++
 		}
 	}
@@ -50,11 +57,11 @@ func newQuitWait(names []string) *quitWait {
 	return q
 }
 
-// requestMain asks the main page to acknowledge Quit. A later Quit after an
-// acknowledgement starts a fresh deadline without asking compose again.
-func (q *quitWait) requestMain(w application.Window) {
+// requestPage asks a contact or event page to acknowledge Quit. A later Quit
+// starts a fresh deadline for pages that acknowledged but haven't decided.
+func (q *quitWait) requestPage(name string, w application.Window) {
 	q.mu.Lock()
-	if q.finished || !q.waiting[mainWindow] || q.mainDeadline != nil {
+	if q.finished || !q.waiting[name] || q.deadlines[name] != nil {
 		q.mu.Unlock()
 		return
 	}
@@ -62,28 +69,31 @@ func (q *quitWait) requestMain(w application.Window) {
 	deadline = time.AfterFunc(quitAckTimeout, func() {
 		q.mu.Lock()
 		defer q.mu.Unlock()
-		if q.mainDeadline == deadline {
-			q.answerLocked(mainWindow, true)
+		if q.deadlines[name] == deadline {
+			q.answerLocked(name, true)
 		}
 	})
-	q.mainDeadline = deadline
+	q.deadlines[name] = deadline
 	q.mu.Unlock()
-	w.EmitEvent(eventMainQuitting, q.id)
-}
-
-func (q *quitWait) stopMainDeadline() { // q.mu must be held
-	if q.mainDeadline != nil {
-		q.mainDeadline.Stop()
-		q.mainDeadline = nil
+	if name == mainWindow {
+		w.EmitEvent(eventMainQuitting, q.id)
+	} else {
+		w.DispatchWailsEvent(&application.CustomEvent{Name: eventEventQuitting, Data: q.id, Sender: name})
 	}
 }
 
-func (q *quitWait) acknowledge(name string) {
+func (q *quitWait) stopDeadline(name string) { // q.mu must be held
+	if deadline := q.deadlines[name]; deadline != nil {
+		deadline.Stop()
+		delete(q.deadlines, name)
+	}
+}
+
+func (q *quitWait) acknowledge(name string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if name == mainWindow {
-		q.stopMainDeadline()
-	}
+	q.stopDeadline(name)
+	return !q.finished && q.waiting[name]
 }
 
 // answer records whether a window's edits are settled. An unwaited window
@@ -99,15 +109,17 @@ func (q *quitWait) answerLocked(name string, saved bool) {
 		return
 	}
 	delete(q.waiting, name)
-	if name == mainWindow {
-		q.stopMainDeadline()
-	} else {
+	q.stopDeadline(name)
+	if isCompose(name) {
 		q.composeLeft--
 		if q.composeLeft == 0 {
 			close(q.composeDone)
 		}
 	}
 	if !saved {
+		if len(q.failed) == 0 {
+			close(q.vetoed)
+		}
 		q.failed = append(q.failed, name)
 	}
 	if len(q.waiting) == 0 {
@@ -115,8 +127,8 @@ func (q *quitWait) answerLocked(name string, saved bool) {
 	}
 }
 
-// result keeps the app open on a failed answer or a missing compose answer.
-// A compose veto does not have to wait for the main window's contact answer.
+// result keeps the app open on a veto or a missing compose answer. If Quit
+// is already blocked, it need not wait for the remaining editor questions.
 func (q *quitWait) result(timeout <-chan time.Time) (quit bool, held []string) {
 	select {
 	case <-q.composeDone:
@@ -125,23 +137,32 @@ func (q *quitWait) result(timeout <-chan time.Time) (quit bool, held []string) {
 	q.mu.Lock()
 	if q.composeLeft == 0 && len(q.failed) == 0 {
 		q.mu.Unlock()
-		<-q.done
+		select {
+		case <-q.done:
+		case <-q.vetoed:
+		}
 		q.mu.Lock()
 	}
 	defer q.mu.Unlock()
 	q.finished = true
-	q.stopMainDeadline()
+	for name := range q.deadlines {
+		q.stopDeadline(name)
+	}
 	var mainKept bool
+	var eventKept []string
 	for _, name := range q.failed {
-		if name == mainWindow {
+		switch {
+		case name == mainWindow:
 			mainKept = true
-		} else {
+		case isCompose(name):
 			held = append(held, name)
+		default:
+			eventKept = append(eventKept, name)
 		}
 	}
 	var silent []string
 	for name := range q.waiting {
-		if name != mainWindow {
+		if isCompose(name) {
 			silent = append(silent, name)
 		}
 	}
@@ -150,6 +171,7 @@ func (q *quitWait) result(timeout <-chan time.Time) (quit bool, held []string) {
 	if mainKept {
 		held = append(held, mainWindow)
 	}
+	held = append(held, eventKept...)
 	return len(held) == 0, held
 }
 
@@ -158,7 +180,7 @@ func (q *quitWait) result(timeout <-chan time.Time) (quit bool, held []string) {
 func (h *host) quitWindows() []string {
 	var names []string
 	for name := range h.open {
-		if (name == mainWindow && h.mainCloseWatching.Load()) || strings.HasPrefix(name, "compose-") {
+		if (name == mainWindow && h.mainCloseWatching.Load()) || isCompose(name) || eventLabel(name) {
 			names = append(names, name)
 		}
 	}
@@ -167,45 +189,66 @@ func (h *host) quitWindows() []string {
 }
 
 // quit handles Quit from the tray or Ctrl+Q. Unlike Close to tray, it can
-// end the app when the main page becomes unresponsive.
+// end the app when the main or an event page becomes unresponsive.
 func (h *host) quit() {
 	h.mu.Lock()
-	main := h.open[mainWindow]
-	if q := h.quitting; q != nil {
+	if h.stopped.Load() {
 		h.mu.Unlock()
-		if main != nil {
-			q.requestMain(main)
-		}
 		return
 	}
+	main := h.open[mainWindow]
 	names := h.quitWindows()
-	q := newQuitWait(names)
-	h.quitID++
-	q.id = h.quitID
-	h.quitting = q
-	var composers []application.Window
+	q := h.quitting
+	first := q == nil
+	if first {
+		q = newQuitWait(names)
+		h.quitID++
+		q.id = h.quitID
+		h.quitting = q
+	}
+	windows := make(map[string]application.Window, len(names))
 	for _, name := range names {
-		if name != mainWindow {
-			composers = append(composers, h.open[name])
-		}
+		windows[name] = h.open[name]
 	}
 	h.mu.Unlock()
 	if main != nil {
-		q.requestMain(main)
+		q.requestPage(mainWindow, main)
 	}
-	for _, w := range composers {
-		w.EmitEvent(eventQuitting)
+	for _, name := range names {
+		if isCompose(name) {
+			if first {
+				windows[name].EmitEvent(eventQuitting)
+			}
+		} else if name != mainWindow {
+			q.requestPage(name, windows[name])
+		}
+	}
+	if !first {
+		return
 	}
 	go func() {
 		timer := time.NewTimer(quitTimeout)
 		defer timer.Stop()
 		ok, held := q.result(timer.C)
 		h.mu.Lock()
+		if ok {
+			// While an editor was answering, another event could have opened
+			// (or reused a closed window's name). It was not asked to close.
+			for name, w := range h.open {
+				if eventLabel(name) && windows[name] != w {
+					held = append(held, name)
+				}
+			}
+			slices.Sort(held)
+			ok = len(held) == 0
+		}
 		h.quitting = nil
+		stop := ok && !h.stopped.Swap(true)
 		h.mu.Unlock()
 		if ok {
-			h.stopped.Store(true)
-			h.app.Quit()
+			if stop {
+				h.app.Quit()
+			}
 			return
 		}
 		h.app.Logger.Warn("not quitting: edits are not settled", "windows", held)
@@ -215,9 +258,9 @@ func (h *host) quit() {
 	}()
 }
 
-// mainQuitState accepts the main page's acknowledgement or decision only
-// for the Quit that asked for it.
-func (h *host) mainQuitState(id int, state string) {
+// pageQuitState accepts the caller's acknowledgement or decision only for
+// the Quit that asked for it.
+func (h *host) pageQuitState(name string, id int, state string) {
 	h.mu.Lock()
 	q := h.quitting
 	h.mu.Unlock()
@@ -226,9 +269,15 @@ func (h *host) mainQuitState(id int, state string) {
 	}
 	switch state {
 	case "ack":
-		q.acknowledge(mainWindow)
+		q.acknowledge(name)
+	case "ask":
+		if q.acknowledge(name) {
+			if w, ok := h.window(name); ok {
+				raise(w)
+			}
+		}
 	case "keep", "finish":
-		q.answer(mainWindow, state == "finish")
+		q.answer(name, state == "finish")
 	}
 }
 
@@ -237,7 +286,7 @@ func (h *host) quitSaved(name string, saved bool) {
 	h.mu.Lock()
 	q := h.quitting
 	h.mu.Unlock()
-	if q != nil && strings.HasPrefix(name, "compose-") {
+	if q != nil && isCompose(name) {
 		q.answer(name, saved)
 	}
 }
