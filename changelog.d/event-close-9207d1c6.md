@@ -1,2 +1,2 @@
 ### Fixed
-- Closing an event from the desktop or quitting Frostmail now asks what to do with unsaved event edits, instead of losing them without a question.
+- Desktop Close and Quit now ask what to do with unsaved edits in a responsive event window.

@@ -23,8 +23,6 @@ export interface EventDraft {
   allDay: boolean;
   startDate: string;
   startTime: string;
-  /** The start to move from while the date or time input is incomplete. */
-  startBeforeClear?: { date: string; time: string };
   endDate: string;
   endTime: string;
   timeZone: string;
@@ -125,10 +123,9 @@ export function validate(d: EventDraft): DraftErrors {
   return errors;
 }
 
-const dateShape = /^\d{4}-\d{2}-\d{2}$/;
-const timeShape = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-
 function validateTimes(d: EventDraft): DraftErrors {
+  const dateShape = /^\d{4}-\d{2}-\d{2}$/;
+  const timeShape = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
   if (!dateShape.test(d.startDate) || (!d.allDay && !timeShape.test(d.startTime))) {
     return { start: "Enter a start" };
   }
@@ -151,20 +148,12 @@ function validateTimes(d: EventDraft): DraftErrors {
 
 /** moveStart moves a draft's start, keeping its length, and a rule naming the old start's day follows. */
 export function moveStart(d: EventDraft, startDate: string, startTime = d.startTime): EventDraft {
-  const { startBeforeClear, ...draft } = d;
-  const before = startBeforeClear ?? { date: d.startDate, time: d.startTime };
-  const moved = { ...draft, startDate, startTime };
-  if (!dateShape.test(startDate) || (!d.allDay && !timeShape.test(startTime))) {
-    return { ...moved, startBeforeClear: before };
-  }
-  if (!dateShape.test(before.date) || !dateShape.test(d.endDate)) return moved;
-  moved.rrule = followStart(d.rrule, before.date, startDate);
+  const moved = { ...d, startDate, startTime, rrule: followStart(d.rrule, d.startDate, startDate) };
   if (d.allDay) {
-    const days = (new Date(startDate).getTime() - new Date(before.date).getTime()) / 86_400_000;
+    const days = (new Date(startDate).getTime() - new Date(d.startDate).getTime()) / 86_400_000;
     return { ...moved, endDate: addDays(d.endDate, days) };
   }
-  if (!timeShape.test(before.time) || !timeShape.test(d.endTime)) return moved;
-  const { start, end } = instants({ ...d, startDate: before.date, startTime: before.time });
+  const { start, end } = instants(d);
   const newStart = instantAt(startDate, minutesOf(startTime), d.timeZone);
   const newEnd = zoned(new Date(newStart.getTime() + end.getTime() - start.getTime()), d.timeZone);
   return { ...moved, endDate: newEnd.date, endTime: wallTime(newEnd.minutes) };

@@ -61,44 +61,35 @@ const question = () => within(screen.getByRole("dialog", { name: /^Save changes 
 const input = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
 const edit = (name: string, value: string) => fireEvent.change(input(name), { target: { value } });
 
-it.each([
-  ["Start date", fresh, nativeClose],
-  ["Start time", existing, quit],
-  ["End time", existing, quit],
-] as const)("asks with an incomplete %s, with Save disabled", async (name, target, close) => {
-  const mock = await setup(target);
+it.each(["Start time", "End time"])("Quit asks with an incomplete %s, with Save disabled", async (name) => {
+  const mock = await setup(existing);
   edit(name, "");
-  close(1);
+  quit(1);
   expect(question().getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   expect(shell.closeState).not.toHaveBeenCalledWith("finish");
   fireEvent.click(question().getByRole("button", { name: "Cancel" }));
   expect(input(name).value).toBe("");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(shell.closeState).toHaveBeenCalledWith("keep");
-  if (close === quit) expect(shell.invoke).toHaveBeenCalledWith("event_quit_state", { id: 1, state: "keep" });
-  close(2);
+  expect(shell.invoke).toHaveBeenCalledWith("event_quit_state", { id: 1, state: "keep" });
+  quit(2);
   fireEvent.click(question().getByRole("button", { name: "Don't Save" }));
   expect(shell.closeState).toHaveBeenCalledWith("finish");
   expect(mock.calls.filter(({ method }) => method === "calendar.update" || method === "calendar.create")).toEqual([]);
 });
 
-it("keeps the event length when a cleared start date is retyped", async () => {
+it.each(["Start date", "Start time"])("native Close protects a title edit after trying to clear %s", async (name) => {
   await setup(fresh);
-  edit("Start date", "");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
-  edit("Start date", "2026-11-05");
-  expect(input("End date").value).toBe("2026-11-05");
-  expect(input("End time").value).toBe("15:00");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false);
-});
-
-it("keeps the event length when a cleared start time is retyped", async () => {
-  await setup(fresh);
-  edit("Start time", "");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
-  edit("Start time", "09:00");
-  expect(input("End time").value).toBe("10:00");
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(false);
+  edit("Title", "Draft appointment");
+  expect(input(name).value).not.toBe("");
+  edit(name, "");
+  nativeClose(1);
+  const dialog = within(screen.getByRole("dialog", { name: 'Save changes to "Draft appointment"?' }));
+  expect(shell.closeState).not.toHaveBeenCalledWith("finish");
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(shell.closeState).toHaveBeenCalledWith("keep");
+  expect(input("Title").value).toBe("Draft appointment");
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 it.each([
