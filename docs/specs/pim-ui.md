@@ -497,13 +497,14 @@ editor window (ADR-0020), changes in the views, and undo, below.
   for no answer; the icon's `aria-label` is the answer. A person's name is
   a button that opens the contact card.
 - **Notes:** the description 13/18, line breaks kept; the location and
-  description wrap long words. `http://` and `https://` addresses in the
-  location and notes are links shown as the address itself that open in the
-  system browser (the click is the app's, never the webview's); no other
-  schemes, `www.` addresses or email addresses are links. A closing bracket
-  after an address is not part of the link unless it closes an opening one in
-  it: `[https://zoom.us/j/1]` links the address and `https://[::1]` keeps its
-  host. The keyboard cannot reach these links yet.
+  description wrap long words. `http://`, `https://` and bare `www.` addresses
+  in the location and notes are shown as written and open in the system
+  browser; bare `www.` addresses open over HTTPS. Email addresses stay plain
+  text. A closing bracket after an address is not part of the link unless it
+  closes an opening one in it: `[https://zoom.us/j/1]` links the address and
+  `https://[::1]` keeps its host. Ideographic and full-width punctuation and `”` end a web link even
+  without a space; `’` and `»` stay in the middle of an address but are left
+  out at the end.
 - **Edit and Delete** (M5.5): at the pane's top right, two 28 × 28 icon
   buttons, `Pencil` named "Edit Event" and `Trash2` named "Delete Event",
   for an event in a writable calendar. Edit opens the event editor for

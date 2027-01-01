@@ -2,13 +2,19 @@
 
 import type { ReactNode } from "react";
 
+// These marks end a web address even if the next sentence starts without a space.
+const URL_BODY = /[^\s<>"。、，．！？：；（）「」『』【】《》”]+/;
+const HTTP_URL = `https?:\\/\\/${URL_BODY.source}`;
+const MAIL_ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+
 /** LINK_PATTERN finds an http(s) URL, a www. address or a mail address. */
-export const LINK_PATTERN = /https?:\/\/[^\s<>"]+|www\.[^\s<>"]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/;
+export const LINK_PATTERN = new RegExp(`${HTTP_URL}|www\\.${URL_BODY.source}|${MAIL_ADDRESS.source}`);
 
-/** HTTP_LINK_PATTERN finds only an address that starts with http:// or https://. */
-export const HTTP_LINK_PATTERN = /https?:\/\/[^\s<>"]+/;
+// In events, match bare www. rather than starting a link after @ or a URL slash.
+const BARE_WWW = /(?<![\w./@%+-])www\.(?![\w.+-]*@)/;
+export const WEB_LINK_PATTERN = new RegExp(`${HTTP_URL}|${BARE_WWW.source}${URL_BODY.source}`);
 
-const TRAILING_PUNCTUATION = ".,;:!?)";
+const TRAILING_PUNCTUATION = ".,;:!?)’»";
 const CLOSING_BRACKETS: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
 
 function countChar(text: string, ch: string): number {
@@ -17,19 +23,19 @@ function countChar(text: string, ch: string): number {
   return n;
 }
 
-// endOfMail is the end of an address in mail, which drops every trailing
-// punctuation mark, closing brackets included, as plain-text mail always did.
+// Mail trims a trailing ASCII parenthesis without balancing it,
+// but keeps square and curly brackets.
 function endOfMail(full: string): number {
   let cut = full.length;
   while (cut > 0 && TRAILING_PUNCTUATION.includes(full[cut - 1] ?? "")) cut -= 1;
   return cut;
 }
 
-// endOfHttp is the end of an address in an event detail: trailing punctuation
+// endOfEvent is the end of an address in an event detail: trailing punctuation
 // is left out, and a closing bracket stays only when it closes an opening one
 // inside the address, so "[https://zoom.us/j/1]" links the address and
 // "https://[::1]" keeps its bracketed host.
-function endOfHttp(full: string): number {
+function endOfEvent(full: string): number {
   let cut = full.length;
   while (cut > 0) {
     const last = full[cut - 1] ?? "";
@@ -59,7 +65,7 @@ export interface LinkOptions {
   pattern?: RegExp;
   /**
    * Keep a closing bracket only when it closes an opening bracket in the
-   * address. Mail leaves it off, so its links stay as they were.
+   * address. This applies to event details, not plain-text mail.
    */
   balancedBrackets?: boolean;
 }
@@ -72,7 +78,7 @@ export function linkNodes(
   options: LinkOptions = {},
 ): ReactNode[] {
   const pattern = options.pattern ?? LINK_PATTERN;
-  const endOf = options.balancedBrackets ? endOfHttp : endOfMail;
+  const endOf = options.balancedBrackets ? endOfEvent : endOfMail;
   const re = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`);
   const nodes: ReactNode[] = [];
   let last = 0;

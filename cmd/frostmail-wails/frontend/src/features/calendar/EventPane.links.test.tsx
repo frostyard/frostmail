@@ -92,17 +92,19 @@ describe("EventPane links", () => {
     expect(fetched).not.toHaveBeenCalled();
   });
 
-  it("leaves www, email, mailto and other schemes as plain text", () => {
+  it("links bare www addresses but leaves email, mailto and other schemes as text", () => {
     const opened = opener();
     pane({
       event: {
         ...base,
-        location: "www.example.test ftp://files.example.test mailto:ann@example.test",
-        description: "Email ann@example.test or www.example.test.\nSee ftp://files.example.test and tel:+123456.",
+        location: "www.example.test ftp://www.example.test mailto:www.ann@example.test",
+        description: "Email ann@www.example.test or visit www.example.test。次の文\nSee tel:+123456.",
       },
     });
-    expect(screen.queryAllByRole("link")).toEqual([]);
-    expect(screen.getByText("www.example.test ftp://files.example.test mailto:ann@example.test")).toBeTruthy();
+    expect(screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["www.example.test", "https://www.example.test"],
+      ["www.example.test", "https://www.example.test"],
+    ]);
     expect(opened).not.toHaveBeenCalled();
   });
 
