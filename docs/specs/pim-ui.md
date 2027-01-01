@@ -697,10 +697,14 @@ and draws its own 32-high title strip with a Close button.
   either "on day N" or "on the first, second, third, fourth or last
   <weekday>". OK writes the rule. `lib/repeat.ts` turns the presets and
   the sheet into an `RRULE` and back.
+- **Escape:** when the Add Invitee suggestion list is open, Escape closes
+  only that list. Otherwise it decides like desktop Close: it commits the
+  Add Invitee field before asking or closing.
 - **Footer:** for an existing event, **Delete Event** at the left
   (13/16 `--flag-1`); at the right **Cancel** and **Save** (primary,
   disabled while saving or while a field is invalid, an invalid invitee
-  included). Enter in a text field saves; Escape cancels.
+  included). Enter in a text field saves; with no sheet or suggestion list
+  open, Escape uses the close decision below.
 - **Save** sends `calendar.create`, or `calendar.update` with the fields
   that changed (an occurrence of a series asks the scope sheet first;
   `attendees` when the invitees changed), closes the window when it

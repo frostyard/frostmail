@@ -42,7 +42,9 @@ beforeEach(() => {
 });
 
 async function setup(target: EditorTarget) {
-  const mock = new MockTransport(mockData({ inbox: 5, now: new Date("2026-10-08T12:00:00Z") }));
+  const data = mockData({ inbox: 5, now: new Date("2026-10-08T12:00:00Z") });
+  for (const col of data.pim?.collections ?? []) col.invites = col.kind === "calendar" && !col.readOnly;
+  const mock = new MockTransport(data);
   render(
     <Session connect={() => Promise.resolve(mock)} fallback={<div>Connecting</div>}>
       <EventWindow target={target} />
@@ -89,6 +91,31 @@ it.each(["Start date", "Start time"])("native Close protects a title edit after 
   fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
   expect(shell.closeState).toHaveBeenCalledWith("keep");
   expect(input("Title").value).toBe("Draft appointment");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("Escape commits a typed invitee address before asking", async () => {
+  await setup(fresh);
+  input("Add Invitee").focus();
+  edit("Add Invitee", "guest@example.test");
+  fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
+  if (screen.queryByRole("dialog") === null) fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
+  expect(screen.getByRole("dialog", { name: 'Save changes to "New Event"?' })).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("button", { name: "Remove guest@example.test" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("Escape preserves invalid typed invitee text and asks without enabling Save", async () => {
+  await setup(fresh);
+  input("Add Invitee").focus();
+  edit("Add Invitee", "erin");
+  fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
+  if (screen.queryByRole("dialog") === null) fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
+  const dialog = within(screen.getByRole("dialog", { name: 'Save changes to "New Event"?' }));
+  expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("button", { name: "Remove erin" })).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
