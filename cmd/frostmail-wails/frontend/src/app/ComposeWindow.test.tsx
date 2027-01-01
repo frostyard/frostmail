@@ -273,6 +273,20 @@ describe("ComposeWindow", () => {
     expect(calls("draft.update")).toHaveLength(0);
   });
 
+  it("uses Ctrl+Shift+B in the message body only for Bcc and does not change or save the body", async () => {
+    const user = userEvent.setup();
+    const { calls } = await setup();
+    const body = screen.getByRole("textbox", { name: "Message body" });
+    await user.click(body);
+    await user.type(body, "Body text");
+    const before = body.innerHTML;
+    await user.keyboard("{Control>}{Shift>}b{/Shift}{/Control}");
+    expect(screen.getByRole("combobox", { name: "Bcc" })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Bcc" }));
+    expect(body.innerHTML).toBe(before);
+    expect(calls("draft.update")).toHaveLength(0);
+  });
+
   it("keeps Tab from To on Cc when the Bcc button is hidden", async () => {
     const user = userEvent.setup();
     await setup();

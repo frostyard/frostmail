@@ -765,6 +765,32 @@ function Composer(props: {
   );
 
   useEffect(() => {
+    const onBccKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.altKey || e.metaKey || !e.shiftKey) return;
+      if (e.key.toLowerCase() !== "b") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (content.bcc.length > 0) {
+        setShowBcc(true);
+        setBccFocusRequest((request) => request + 1);
+        return;
+      }
+      if (showBcc) {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.getAttribute("aria-label") === "Bcc") {
+          setToFocusRequest((request) => request + 1);
+        }
+        setShowBcc(false);
+        return;
+      }
+      setShowBcc(true);
+      setBccFocusRequest((request) => request + 1);
+    };
+    window.addEventListener("keydown", onBccKey, true);
+    return () => window.removeEventListener("keydown", onBccKey, true);
+  }, [content.bcc.length, showBcc]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.altKey || e.metaKey) return;
       const k = e.key.toLowerCase();
@@ -774,31 +800,13 @@ function Composer(props: {
       };
       if (k === "enter" && !e.shiftKey) run(() => void send());
       else if (k === "a" && e.shiftKey) run(() => void pickFiles());
-      else if (k === "b" && e.shiftKey)
-        run(() => {
-          if (content.bcc.length > 0) {
-            setShowBcc(true);
-            setBccFocusRequest((request) => request + 1);
-            return;
-          }
-          if (showBcc) {
-            const active = document.activeElement;
-            if (active instanceof HTMLElement && active.getAttribute("aria-label") === "Bcc") {
-              setToFocusRequest((request) => request + 1);
-            }
-            setShowBcc(false);
-            return;
-          }
-          setShowBcc(true);
-          setBccFocusRequest((request) => request + 1);
-        });
       else if (k === "backspace" && !e.shiftKey) run(() => void discard());
       else if (k === "w" && !e.shiftKey) run(() => void close());
       else if (k === "k" && !e.shiftKey) run(() => onFormat("link"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [send, pickFiles, discard, close, onFormat, content.bcc.length, showBcc]);
+  }, [send, pickFiles, discard, close, onFormat]);
 
   const suggest = useMemo(() => (prefix: string) => client.address.suggest({ prefix, limit: 8 }), [client]);
 

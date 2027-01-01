@@ -60,7 +60,7 @@ alone.
     button "Bcc". It is named "Show Bcc", has the tooltip
     "Show Bcc (Ctrl+Shift+B)", and takes no part in tab order; its shortcut
     is announced for assistive technology. Clicking it shows Bcc and puts
-    the cursor in Bcc.
+    the cursor in Bcc. Showing or hiding the row never updates the draft.
   - Subject: a borderless text input, 13/18 `--text-primary`.
   - From: a borderless `select` listing "Name <email>" per identity.
 - **Recipient field (`RecipientField`):** the field's addresses as tokens,
@@ -164,7 +164,8 @@ alone.
 
 - The format bar's toggles reflect the marks and nodes at the selection.
   Pressing a control runs the matching editor command and leaves focus and
-  the selection in the editor.
+  the selection in the editor. Quote is available from the format bar's Quote
+  toggle; it has no compose-wide keyboard shortcut.
 - Link asks for a URL; an empty answer removes the link. Only `http:`,
   `https:` and `mailto:` URLs are accepted.
 
@@ -420,13 +421,17 @@ Named pieces of text kept by maild
 | --- | --- |
 | Ctrl+Enter | Send |
 | Ctrl+Shift+A | Attach Files |
-| Ctrl+Shift+B | Show Bcc and put the cursor there; hide an empty Bcc field, putting the cursor in To if it was in Bcc; keep Bcc open and move the cursor there when it has addresses |
+| Ctrl+Shift+B | In the compose window, show Bcc and put the cursor there, hide an empty Bcc field and put the cursor in To if it was in Bcc, or keep Bcc open and move the cursor there when it has addresses; this applies wherever focus is, including the message body, and never updates or saves the draft |
 | Ctrl+Backspace | Delete Draft |
 | Ctrl+W | Close the window (discards a fresh, untouched draft; keeps edited or reopened drafts) |
 | Ctrl+B, Ctrl+I, Ctrl+U, Ctrl+K | Bold, Italic, Underline, Link |
 
 ## Rules
 
+- In the compose window the Ctrl+Shift+B keydown is handled at the window
+  capture level before the TipTap editor sees it. The editor receives no
+  quote command for this chord. Quote formatting remains available from the
+  format bar's Quote control for this compose UI.
 - Components use tokens only and import nothing from `cmd/frostmail-wails/frontend/src/data/` or
   `cmd/frostmail-wails/frontend/src/rpc/` except generated types.
 - The compose window never loads remote content: the editor's paste
