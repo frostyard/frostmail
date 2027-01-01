@@ -765,8 +765,9 @@ message list when it receives keyboard focus. Cached mail remains usable.
     decoded. Until its thumbnail is made, and when the part cannot be
     read or decoded, the attachment is its chip. The bytes are the
     message's own, from maild: nothing is fetched from anywhere else.
-- **Links** open in the system browser; only `http`, `https` and `mailto`
-  open. Others do nothing. `mailto` links keep only the address and the
+- **Links** with `http` or `https` open in the system browser. `mailto`
+  links go to the system’s mail link handler. Other schemes do nothing.
+  `mailto` links keep only the address and the
   `to`, `cc`, `bcc`, `subject` and `body` fields, in any ASCII case, without
   decoding them; other fields and the fragment go
   ([ADR-0056](../adr/0056-filter-mailto-links-before-opening-them.md)).

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/frostyard/frostmail/api"
 	"github.com/frostyard/frostmail/internal/desktop/icons"
 	"github.com/frostyard/frostmail/internal/desktop/launcher"
 	"github.com/frostyard/frostmail/internal/desktop/opener"
@@ -37,7 +39,8 @@ type host struct {
 	composeOpen sync.Mutex                    // serializes opening and rebinding compose windows
 	composing   map[int64]string              // window holding each draft, under mu
 	ready       map[string]bool               // the windows that are shown
-	launch      launch                        // the launch's request, until the main window takes it
+	launch      launch                        // a notification, until the main window takes it
+	mailtos     []api.DraftCreateParams       // links waiting for the main page to connect
 	unread      atomic.Int64
 	badge       *launcher.Entry
 	tray        *application.SystemTray
@@ -151,12 +154,12 @@ func (h *host) setUnread(n int64) {
 }
 
 // launch is what a launch of the app asks the main window for: a message
-// to open (--open-message <id>), or to reply to (--reply-message <id>, the
-// Reply of maild's own notification). The zero launch asks for the window
-// alone.
+// to open or reply to, or a mailto link to compose. The zero launch asks
+// for the window alone.
 type launch struct {
-	Message int64 `json:"message"`
-	Reply   bool  `json:"reply"`
+	Message int64                  `json:"message"`
+	Reply   bool                   `json:"reply"`
+	Mailto  *api.DraftCreateParams `json:"-"`
 }
 
 // openMessage brings the main window forward, at message when it is one:
@@ -166,6 +169,9 @@ func (h *host) openMessage(message int64) { h.openLaunch(launch{Message: message
 // openLaunch brings the main window forward and hands it a launch's
 // request. With no main window the request waits for the one it opens.
 func (h *host) openLaunch(l launch) {
+	if l.Mailto != nil {
+		h.queueMailto(*l.Mailto)
+	}
 	w, ok := h.window(mainWindow)
 	if !ok {
 		h.mu.Lock()
@@ -180,6 +186,8 @@ func (h *host) openLaunch(l launch) {
 	w.Show()
 	w.Focus()
 	switch {
+	case l.Mailto != nil:
+		w.EmitEvent(eventMailto)
 	case l.Message <= 0:
 	case l.Reply:
 		w.EmitEvent(eventOpenMessage, l)
@@ -195,10 +203,13 @@ func (h *host) secondLaunch(args []string) {
 }
 
 // openRequest is what a launch's arguments ask for: the first
-// --open-message <id> or --reply-message <id>. An id that is no message's
-// asks for the window alone.
+// --open-message <id>, --reply-message <id> or mailto URI. An invalid
+// request asks for the window alone.
 func openRequest(args []string) launch {
 	for i, a := range args {
+		if scheme, _, _ := strings.Cut(a, ":"); strings.EqualFold(scheme, "mailto") {
+			return launch{Mailto: mailtoDraft(a)}
+		}
 		if a != "--open-message" && a != "--reply-message" {
 			continue
 		}
@@ -210,6 +221,30 @@ func openRequest(args []string) launch {
 		return launch{}
 	}
 	return launch{}
+}
+
+// firstLaunch runs before the app opens the main window.
+func (h *host) firstLaunch(args []string) {
+	l := openRequest(args)
+	if l.Mailto != nil {
+		h.queueMailto(*l.Mailto)
+	} else {
+		h.launch = l
+	}
+}
+
+func (h *host) queueMailto(d api.DraftCreateParams) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.mailtos = append(h.mailtos, d)
+}
+
+func (h *host) takeMailto() []api.DraftCreateParams {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	links := h.mailtos
+	h.mailtos = nil
+	return links
 }
 
 // startupMessage is what the app was started for, once.

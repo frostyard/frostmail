@@ -236,6 +236,15 @@ func (s *Shell) StartupMessage() *launch {
 	return nil
 }
 
+// TakeMailto gives the main page the pending mail links once, after it can
+// compose with its current connection to maild.
+func (s *Shell) TakeMailto(ctx context.Context) []api.DraftCreateParams {
+	if w, err := window(ctx); err != nil || w.Name() != mainWindow {
+		return nil
+	}
+	return s.h.takeMailto()
+}
+
 // HostImportAvailable reports whether the welcome can offer to import
 // into the Flatpak's own store. The development bundle uses the host's
 // socket. Neither bundle checks the host's database here.

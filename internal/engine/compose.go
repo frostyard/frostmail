@@ -77,11 +77,8 @@ func (d drafts) Create(ctx context.Context, p *api.DraftCreateParams) (*api.Draf
 	}
 	var attach []mimePart
 	if src == nil {
-		dr.Content.HTML = "<p><br></p>" + signatureBlock(ident)
-		for _, a := range p.To {
-			if strings.TrimSpace(a.Address) != "" {
-				dr.Content.To = append(dr.Content.To, store.Address{Name: strings.TrimSpace(a.Name), Addr: strings.TrimSpace(a.Address)})
-			}
+		if err := fillNewDraft(&dr.Content, p, signatureBlock(ident)); err != nil {
+			return nil, err
 		}
 	} else {
 		dr.SourceID = src.ID
@@ -94,6 +91,34 @@ func (d drafts) Create(ctx context.Context, p *api.DraftCreateParams) (*api.Draf
 		return nil, err
 	}
 	return out, nil
+}
+
+// fillNewDraft seeds a new message before it is first stored. The supplied
+// body is text, not compose HTML.
+func fillNewDraft(content *store.DraftContent, p *api.DraftCreateParams, signature string) error {
+	if p.Subject != nil {
+		content.Subject = *p.Subject
+	}
+	if err := checkDraftHeaders(content.Subject, p.To, p.Cc, p.Bcc); err != nil {
+		return err
+	}
+	for _, field := range []struct {
+		input []api.Address
+		out   *[]store.Address
+	}{{p.To, &content.To}, {p.Cc, &content.Cc}, {p.Bcc, &content.Bcc}} {
+		for _, a := range field.input {
+			if addr := strings.TrimSpace(a.Address); addr != "" {
+				*field.out = append(*field.out, store.Address{Name: strings.TrimSpace(a.Name), Addr: addr})
+			}
+		}
+	}
+	body := "<p><br></p>"
+	if p.Body != nil && *p.Body != "" {
+		text := strings.ReplaceAll(strings.ReplaceAll(*p.Body, "\r\n", "\n"), "\r", "\n")
+		body = "<p>" + strings.ReplaceAll(html.EscapeString(text), "\n", "<br>") + "</p>"
+	}
+	content.HTML = body + signature
+	return nil
 }
 
 // draftAccount picks a new draft's account: the one asked for, the
@@ -633,10 +658,14 @@ func (d drafts) checkContent(ctx context.Context, accountID int64, c api.DraftCo
 	if err != nil {
 		return err
 	}
-	if strings.ContainsAny(c.Subject, "\r\n") {
+	return checkDraftHeaders(c.Subject, c.To, c.Cc, c.Bcc)
+}
+
+func checkDraftHeaders(subject string, lists ...[]api.Address) error {
+	if strings.ContainsAny(subject, "\r\n") {
 		return api.InvalidParams("the subject contains a line break")
 	}
-	for _, list := range [][]api.Address{c.To, c.Cc, c.Bcc} {
+	for _, list := range lists {
 		for _, a := range list {
 			if strings.ContainsAny(a.Name+a.Address, "\r\n") {
 				return api.InvalidParams("address %q contains a line break", a.Address)

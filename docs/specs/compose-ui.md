@@ -203,8 +203,9 @@ alone.
   still happen at Send.
 - In a fresh new message, changing From (including to an alias) replaces
   the body with the new address's starter body only if the entire body
-  still exactly matches the previous address's starter and the editor
-  has recorded no body edits. This also adds or removes a signature when
+  still exactly matches the previous address's empty starter (including
+  its signature, if any) and the editor has recorded no body edits. This
+  also adds or removes a signature when
   one address has none. When switching to an alias replaces the starter,
   the body cursor goes above the signature, as in a new message. Changing
   From never replaces the body of a reply, forward or reopened draft.
@@ -394,10 +395,15 @@ Named pieces of text kept by maild
   conversation). With text selected in a message body of the reader,
   Reply and Reply All answer that message and quote only that text, in
   the desktop app (ui.md, Reply with the selected text).
-- Replies and forwards immediately show “Opening compose window…” in an
-  overlay in the main window. It clears when the compose window is created;
-  if draft creation or window creation fails, it shows a dismissible error.
-  Neither notice moves the window's content.
+- If Frostmail is the system's mail link handler, a readable `mailto:`
+  link opens its own new compose window. It uses the same account as New
+  Message, shows every To, Cc and Bcc recipient, and fills the subject and
+  plain-text body. The link supplies no attachments and sends nothing.
+  Closing the fresh editor untouched discards this draft too.
+- Replies, forwards and mail links that start a draft show “Opening
+  compose window…” in an overlay in the main window. It clears when the
+  compose window is created; if draft creation or window creation fails,
+  it shows a dismissible error. Neither notice moves the window's content.
 - **A new message's account** is the selected mailbox's (`app/commands.ts`,
   `newMessageAccount`): Compose with a mailbox of an account selected
   asks `draft.create` for that account, when the account can send.

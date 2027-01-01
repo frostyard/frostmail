@@ -62,9 +62,14 @@ export async function openResponse(
   sourceId: number,
   quote?: string,
 ): Promise<void> {
+  await reportComposeOpening(() => startDraft(client, kind, sourceId, quote));
+}
+
+/** Show progress and any opening error in the main window. */
+export async function reportComposeOpening(open: () => Promise<void>): Promise<void> {
   useComposeOpening.setState(({ pending }) => ({ pending: pending + 1, failed: false }));
   try {
-    await startDraft(client, kind, sourceId, quote);
+    await open();
   } catch (err) {
     console.warn("open compose window", err);
     useComposeOpening.setState({ failed: true });
@@ -73,12 +78,14 @@ export async function openResponse(
   }
 }
 
+export type NewMessagePrefill = Pick<DraftCreateParams, "to" | "cc" | "bcc" | "subject" | "body">;
+
 /**
  * startNewMessage creates a new message and opens it. It is written from
  * accountId when one is given; without one maild takes the first account.
  */
-export async function startNewMessage(client: Client, accountId?: number): Promise<void> {
-  const d = await client.draft.create(accountId === undefined ? { kind: "new" } : { kind: "new", accountId });
+export async function startNewMessage(client: Client, accountId?: number, prefill?: NewMessagePrefill): Promise<void> {
+  const d = await client.draft.create({ ...prefill, kind: "new", ...(accountId === undefined ? {} : { accountId }) });
   await openCompose(d.id, true);
 }
 
