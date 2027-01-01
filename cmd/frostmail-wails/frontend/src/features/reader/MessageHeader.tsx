@@ -94,7 +94,7 @@ function AddressLine({
   }
   return (
     <div className={`text-reader-meta text-secondary ${open ? "break-words wrap-anywhere" : "flex min-w-0"}`}>
-      <span className={open ? "contents" : "min-w-0 flex-1 truncate"}>
+      <span className={open ? "contents" : "min-w-0 truncate"}>
         {`${label}: `}
         {keyed.map(({ address, key }, index) => {
           const comma = index < keyed.length - 1;

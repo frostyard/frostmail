@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail reader recipient button layout and keyboard claims",
+  "correction": "Do not grow the folded recipient text box to fill the line: keep the button next to short names and outside the clip for long addresses. A standalone header test does not show that Tab reaches the button in the main window, where Tab moves between panes and message actions.",
+  "evidence": "Blocking review of 42e712b0. TestFoldedRecipientButtonLayout found a 369px gap after the short Cc names with flex-1 and a visible button on the long To line. Both checks pass without flex-1. In the GTK app at 1000x700, Tab went from the list through the reader to Delete without focusing the recipient button.",
+  "promoted_to": "docs/specs/ui.md"
+}

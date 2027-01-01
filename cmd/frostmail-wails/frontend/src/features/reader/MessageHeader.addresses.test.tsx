@@ -140,7 +140,7 @@ describe("MessageHeader recipient expansion", () => {
     expect(screen.getByRole("button", { name: "Show less in Cc" })).toBeTruthy();
   });
 
-  it("is reachable with Tab, works with Enter and Space, and keeps focus", async () => {
+  it("opens with Enter and folds with Space without losing focus in the standalone header", async () => {
     const user = userEvent.setup();
     render(<MessageHeader message={message} onAddress={vi.fn()} />);
     const sender = screen.getByRole("button", { name: /^Ann Smith/ });
