@@ -207,4 +207,65 @@ describe("EventEditor with incomplete date and time fields", () => {
     change("End time", "12:00");
     expect(last()).toMatchObject({ endDate: "2026-10-16", endTime: "12:00" });
   });
+
+  it.each(["", "2026-11-", "2026-02-30"])("renders a last-weekday monthly rule with start date %j", (value) => {
+    const start: EventDraft = {
+      ...timed,
+      startDate: value,
+      endDate: "2026-11-30",
+      rrule: "FREQ=MONTHLY;BYDAY=-1MO",
+    };
+    editor(start);
+    expect(screen.getByText("Enter a start")).toBeTruthy();
+    expect(field("Repeat").value).toBe("custom");
+  });
+
+  it.each(["", "2026-11-", "2026-02-30"])("renders a last-weekday monthly rule with end date %j", (value) => {
+    const start: EventDraft = {
+      ...timed,
+      startDate: "2026-11-30",
+      endDate: value,
+      rrule: "FREQ=MONTHLY;BYDAY=-1MO",
+    };
+    editor(start);
+    expect(screen.getByText("Enter an end")).toBeTruthy();
+    expect(field("Repeat").value).toBe("custom");
+  });
+
+  it("recovers a last-weekday monthly rule after a cleared start", () => {
+    const start: EventDraft = {
+      ...timed,
+      startDate: "2026-11-30",
+      endDate: "2026-11-30",
+      rrule: "FREQ=MONTHLY;BYDAY=-1MO",
+    };
+    const { last } = editor(start);
+    change("Start date", "");
+    change("Start date", "2026-12-31");
+    expect(last()).toMatchObject({
+      startDate: "2026-12-31",
+      endDate: "2026-12-31",
+      rrule: "FREQ=MONTHLY;BYDAY=-1TH",
+    });
+  });
+
+  it("does not open Custom Repeat while the start date is incomplete", () => {
+    const { last } = editor({ ...timed, rrule: "FREQ=WEEKLY" });
+    change("Start date", "");
+    change("Repeat", "edit");
+    expect(screen.queryByRole("dialog", { name: "Custom Repeat" })).toBeNull();
+    expect(last()?.rrule).toBe("FREQ=WEEKLY");
+  });
+
+  it.each([true, false])("does not write an empty repeat end when all-day is %s", (allDay) => {
+    const { last } = editor({ ...timed, allDay, rrule: "FREQ=DAILY", timeZone: "UTC" });
+    change("Start date", "");
+    change("End repeat", "date");
+    expect(last()?.rrule).toBe("FREQ=DAILY");
+
+    change("Start date", "2026-10-16");
+    expect(last()?.rrule).toBe("FREQ=DAILY");
+    change("End repeat", "date");
+    expect(last()?.rrule).toBe(allDay ? "FREQ=DAILY;UNTIL=20261016" : "FREQ=DAILY;UNTIL=20261016T235959Z");
+  });
 });

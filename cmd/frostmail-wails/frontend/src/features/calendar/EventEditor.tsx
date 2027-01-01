@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { isCalendarDate } from "../../lib/calendarDates";
 import { type DraftErrors, type EventDraft, moveStart, validTimes } from "../../lib/eventDraft";
 import { alarmText, calendarColor, describeRecurrence } from "../../lib/eventText";
 import {
@@ -254,8 +255,10 @@ function DateRow({
 
 function EndRepeat({ draft, onChange, disabled }: DraftControls) {
   const end = endOf(draft.rrule, draft.timeZone);
-  const change = (value: RepeatEnd) =>
+  const change = (value: RepeatEnd) => {
+    if (value.kind === "date" && !isCalendarDate(value.date)) return;
     onChange({ ...draft, rrule: withEnd(draft.rrule, value, draft.allDay, draft.timeZone) });
+  };
   return (
     <Row label="End repeat">
       <div className="flex items-center gap-2 text-[13px]">
@@ -414,7 +417,8 @@ export function EventEditor({
       update(moveStart(draft, startDate, startTime, lastValidTimes.current)),
     disabled,
   };
-  const preset = presetOf(draft.rrule, draft.startDate);
+  const startDateValid = isCalendarDate(draft.startDate);
+  const preset = startDateValid ? presetOf(draft.rrule, draft.startDate) : draft.rrule ? "custom" : "never";
   const availableZones = zones.includes(draft.timeZone) ? zones : [...zones, draft.timeZone];
   const changeRule = (rule: string) =>
     update({ ...draft, rrule: withEnd(rule, endOf(draft.rrule, draft.timeZone), draft.allDay, draft.timeZone) });
@@ -486,8 +490,9 @@ export function EventEditor({
           value={preset}
           onChange={(event) => {
             const value = event.currentTarget.value;
-            if (value === "edit") setRepeatOpen(true);
-            else if (value !== "custom") changeRule(presetRule(value as Exclude<RepeatPreset, "custom">));
+            if (value === "edit") {
+              if (startDateValid) setRepeatOpen(true);
+            } else if (value !== "custom") changeRule(presetRule(value as Exclude<RepeatPreset, "custom">));
           }}
         >
           {PRESETS.map(([value, label]) => (
@@ -532,7 +537,7 @@ export function EventEditor({
         value={draft.description}
         onChange={(event) => update({ ...draft, description: event.currentTarget.value })}
       />
-      {repeatOpen && !disabled && (
+      {repeatOpen && !disabled && startDateValid && (
         <RepeatSheet
           initial={repeatOf(draft.rrule, draft.startDate) ?? defaultRepeat(draft.startDate)}
           start={draft.startDate}

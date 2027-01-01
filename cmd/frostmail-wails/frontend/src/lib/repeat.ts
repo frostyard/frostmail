@@ -1,4 +1,4 @@
-import { addDays, dayStart, weekday, zoned } from "./calendarDates";
+import { addDays, dayStart, isCalendarDate, weekday, zoned } from "./calendarDates";
 
 /** Weekday is a day as RRULE names it. */
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
@@ -79,6 +79,7 @@ export function nthWeekday(start: string): string {
 
 /** repeatOf reads a rule as the repeat sheet shows it, or undefined when the sheet cannot. */
 export function repeatOf(rule: string, start: string): Repeat | undefined {
+  if (!isCalendarDate(start)) return undefined;
   const parts = ruleParts(rule);
   if (!parts) return undefined;
   const frequency = parts.get("FREQ");
@@ -136,6 +137,7 @@ export function ruleOf(r: Repeat, start: string): string {
 /** presetOf is the editor's choice a rule shows as; its end does not count. */
 export function presetOf(rule: string, start: string): RepeatPreset {
   if (rule === "") return "never";
+  if (!isCalendarDate(start)) return "custom";
   const repeat = repeatOf(rule, start);
   if (!repeat) return "custom";
   const { frequency, interval, weekdays, byWeekday } = repeat;
@@ -196,6 +198,7 @@ export function endOf(rule: string, timeZone: string): RepeatEnd {
 
 /** withEnd is rule ending as end says: on a date (its last day, in timeZone for a timed event) or after a count. */
 export function withEnd(rule: string, end: RepeatEnd, allDay: boolean, timeZone: string): string {
+  if (end.kind === "date" && !isCalendarDate(end.date)) return rule;
   const parts = ruleParts(rule);
   if (!parts) return rule;
   parts.delete("COUNT");
@@ -222,6 +225,7 @@ export function withEnd(rule: string, end: RepeatEnd, allDay: boolean, timeZone:
 /** followStart moves the parts of a rule that name the start's day when the start moves from one date to another. */
 export function followStart(rule: string, from: string, to: string): string {
   if (from === to) return rule;
+  if (!isCalendarDate(from) || !isCalendarDate(to)) return rule;
   const parts = ruleParts(rule);
   if (!parts) return rule;
   const frequency = parts.get("FREQ");

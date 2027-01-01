@@ -1,6 +1,13 @@
 /** CalendarView is the period shown by a calendar view. */
 export type CalendarView = "day" | "week" | "month";
 
+/** isCalendarDate reports whether value is a complete, real YYYY-MM-DD date. */
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 /** addDays moves a date by whole UTC days. */
 export function addDays(date: string, n: number): string {
   const value = new Date(date);

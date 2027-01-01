@@ -3,7 +3,7 @@
 // save sends (ADR-0030, ADR-0033).
 import type { AttendeeRole, CalendarEvent, EventFields, PartStat } from "../rpc/gen/api";
 import { isValidAddress } from "./addressParse";
-import { addDays, instantAt, wallTimeExists, zoned } from "./calendarDates";
+import { addDays, instantAt, isCalendarDate, wallTimeExists, zoned } from "./calendarDates";
 import { followStart } from "./repeat";
 
 /** DraftInvitee is an invitee's editable address and role, with their current answer. */
@@ -123,21 +123,14 @@ export function validate(d: EventDraft): DraftErrors {
   return errors;
 }
 
-const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_SHAPE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
-function calendarDate(value: string): boolean {
-  if (!DATE_SHAPE.test(value)) return false;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 function completeStart(d: EventDraft): boolean {
-  return calendarDate(d.startDate) && (d.allDay || TIME_SHAPE.test(d.startTime));
+  return isCalendarDate(d.startDate) && (d.allDay || TIME_SHAPE.test(d.startTime));
 }
 
 function completeEnd(d: EventDraft): boolean {
-  return calendarDate(d.endDate) && (d.allDay || TIME_SHAPE.test(d.endTime));
+  return isCalendarDate(d.endDate) && (d.allDay || TIME_SHAPE.test(d.endTime));
 }
 
 function existingStart(d: EventDraft): boolean {

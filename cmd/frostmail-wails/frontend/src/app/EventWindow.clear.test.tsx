@@ -125,4 +125,28 @@ describe("EventWindow with incomplete times", () => {
       },
     });
   });
+
+  it("does not save an empty UNTIL after an all-day start is recovered", async () => {
+    const { calls, close } = await setup({
+      kind: "new",
+      allDay: true,
+      start: "",
+      end: "",
+      startDate: "2026-10-15",
+      endDate: "2026-10-16",
+    });
+    change("Repeat", "daily");
+    change("Start date", "");
+    change("End repeat", "date");
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    submit();
+    expect(calls("calendar.create")).toHaveLength(0);
+
+    change("Start date", "2026-10-16");
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+    click("Save");
+    await waitFor(() => expect(calls("calendar.create")).toHaveLength(1));
+    expect(calls("calendar.create")[0]?.params).toMatchObject({ fields: { rrule: "FREQ=DAILY" } });
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  });
 });

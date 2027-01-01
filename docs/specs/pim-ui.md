@@ -649,20 +649,26 @@ and draws its own 32-high title strip with a Close button.
       end". A time that does not exist that day (a clock change) marks
       its field invalid with "This time doesn't exist on this day" and
       stays as typed; a nonexistent start time leaves the end unchanged.
-      Times are read in the event's own time zone;
+      While the start date is incomplete, a nonempty rule shows Custom and
+      Custom… does not open the repeat sheet; no start-based recurrence
+      calculation uses the incomplete value. Times are read in the event's
+      own time zone;
     - **time zone**: a select (timed events only), the app's zone first,
       then the event's own, then every IANA zone the webview knows, by
       name;
     - **repeat**: Never, Every Day, Every Weekday, Every Week, Every 2
-      Weeks, Every Month, Every Year, and Custom…, which opens the repeat
-      sheet. A rule the presets do not cover shows as its description
-      (`describeRecurrence`) and keeps its `RRULE` until changed;
+      Weeks, Every Month, Every Year, and Custom… (with a complete start),
+      which opens the repeat sheet. A rule the presets do not cover shows
+      as its description (`describeRecurrence`) and keeps its `RRULE` until
+      changed;
     - **end repeat** (when it repeats): Never, On Date (with a date
       input), or After (with a count field and "times"). Editing the
       repeat frequency or interval preserves an existing UNTIL timestamp;
-      choosing a new end date deliberately replaces it. Custom repeat
-      keeps an explicit WKST and a last-weekday rule in a month with only
-      four occurrences of that weekday;
+      choosing a new end date deliberately replaces it. On Date ignores an
+      empty, partial or impossible date and leaves the rule unchanged,
+      rather than writing an empty UNTIL=. Custom repeat keeps an explicit
+      WKST and a last-weekday rule in a month with only four occurrences of
+      that weekday;
     - **calendar**: a select of the writable calendars, grouped by
       account, each with its color's 8px dot, starting on the event's own.
       An event saved with invitees, in a calendar that invites, offers
