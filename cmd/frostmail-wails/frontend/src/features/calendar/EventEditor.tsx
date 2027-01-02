@@ -1,5 +1,5 @@
 import { Lock } from "lucide-react";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { isCalendarDate } from "../../lib/calendarDates";
 import { type DraftErrors, type EventDraft, moveStart, validStart } from "../../lib/eventDraft";
 import { alarmText, calendarColor, describeRecurrence } from "../../lib/eventText";
@@ -92,29 +92,29 @@ function DateRow({
   disabled,
   part,
   error,
-}: DraftControls & { part: "start" | "end"; error?: string }) {
+  rowRef,
+}: Omit<DraftControls, "onChange"> & {
+  part: "start" | "end";
+  error?: string;
+  onChange: (date: string, time: string) => void;
+  rowRef?: Ref<HTMLDivElement>;
+}) {
   const id = useId();
   const label = part === "start" ? "Start" : "End";
   const invalid = { "aria-invalid": Boolean(error), "aria-describedby": error ? id : undefined };
-  const previous = useRef(draft);
-  const changeStart = (date: string, time: string) => {
-    if (validStart(draft)) previous.current = draft;
-    onChange(moveStart(draft, date, time, previous.current));
-  };
+  const date = draft[`${part}Date`];
+  const time = draft[`${part}Time`];
   return (
     <Row label={part === "start" ? "Starts" : "Ends"}>
-      <div className="flex gap-2">
+      <div ref={rowRef} className="flex gap-2">
         <input
           aria-label={`${label} date`}
           type="date"
           className={INPUT}
           disabled={disabled}
           {...invalid}
-          value={draft[`${part}Date`]}
-          onChange={(event) => {
-            if (part === "start") changeStart(event.currentTarget.value, draft.startTime);
-            else onChange({ ...draft, endDate: event.currentTarget.value });
-          }}
+          value={date}
+          onChange={(event) => onChange(event.currentTarget.value, time)}
         />
         {!draft.allDay && (
           <input
@@ -123,11 +123,8 @@ function DateRow({
             className={INPUT}
             disabled={disabled}
             {...invalid}
-            value={draft[`${part}Time`]}
-            onChange={(event) => {
-              if (part === "start") changeStart(draft.startDate, event.currentTarget.value);
-              else onChange({ ...draft, endTime: event.currentTarget.value });
-            }}
+            value={time}
+            onChange={(event) => onChange(date, event.currentTarget.value)}
           />
         )}
       </div>
@@ -137,6 +134,77 @@ function DateRow({
         </p>
       )}
     </Row>
+  );
+}
+
+function newStartEdit(draft: EventDraft) {
+  const endOverrides: Partial<Pick<EventDraft, "endDate" | "endTime">> = {};
+  return { base: draft, lastRule: draft.rrule, endOverrides };
+}
+
+function EventDates({ draft, onChange, disabled, errors }: DraftControls & { errors: DraftErrors }) {
+  const row = useRef<HTMLDivElement>(null);
+  const startEdit = useRef<ReturnType<typeof newStartEdit> | undefined>(undefined);
+  const beginStart = useEffectEvent(() => {
+    // Returning to an incomplete start resumes the edit with the same base.
+    if (validStart(draft)) startEdit.current = newStartEdit(draft);
+  });
+  const leaveStart = useEffectEvent(() => {
+    if (validStart(draft)) startEdit.current = undefined;
+  });
+  useLayoutEffect(() => {
+    const node = row.current;
+    if (!node) return;
+    // WebKitGTK can focus a date input without firing focusin.
+    node.addEventListener("focus", beginStart, true);
+    node.addEventListener("blur", leaveStart, true);
+    return () => {
+      node.removeEventListener("focus", beginStart, true);
+      node.removeEventListener("blur", leaveStart, true);
+    };
+  }, []);
+
+  const changeStart = (startDate: string, startTime: string) => {
+    const focused = row.current?.contains(row.current.ownerDocument.activeElement);
+    const edit = (!focused && validStart(draft) ? undefined : startEdit.current) ?? newStartEdit(draft);
+    startEdit.current = edit;
+    const next = { ...draft, startDate, startTime };
+    if (!validStart(next)) {
+      onChange(next);
+      return;
+    }
+    // An explicit repeat edit while the start was invalid replaces the rule in the base.
+    if (draft.rrule !== edit.lastRule) edit.base = { ...edit.base, rrule: draft.rrule };
+    const { endDate, endTime, rrule } = edit.base;
+    const moved = moveStart({ ...draft, endDate, endTime, rrule }, startDate, startTime, edit.base);
+    edit.lastRule = moved.rrule;
+    onChange({ ...moved, ...edit.endOverrides });
+  };
+  return (
+    <>
+      <DateRow
+        draft={draft}
+        disabled={disabled}
+        part="start"
+        error={errors.start}
+        rowRef={row}
+        onChange={changeStart}
+      />
+      <DateRow
+        draft={draft}
+        disabled={disabled}
+        part="end"
+        error={errors.end}
+        onChange={(endDate, endTime) => {
+          const edit = startEdit.current;
+          if (edit) {
+            if (endDate !== draft.endDate) edit.endOverrides.endDate = endDate;
+            if (endTime !== draft.endTime) edit.endOverrides.endTime = endTime;
+          }
+          onChange({ ...draft, endDate, endTime });
+        }}
+      />
+    </>
   );
 }
 
@@ -329,8 +397,7 @@ export function EventEditor({
           onChange={(event) => onChange({ ...draft, allDay: event.currentTarget.checked })}
         />
       </Row>
-      <DateRow {...controls} part="start" error={errors.start} />
-      <DateRow {...controls} part="end" error={errors.end} />
+      <EventDates {...controls} errors={errors} />
       {!draft.allDay && (
         <Row label="Time zone">
           <select
