@@ -94,9 +94,7 @@ func TestComposeRecipientRows(t *testing.T) {
 			observe := func(js string) string { return askIn(t, w, controls+js) }
 			check := func(desc, js string) {
 				t.Helper()
-				if got := observe(js); got != "true" {
-					t.Fatalf("%s: %s", desc, got)
-				}
+				waitFor(t, desc, func() bool { return observe(js) == "true" })
 			}
 			waitFor(t, "compose body to take focus", func() bool {
 				return w.IsVisible() && askIn(t, w, controls+`return subject?.value === 'Review recipients' &&

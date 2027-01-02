@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail live compose recipient checks",
+  "correction": "Poll for the expected WebKit state after sending real keys or clicks. Returning from xdotool does not mean the page has handled the input.",
+  "evidence": "Blocking review of d508ce85: the body assertion after xdotool type failed in 3 of 12 runs under load. On a failed run it saw partial text before WebKit had taken all the keys.",
+  "promoted_to": "cmd/frostmail-wails/live_compose_recipients_test.go: TestComposeRecipientRows"
+}
