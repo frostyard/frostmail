@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail reader contact cards and expanded recipient lists",
+  "correction": "Keep list and selection shortcuts out of an expanded recipient line and out of the reader while its contact card is open. Do not use focus inside the card as the guard: the address button can keep focus when it opens the card. Leave Escape and button activation to the controls.",
+  "evidence": "In the GTK window with an IMAP fixture, keyboard and pointer activation both exposed the selection to Archive and Junk. The live case now checks mailbox membership, flags and draft count while each control is open, and checks that Escape closes it.",
+  "promoted_to": "cmd/frostmail-wails/live_pane_controls_test.go: TestReaderHeaderSuppressesMailShortcuts"
+}

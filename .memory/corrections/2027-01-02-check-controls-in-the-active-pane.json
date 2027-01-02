@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail Mail reader and Calendar event pane keyboard reach",
+  "correction": "Check focus and activation in the running main window. The pane cycle is not a way to visit every control inside a pane. Keep that cycle and use the existing directional navigation keys inside the reader and the event pane.",
+  "evidence": "In GTK/WebKit, Tab reached the Message and Event details panes but Right left focus on each pane instead of reaching its first address or link. The live tests verify focus outlines, opening cards and links, and leaving the panes for the existing Tab stops.",
+  "promoted_to": "cmd/frostmail-wails/live_pane_controls_test.go: TestReaderAddressKeys and TestEventPaneLinkKeys"
+}

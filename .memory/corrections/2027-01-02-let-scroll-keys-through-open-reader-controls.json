@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail reader scrolling with expanded To or Cc lines and contact cards",
+  "correction": "Keep the reader header shortcut guard limited to commands that change mail or open Compose. Do not cancel reader scrolling keys because focus is in expanded recipients or because a contact card is open.",
+  "evidence": "In the production GTK/WebKit window, Down and End from the top stayed at 0 before the fix; origin/main and the fix reached 80 and 3640. Up and Home also matched origin/main after the fix, as did page keys, the horizontal scroll keys and Space paging from the reader with a card open.",
+  "promoted_to": "cmd/frostmail-wails/live_pane_controls_test.go: TestReaderHeaderScrollKeys"
+}

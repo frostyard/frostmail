@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail reader Left and Right keys",
+  "correction": "Give native horizontal scrolling first use of the arrow in any direction with room to scroll. Only move focus when that direction has no more room.",
+  "evidence": "At 900 px a long unbroken subject made the reader scrollable. The first Right press moved focus instead of scrolling on the rejected branch. The live case checks scrolling in both directions and focus movement at the edges.",
+  "promoted_to": "cmd/frostmail-wails/live_pane_controls_test.go: TestReaderHorizontalArrowKeys"
+}

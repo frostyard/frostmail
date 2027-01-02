@@ -170,18 +170,19 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
     const active = document.activeElement;
     const buttons = messageActionButtons(actions);
     const inside = actions.contains(active);
+    // WebKit can retain pointer modality when Tab moves focus through script.
     if (inside) {
       const at = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
       const sibling = at === -1 ? undefined : buttons[at + direction];
       if (sibling) {
-        sibling.focus();
+        sibling.focus({ focusVisible: true });
         return;
       }
       next = narrow ? visibleMailPane() : direction === 1 ? (panes[0] ?? "list") : "reader";
     } else if (narrow || (direction === 1 ? focus === "reader" : focus === panes[0])) {
       const entry = direction === 1 ? buttons[0] : buttons.at(-1);
       if (entry) {
-        entry.focus();
+        entry.focus({ focusVisible: true });
         return;
       }
     }
@@ -204,9 +205,23 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
 // below, including the focus restored after a toolbar click.
 const ONE_PER_PRESS: ReadonlySet<Command> = new Set(["archive", "junk", "toggleRead", "toggleFlag"]);
 
+const MAIL_SELECTION_ACTIONS = [
+  "delete",
+  "open",
+  "archive",
+  "junk",
+  "toggleRead",
+  "toggleFlag",
+  "reply",
+  "replyAll",
+  "forward",
+  "redirect",
+] as const satisfies readonly Command[];
+
 // A toolbar control or menu does not lend its keys to the last Mail pane
 // or the current selection. Undo isn't selection-based: it uses history.
 const MAIL_PANE_COMMANDS: ReadonlySet<Command> = new Set([
+  ...MAIL_SELECTION_ACTIONS,
   "previous",
   "next",
   "extendPrevious",
@@ -216,21 +231,14 @@ const MAIL_PANE_COMMANDS: ReadonlySet<Command> = new Set([
   "selectAll",
   "pageDown",
   "pageUp",
-  "delete",
-  "open",
   "contextMenu",
-  "archive",
-  "junk",
-  "toggleRead",
-  "toggleFlag",
-  "reply",
-  "replyAll",
-  "forward",
-  "redirect",
   "print",
   "rawSource",
   "allHeaders",
 ]);
+
+// Open reader controls suppress writes and Compose, not reader navigation.
+const MAIL_HEADER_ACTIONS: ReadonlySet<Command> = new Set([...MAIL_SELECTION_ACTIONS, "compose", "undo"]);
 
 function mailCommand(
   command: Command,
@@ -532,12 +540,17 @@ function useWindowEvents(
           event.preventDefault();
           return;
         }
-        const toolbarButton = event.target.closest("button")?.closest('[role="toolbar"][aria-label="Toolbar"]');
-        if (MAIL_PANE_COMMANDS.has(command) && (inMenu || inActions || toolbarButton)) {
-          // Plain Enter and Space are native button activation, not Mail commands.
+        const button = event.target.closest("button");
+        const toolbarButton = button?.closest('[role="toolbar"][aria-label="Toolbar"]');
+        if (
+          (MAIL_PANE_COMMANDS.has(command) && (inMenu || inActions || toolbarButton)) ||
+          (MAIL_HEADER_ACTIONS.has(command) && handles.reader.current?.blocksMailActionsAt(event.target))
+        ) {
+          // Plain Enter and Space still activate a focused button natively.
           if (
             !inMenu &&
             !inActions &&
+            button &&
             (command === "open" || command === "pageDown") &&
             !event.ctrlKey &&
             !event.altKey

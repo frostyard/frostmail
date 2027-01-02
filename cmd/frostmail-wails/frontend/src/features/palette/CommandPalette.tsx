@@ -50,7 +50,14 @@ export function CommandPalette(props: CommandPaletteProps) {
   };
 
   return (
-    <Sheet ariaLabel="Commands" width={480} showClose={false} initialFocus={field} onClose={props.onClose}>
+    <Sheet
+      ariaLabel="Commands"
+      width={480}
+      showClose={false}
+      initialFocus={field}
+      onClose={props.onClose}
+      preserveFocusRingOnEscape
+    >
       <input
         ref={field}
         type="text"
