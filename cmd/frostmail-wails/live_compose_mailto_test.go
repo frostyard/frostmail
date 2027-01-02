@@ -94,17 +94,18 @@ func TestComposeManyMailtoRecipients(t *testing.T) {
 			if got := xdotool(t, "getwindowgeometry", "--shell", id); !strings.Contains(got, "\nWIDTH=720\nHEIGHT=560\n") {
 				t.Fatalf("want a 720 x 560 window: %s", got)
 			}
-			if got := askIn(t, w, controls+`return [controlsVisible(), visible(to), visible(body), toolbar.textContent.includes('Bcc: 1')];`); got != `[true,true,true,true]` {
-				t.Errorf("on opening: got [toolbar,To,body,Bcc count] %s; want all visible", got)
+			const fixedRows = `controlsVisible() && visible(to) && visible(button('hidden@evil.test')) &&
+				visible(subject) && visible(body) && toolbar.textContent.includes('Bcc: 1')`
+			if got := askIn(t, w, controls+`return `+fixedRows); got != "true" {
+				t.Errorf("on opening: To, Bcc, Subject, the toolbar and the body should be visible: %s", got)
 			}
 			if got := askIn(t, w, controls+fmt.Sprintf(`const tokens = field => [...field.parentElement.querySelectorAll('button')].map(el => el.textContent.trim()).join(',');
 				return tokens(to) === %q && tokens(cc) === %q && tokens(byLabel('Bcc')) === 'hidden@evil.test';`, tc.to, strings.Join(cc, ","))); got != "true" {
 				t.Errorf("the editor did not retain all recipients from the link: %s", got)
 			}
 			xdotool(t, "windowactivate", "--sync", id, "mousemove", "--window", id, "140", "120", "click", "--repeat", "24", "--delay", "10", "5")
-			waitFor(t, "the wheel to reveal the Bcc address and subject without losing the toolbar or body", func() bool {
-				return askIn(t, w, controls+`return visible(button('hidden@evil.test')) && visible(subject) &&
-					controlsVisible() && visible(body) && toolbar.textContent.includes('Bcc: 1');`) == "true"
+			waitFor(t, "the wheel to reveal the last Cc address while Bcc and Subject stay visible", func() bool {
+				return askIn(t, w, controls+fmt.Sprintf(`return visible(button(%q)) && `, longAddress)+fixedRows) == "true"
 			})
 			if got := askIn(t, w, controls+fmt.Sprintf(`const el = button(%q);
 				const range = document.createRange(); range.selectNodeContents(el);

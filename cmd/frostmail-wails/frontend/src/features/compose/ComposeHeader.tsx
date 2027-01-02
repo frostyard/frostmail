@@ -63,6 +63,7 @@ export function ComposeHeader(props: ComposeHeaderProps) {
             label="To"
             value={content.to}
             suggest={suggest}
+            scrollable
             autoFocus={autoFocusTo}
             focusRequest={toFocusRequest}
             onChange={(to) => onChange({ to })}
@@ -83,7 +84,13 @@ export function ComposeHeader(props: ComposeHeaderProps) {
         </div>
       </Row>
       <Row label="Cc">
-        <RecipientField label="Cc" value={content.cc} suggest={suggest} onChange={(cc) => onChange({ cc })} />
+        <RecipientField
+          label="Cc"
+          value={content.cc}
+          suggest={suggest}
+          scrollable
+          onChange={(cc) => onChange({ cc })}
+        />
       </Row>
       {showBcc && (
         <Row label="Bcc">
@@ -91,6 +98,7 @@ export function ComposeHeader(props: ComposeHeaderProps) {
             label="Bcc"
             value={content.bcc}
             suggest={suggest}
+            scrollable
             focusRequest={bccFocusRequest}
             onChange={(bcc) => onChange({ bcc })}
           />
