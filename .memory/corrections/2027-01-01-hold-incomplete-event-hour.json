@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail event editor keyboard input",
+  "correction": "Use the native input value, not a digit count. Move the end for each real start value, including intermediate years and hours, without changing the event duration.",
+  "evidence": "The editor and live WebKitGTK tests check the end after each digit of a year, day and month edit on all-day and timed events, and after each digit of a timed hour edit.",
+  "promoted_to": "docs/specs/pim-ui.md"
+}

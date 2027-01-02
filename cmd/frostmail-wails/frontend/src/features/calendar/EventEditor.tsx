@@ -1,6 +1,7 @@
 import { Lock } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
-import { type DraftErrors, type EventDraft, moveStart } from "../../lib/eventDraft";
+import { type ReactNode, useId, useRef, useState } from "react";
+import { isCalendarDate } from "../../lib/calendarDates";
+import { type DraftErrors, type EventDraft, moveStart, validStart } from "../../lib/eventDraft";
 import { alarmText, calendarColor, describeRecurrence } from "../../lib/eventText";
 import {
   defaultRepeat,
@@ -95,6 +96,11 @@ function DateRow({
   const id = useId();
   const label = part === "start" ? "Start" : "End";
   const invalid = { "aria-invalid": Boolean(error), "aria-describedby": error ? id : undefined };
+  const previous = useRef(draft);
+  const changeStart = (date: string, time: string) => {
+    if (validStart(draft)) previous.current = draft;
+    onChange(moveStart(draft, date, time, previous.current));
+  };
   return (
     <Row label={part === "start" ? "Starts" : "Ends"}>
       <div className="flex gap-2">
@@ -105,13 +111,10 @@ function DateRow({
           disabled={disabled}
           {...invalid}
           value={draft[`${part}Date`]}
-          onChange={(event) =>
-            onChange(
-              part === "start"
-                ? moveStart(draft, event.currentTarget.value)
-                : { ...draft, endDate: event.currentTarget.value },
-            )
-          }
+          onChange={(event) => {
+            if (part === "start") changeStart(event.currentTarget.value, draft.startTime);
+            else onChange({ ...draft, endDate: event.currentTarget.value });
+          }}
         />
         {!draft.allDay && (
           <input
@@ -121,13 +124,10 @@ function DateRow({
             disabled={disabled}
             {...invalid}
             value={draft[`${part}Time`]}
-            onChange={(event) =>
-              onChange(
-                part === "start"
-                  ? moveStart(draft, draft.startDate, event.currentTarget.value)
-                  : { ...draft, endTime: event.currentTarget.value },
-              )
-            }
+            onChange={(event) => {
+              if (part === "start") changeStart(draft.startDate, event.currentTarget.value);
+              else onChange({ ...draft, endTime: event.currentTarget.value });
+            }}
           />
         )}
       </div>
@@ -290,6 +290,7 @@ export function EventEditor({
   const zoneErrorId = useId();
   const disabled = Boolean(readOnly || invited);
   const controls = { draft, onChange, disabled };
+  const startDateValid = isCalendarDate(draft.startDate);
   const preset = presetOf(draft.rrule, draft.startDate);
   const availableZones = zones.includes(draft.timeZone) ? zones : [...zones, draft.timeZone];
   const changeRule = (rule: string) =>
@@ -362,8 +363,9 @@ export function EventEditor({
           value={preset}
           onChange={(event) => {
             const value = event.currentTarget.value;
-            if (value === "edit") setRepeatOpen(true);
-            else if (value !== "custom") changeRule(presetRule(value as Exclude<RepeatPreset, "custom">));
+            if (value === "edit") {
+              if (startDateValid) setRepeatOpen(true);
+            } else if (value !== "custom") changeRule(presetRule(value as Exclude<RepeatPreset, "custom">));
           }}
         >
           {PRESETS.map(([value, label]) => (
@@ -408,7 +410,7 @@ export function EventEditor({
         value={draft.description}
         onChange={(event) => onChange({ ...draft, description: event.currentTarget.value })}
       />
-      {repeatOpen && !disabled && (
+      {repeatOpen && !disabled && startDateValid && (
         <RepeatSheet
           initial={repeatOf(draft.rrule, draft.startDate) ?? defaultRepeat(draft.startDate)}
           start={draft.startDate}

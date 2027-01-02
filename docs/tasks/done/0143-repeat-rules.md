@@ -9,6 +9,9 @@ given:
   - app/src/lib/repeat.test.ts
 acceptance: make ui-vitest F=src/lib/repeat
 ---
+> Historical task record: the current contract is `docs/specs/pim-ui.md`,
+> including incomplete-date recurrence guards.
+
 # T-0143: The editor's repeat rules to and from RRULE
 
 ## Goal

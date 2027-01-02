@@ -3,7 +3,7 @@
 // save sends (ADR-0030, ADR-0033).
 import type { AttendeeRole, CalendarEvent, EventFields, PartStat } from "../rpc/gen/api";
 import { isValidAddress } from "./addressParse";
-import { addDays, instantAt, wallTimeExists, zoned } from "./calendarDates";
+import { addDays, instantAt, isCalendarDate, wallTimeExists, zoned } from "./calendarDates";
 import { followStart } from "./repeat";
 
 /** DraftInvitee is an invitee's editable address and role, with their current answer. */
@@ -123,15 +123,32 @@ export function validate(d: EventDraft): DraftErrors {
   return errors;
 }
 
+const TIME_SHAPE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+type Start = Pick<EventDraft, "startDate" | "startTime">;
+
+/** startInputError describes a missing or invalid date or clock reading, before time zone validation. */
+export function startInputError({ startDate, startTime, allDay }: Start & { allDay: boolean }): string | undefined {
+  if (!isCalendarDate(startDate)) return "Enter a start date";
+  if (!allDay && !TIME_SHAPE.test(startTime)) return "Enter a start time";
+}
+
+function completeEnd(d: EventDraft): boolean {
+  return isCalendarDate(d.endDate) && (d.allDay || TIME_SHAPE.test(d.endTime));
+}
+
+/** validStart reports whether the draft's start is a real date and, if timed, an existing wall time. */
+export function validStart(d: EventDraft): boolean {
+  return (
+    !startInputError(d) &&
+    (d.allDay || (Boolean(d.timeZone) && wallTimeExists(d.startDate, minutesOf(d.startTime), d.timeZone)))
+  );
+}
+
 function validateTimes(d: EventDraft): DraftErrors {
-  const dateShape = /^\d{4}-\d{2}-\d{2}$/;
-  const timeShape = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
-  if (!dateShape.test(d.startDate) || (!d.allDay && !timeShape.test(d.startTime))) {
-    return { start: "Enter a start" };
-  }
-  if (!dateShape.test(d.endDate) || (!d.allDay && !timeShape.test(d.endTime))) {
-    return { end: "Enter an end" };
-  }
+  const startError = startInputError(d);
+  if (startError) return { start: startError };
+  if (!completeEnd(d)) return { end: "Enter an end" };
   if (!d.allDay && !d.timeZone) return { timeZone: "Choose a time zone" };
   if (d.allDay) return d.endDate < d.startDate ? { end: "The end is before the start" } : {};
   const errors: DraftErrors = {};
@@ -146,17 +163,21 @@ function validateTimes(d: EventDraft): DraftErrors {
   return end <= start ? { end: "The end is before the start" } : {};
 }
 
-/** moveStart moves a draft's start, keeping its length, and a rule naming the old start's day follows. */
-export function moveStart(d: EventDraft, startDate: string, startTime = d.startTime): EventDraft {
-  const moved = { ...d, startDate, startTime, rrule: followStart(d.rrule, d.startDate, startDate) };
+/** moveStart moves a valid start, keeping the length and moving a rule naming the old start's day.
+ *  previous is the last valid start when the current start is invalid. */
+export function moveStart(d: EventDraft, startDate: string, startTime = d.startTime, previous: Start = d): EventDraft {
+  const moved = { ...d, startDate, startTime };
+  if (!validStart(moved) || startInputError({ ...previous, allDay: d.allDay })) return moved;
+  const withRule = { ...moved, rrule: followStart(d.rrule, previous.startDate, startDate) };
+  if (!completeEnd(d)) return withRule;
   if (d.allDay) {
-    const days = (new Date(startDate).getTime() - new Date(d.startDate).getTime()) / 86_400_000;
-    return { ...moved, endDate: addDays(d.endDate, days) };
+    const days = (new Date(startDate).getTime() - new Date(previous.startDate).getTime()) / 86_400_000;
+    return { ...withRule, endDate: addDays(d.endDate, days) };
   }
-  const { start, end } = instants(d);
+  const { start, end } = instants({ ...d, startDate: previous.startDate, startTime: previous.startTime });
   const newStart = instantAt(startDate, minutesOf(startTime), d.timeZone);
   const newEnd = zoned(new Date(newStart.getTime() + end.getTime() - start.getTime()), d.timeZone);
-  return { ...moved, endDate: newEnd.date, endTime: wallTime(newEnd.minutes) };
+  return { ...withRule, endDate: newEnd.date, endTime: wallTime(newEnd.minutes) };
 }
 
 /** changedFields is what a save sends: every field for a new event (empty text left out), else only what changed;

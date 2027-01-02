@@ -1,6 +1,13 @@
 /** CalendarView is the period shown by a calendar view. */
 export type CalendarView = "day" | "week" | "month";
 
+/** isCalendarDate reports whether value is a complete, real YYYY-MM-DD date. */
+export function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith("0000")) return false;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 /** addDays moves a date by whole UTC days. */
 export function addDays(date: string, n: number): string {
   const value = new Date(date);
@@ -63,6 +70,7 @@ export function zoned(instant: string | Date, timeZone: string): { date: string;
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
+    era: "short",
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -70,8 +78,9 @@ export function zoned(instant: string | Date, timeZone: string): { date: string;
     hourCycle: "h23",
   }).formatToParts(typeof instant === "string" ? new Date(instant) : instant);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  const year = part("era") === "BC" ? String(1 - Number(part("year"))) : part("year");
   return {
-    date: `${part("year")}-${part("month")}-${part("day")}`,
+    date: `${year.padStart(4, "0")}-${part("month")}-${part("day")}`,
     minutes: Number(part("hour")) * 60 + Number(part("minute")),
   };
 }
