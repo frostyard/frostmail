@@ -103,7 +103,7 @@ describe("EventEditor with incomplete date and time fields", () => {
     });
   });
 
-  it("uses an end edited after the last start change as the recovery baseline", () => {
+  it("measures the duration from an end set before clearing the start", () => {
     const { last } = editor();
     change("End time", "12:00");
     change("Start time", "");

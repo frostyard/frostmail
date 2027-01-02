@@ -6,6 +6,10 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"github.com/frostyard/frostmail/api"
 )
 
 func TestEventStartSegmentTyping(t *testing.T) {
@@ -100,4 +104,133 @@ func TestEventStartSegmentTyping(t *testing.T) {
 			}
 		})
 	}
+}
+
+// readEventFields reads values only; the editor gets its changes from real keys.
+func readEventFields(t *testing.T, w application.Window, want string) {
+	t.Helper()
+	var got string
+	defer func() {
+		if t.Failed() {
+			t.Logf("last event fields: %s", got)
+		}
+	}()
+	waitFor(t, "event fields "+want, func() bool {
+		got = askIn(t, w, `return Object.fromEntries([...document.querySelectorAll('input[type=date],input[type=time],select[aria-label="Repeat"]')]
+			.map(e => [e.getAttribute('aria-label'), e.selectedOptions?.[0]?.textContent ?? e.value]))`)
+		return got == want
+	})
+}
+
+func focusEventField(t *testing.T, w application.Window, name string) {
+	t.Helper()
+	if got := askIn(t, w, fmt.Sprintf(`const e = document.querySelector('[aria-label="'+%q+'"]');
+		e.focus(); return e === document.activeElement`, name)); got != "true" {
+		t.Fatalf("could not focus %s: %s", name, got)
+	}
+}
+
+func TestEventStartEditKeepsExplicitEndDate(t *testing.T) {
+	fixture := serveLiveContact(t)
+	id := addLiveCalendar(t, fixture.db, fixture.accountID)
+	w := openLiveEvent(t, "event-new-end-date", map[string]any{
+		"kind": "new", "calendarId": id, "allDay": true,
+		"startDate": "2026-10-15", "endDate": "2026-10-16",
+	})
+	liveMenuWindow(t, w)
+	check := func(start, end string) {
+		t.Helper()
+		readEventFields(t, w, fmt.Sprintf(`{"Start date":%q,"End date":%q,"Repeat":"Never"}`, start, end))
+	}
+	check("2026-10-15", "2026-10-15")
+	focusEventField(t, w, "Start date")
+	xdotool(t, "key", "BackSpace")
+	check("", "2026-10-15")
+	focusEventField(t, w, "End date")
+	xdotool(t, "key", "Up")
+	check("", "2026-11-15")
+	focusEventField(t, w, "Start date")
+	xdotool(t, "key", "1")
+	check("2026-01-15", "2026-11-15")
+	xdotool(t, "key", "1")
+	check("2026-11-15", "2026-11-15")
+
+	// A single step in the next edit uses the duration on screen then.
+	focusEventField(t, w, "End date")
+	xdotool(t, "key", "Up")
+	check("2026-11-15", "2026-12-15")
+	focusEventField(t, w, "Start date")
+	xdotool(t, "key", "Down")
+	check("2026-10-15", "2026-11-14")
+}
+
+func TestEventStartEditUsesOriginalRepeatRule(t *testing.T) {
+	fixture := serveLiveContact(t)
+	id := addLiveCalendar(t, fixture.db, fixture.accountID)
+	allDay := true
+	date, end, rule := "2026-02-24", "2026-02-26", "FREQ=MONTHLY;BYDAY=-1TU"
+	created, err := fixture.client.Calendar().Create(t.Context(), &api.CalendarCreateParams{
+		CalendarID: &id,
+		Fields:     api.EventFields{AllDay: &allDay, StartDate: &date, EndDate: &end, Rrule: &rule},
+	})
+	if err != nil || created.Event == nil {
+		t.Fatalf("create the recurring event: %v", err)
+	}
+	w := openLiveEvent(t, fmt.Sprintf("event-%d", created.Event.ID), map[string]any{"kind": "edit", "id": created.Event.ID})
+	liveMenuWindow(t, w)
+	check := func(date, end, repeat string) {
+		t.Helper()
+		readEventFields(t, w, fmt.Sprintf(`{"Start date":%q,"End date":%q,"Repeat":%q}`, date, end, repeat))
+	}
+	check("2026-02-24", "2026-02-25", "Every month on the last Tuesday")
+	focusEventField(t, w, "Start date")
+	xdotool(t, "key", "BackSpace")
+	check("", "2026-02-25", "Every month on the last Tuesday")
+	xdotool(t, "key", "1")
+	check("2026-01-24", "2026-01-25", "Every month on the fourth Saturday")
+	xdotool(t, "key", "1")
+	check("2026-11-24", "2026-11-25", "Every month on the last Tuesday")
+
+	// Tab from month to day stays inside the same date input.
+	focusEventField(t, w, "Repeat")
+	focusEventField(t, w, "Start date")
+	xdotool(t, "key", "1")
+	check("2026-01-24", "2026-01-25", "Every month on the fourth Saturday")
+	xdotool(t, "key", "Tab", "2", "5")
+	check("2026-01-25", "2026-01-26", "Every month on the last Sunday")
+}
+
+func TestEventStartEditKeepsExplicitEndTime(t *testing.T) {
+	fixture := serveLiveContact(t)
+	id := addLiveCalendar(t, fixture.db, fixture.accountID)
+	start := time.Date(2026, 10, 15, 17, 0, 0, 0, time.Local)
+	w := openLiveEvent(t, "event-new-end-time", map[string]any{
+		"kind": "new", "calendarId": id, "start": start, "end": start.Add(90 * time.Minute),
+	})
+	liveMenuWindow(t, w)
+	check := func(start, end string) {
+		t.Helper()
+		readEventFields(t, w, fmt.Sprintf(`{"Start date":"2026-10-15","Start time":%q,"End date":"2026-10-15","End time":%q,"Repeat":"Never"}`, start, end))
+	}
+	check("17:00", "18:30")
+	focusEventField(t, w, "Start time")
+	xdotool(t, "key", "BackSpace")
+	check("", "18:30")
+	focusEventField(t, w, "End time")
+	xdotool(t, "key", "Up")
+	check("", "19:30")
+	focusEventField(t, w, "Start time")
+	xdotool(t, "key", "1")
+	var hour string
+	waitFor(t, "the first hour digit", func() bool {
+		hour = askIn(t, w, `return document.querySelector('[aria-label="Start time"]').value`)
+		return hour == `"13:00"` || hour == `"01:00"`
+	})
+	want := "11:00"
+	if hour == `"13:00"` {
+		want = "23:00"
+	}
+	t.Logf("start after first hour digit: %s; expecting %s after the second", hour, want)
+	xdotool(t, "key", "1")
+	check(want, "19:30")
 }

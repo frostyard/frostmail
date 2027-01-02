@@ -642,11 +642,14 @@ and draws its own 32-high title strip with a Close button.
     32 high):
     - **all-day**: a checkbox;
     - **starts** and **ends**: a date input, and a time input unless
-      all-day. A valid start value moves the end immediately, even if
-      the user is still typing. If the date or time input reports no
-      valid value, the start stays as typed and the end and repeat rule
-      do not move. Entering a valid start again keeps the prior duration;
-      a rule naming the old start's day follows it. A missing or invalid
+      all-day. Each valid start value immediately moves the end and any
+      repeat rule that names the start's day, as if the value had been
+      entered in one step from when focus entered the input. Moving
+      between parts of that input or using its picker does not start a
+      new edit. Leaving it with a valid start ends the edit. An invalid
+      start leaves the end and repeat rule where they are. Returning to
+      finish an invalid start resumes the same edit; an end date or time
+      set in the meantime stays where the user put it. A missing or invalid
       start input shows no error until Save, which says "Enter a start
       date" or "Enter a start time" instead of writing. Moving the start
       does not fill an empty end or lengthen a zero-length timed event.
