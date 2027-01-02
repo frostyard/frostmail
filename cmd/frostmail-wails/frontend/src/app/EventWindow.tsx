@@ -476,7 +476,9 @@ function CloseSheet({
 }) {
   const titleId = useId();
   const dialog = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // A native Close or Quit can mount the question before passive effects
+    // run. Take focus at commit so the start field cannot keep the next key.
     const previous = document.activeElement;
     dialog.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
     return () => {

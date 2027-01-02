@@ -252,8 +252,23 @@ func TestEventCloseSaveWithIncompleteStart(t *testing.T) {
 					return askIn(t, w, `return `+field+`.value`) == `"2026-09-02"`
 				})
 			}
+			// Take the snapshot at the first commit, not after a passive
+			// focus effect has had a chance to hide a gap in keyboard ownership.
+			askIn(t, w, `window.liveQuestionFocus = new Promise(resolve => {
+				const observer = new MutationObserver(() => {
+					const question = document.querySelector('[role="dialog"]');
+					if (!question) return;
+					observer.disconnect();
+					const focused = document.activeElement;
+					resolve(question.contains(focused) || focused?.getAttribute('aria-label') || focused?.tagName);
+				});
+				observer.observe(document.body, {childList: true, subtree: true});
+			});`)
 			eventDesktopKey(t, w, "alt+F4")
 			eventQuestion(t, w, wantTitle)
+			if got := askIn(t, w, `return window.liveQuestionFocus`); got != "true" {
+				t.Fatalf("the question opened without taking keyboard focus from %s", got)
+			}
 			xdotool(t, "key", "Escape")
 			waitFor(t, "Escape to return to the previous field", func() bool {
 				return askIn(t, w, `return `+questionGone+` && document.activeElement === `+focus) == "true"
