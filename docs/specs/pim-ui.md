@@ -318,6 +318,8 @@ does.
 - **Where:** the reader's sender name and each name in its To and Cc lines
   is a button (named by the address); clicking it opens the card anchored
   below it. Escape, a click outside, or opening another closes it.
+  See [Mail focus and keys](ui.md#keyboard-map) for navigating and activating
+  the card's buttons.
 - **Box:** 320 wide, `--bg-window`, 1px `--separator` border, rounded 10,
   a soft shadow, 16px padding, `role="dialog"` named by the card's name or
   address.
@@ -336,8 +338,15 @@ does.
   the other when it succeeds.
   Then **Block Contact**, or **Unblock Contact** when the address is
   blocked (M5, P-411): `block.add` or `block.remove` with the address.
+  The VIP and block buttons keep keyboard focus during their updates and
+  ignore further activation while the update is pending.
 - **Recent Mail** and **Upcoming** as in the person pane, at most 5 rows
-  each; a recent message opens in Mail and closes the card.
+  each. In a card opened from the Mail reader, a Recent Mail row opens the
+  message and closes the card; keyboard activation leaves focus in the
+  reader. In a card opened from Calendar, activating an Upcoming row with
+  the keyboard closes the card without restoring focus.
+  Activating **Message** with the keyboard returns focus to the address in
+  the originating window.
 - The card asks `people.card` each time it opens; while the answer is
   pending it shows the name and address it was opened with.
 
@@ -593,10 +602,11 @@ its toolbar has no room for one.
   by an hour). With the view focused, Enter opens the selected occurrence
   in the event editor, or with none selected shows the selected date's
   day. With a link focused in the event pane, Enter opens the link.
-  Escape clears the selected occurrence. Ctrl+Alt+F opens the search field (Calendar
-  search, above). Ctrl+N creates an event (the editor, below), and
+  Outside a contact card, Escape clears the selected occurrence. Ctrl+Alt+F
+  opens the search field (Calendar search, above). Ctrl+N creates an event (the editor, below), and
   Delete or Backspace deletes the selected occurrence as the pane's
-  Delete does. Tab and Shift+Tab move between sidebar, view and pane.
+  Delete does. Outside a contact card, Tab and Shift+Tab move between sidebar,
+  view and pane.
   On WebKitGTK, Shift+Tab from a focused notes link can instead focus
   Delete Event.
 - **Data:** the view's days come from `calendar.range` (the day; the

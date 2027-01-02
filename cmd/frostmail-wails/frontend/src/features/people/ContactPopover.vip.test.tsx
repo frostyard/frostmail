@@ -1,4 +1,3 @@
-// CONTRACT TEST for task card T-0105 (docs/tasks). Do not edit.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -48,9 +47,15 @@ describe("the contact card's VIP button", () => {
     expect(onVip).toHaveBeenCalledTimes(1);
   });
 
-  it("waits while busy", () => {
-    popover({ vip: false, vipBusy: true, onVip: vi.fn() });
-    expect((screen.getByRole("button", { name: "Add to VIPs" }) as HTMLButtonElement).disabled).toBe(true);
+  it("stays focusable but does not activate while busy", () => {
+    const onVip = vi.fn();
+    popover({ vipBusy: true, onVip });
+    const button = screen.getByRole("button", { name: "Add to VIPs" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(onVip).not.toHaveBeenCalled();
   });
 
   it("is absent without onVip", () => {

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail contact card Tab handling in a narrow Mail window",
+  "correction": "A mounted contact card without layout boxes must not intercept Tab. Ctrl+1 can hide the reader without unmounting its card.",
+  "evidence": "In the production GTK/WebKit window, Ctrl+1 hid the open reader card and left focus on the page body. After two Tabs, focus stayed on the body before the visibility check and reached Messages both with the check and with the origin/main UI.",
+  "promoted_to": "cmd/frostmail-wails/live_contact_card_keys_test.go: TestHiddenContactCardTab"
+}

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail contact card VIP and block toggles",
+  "correction": "Keep a pending VIP or block toggle focusable with aria-disabled and ignore activation until its call returns. Do not natively disable a focused toggle: WebKit can blur it after the layout effect.",
+  "evidence": "Review of 34975573 and a production GTK/WebKit run: with the maild writer held, the first Enter on Add to VIPs left focus on the page body before the write could finish. The live guard checks focus immediately after each of the four toggle activations, with the writer held and with no hold.",
+  "promoted_to": "cmd/frostmail-wails/live_contact_card_keys_test.go: TestContactCardKeys"
+}

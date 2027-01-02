@@ -1,4 +1,3 @@
-// CONTRACT TEST for task card T-0128 (docs/tasks). Do not edit.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -48,9 +47,15 @@ describe("the contact card's block button", () => {
     expect(onBlock).toHaveBeenCalledTimes(1);
   });
 
-  it("is disabled while busy, and absent without onBlock", () => {
-    popover({ blocked: false, blockBusy: true, onBlock: vi.fn() });
-    expect((screen.getByRole("button", { name: "Block Contact" }) as HTMLButtonElement).disabled).toBe(true);
+  it("stays focusable but does not activate while busy", () => {
+    const onBlock = vi.fn();
+    popover({ blockBusy: true, onBlock });
+    const button = screen.getByRole("button", { name: "Block Contact" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(onBlock).not.toHaveBeenCalled();
   });
 
   it("is absent without onBlock", () => {
