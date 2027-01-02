@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -93,14 +94,7 @@ func TestExportInTheFlatpakReadsTheUnmovedSecretsFile(t *testing.T) {
 	t.Setenv("FLATPAK_ID", "org.frostyard.Frostmail")
 	t.Setenv("FROSTMAIL_SECRETS", "")
 	t.Setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path="+filepath.Join(t.TempDir(), "no-bus"))
-	// The Flatpak rejects temporary storage as an export destination. Use
-	// the worktree rather than t.TempDir, which commonly uses /tmp.
-	parent, err := os.MkdirTemp(".", ".flatpak-export-test-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(parent) })
-	out, err := runMailctl(t, "export", filepath.Join(parent, "export"))
+	out, err := runMailctl(t, "export", flatpakExportTestDestination(t))
 	if err != nil {
 		t.Fatalf("export = %v\n%s", err, out)
 	}
@@ -110,6 +104,37 @@ func TestExportInTheFlatpakReadsTheUnmovedSecretsFile(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.data, "secrets.json")); err != nil {
 		t.Errorf("the export moved the source's secrets file: %v", err)
 	}
+}
+
+// A checkout and t.TempDir may both be on storage that Flatpak exports refuse.
+func flatpakExportTestDestination(t *testing.T) string {
+	t.Helper()
+	cache, _ := os.UserCacheDir()
+	home, _ := os.UserHomeDir()
+	bases := []string{cache, home}
+	if account, err := user.Current(); err == nil {
+		bases = append(bases, account.HomeDir)
+	}
+	for _, base := range bases {
+		if !filepath.IsAbs(base) {
+			continue
+		}
+		if _, err := flatpakExportDestination(filepath.Join(base, "export")); err != nil {
+			continue
+		}
+		parent, err := os.MkdirTemp(base, "frostmail-flatpak-export-test-")
+		if err != nil {
+			continue
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(parent); err != nil {
+				t.Error(err)
+			}
+		})
+		return filepath.Join(parent, "export")
+	}
+	t.Fatal("the Flatpak export test needs a writable cache or home directory on persistent storage")
+	return ""
 }
 
 func TestExportWritesTheDatabaseBlobsSecretsAndManifest(t *testing.T) {
