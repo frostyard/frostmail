@@ -197,7 +197,7 @@ function EventDates({ draft, onChange, disabled, errors }: DraftControls & { err
         error={errors.end}
         onChange={(endDate, endTime) => {
           const edit = startEdit.current;
-          if (edit && !validStart(draft)) {
+          if (edit) {
             if (endDate !== draft.endDate) edit.endOverrides.endDate = endDate;
             if (endTime !== draft.endTime) edit.endOverrides.endTime = endTime;
           }

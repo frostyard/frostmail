@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail event editor start input",
+  "correction": "Keep an end field changed during a held start edit even if All-day temporarily makes the start valid.",
+  "evidence": "In the live GTK/WebKitGTK guard, clear the start hour on October 15, click All-day, type December into the end date, click All-day off, and type 11:00. On fa862d0a the end date returns to October 15; with the fix it stays December 15 and the untouched end time is 12:30.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/live_event_clear_test.go"
+}

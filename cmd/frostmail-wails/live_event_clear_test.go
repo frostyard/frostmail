@@ -247,6 +247,36 @@ func TestEventStartEditKeepsOnlyEditedEndField(t *testing.T) {
 	}
 }
 
+func TestEventStartEditKeepsEndDateAcrossAllDayToggle(t *testing.T) {
+	fixture := serveLiveContact(t)
+	id := addLiveCalendar(t, fixture.db, fixture.accountID)
+	start := time.Date(2026, 10, 15, 17, 0, 0, 0, time.Local)
+	w := openLiveEvent(t, "event-new-end-across-all-day", map[string]any{
+		"kind": "new", "calendarId": id, "start": start, "end": start.Add(90 * time.Minute),
+	})
+	wid := liveMenuWindow(t, w)
+	check := func(clock, endDate, endClock string) {
+		t.Helper()
+		readEventFields(t, w, fmt.Sprintf(`{"Start date":"2026-10-15","Start time":%q,"End date":%q,"End time":%q,"Repeat":"Never"}`, clock, endDate, endClock))
+	}
+	const allDay = `input[aria-label="All-day"]`
+	const december = "2026-12-15"
+	check("17:00", "2026-10-15", "18:30")
+	focusEventField(t, w, "Start time")
+	xdotool(t, "key", "BackSpace")
+	check("", "2026-10-15", "18:30")
+	liveMenuClick(t, w, wid, allDay, "1")
+	readEventFields(t, w, `{"Start date":"2026-10-15","End date":"2026-10-15","Repeat":"Never"}`)
+	focusEventField(t, w, "End date")
+	xdotool(t, "key", "1", "2")
+	readEventFields(t, w, `{"Start date":"2026-10-15","End date":"2026-12-15","Repeat":"Never"}`)
+	liveMenuClick(t, w, wid, allDay, "1")
+	check("", december, "18:30")
+	focusEventField(t, w, "Start time")
+	xdotool(t, "key", "1", "1", "Right", "0", "0", "Right", "a")
+	check("11:00", december, "12:30")
+}
+
 func TestEventStartEditKeepsExplicitEndTime(t *testing.T) {
 	fixture := serveLiveContact(t)
 	id := addLiveCalendar(t, fixture.db, fixture.accountID)
