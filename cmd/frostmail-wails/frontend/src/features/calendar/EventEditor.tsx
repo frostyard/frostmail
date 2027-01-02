@@ -138,7 +138,8 @@ function DateRow({
 }
 
 function newStartEdit(draft: EventDraft) {
-  return { base: draft, lastRule: draft.rrule, keepEnd: false };
+  const endOverrides: Partial<Pick<EventDraft, "endDate" | "endTime">> = {};
+  return { base: draft, lastRule: draft.rrule, endOverrides };
 }
 
 function EventDates({ draft, onChange, disabled, errors }: DraftControls & { errors: DraftErrors }) {
@@ -177,7 +178,7 @@ function EventDates({ draft, onChange, disabled, errors }: DraftControls & { err
     const { endDate, endTime, rrule } = edit.base;
     const moved = moveStart({ ...draft, endDate, endTime, rrule }, startDate, startTime, edit.base);
     edit.lastRule = moved.rrule;
-    onChange(edit.keepEnd ? { ...moved, endDate: draft.endDate, endTime: draft.endTime } : moved);
+    onChange({ ...moved, ...edit.endOverrides });
   };
   return (
     <>
@@ -195,7 +196,11 @@ function EventDates({ draft, onChange, disabled, errors }: DraftControls & { err
         part="end"
         error={errors.end}
         onChange={(endDate, endTime) => {
-          if (startEdit.current && !validStart(draft)) startEdit.current.keepEnd = true;
+          const edit = startEdit.current;
+          if (edit && !validStart(draft)) {
+            if (endDate !== draft.endDate) edit.endOverrides.endDate = endDate;
+            if (endTime !== draft.endTime) edit.endOverrides.endTime = endTime;
+          }
           onChange({ ...draft, endDate, endTime });
         }}
       />

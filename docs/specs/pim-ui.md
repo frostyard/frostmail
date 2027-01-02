@@ -648,8 +648,9 @@ and draws its own 32-high title strip with a Close button.
       between parts of that input or using its picker does not start a
       new edit. Leaving it with a valid start ends the edit. An invalid
       start leaves the end and repeat rule where they are. Returning to
-      finish an invalid start resumes the same edit; an end date or time
-      set in the meantime stays where the user put it. A missing or invalid
+      finish an invalid start resumes the same edit. Each end field
+      (date or time) changed in the meantime stays where the user put it;
+      each untouched field follows the start. A missing or invalid
       start input shows no error until Save, which says "Enter a start
       date" or "Enter a start time" instead of writing. Moving the start
       does not fill an empty end or lengthen a zero-length timed event.

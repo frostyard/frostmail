@@ -200,6 +200,53 @@ func TestEventStartEditUsesOriginalRepeatRule(t *testing.T) {
 	check("2026-01-25", "2026-01-26", "Every month on the last Sunday")
 }
 
+func TestEventStartEditKeepsOnlyEditedEndField(t *testing.T) {
+	fixture := serveLiveContact(t)
+	id := addLiveCalendar(t, fixture.db, fixture.accountID)
+	for _, tc := range []struct {
+		name, endField, startMonth, endMonth, startClock, endClock string
+	}{
+		{"end time, September", "End time", "09", "09", "17:00", "19:30"},
+		{"end time, November", "End time", "11", "11", "17:00", "19:30"},
+		{"end date only", "End date", "11", "12", "18:00", "19:30"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			start := time.Date(2026, 10, 15, 17, 0, 0, 0, time.Local)
+			w := openLiveEvent(t, "event-new-end-field", map[string]any{
+				"kind": "new", "calendarId": id, "start": start, "end": start.Add(90 * time.Minute),
+			})
+			wid := liveMenuWindow(t, w)
+			check := func(date, clock, endDate, endClock string) {
+				t.Helper()
+				readEventFields(t, w, fmt.Sprintf(`{"Start date":%q,"Start time":%q,"End date":%q,"End time":%q,"Repeat":"Never"}`, date, clock, endDate, endClock))
+			}
+			check("2026-10-15", "17:00", "2026-10-15", "18:30")
+			focusEventField(t, w, "Start date")
+			xdotool(t, "key", "BackSpace")
+			check("", "17:00", "2026-10-15", "18:30")
+			if tc.endField == "End date" {
+				focusEventField(t, w, "End date")
+				xdotool(t, "key", "Up", "Up")
+				check("", "17:00", "2026-12-15", "18:30")
+				focusEventField(t, w, "Start time")
+				xdotool(t, "key", "Up")
+				check("", "18:00", "2026-12-15", "18:30")
+			} else {
+				liveMenuClick(t, w, wid, `input[aria-label="End time"]`, "1")
+				xdotool(t, "key", "Up")
+				check("", "17:00", "2026-10-15", "19:30")
+			}
+			focusEventField(t, w, "Start date")
+			xdotool(t, "key", tc.startMonth[:1], tc.startMonth[1:])
+			check("2026-"+tc.startMonth+"-15", tc.startClock, "2026-"+tc.endMonth+"-15", tc.endClock)
+			waitFor(t, "Save to be available without date errors", func() bool {
+				return askIn(t, w, `return !document.querySelector('button[type=submit]').disabled &&
+					!document.querySelector('input[aria-invalid=true]')`) == "true"
+			})
+		})
+	}
+}
+
 func TestEventStartEditKeepsExplicitEndTime(t *testing.T) {
 	fixture := serveLiveContact(t)
 	id := addLiveCalendar(t, fixture.db, fixture.accountID)
@@ -208,17 +255,17 @@ func TestEventStartEditKeepsExplicitEndTime(t *testing.T) {
 		"kind": "new", "calendarId": id, "start": start, "end": start.Add(90 * time.Minute),
 	})
 	liveMenuWindow(t, w)
-	check := func(start, end string) {
+	check := func(start, endDate, endTime string) {
 		t.Helper()
-		readEventFields(t, w, fmt.Sprintf(`{"Start date":"2026-10-15","Start time":%q,"End date":"2026-10-15","End time":%q,"Repeat":"Never"}`, start, end))
+		readEventFields(t, w, fmt.Sprintf(`{"Start date":"2026-10-15","Start time":%q,"End date":%q,"End time":%q,"Repeat":"Never"}`, start, endDate, endTime))
 	}
-	check("17:00", "18:30")
+	check("17:00", "2026-10-15", "18:30")
 	focusEventField(t, w, "Start time")
 	xdotool(t, "key", "BackSpace")
-	check("", "18:30")
+	check("", "2026-10-15", "18:30")
 	focusEventField(t, w, "End time")
 	xdotool(t, "key", "Up")
-	check("", "19:30")
+	check("", "2026-10-15", "19:30")
 	focusEventField(t, w, "Start time")
 	xdotool(t, "key", "1")
 	var hour string
@@ -226,11 +273,11 @@ func TestEventStartEditKeepsExplicitEndTime(t *testing.T) {
 		hour = askIn(t, w, `return document.querySelector('[aria-label="Start time"]').value`)
 		return hour == `"13:00"` || hour == `"01:00"`
 	})
-	want := "11:00"
+	want, endDate := "11:00", "2026-10-15"
 	if hour == `"13:00"` {
-		want = "23:00"
+		want, endDate = "23:00", "2026-10-16"
 	}
 	t.Logf("start after first hour digit: %s; expecting %s after the second", hour, want)
 	xdotool(t, "key", "1")
-	check(want, "19:30")
+	check(want, endDate, "19:30")
 }
