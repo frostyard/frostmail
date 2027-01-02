@@ -14,6 +14,12 @@ export function movePaneControl(event: KeyboardEvent<HTMLElement>, selector: str
   const index = stops.indexOf(event.target);
   if (index < 0) return;
   const step = event.key === "ArrowRight" ? 1 : -1;
+  // Leave the key to native scrolling until this direction has no room left.
+  const overflow = pane.scrollWidth - pane.clientWidth;
+  if (overflow > 0 && (step > 0 ? pane.scrollLeft < overflow - 0.5 : pane.scrollLeft > 0)) {
+    const { overflowX } = getComputedStyle(pane);
+    if (overflowX === "auto" || overflowX === "scroll") return;
+  }
   const next = stops[(index + step + stops.length) % stops.length];
   if (!next) return;
   event.preventDefault();

@@ -597,6 +597,8 @@ its toolbar has no room for one.
   search, above). Ctrl+N creates an event (the editor, below), and
   Delete or Backspace deletes the selected occurrence as the pane's
   Delete does. Tab and Shift+Tab move between sidebar, view and pane.
+  On WebKitGTK, Shift+Tab from a focused notes link can instead focus
+  Delete Event.
 - **Data:** the view's days come from `calendar.range` (the day; the
   week; the month view's 42 days), the small month's dots from another over
   its 42 days; `account.collections` lists the calendars and `account.list`

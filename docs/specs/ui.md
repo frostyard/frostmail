@@ -618,11 +618,12 @@ message list when it receives keyboard focus. Cached mail remains usable.
   To and Cc open separately; another message starts folded and an update
   of the same message keeps it open.
   With the reader pane focused, Right moves to the sender and then through
-  the recipient and "more" buttons. Left moves in reverse. Enter or Space
-  opens the focused address's contact card; Escape closes the card with
-  focus on its address button. Enter or Space on "& N more" opens that
-  line. Escape from an open recipient line folds it and focuses its "more"
-  button. "Show less" does not print.
+  the recipient and "more" buttons. Left moves in reverse. If the reader
+  can scroll horizontally in the pressed direction, it scrolls instead.
+  Enter or Space opens the focused address's contact card; Escape closes
+  the card with focus on its address button. Enter or Space on "& N more"
+  opens that line. Escape from an open recipient line folds it and focuses
+  its "more" button. "Show less" does not print.
 - **Sender check banner** (plan 0014 Phase 1,
   [ADR-0050](../adr/0050-warn-when-the-providers-sender-checks-fail.md);
   the first banner under the header, before the reminder banner, drawn as
@@ -1377,7 +1378,7 @@ hold, since maild has finished that request.
 | Ctrl+Alt+S | toggle sidebar | anywhere |
 | Tab / Shift+Tab | next / previous pane or enabled message action | main window |
 | Arrow keys | next / previous enabled action | message actions |
-| ← / → | previous / next address or recipient-list button | reader pane and message header address controls |
+| ← / → | scroll the reader sideways if it can scroll that way; otherwise move to the previous / next address or recipient-list button | reader pane and message header address controls |
 | Space / Enter | activate the focused button (once on release for message actions) | toolbar and message header address controls |
 | Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | anywhere but a text field |
@@ -1393,11 +1394,12 @@ hold, since maild has finished that request.
 | Ctrl+Alt+U | Raw Source… of the message selected (M5) | with one message selected (see below) |
 | Ctrl+Shift+H | show or hide all headers of the message selected (M5) | with one message selected (see below) |
 
-Plain Space and Enter activate toolbar buttons rather than running Mail
-commands. Other list and selection shortcuts are suspended while focus is on
-a toolbar button, the message actions group, or a menu. Window shortcuts such
-as Search, the command palette, module switching and Undo still work from
-toolbar focus. An open native GTK menu has the keyboard.
+Plain Space and Enter activate toolbar and address buttons rather than running
+Mail commands. Other list and selection shortcuts are suspended while focus is
+on a toolbar button, the message actions group, a menu, or an expanded
+recipient line. They are also suspended from the reader while a contact card
+is open. Window shortcuts such as Search, the command palette, module switching
+and Undo still work from toolbar focus. An open native GTK menu has the keyboard.
 
 A press with AltGr is the press of the character it writes, and never a
 Ctrl+Alt binding. The map binds Ctrl+Alt with letters and digits even

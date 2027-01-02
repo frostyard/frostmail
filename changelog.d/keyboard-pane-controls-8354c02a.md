@@ -1,2 +1,2 @@
 ### Fixed
-- Use Left and Right in the Mail reader to reach sender, recipient, and more-recipient buttons, and in Calendar's event pane to reach location and notes links. The focused control shows a ring.
+- Tab into the Mail reader or Calendar event pane, then use Left and Right to reach message addresses, recipient-list buttons or event links. In the reader, Left and Right scroll first if there is room to scroll in that direction.

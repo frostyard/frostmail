@@ -106,6 +106,7 @@ function AddressLine({
     // biome-ignore lint/a11y/noStaticElementInteractions: delegate Escape from the buttons in this line.
     <div
       className={`text-reader-meta text-secondary ${open ? "break-words wrap-anywhere" : "flex min-w-0"}`}
+      data-expanded-recipients={open || undefined}
       onKeyDown={(event) => {
         if (
           !open ||
