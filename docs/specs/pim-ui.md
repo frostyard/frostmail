@@ -518,9 +518,11 @@ editor window (ADR-0020), changes in the views, and undo, below.
   end a web link even without a space. `’` and `»` are trimmed only from the
   end of a link, not from inside an address. The same rule for these marks
   applies to [plain-text mail bodies](ui.md#reader).
-- **Link keys:** With the event pane focused, Right moves to the first
-  link and Left to the last. Use Left and Right to move between links,
-  and Enter to open the focused link.
+- **Name and link keys:** With the event pane focused, Right moves to the
+  first name or link and Left to the last. Left and Right move through
+  location links, the organizer's name, invitees' names and notes links
+  in display order. Enter opens a focused link. Enter or Space on a name
+  opens its contact card; Escape closes it and returns focus to that name.
 - **Edit and Delete** (M5.5): at the pane's top right, two 28 × 28 icon
   buttons, `Pencil` named "Edit Event" and `Trash2` named "Delete Event",
   for an event in a writable calendar. Edit opens the event editor for

@@ -59,6 +59,7 @@ function People({
             <div className="min-w-0 flex-1 truncate">
               <button
                 type="button"
+                data-event-person-stop
                 className="text-accent hover:underline"
                 onClick={(event) => {
                   const opener = event.currentTarget;
