@@ -63,20 +63,44 @@ const question = () => within(screen.getByRole("dialog", { name: /^Save changes 
 const input = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
 const edit = (name: string, value: string) => fireEvent.change(input(name), { target: { value } });
 
-it.each(["Start time", "End time"])("Quit asks with an incomplete %s, with Save disabled", async (name) => {
+it("Quit asks with an incomplete end, with Save disabled", async () => {
   const mock = await setup(existing);
-  edit(name, "");
+  edit("End time", "");
   quit(1);
   expect(question().getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
   expect(shell.closeState).not.toHaveBeenCalledWith("finish");
   fireEvent.click(question().getByRole("button", { name: "Cancel" }));
-  expect(input(name).value).toBe("");
+  expect(input("End time").value).toBe("");
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(shell.closeState).toHaveBeenCalledWith("keep");
   expect(shell.invoke).toHaveBeenCalledWith("event_quit_state", { id: 1, state: "keep" });
   quit(2);
   fireEvent.click(question().getByRole("button", { name: "Don't Save" }));
   expect(shell.closeState).toHaveBeenCalledWith("finish");
+  expect(mock.calls.filter(({ method }) => method === "calendar.update" || method === "calendar.create")).toEqual([]);
+});
+
+it.each([
+  ["Start date", "Enter a start date"],
+  ["Start time", "Enter a start time"],
+])("Save in the Quit question reports an incomplete %s without writing", async (name, error) => {
+  const mock = await setup(existing);
+  edit("Title", "Draft appointment");
+  edit(name, "");
+  input(name).focus();
+  expect(screen.queryByText(error)).toBeNull();
+  quit(1);
+  const save = question().getByRole<HTMLButtonElement>("button", { name: "Save" });
+  expect(save.disabled).toBe(false);
+  fireEvent.click(save);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByText(error)).toBeTruthy();
+  expect(input(name).value).toBe("");
+  expect(input("Title").value).toBe("Draft appointment");
+  expect(document.activeElement).toBe(input(name));
+  expect(shell.closeState).toHaveBeenCalledWith("keep");
+  expect(shell.invoke).toHaveBeenCalledWith("event_quit_state", { id: 1, state: "keep" });
+  expect(shell.closeState).not.toHaveBeenCalledWith("finish");
   expect(mock.calls.filter(({ method }) => method === "calendar.update" || method === "calendar.create")).toEqual([]);
 });
 
@@ -135,6 +159,7 @@ it("Escape closes only an open Add Invitee suggestion list", async () => {
 it("Escape preserves invalid typed invitee text and asks without enabling Save", async () => {
   await setup(fresh);
   input("Add Invitee").focus();
+  edit("Start date", "");
   edit("Add Invitee", "erin");
   fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
   if (screen.queryByRole("dialog") === null) fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });

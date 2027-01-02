@@ -145,6 +145,140 @@ func TestNativeCloseOfEventEditor(t *testing.T) {
 	}
 }
 
+func TestEventCloseSaveWithIncompleteStart(t *testing.T) {
+	fixture := serveLiveContact(t)
+	calendarID := addLiveCalendar(t, fixture.db, fixture.accountID)
+	main, _ := live.host.window(mainWindow)
+	liveQuitBindings(t, main)
+	t.Cleanup(func() { ask(t, `window.restoreLiveQuitBindings?.(); return true`) })
+
+	for _, trigger := range []struct{ name, key, field, message string }{
+		{"Close", "alt+F4", "Start date", "Enter a start date"},
+		{"Quit", "ctrl+q", "Start date", "Enter a start date"},
+		{"Escape", "Escape", "Start time", "Enter a start time"},
+	} {
+		t.Run(trigger.name, func(t *testing.T) {
+			quitSettled := func() bool {
+				live.host.mu.Lock()
+				defer live.host.mu.Unlock()
+				return live.host.quitting == nil
+			}
+			if trigger.name == "Quit" {
+				requests := make(chan struct{}, 1)
+				live.quitRequests.Store(&requests)
+				t.Cleanup(func() {
+					live.quitRequests.Store(nil)
+					live.host.stopped.Store(false)
+				})
+				t.Cleanup(func() { waitFor(t, "Quit to settle after cleanup", quitSettled) })
+			}
+			start := time.Date(2026, 10, 15, 17, 0, 0, 0, time.Local)
+			w := openLiveEvent(t, "event-new-incomplete-start", map[string]any{
+				"kind": "new", "calendarId": calendarID, "allDay": false, "start": start, "end": start.Add(time.Hour),
+			})
+			wid := liveMenuWindow(t, w)
+			liveQuitBindings(t, w)
+			const title = "Draft"
+			const titleInput = `input[aria-label="Title"]`
+			titleField := fmt.Sprintf(`document.querySelector(%q)`, titleInput)
+			liveMenuClick(t, w, wid, titleInput, "1")
+			waitFor(t, "the Title field to have focus", func() bool {
+				return askIn(t, w, `return document.activeElement === `+titleField) == "true"
+			})
+			xdotool(t, "type", title)
+			waitFor(t, "the typed title", func() bool {
+				return askIn(t, w, `return `+titleField+`.value`) == fmt.Sprintf("%q", title)
+			})
+			field := fmt.Sprintf(`document.querySelector('input[aria-label=%q]')`, trigger.field)
+			askIn(t, w, field+`.focus(); return true`)
+			xdotool(t, "key", "BackSpace")
+			waitFor(t, "a cleared start segment", func() bool {
+				return askIn(t, w, `return `+field+`.value`) == `""`
+			})
+			if trigger.name == "Quit" {
+				// Type a day digit while the month is still blank.
+				xdotool(t, "key", "Right", "2")
+			}
+			const questionSave = `[role="dialog"] button:first-of-type`
+			const questionGone = `!document.querySelector('[role="dialog"]')`
+			if got := askIn(t, w, `return !document.querySelector('button[type="submit"]').disabled &&
+				!`+field+`.getAttribute('aria-describedby')`); got != "true" {
+				t.Fatalf("the editor should enable Save without showing a start error yet: %s", got)
+			}
+			focus := field
+			if trigger.name == "Escape" {
+				askIn(t, w, titleField+`.focus(); return true`)
+				focus = titleField
+			}
+			eventDesktopKey(t, w, trigger.key)
+			eventQuestion(t, w, title)
+			if got := askIn(t, w, fmt.Sprintf(`const save = document.querySelector(%q); return save.textContent === 'Save' && !save.disabled`, questionSave)); got != "true" {
+				t.Fatalf("the close question did not enable Save for incomplete %s", trigger.field)
+			}
+			liveMenuClick(t, w, wid, questionSave, "1")
+			waitFor(t, "Save to close the question and show the error at the start field", func() bool {
+				return askIn(t, w, fmt.Sprintf(`const field = %s;
+					return %s && document.getElementById(field.getAttribute('aria-describedby'))?.textContent === %q`,
+					field, questionGone, trigger.message)) == "true"
+			})
+			if trigger.name == "Quit" {
+				waitFor(t, "Save with incomplete start to call off Quit", quitSettled)
+				if live.host.stopped.Load() {
+					t.Fatal("Save with incomplete start let Quit end the app")
+				}
+			}
+			if got := askIn(t, w, fmt.Sprintf(`return %s.value === '' && document.activeElement === %s && %s.value === %q`,
+				field, focus, titleField, title)); got != "true" {
+				t.Fatalf("Save did not return focus to the previous field or changed the draft: %s", got)
+			}
+			wantTitle := title
+			if trigger.name == "Escape" {
+				eventDesktopKey(t, w, "Escape")
+				eventQuestion(t, w, title)
+				liveMenuClick(t, w, wid, `[role="dialog"] button:last-of-type`, "1")
+				waitFor(t, "Cancel to return to Title", func() bool {
+					return askIn(t, w, `return `+questionGone+` && document.activeElement === `+titleField) == "true"
+				})
+				xdotool(t, "key", "End")
+				xdotool(t, "type", " more")
+				wantTitle += " more"
+				waitFor(t, "typing to continue in Title after Cancel", func() bool {
+					return askIn(t, w, `return `+titleField+`.value`) == fmt.Sprintf("%q", wantTitle)
+				})
+			}
+			if trigger.name == "Quit" {
+				xdotool(t, "key", "9")
+				waitFor(t, "the original day digit after filling in the month", func() bool {
+					return askIn(t, w, `return `+field+`.value`) == `"2026-09-02"`
+				})
+			}
+			eventDesktopKey(t, w, "alt+F4")
+			eventQuestion(t, w, wantTitle)
+			xdotool(t, "key", "Escape")
+			waitFor(t, "Escape to return to the previous field", func() bool {
+				return askIn(t, w, `return `+questionGone+` && document.activeElement === `+focus) == "true"
+			})
+			eventDesktopKey(t, w, "alt+F4")
+			eventQuestion(t, w, wantTitle)
+			const discard = `[role="dialog"] button:nth-of-type(2)`
+			if got := askIn(t, w, fmt.Sprintf(`return document.querySelector(%q).textContent`, discard)); got != `"Don't Save"` {
+				t.Fatalf("expected Don't Save, got %s", got)
+			}
+			liveMenuClick(t, w, wid, discard, "1")
+			waitFor(t, "Don't Save to close the editor", func() bool {
+				_, open := live.host.window(w.Name())
+				return !open
+			})
+			events, err := fixture.client.Calendar().Range(t.Context(), &api.CalendarRangeParams{
+				From: "2026-09-01", To: "2026-10-17", CalendarIDs: []int64{calendarID},
+			})
+			if err != nil || len(events) != 0 {
+				t.Fatalf("expected no saved event, got %d: %v", len(events), err)
+			}
+		})
+	}
+}
+
 func openLiveEventWithInvitees(t *testing.T) application.Window {
 	t.Helper()
 	fixture := serveLiveContact(t)

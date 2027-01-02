@@ -740,8 +740,11 @@ and draws its own 32-high title strip with a Close button.
   commit the **Add Invitee** field before checking for changes. Without
   changes or a write in progress, the window closes without asking. With
   changes, it asks `Save changes to "<title>"?` with **Save**, **Don't Save**
-  and **Cancel**. **Cancel** (or Escape in that question) keeps the edits and
-  calls off Quit. If Escape opened the question from **Add Invitee**, Cancel
+  and **Cancel**. If the editor's **Save** would show a missing start date
+  or time error, **Save** in the question returns to the editor with that
+  error at the field, keeps the draft without writing, and calls off Quit.
+  **Cancel** (or Escape in the question) keeps the edits and calls off Quit.
+  If Escape opened the question from **Add Invitee**, Cancel
   and Escape return focus to that field. Desktop Close and Quit still ask
   during a write and do not start another one. Desktop Close can still close
   a page that does not acknowledge it.

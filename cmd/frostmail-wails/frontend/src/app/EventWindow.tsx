@@ -162,7 +162,8 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const original = event ? initial : null;
   const cannotInvite = sendsInvitees(original, draft) && !calendars.find((c) => c.id === draft.calendarId)?.invites;
   const cannotSave = invalid || cannotInvite;
-  const canReportMissingStart = missingStart && !errors.invitees && !cannotInvite;
+  const canReportMissingStart = missingStart !== undefined && !errors.invitees && !cannotInvite;
+  const saveDisabled = busy || (cannotSave && !canReportMissingStart);
   // An invalid draft still counts as an edit, but cannot be converted to RPC fields yet.
   const dirty = !readOnly && (invalid || Object.keys(changedFields(initial, draft)).length > 0);
   const zones = useMemo(
@@ -310,7 +311,10 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const request = (action: "change" | "delete") => {
     if (timeWarning || writing.current || finished.current || readOnly) return;
     if (action === "change" && cannotSave) {
-      if (missingStart) setShowStartError(true);
+      if (canReportMissingStart) {
+        setShowStartError(true);
+        if (closing) keep();
+      }
       return;
     }
     if (action === "delete" && invited) return;
@@ -385,11 +389,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
                 <button type="button" className={BUTTON} disabled={busy} onClick={close}>
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className={PRIMARY_BUTTON}
-                  disabled={busy || (cannotSave && !canReportMissingStart)}
-                >
+                <button type="submit" className={PRIMARY_BUTTON} disabled={saveDisabled}>
                   Save
                 </button>
               </>
@@ -412,7 +412,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
         <CloseSheet
           title={title}
           busy={busy}
-          canSave={!busy && !cannotSave}
+          canSave={!saveDisabled}
           onSave={() => request("change")}
           onDiscard={() => !writing.current && finish()}
           onCancel={keep}
