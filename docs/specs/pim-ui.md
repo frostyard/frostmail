@@ -344,7 +344,9 @@ does.
   each. In a card opened from the Mail reader, a Recent Mail row opens the
   message and closes the card; keyboard activation leaves focus in the
   reader. In a card opened from Calendar, activating an Upcoming row with
-  the keyboard closes the card without restoring focus.
+  the keyboard closes the card and focuses the opened event's details pane.
+  A Recent Mail row selects the message in Mail without leaving Calendar;
+  keyboard activation returns focus to the address that opened the card.
   Activating **Message** with the keyboard returns focus to the address in
   the originating window.
 - The card asks `people.card` each time it opens; while the answer is

@@ -16,6 +16,7 @@ export interface ContactCardContainerProps {
   at: { x: number; y: number };
   keyboardOpener?: HTMLElement;
   focusRecentMail?: () => void;
+  focusUpcoming?: () => void;
   onClose: () => void;
 }
 
@@ -25,6 +26,7 @@ export function ContactCardContainer({
   at,
   keyboardOpener,
   focusRecentMail,
+  focusUpcoming,
   onClose,
 }: ContactCardContainerProps) {
   const frame = useCalendarFrame();
@@ -136,6 +138,7 @@ export function ContactCardContainer({
             timeZone={frame.timeZone}
             locale={frame.locale}
             now={frame.now}
+            onKeyboardOpen={focusUpcoming}
             onOpen={(occurrence) => {
               openOccurrence(occurrence, frame.timeZone);
               onClose();
