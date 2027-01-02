@@ -15,11 +15,18 @@ export interface ContactCardContainerProps {
   address: Address;
   at: { x: number; y: number };
   keyboardOpener?: HTMLElement;
+  focusRecentMail?: () => void;
   onClose: () => void;
 }
 
 /** ContactCardContainer loads a contact card and carries out its actions. */
-export function ContactCardContainer({ address, at, keyboardOpener, onClose }: ContactCardContainerProps) {
+export function ContactCardContainer({
+  address,
+  at,
+  keyboardOpener,
+  focusRecentMail,
+  onClose,
+}: ContactCardContainerProps) {
   const frame = useCalendarFrame();
   const colors = useCalendarColors();
   const client = useClient();
@@ -118,6 +125,7 @@ export function ContactCardContainer({ address, at, keyboardOpener, onClose }: C
       photo={photo}
       at={at}
       keyboardOpener={keyboardOpener}
+      focusRecentMail={focusRecentMail}
       now={frame.now}
       upcoming={
         card &&

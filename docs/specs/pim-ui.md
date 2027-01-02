@@ -338,8 +338,13 @@ does.
   the other when it succeeds.
   Then **Block Contact**, or **Unblock Contact** when the address is
   blocked (M5, P-411): `block.add` or `block.remove` with the address.
+  The VIP and block buttons keep keyboard focus during their updates and
+  ignore further activation while the update is pending.
 - **Recent Mail** and **Upcoming** as in the person pane, at most 5 rows
-  each; a recent message opens in Mail and closes the card.
+  each; a recent message opens in Mail and closes the card. In the Mail
+  reader, activating a Recent Mail row with the keyboard leaves focus in
+  the reader. Activating **Message** with the keyboard returns focus to
+  the address in the originating window.
 - The card asks `people.card` each time it opens; while the answer is
   pending it shows the name and address it was opened with.
 

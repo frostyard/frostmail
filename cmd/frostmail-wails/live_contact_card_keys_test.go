@@ -5,6 +5,7 @@ package main
 import (
 	"fmt"
 	"reflect"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,13 +15,50 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
+// holdCardWriter keeps writes pending until the window has been checked.
+func holdCardWriter(t *testing.T, db *store.DB) func() {
+	t.Helper()
+	locked, release := make(chan struct{}), make(chan struct{})
+	done := make(chan struct{})
+	var err error
+	unlock := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(func() {
+		unlock()
+		<-done
+	})
+	go func() {
+		defer close(done)
+		err = db.Tx(t.Context(), func(*store.Tx) error {
+			close(locked)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-locked:
+	case <-done:
+		t.Fatalf("could not hold the card writer: %v", err)
+	case <-time.After(8 * time.Second):
+		t.Fatal("the card writer was not held")
+	}
+	return func() {
+		unlock()
+		<-done
+		if err != nil {
+			t.Fatalf("release the card writer: %v", err)
+		}
+	}
+}
+
 func TestContactCardKeys(t *testing.T) {
 	ready(t)
 	const address = "notices@mailtest.test"
 	const earlier = "Earlier notice"
 	const current = "Current notice"
 	const meeting = "Fixture meeting"
+	var cardDB *store.DB
 	mail, ids := seedReaderWith(t, func(db *store.DB, account int64, ids []int64) {
+		cardDB = db
 		calendar := addLiveCalendar(t, db, account)
 		ctx := t.Context()
 		start := time.Now().UTC().Truncate(24 * time.Hour).Add(48 * time.Hour)
@@ -65,21 +103,23 @@ func TestContactCardKeys(t *testing.T) {
 		const label=b=>(b?.ariaLabel?.split(", ")[0]||b?.firstElementChild?.textContent||b?.textContent||'').trim();`, card)
 	isOpen := func() bool { return ask(t, buttons+`return !!box;`) == "true" }
 	waitClosed := func() { waitFor(t, "contact card to close", func() bool { return !isOpen() }) }
-	focused := func(name string) {
+	focused := func(names ...string) {
 		t.Helper()
 		got := ask(t, buttons+`await new Promise(requestAnimationFrame);
 			const b=document.activeElement, r=b.getBoundingClientRect();
 			const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
 			return [label(b),box?.contains(b),b.matches(':focus-visible'),b.contains(hit)];`)
-		want := fmt.Sprintf(`[%q,true,true,true]`, name)
-		if got != want {
-			t.Fatalf("want visible keyboard focus on %q, got %s", name, got)
+		for _, name := range names {
+			if got == fmt.Sprintf(`[%q,true,true,true]`, name) {
+				return
+			}
 		}
+		t.Fatalf("want visible keyboard focus on %q, got %s", names, got)
 	}
 	waitButton := func(name string) {
 		t.Helper()
 		waitFor(t, name+" in the card", func() bool {
-			return ask(t, buttons+fmt.Sprintf(`return [...(box?.querySelectorAll('button')??[])].some(b=>label(b).startsWith(%q) && !b.disabled);`, name)) == "true"
+			return ask(t, buttons+fmt.Sprintf(`return [...(box?.querySelectorAll('button')??[])].some(b=>label(b).startsWith(%q) && !b.disabled && b.ariaDisabled!=='true');`, name)) == "true"
 		})
 	}
 	goTo := func(name string) {
@@ -157,17 +197,41 @@ func TestContactCardKeys(t *testing.T) {
 	controlFocus(t, sender, true)
 
 	open("space")
-	for _, action := range []struct{ from, key, to string }{
-		{"Add to VIPs", "Return", "Remove from VIPs"},
-		{"Remove from VIPs", "space", "Add to VIPs"},
-		{"Block Contact", "space", "Unblock Contact"},
-		{"Unblock Contact", "Return", "Block Contact"},
-		{"Add to Contacts", "Return", "Open in People"},
-	} {
-		goTo(action.from)
-		press(action.key)
-		waitButton(action.to)
+	for _, slow := range []bool{true, false} {
+		for _, action := range []struct{ from, to, next string }{
+			{"Add to VIPs", "Remove from VIPs", "Block Contact"},
+			{"Remove from VIPs", "Add to VIPs", "Block Contact"},
+			{"Block Contact", "Unblock Contact", current},
+			{"Unblock Contact", "Block Contact", current},
+		} {
+			goTo(action.from)
+			if slow {
+				unlock := holdCardWriter(t, cardDB)
+				press("Return")
+				focused(action.from) // Before maild can commit or answer.
+				if got := ask(t, `return document.activeElement.ariaDisabled;`); got != `"true"` {
+					t.Fatalf("%s did not stay busy with the writer held: %s", action.from, got)
+				}
+				press("Return") // Another activation while busy must not move focus.
+				focused(action.from)
+				press("Down")
+				focused(action.next)
+				press("Up")
+				focused(action.from)
+				unlock()
+			} else {
+				press("Return")
+				focused(action.from, action.to) // The event may already have updated the label.
+			}
+			waitButton(action.to)
+			focused(action.to)
+			press("Down")
+			focused(action.next)
+		}
 	}
+	goTo("Add to Contacts")
+	press("Return")
+	waitButton("Open in People")
 	focused("Message") // Add to Contacts was replaced by its status.
 	goTo(earlier)
 	press("Return")
@@ -175,6 +239,8 @@ func TestContactCardKeys(t *testing.T) {
 	waitFor(t, "Earlier notice to open", func() bool {
 		return ask(t, fmt.Sprintf(`return document.querySelector('section[aria-label="Message"] article')?.ariaLabel===%q;`, earlier)) == "true"
 	})
+
+	controlFocus(t, `section[aria-label="Message"]`, false)
 
 	open("Return")
 	goTo(meeting)
@@ -227,4 +293,6 @@ func TestContactCardKeys(t *testing.T) {
 	})
 	live.app.Event.EmitEvent(&application.CustomEvent{Name: eventComposeCloseState, Sender: compose, Data: "finish"})
 	waitFor(t, "contact draft window to close", func() bool { _, ok := live.host.window(compose); return !ok })
+	xdotool(t, "windowactivate", "--sync", wid)
+	controlFocus(t, sender, true)
 }

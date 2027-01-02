@@ -1217,7 +1217,7 @@ desktop window has a larger minimum width.
   keys move between the visible, enabled buttons; each button has an
   accessible name. In the one-pane layout, Tab moves between the visible
   Mail pane and the message bar when it is shown. With focus in a contact
-  card, Tab and Shift+Tab wrap through its enabled buttons instead of moving
+  card, Tab and Shift+Tab wrap through its focusable buttons instead of moving
   between panes. The arrow keys also move between the card's buttons. A
   click on an address opens the card without moving focus into it; Tab
   from the address enters the card. The focused pane shows its selection
@@ -1381,8 +1381,8 @@ hold, since maild has finished that request.
 | Ctrl+1 | All Inboxes | anywhere |
 | Ctrl+Alt+S | toggle sidebar | anywhere |
 | Tab / Shift+Tab | next / previous pane or enabled message action | main window, except when navigating a contact card |
-| Tab / Shift+Tab | enter the card or move to the next / previous enabled button, wrapping at the ends | open contact card or its address button |
-| → / ↓ or ← / ↑ | next or previous enabled button, wrapping at the ends | contact card |
+| Tab / Shift+Tab | enter the card or move to the next / previous focusable button, wrapping at the ends | open contact card or its address button |
+| → / ↓ or ← / ↑ | next or previous focusable button, wrapping at the ends | contact card |
 | Arrow keys | next / previous enabled action | message actions |
 | ← / → | scroll the reader sideways if it can scroll that way; otherwise move to the previous / next address or recipient-list button | reader pane and message header address controls |
 | Space / Enter | activate the focused button (once on release for message actions) | toolbar, message header address controls and contact cards |

@@ -205,7 +205,14 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
             moreRequest={moreRequest}
           />
         )}
-        {contact && <ContactCardContainer key={contact.address.address} {...contact} onClose={closeContact} />}
+        {contact && (
+          <ContactCardContainer
+            key={contact.address.address}
+            {...contact}
+            focusRecentMail={() => scroller.current?.focus({ preventScroll: true })}
+            onClose={closeContact}
+          />
+        )}
       </section>
     </div>
   );

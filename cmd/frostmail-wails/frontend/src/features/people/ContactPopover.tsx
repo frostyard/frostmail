@@ -33,6 +33,8 @@ export interface ContactPopoverProps {
   onAdd: () => void;
   onOpenPerson: (id: number) => void;
   onOpenMessage: (id: number) => void;
+  /** Stable destination for keyboard focus when Recent Mail replaces the opener. */
+  focusRecentMail?: () => void;
   onClose: () => void;
 }
 
@@ -67,13 +69,8 @@ export function ContactPopover(props: ContactPopoverProps) {
   }, [at.y, props.keyboardOpener]);
   useLayoutEffect(() => {
     const button = lastButton.current;
-    // An action can disappear (Add to Contacts) or be disabled while it runs.
-    if (
-      keyboardFocus.current &&
-      document.activeElement === document.body &&
-      button &&
-      (!button.isConnected || button.disabled)
-    ) {
+    // Add to Contacts is replaced by its status while it runs.
+    if (keyboardFocus.current && document.activeElement === document.body && button && !button.isConnected) {
       message.current?.focus({ focusVisible: true });
     }
   });
@@ -130,6 +127,9 @@ export function ContactPopover(props: ContactPopoverProps) {
       document.removeEventListener("mousedown", outside);
     };
   }, [onClose]);
+  const focusOpener = () => {
+    if (opener.current?.isConnected) opener.current.focus({ preventScroll: true, focusVisible: true });
+  };
   return (
     <div
       ref={dialog}
@@ -158,7 +158,10 @@ export function ContactPopover(props: ContactPopoverProps) {
           ref={message}
           type="button"
           className="h-7 rounded-md bg-accent px-2 text-accent-contrast"
-          onClick={onCompose}
+          onClick={(event) => {
+            if (event.detail === 0) focusOpener();
+            onCompose();
+          }}
         >
           Message
         </button>
@@ -178,12 +181,13 @@ export function ContactPopover(props: ContactPopoverProps) {
             Open in People
           </button>
         )}
+        {/* Keep pending toggles focusable; WebKit blurs a natively disabled button. */}
         {props.onVip && (
           <button
             type="button"
             className="h-7 rounded-md border border-separator px-2"
-            disabled={props.vipBusy}
-            onClick={props.onVip}
+            aria-disabled={props.vipBusy}
+            onClick={props.vipBusy ? undefined : props.onVip}
           >
             {props.vip ? "Remove from VIPs" : "Add to VIPs"}
           </button>
@@ -192,8 +196,8 @@ export function ContactPopover(props: ContactPopoverProps) {
           <button
             type="button"
             className="h-7 rounded-md border border-separator px-2"
-            disabled={props.blockBusy}
-            onClick={props.onBlock}
+            aria-disabled={props.blockBusy}
+            onClick={props.blockBusy ? undefined : props.onBlock}
           >
             {props.blocked ? "Unblock Contact" : "Block Contact"}
           </button>
@@ -216,7 +220,10 @@ export function ContactPopover(props: ContactPopoverProps) {
                 key={message.id}
                 type="button"
                 className="flex h-8 w-full items-center gap-3 text-left hover:bg-selection-inactive"
-                onClick={() => onOpenMessage(message.id)}
+                onClick={(event) => {
+                  if (event.detail === 0) (props.focusRecentMail ?? focusOpener)();
+                  onOpenMessage(message.id);
+                }}
               >
                 <span className={`min-w-0 flex-1 truncate text-list-subject ${subject ? "" : "text-tertiary"}`}>
                   {subject || "(No Subject)"}
