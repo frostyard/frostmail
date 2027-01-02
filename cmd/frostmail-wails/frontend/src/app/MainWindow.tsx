@@ -204,8 +204,23 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
 // below, including the focus restored after a toolbar click.
 const ONE_PER_PRESS: ReadonlySet<Command> = new Set(["archive", "junk", "toggleRead", "toggleFlag"]);
 
-// These commands use a Mail pane or its selection. Undo uses history instead.
+const MAIL_SELECTION_ACTIONS = [
+  "delete",
+  "open",
+  "archive",
+  "junk",
+  "toggleRead",
+  "toggleFlag",
+  "reply",
+  "replyAll",
+  "forward",
+  "redirect",
+] as const satisfies readonly Command[];
+
+// A toolbar control or menu does not lend its keys to the last Mail pane
+// or the current selection. Undo isn't selection-based: it uses history.
 const MAIL_PANE_COMMANDS: ReadonlySet<Command> = new Set([
+  ...MAIL_SELECTION_ACTIONS,
   "previous",
   "next",
   "extendPrevious",
@@ -215,21 +230,14 @@ const MAIL_PANE_COMMANDS: ReadonlySet<Command> = new Set([
   "selectAll",
   "pageDown",
   "pageUp",
-  "delete",
-  "open",
   "contextMenu",
-  "archive",
-  "junk",
-  "toggleRead",
-  "toggleFlag",
-  "reply",
-  "replyAll",
-  "forward",
-  "redirect",
   "print",
   "rawSource",
   "allHeaders",
 ]);
+
+// Open reader controls suppress writes and Compose, not reader navigation.
+const MAIL_HEADER_ACTIONS: ReadonlySet<Command> = new Set([...MAIL_SELECTION_ACTIONS, "compose", "undo"]);
 
 function mailCommand(
   command: Command,
@@ -533,8 +541,10 @@ function useWindowEvents(
         }
         const button = event.target.closest("button");
         const toolbarButton = button?.closest('[role="toolbar"][aria-label="Toolbar"]');
-        const inReaderControls = handles.reader.current?.ownsPaneShortcuts(event.target);
-        if (MAIL_PANE_COMMANDS.has(command) && (inMenu || inActions || toolbarButton || inReaderControls)) {
+        if (
+          (MAIL_PANE_COMMANDS.has(command) && (inMenu || inActions || toolbarButton)) ||
+          (MAIL_HEADER_ACTIONS.has(command) && handles.reader.current?.blocksMailActionsAt(event.target))
+        ) {
           // Plain Enter and Space still activate a focused button natively.
           if (
             !inMenu &&

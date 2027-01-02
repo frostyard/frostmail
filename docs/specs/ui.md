@@ -1381,14 +1381,14 @@ hold, since maild has finished that request.
 | ← / → | scroll the reader sideways if it can scroll that way; otherwise move to the previous / next address or recipient-list button | reader pane and message header address controls |
 | Space / Enter | activate the focused button (once on release for message actions) | toolbar and message header address controls |
 | Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
-| Ctrl+N | new message | anywhere but a text field |
+| Ctrl+N | new message | outside text fields and open Mail reader controls (see below) |
 | Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | see below; Ctrl+R: not in a text field |
 | Ctrl+Shift+F | forward the selection | with a selection (see below) |
 | Ctrl+, | open the settings window ([settings-ui.md](settings-ui.md)) | anywhere |
 | Ctrl+Shift+P | the [command palette](#command-palette) | anywhere |
 | Ctrl+K | the command palette (native app; plan 0015, shared rule 1) | anywhere but a text editor |
 | Ctrl+J | show or hide Activity (native app) | anywhere |
-| Ctrl+Z | undo the newest move, delete, flag change or dismissal from Follow Up (M5) | anywhere but a text field |
+| Ctrl+Z | undo the newest move, delete, flag change or dismissal from Follow Up (M5) | outside text fields and open Mail reader controls (see below) |
 | Ctrl+Shift+E | Redirect… the selection's last message (M5) | writable account with a selection (see below) |
 | Ctrl+P | print the message shown (M5) | with one message selected (see below) |
 | Ctrl+Alt+U | Raw Source… of the message selected (M5) | with one message selected (see below) |
@@ -1396,10 +1396,13 @@ hold, since maild has finished that request.
 
 Plain Space and Enter activate toolbar and address buttons rather than running
 Mail commands. Other list and selection shortcuts are suspended while focus is
-on a toolbar button, the message actions group, a menu, or an expanded
-recipient line. They are also suspended from the reader while a contact card
-is open. Window shortcuts such as Search, the command palette, module switching
-and Undo still work from toolbar focus. An open native GTK menu has the keyboard.
+on a toolbar button, the message actions group, or a menu. Window shortcuts
+such as Search, the command palette, module switching and Undo still work from
+toolbar focus. An open native GTK menu has the keyboard.
+
+With focus in an expanded To or Cc line, or in the reader while a contact card
+is open, shortcuts that change mail or open Compose are suspended. Reader
+scrolling keys still work, including Up, Down, Page Up, Page Down, Home and End.
 
 A press with AltGr is the press of the character it writes, and never a
 Ctrl+Alt binding. The map binds Ctrl+Alt with letters and digits even

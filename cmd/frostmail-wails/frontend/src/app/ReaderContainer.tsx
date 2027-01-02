@@ -77,11 +77,11 @@ interface MoreRequest {
   count: number;
 }
 
-/** ReaderHandle lets the window direct the reader and defer Mail pane shortcuts to its open controls. */
+/** ReaderHandle lets the window direct the reader and check whether its open controls block Mail actions. */
 export interface ReaderHandle {
   page: (direction: 1 | -1) => void;
   focus: () => void;
-  ownsPaneShortcuts: (target: Element) => boolean;
+  blocksMailActionsAt: (target: Element) => boolean;
   more: (action: "headers" | "source") => void;
   /** find opens the find bar, or focuses its field and selects its text when
    *  it is open; false when no message shows. */
@@ -143,7 +143,7 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
       if (el) el.scrollBy({ top: direction * el.clientHeight * 0.9 });
     },
     focus: () => scroller.current?.focus(),
-    ownsPaneShortcuts: (target) =>
+    blocksMailActionsAt: (target) =>
       target.closest("[data-expanded-recipients]") !== null ||
       // The card leaves focus on its opener; a click on non-controls can leave it on the body.
       (contact !== null && (target === document.body || scroller.current?.contains(target) === true)),

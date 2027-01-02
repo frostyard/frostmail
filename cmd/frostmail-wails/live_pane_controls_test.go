@@ -316,6 +316,99 @@ func TestReaderHorizontalArrowKeys(t *testing.T) {
 	t.Log("Right scrolled from the focused sender, then returned to the pane at the right edge")
 }
 
+func TestReaderHeaderScrollKeys(t *testing.T) {
+	ready(t)
+	addresses := []store.Address{{Name: "Ari", Addr: "ari@mailtest.test"}, {Name: "Bea", Addr: "bea@mailtest.test"}, {Name: "Cal", Addr: "cal@mailtest.test"}, {Name: "Dee", Addr: "dee@mailtest.test"}}
+	_, ids := seedReader(t, readerFixture{
+		subject: "https://example.test/" + strings.Repeat("unbroken", 20), mime: "text/plain",
+		body: strings.Repeat("Message for reader scrolling.\r\n", 200), to: addresses, cc: addresses,
+	})
+	_, wid := prepareReaderWindow(t)
+	xdotool(t, "windowactivate", "--sync", wid)
+	const reader = `section[aria-label="Message"]`
+	const sender = `header button[title="notices@mailtest.test"]`
+	const card = reader + ` [role="dialog"]`
+	const pane = `const p=document.querySelector('section[aria-label="Message"]');`
+	if ask(t, `return !!document.querySelector('button[aria-label="Dismiss compose error"]');`) == "true" {
+		clickPaneControl(t, wid, `button[aria-label="Dismiss compose error"]`)
+	}
+	clickPaneControl(t, wid, fmt.Sprintf(`[role="option"][data-message-id="%d"]`, ids[0]))
+	waitFor(t, "a reader that can scroll in both axes", func() bool {
+		return ask(t, pane+`return p.scrollHeight-p.clientHeight>1500 && p.scrollWidth-p.clientWidth>300;`) == "true"
+	})
+
+	for _, tc := range []struct {
+		name, opener, open string
+		keyboard           bool
+	}{
+		{"To click", `button[aria-label="Show 1 more in To"]`, `button[aria-label="Show less in To"]`, false},
+		{"To Enter", `button[aria-label="Show 1 more in To"]`, `button[aria-label="Show less in To"]`, true},
+		{"Cc click", `button[aria-label="Show 1 more in Cc"]`, `button[aria-label="Show less in Cc"]`, false},
+		{"Cc Enter", `button[aria-label="Show 1 more in Cc"]`, `button[aria-label="Show less in Cc"]`, true},
+		{"card click", sender, card, false},
+		{"card Enter", sender, card, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ask(t, pane+`p.scrollTo(0,0);`)
+			if tc.keyboard {
+				// Isolate scroll behavior after activation. TestReaderAddressKeys
+				// covers reaching the button from the pane with real arrows.
+				ask(t, fmt.Sprintf(`document.querySelector(%q).focus();`, tc.opener))
+				xdotool(t, "key", "Return")
+			} else {
+				clickPaneControl(t, wid, tc.opener)
+			}
+			isOpen := fmt.Sprintf(`return !!document.querySelector(%q);`, tc.open)
+			waitFor(t, "the header control to open", func() bool { return ask(t, isOpen) == "true" })
+			focused := tc.open
+			if tc.open == card {
+				focused = sender
+			}
+			for _, key := range []struct{ name, x, y, moved string }{
+				{"Down", "0", "0", "p.scrollTop>0"},
+				{"Up", "0", "300", "p.scrollTop<300"},
+				{"Next", "0", "0", "p.scrollTop>100"},
+				{"Prior", "0", "1000", "p.scrollTop<900"},
+				{"End", "0", "0", "p.scrollTop===p.scrollHeight-p.clientHeight"},
+				{"Home", "0", "1000", "p.scrollTop===0"},
+				{"Right", "150", "0", "p.scrollLeft>150"},
+				{"Left", "150", "0", "p.scrollLeft<150"},
+			} {
+				ask(t, pane+`p.scrollTo(`+key.x+`,`+key.y+`);`)
+				xdotool(t, "key", key.name)
+				want := fmt.Sprintf(`(%s) && document.activeElement.matches(%q) && !!document.querySelector(%q)`, key.moved, focused, tc.open)
+				got := ask(t, pane+`await new Promise(resolve => {
+					let x=p.scrollLeft,y=p.scrollTop,stable=0;
+					const poll=()=>{ stable=x===p.scrollLeft && y===p.scrollTop ? stable+1 : 0;
+						x=p.scrollLeft; y=p.scrollTop;
+						if (stable>=10) resolve(); else requestAnimationFrame(poll);
+					}; requestAnimationFrame(poll);
+				}); return [`+want+`,p.scrollLeft,p.scrollTop];`)
+				t.Logf("%s from (%s,%s): %s (pass, x, y)", key.name, key.x, key.y, got)
+				if !strings.HasPrefix(got, "[true,") {
+					t.Errorf("%s must scroll without leaving the open header control", key.name)
+				}
+			}
+			ask(t, pane+`p.scrollTo(0,0);`)
+			if tc.open == card {
+				// Space pages the reader if no button has the key.
+				ask(t, pane+`p.focus();`)
+				xdotool(t, "key", "space")
+				got := ask(t, pane+`return [p.scrollTop, document.activeElement===p, !!p.querySelector('[role="dialog"]')];`)
+				t.Logf("Space on reader with card open (y, focus, open): %s", got)
+				if !strings.HasSuffix(got, ",true,true]") || got == "[0,true,true]" {
+					t.Error("Space must page the reader without closing the card")
+				}
+				xdotool(t, "key", "Escape")
+			} else {
+				xdotool(t, "key", "space")
+			}
+			waitFor(t, "the header control to close", func() bool { return ask(t, isOpen) == "false" })
+			t.Logf("closed after Space on the recipient button or Escape on the reader (x, y): %s", ask(t, pane+`return [p.scrollLeft,p.scrollTop];`))
+		})
+	}
+}
+
 func TestReaderHeaderSuppressesMailShortcuts(t *testing.T) {
 	ready(t)
 	srv := rpctest.StartWith(t, rpctest.Options{
@@ -421,7 +514,7 @@ func TestReaderHeaderSuppressesMailShortcuts(t *testing.T) {
 			waitFor(t, tc.name+" to open", func() bool {
 				return ask(t, fmt.Sprintf(`return !!document.querySelector(%q);`, tc.open)) == "true"
 			})
-			press("ctrl+alt+a", "ctrl+shift+j", "ctrl+r", "ctrl+shift+r", "ctrl+shift+f", "ctrl+shift+l", "ctrl+shift+u", "Delete", "BackSpace")
+			press("ctrl+alt+a", "ctrl+shift+j", "ctrl+n", "ctrl+r", "ctrl+shift+r", "ctrl+shift+f", "ctrl+shift+l", "ctrl+shift+u", "Delete", "BackSpace")
 			after := summary(id)
 			if !slices.Contains(ids("inbox"), id) || !slices.Equal(before.MailboxIDs, after.MailboxIDs) ||
 				before.Flags.Seen != after.Flags.Seen || before.Flags.Flagged != after.Flags.Flagged || beforeDrafts != len(drafts()) {
@@ -452,10 +545,12 @@ func TestReaderHeaderSuppressesMailShortcuts(t *testing.T) {
 	for _, tc := range []struct {
 		key  string
 		kind api.DraftKind
-	}{{"ctrl+r", "reply"}, {"ctrl+shift+r", "replyall"}, {"ctrl+shift+f", "forward"}} {
+	}{{"ctrl+n", api.DraftKindNew}, {"ctrl+r", api.DraftKindReply}, {"ctrl+shift+r", api.DraftKindReplyall}, {"ctrl+shift+f", api.DraftKindForward}} {
 		press(tc.key)
 		waitFor(t, "reader shortcut to create a "+string(tc.kind)+" draft", func() bool {
-			return slices.ContainsFunc(drafts(), func(d api.Draft) bool { return d.Kind == tc.kind && d.SourceID != nil && *d.SourceID == id })
+			return slices.ContainsFunc(drafts(), func(d api.Draft) bool {
+				return d.Kind == tc.kind && (tc.kind == api.DraftKindNew || (d.SourceID != nil && *d.SourceID == id))
+			})
 		})
 	}
 	press("ctrl+alt+a")
@@ -464,10 +559,26 @@ func TestReaderHeaderSuppressesMailShortcuts(t *testing.T) {
 	})
 	dismissError(t)
 	clickPaneControl(t, wid, fmt.Sprintf(row, inbox[5]))
+	waitFor(t, "the next message's header", func() bool {
+		return ask(t, fmt.Sprintf(`return !!document.querySelector(%q);`, sender)) == "true"
+	})
+	clickPaneControl(t, wid, sender)
+	waitFor(t, "the contact card to open before Undo", func() bool {
+		return ask(t, fmt.Sprintf(`return !!document.querySelector(%q);`, card)) == "true"
+	})
+	press("ctrl+z")
+	if slices.Contains(ids("inbox"), id) {
+		t.Error("Undo restored the archived message from the open card")
+	}
+	press("Escape", "ctrl+z")
+	waitFor(t, "Undo outside the card to restore the archived message", func() bool {
+		return slices.Contains(ids("inbox"), id)
+	})
+	clickPaneControl(t, wid, fmt.Sprintf(row, inbox[5]))
 	press("ctrl+shift+j")
 	waitFor(t, "the list shortcut to move the message to Junk", func() bool { return len(ids("junk")) == 1 })
 	clickPaneControl(t, wid, fmt.Sprintf(row, inbox[6]))
 	press("Delete")
 	waitFor(t, "the list shortcut to move the message to Trash", func() bool { return len(ids("trash")) == 1 })
-	t.Log("Reader shortcuts flagged, marked unread, created reply/reply-all/forward drafts and archived; list shortcuts moved mail to Junk and Trash")
+	t.Log("Reader shortcuts flagged, marked unread, created new/reply/reply-all/forward drafts, archived and undid Archive; list shortcuts moved mail to Junk and Trash")
 }
