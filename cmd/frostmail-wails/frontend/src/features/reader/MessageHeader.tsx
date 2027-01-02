@@ -105,13 +105,6 @@ function AddressLine({
       </div>
     );
   }
-  const preview = !open && hasMore;
-  const buttons = keyed.map(({ address, key }, index) => (
-    <Fragment key={key}>
-      {index > 0 && (open ? " " : ", ")}
-      <AddressButton address={address} onAddress={onAddress} comma={open && index < keyed.length - 1} />
-    </Fragment>
-  ));
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: delegate Escape from the buttons in this line.
     <div
@@ -138,23 +131,19 @@ function AddressLine({
         className={
           open
             ? "contents"
-            : `min-w-0 truncate has-[:focus-visible]:whitespace-normal${preview ? " recipient-preview" : ""}`
+            : `min-w-0 truncate has-[:focus-visible]:whitespace-normal ${hasMore ? "recipient-preview" : ""}`
         }
       >
-        {preview ? (
-          <>
-            <span className="recipient-preview-label">{`${label}: `}</span>
-            <span className="recipient-preview-names">
-              {buttons[0]}
-              <span className="recipient-preview-rest">{buttons.slice(1)}</span>
-            </span>
-          </>
-        ) : (
-          <>
-            {`${label}: `}
-            {buttons}
-          </>
-        )}
+        {`${label}: `}
+        {keyed.map(({ address, key }, index) => {
+          const comma = index < keyed.length - 1;
+          return (
+            <Fragment key={key}>
+              <AddressButton address={address} onAddress={onAddress} comma={open && comma} />
+              {comma && (open ? " " : ", ")}
+            </Fragment>
+          );
+        })}
       </span>
       {hasMore && (
         <>

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail reader folded recipient focus and copy in WebKitGTK",
+  "correction": "Keep folded recipient labels and names in one inline flow for plain-text copy. Keep the complete focus-wrapping utility as a separate Tailwind token, and cap the first name only while the line has no visible keyboard focus.",
+  "evidence": "In the 800px GTK window at 694c16d6, the focused first long name stayed on one line at about 40px wide and Ctrl+C inserted newlines around the first short name. TestFoldedRecipientFocusAndCopy passes on origin/main and with the fix: the full focused names wrap and pasting the copied short To line gives To: Ari, Bo, Cal followed by a newline and & 2 more.",
+  "promoted_to": "cmd/frostmail-wails/live_reader_recipients_test.go"
+}

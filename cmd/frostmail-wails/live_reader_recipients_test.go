@@ -75,3 +75,104 @@ func TestFoldedRecipientButtonLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestFoldedRecipientFocusAndCopy(t *testing.T) {
+	ready(t)
+	var longNames, shortNames []store.Address
+	for _, name := range []string{"Ari", "Bo", "Cal", "Dee", "Eli"} {
+		addr := strings.ToLower(name) + "@northwind.test"
+		shortNames = append(shortNames, store.Address{Name: name, Addr: addr})
+		longNames = append(longNames, store.Address{Name: name + strings.Repeat(" Verylongfamilyname", 2) + " North", Addr: addr})
+	}
+	const long = "Five long recipients"
+	const three = "Three long recipients"
+	const short = "Five short recipients"
+	_, ids := seedReader(t,
+		readerFixture{subject: long, mime: "text/plain", body: "Five long names.", to: longNames},
+		readerFixture{subject: three, mime: "text/plain", body: "Three long names.", to: longNames[:3]},
+		readerFixture{subject: short, mime: "text/plain", body: "Five short names.", to: shortNames},
+	)
+	_, wid := prepareReaderWindow(t)
+	xdotool(t, "windowactivate", "--sync", wid)
+	xdotool(t, "windowsize", wid, "800", "670")
+	waitFor(t, "the narrow viewport", func() bool {
+		return ask(t, `return Math.abs(innerWidth-800)<=16;`) == "true"
+	})
+	const pane = `section[aria-label="Message"]`
+	open := func(t *testing.T, i int, subject string) {
+		t.Helper()
+		clickPaneControl(t, wid, fmt.Sprintf(`[role="option"][data-message-id="%d"]`, ids[i]))
+		waitFor(t, "the selected recipient fixture", func() bool {
+			return ask(t, fmt.Sprintf(`return document.querySelector(%q)?.ariaLabel===%q;`, pane+` article`, subject)) == "true"
+		})
+		ask(t, `await document.fonts.ready; await new Promise(requestAnimationFrame);`)
+	}
+	for i, subject := range []string{long, three} {
+		t.Run(subject, func(t *testing.T) {
+			open(t, i, subject)
+			press := func(key string) {
+				edge := "0"
+				if key == "Right" {
+					edge = "pane.scrollWidth"
+				}
+				// Reader arrows move between controls only at the scroll edge.
+				ask(t, fmt.Sprintf(`const pane=document.querySelector(%q);
+					pane.scrollLeft=%s; await new Promise(requestAnimationFrame);`, pane, edge))
+				xdotool(t, "key", key)
+			}
+			xdotool(t, "key", "Tab")
+			controlFocus(t, pane, false)
+			press("Right")
+			controlFocus(t, `header button[title="notices@mailtest.test"]`, false)
+			for _, step := range []struct{ key, recipient string }{{"Right", "ari"}, {"Right", "bo"}, {"Left", "ari"}} {
+				press(step.key)
+				selector := fmt.Sprintf(`header button[title="%s@northwind.test"]`, step.recipient)
+				controlFocus(t, selector, true)
+				got := ask(t, fmt.Sprintf(`const pane=document.querySelector(%q);
+					pane.scrollLeft=0; await new Promise(requestAnimationFrame);
+					const b=document.activeElement, bound=b.getBoundingClientRect(), range=document.createRange();
+					range.selectNodeContents(b);
+					const lines=Array.from(range.getClientRects());
+					const fits=lines.every(r => r.left>=bound.left-1 && r.right<=bound.right+1 &&
+						[r.left+1,r.right-1].every(x=>b.contains(document.elementFromPoint(x,r.top+r.height/2))));
+					return lines.length>1 && fits || {name:b.textContent, lines:lines.length, fits, bound:bound.toJSON()};`, pane))
+				if got != "true" {
+					t.Errorf("%s to %s: want the full focused name wrapped and visible; got %s", step.key, step.recipient, got)
+				}
+			}
+		})
+	}
+	for _, tc := range []struct {
+		fixture int
+		subject string
+		names   []store.Address
+	}{{2, short, shortNames}, {0, long, longNames}} {
+		t.Run("copy "+tc.subject, func(t *testing.T) {
+			open(t, tc.fixture, tc.subject)
+			const more = `header button[aria-label="Show 2 more in To"]`
+			xdotool(t, "key", "Tab")
+			controlFocus(t, pane, false)
+			ask(t, fmt.Sprintf(`const range=document.createRange(), line=document.querySelector(%q).parentElement;
+			range.selectNodeContents(line); getSelection().removeAllRanges(); getSelection().addRange(range);
+			delete line.dataset.copyRequested;
+			line.addEventListener('copy',()=>{line.dataset.copyRequested='true';}, {once:true});`, more))
+			xdotool(t, "key", "ctrl+c")
+			waitFor(t, "the copy key to arrive", func() bool {
+				return ask(t, fmt.Sprintf(`return document.querySelector(%q).parentElement.dataset.copyRequested;`, more)) == `"true"`
+			})
+			// Read the system clipboard by pasting into a temporary text area.
+			// Wait for the browser's input event rather than assuming the key has arrived.
+			ask(t, `const target=document.createElement('textarea'); target.id='recipient-copy-probe';
+			target.addEventListener('input', ()=>{target.dataset.pasted='true';}, {once:true});
+			target.style.cssText='position:fixed;top:0;left:0'; document.body.append(target); target.focus();`)
+			const probe = `const target=document.getElementById('recipient-copy-probe');`
+			t.Cleanup(func() { ask(t, probe+`target?.remove();`) })
+			xdotool(t, "key", "ctrl+v")
+			waitFor(t, "the copied text to arrive", func() bool { return ask(t, probe+`return target.dataset.pasted;`) == `"true"` })
+			want := fmt.Sprintf(`%q`, fmt.Sprintf("To: %s, %s, %s\n& 2 more", tc.names[0].Name, tc.names[1].Name, tc.names[2].Name))
+			if got := ask(t, probe+`return target.value;`); got != want {
+				t.Errorf("copied folded To line = %s; want %s", got, want)
+			}
+		})
+	}
+}

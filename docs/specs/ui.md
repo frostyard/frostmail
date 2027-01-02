@@ -609,10 +609,10 @@ message list when it receives keyboard focus. Cached mail remains usable.
   "& N more" after 3. With one (the desktop reader), the first 3 are
   buttons and, when there are more, "& N more" is a button too (named
   "Show N more in To" or "Show N more in Cc", `aria-expanded="false"`).
-  Folded, the button sits just after the recipients. On screen, when space
-  runs short, the first name or address can show a prefix with an ellipsis
-  instead of disappearing. The "& N more" button stays outside the clipped
-  names. It shows every address of that line
+  Folded, the button sits just after the recipients. On screen, for lines
+  with more than three recipients, the first name or address can show a
+  prefix when space runs short. The "& N more" button stays outside the
+  clipped names. It shows every address of that line
   as a button, wrapping the line inside the pane, with each comma in the
   address button before it, and ends with a "Show less" button
   (`aria-expanded="true"`) that is the same button and folds it again.
