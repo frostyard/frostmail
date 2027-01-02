@@ -15,6 +15,37 @@ import (
 	"github.com/frostyard/frostmail/internal/store"
 )
 
+func TestHiddenContactCardTab(t *testing.T) {
+	ready(t)
+	_, ids := seedReader(t, readerFixture{subject: "Narrow notice", mime: "text/plain", body: "Notice"})
+	w, wid := prepareReaderWindow(t)
+	xdotool(t, "windowactivate", "--sync", wid)
+	w.SetMinSize(540, mainMinHeight)
+	t.Cleanup(func() { w.SetMinSize(mainMinWidth, mainMinHeight) })
+	// Restore the viewport before restoring its minimum; later cases reuse the window.
+	defer func() {
+		xdotool(t, "windowsize", wid, "1200", "780")
+		waitFor(t, "the wide window again", func() bool { return ask(t, `return innerWidth>1150;`) == "true" })
+	}()
+	xdotool(t, "windowsize", wid, "540", "780")
+	xdotool(t, "key", "ctrl+1")
+	waitFor(t, "the narrow message list", func() bool {
+		return ask(t, `return !!document.querySelector('[data-narrow-pane="list"]');`) == "true"
+	})
+	clickPaneControl(t, wid, fmt.Sprintf(`[role="option"][data-message-id="%d"]`, ids[0]))
+	clickPaneControl(t, wid, `header button[title="notices@mailtest.test"]`)
+	const card = `const card = document.querySelector('section[aria-label="Message"] [role="dialog"]');`
+	waitFor(t, "the visible contact card", func() bool {
+		return ask(t, card+`return !!card?.getClientRects().length;`) == "true"
+	})
+	xdotool(t, "key", "ctrl+1")
+	waitFor(t, "the hidden contact card and focus on the body", func() bool {
+		return ask(t, card+`return card?.getClientRects().length === 0 && document.activeElement === document.body;`) == "true"
+	})
+	xdotool(t, "key", "Tab", "Tab")
+	controlFocus(t, `[role="listbox"][aria-label="Messages"]`, false)
+}
+
 // holdCardWriter keeps writes pending until the window has been checked.
 func holdCardWriter(t *testing.T, db *store.DB) func() {
 	t.Helper()

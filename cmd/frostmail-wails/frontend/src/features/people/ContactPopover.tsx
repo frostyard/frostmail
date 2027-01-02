@@ -93,7 +93,7 @@ export function ContactPopover(props: ContactPopoverProps) {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       // WebKitGTK can report Shift+Tab as Unidentified with code Tab.
       const tabKey = event.key === "Tab" || (event.key === "Unidentified" && event.code === "Tab");
-      const tab = tabKey && (inside || atOpener);
+      const tab = tabKey && (inside || atOpener) && root.getClientRects().length > 0;
       const arrow =
         inside && !event.shiftKey && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key);
       if (tab || arrow) {

@@ -343,9 +343,8 @@ does.
 - **Recent Mail** and **Upcoming** as in the person pane, at most 5 rows
   each. In a card opened from the Mail reader, a Recent Mail row opens the
   message and closes the card; keyboard activation leaves focus in the
-  reader. In a card opened from Calendar, a Recent Mail row only closes the
-  card without switching to Mail. Activating an Upcoming row there with the
-  keyboard closes the card without restoring focus.
+  reader. In a card opened from Calendar, activating an Upcoming row with
+  the keyboard closes the card without restoring focus.
   Activating **Message** with the keyboard returns focus to the address in
   the originating window.
 - The card asks `people.card` each time it opens; while the answer is
