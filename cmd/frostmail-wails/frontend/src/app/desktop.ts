@@ -1,7 +1,6 @@
 // What the main window does for the desktop around it
 // (cmd/frostmail-wails): it gives the launcher icon and the tray the All
 // Inboxes unread count, and runs the commands the tray's menu asks for.
-import type { RefObject } from "react";
 import { useMail } from "../data/stores";
 import type { Command } from "../lib/keymap";
 import type { Mailbox } from "../rpc/gen/api";
@@ -29,20 +28,27 @@ export function watchBadge(): () => void {
   return useMail.subscribe((state) => show(state.mailboxes));
 }
 
-/** MainWindowCloseHandle is the part of People that can protect its draft. */
-export interface MainWindowCloseHandle {
-  requestClose: () => Promise<boolean>;
-}
-
 /** watchMainWindowClose lets the main page answer native Close and Quit. */
-export function watchMainWindowClose(handle: RefObject<MainWindowCloseHandle | null>): () => void {
+export function watchMainWindowClose(checkEdits: () => Promise<boolean>): () => void {
   if (!isDesktop()) return () => {};
   let stopped = false;
   let quitID: number | null = null;
   let offClose: (() => void) | null = null;
   let offQuit: (() => void) | null = null;
   const warn = (err: unknown) => console.warn("main window close", err);
-  const requestClose = () => Promise.resolve().then(() => handle.current?.requestClose() ?? true);
+  let answering: Promise<boolean> | null = null;
+  const requestClose = () => {
+    answering ??= Promise.resolve()
+      .then(checkEdits)
+      .catch((err: unknown) => {
+        warn(err);
+        return false;
+      })
+      .finally(() => {
+        answering = null;
+      });
+    return answering;
+  };
   void listen<{ id: number }>(MAIN_CLOSE, ({ payload }) => {
     if (stopped) return;
     // Acknowledge first: a responsive editor's dialog is not timed out.

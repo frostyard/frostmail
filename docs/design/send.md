@@ -300,10 +300,11 @@ case-insensitively, ranked by `count` and then `last_seen`.
   with a formatting bar, an attachment strip, Send, and close. Closing
   (including on Quit) keeps edited and reopened drafts, but discards a
   fresh draft if the user did not edit it or start attaching a file.
-  Prefilled replies, reply-alls and forwards are still untouched. A draft
-  maild already removed counts as discarded. If the editor does not
-  acknowledge a native Close within three seconds, the desktop closes it
-  without further draft handling. Delete Draft discards a draft explicitly.
+  Prefilled mail links, replies, reply-alls and forwards are still
+  untouched. A draft maild already removed counts as discarded. If the
+  editor does not acknowledge a native Close within three seconds, the
+  desktop closes it without further draft handling. Delete Draft discards
+  a draft explicitly.
 - Each window has its own bridge connection to maild; closing the window
   closes it.
 

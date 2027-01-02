@@ -9,6 +9,9 @@ given:
   - app/src/lib/eventDraft.test.ts
 acceptance: make ui-vitest F=src/lib/eventDraft
 ---
+> Historical task record: the current contract is `docs/specs/pim-ui.md`,
+> including incomplete start fields and calendar-date validation.
+
 # T-0147: The event editor's draft
 
 ## Goal

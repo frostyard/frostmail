@@ -35,6 +35,7 @@ import { listTargets, runMailAction, runSpamAction, undoMailAction, useMailActio
 import { calendarPane, isNarrow, narrowPane, peoplePane, tasksPane, useNarrow } from "./narrow";
 import { UndoToasts } from "./OutboxContainer";
 import { newEventAt, openEvent } from "./openEvent";
+import { watchMailto } from "./openMailto";
 import { watchOpenRequests } from "./openMessage";
 import { PaletteContainer } from "./PaletteContainer";
 import { type PeopleHandle, PeopleModule, peopleCommand } from "./PeopleModule";
@@ -49,6 +50,7 @@ import { type TasksHandle, tasksCommand } from "./TasksModule";
 import { TasksPanel } from "./TasksPanel";
 import { ToDoBarContainer } from "./ToDoBarContainer";
 import { ToolbarContainer, useListQuery } from "./ToolbarContainer";
+import { checkTaskClose } from "./taskClose";
 import { type CalendarData, useCalendar } from "./useCalendar";
 import { type PeopleData, usePeople } from "./usePeople";
 import { type TasksData, useTasks } from "./useTasks";
@@ -491,8 +493,14 @@ function useWindowEvents(
       }),
     [client, calendarHandle, taskHandle, calendarUndoPending],
   );
+  useEffect(() => watchMailto(client), [client]);
   useEffect(() => watchAnnouncements(client), [client]);
-  useLayoutEffect(() => watchMainWindowClose(handles.people), [handles.people]);
+  const { people: peopleHandle } = handles;
+  const { drafts } = tasks;
+  useLayoutEffect(
+    () => watchMainWindowClose(() => checkTaskClose(client, drafts, () => peopleHandle.current?.requestClose())),
+    [client, drafts, peopleHandle],
+  );
   useEffect(() => watchReminders(client), [client]);
   useEffect(() => watchRestores(), []);
   useEffect(() => watchBadge(), []);

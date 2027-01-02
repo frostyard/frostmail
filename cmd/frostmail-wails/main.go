@@ -81,7 +81,7 @@ func main() {
 		os.Exit(1)
 	}
 	h := newHost(os.Getenv, func(err error) { rec.Error(codeSocketLost, err) })
-	h.launch = openRequest(os.Args[1:])
+	h.firstLaunch(os.Args[1:])
 	app, err := newApp(h, dist, nil)
 	if err != nil {
 		slog.Error("frostmail", "err", err)

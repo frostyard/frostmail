@@ -1,6 +1,6 @@
 // Editable task details and the flagged message's actions.
 import { Lock, X } from "lucide-react";
-import { type FocusEvent, type ReactNode, type Ref, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { type FocusEvent, type ReactNode, type Ref, useEffectEvent, useLayoutEffect, useRef } from "react";
 import { displayName, formatHeaderDate } from "../../lib/format";
 import { type TaskDrafts, type TaskField, useTaskDrafts } from "../../lib/taskDrafts";
 import type { MessageSummary, Task } from "../../rpc/gen/api";
@@ -47,24 +47,34 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function NewSubtask({
   inputRef,
   onAdd,
+  id,
+  drafts,
 }: {
   inputRef?: Ref<HTMLInputElement>;
+  id: number;
+  drafts: TaskDrafts;
   onAdd: (title: string) => Promise<void> | void;
 }) {
-  const [title, setTitle] = useState("");
-  const [adding, setAdding] = useState(false);
-  const [error, setError] = useState("");
+  const { title, error } = drafts.subtask(id);
+  const edit = (title: string) =>
+    drafts.updateSubtask(id, (draft) => ({ ...draft, title, revision: draft.revision + 1, error: "" }));
   const add = async (trimmed: string) => {
-    setAdding(true);
-    setError("");
+    const { revision, sentRevision } = drafts.subtask(id);
+    if (sentRevision !== undefined) return;
+    drafts.updateSubtask(id, (draft) => ({ ...draft, sentRevision: revision, error: "" }));
     try {
       await onAdd(trimmed);
-      // The field is ready for the next, unless the user typed on meanwhile.
-      setTitle((current) => (current.trim() === trimmed ? "" : current));
+      drafts.updateSubtask(id, (draft) => ({
+        ...draft,
+        title: draft.revision === revision ? "" : draft.title,
+        sentRevision: undefined,
+      }));
     } catch (err) {
-      setError(`The subtask was not added: ${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setAdding(false);
+      drafts.updateSubtask(id, (draft) => ({
+        ...draft,
+        sentRevision: undefined,
+        error: `The subtask was not added: ${err instanceof Error ? err.message : String(err)}`,
+      }));
     }
   };
   return (
@@ -77,19 +87,17 @@ function NewSubtask({
         value={title}
         className="h-7 w-full rounded-md border border-separator bg-transparent px-2 text-[13px]"
         onChange={(event) => {
-          setTitle(event.currentTarget.value);
-          setError("");
+          edit(event.currentTarget.value);
         }}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             const trimmed = title.trim();
             // One creation at a time: a second Enter while one runs adds no second subtask.
-            if (trimmed !== "" && !adding) void add(trimmed);
-            else if (trimmed === "") setTitle("");
+            if (trimmed !== "") void add(trimmed);
+            else edit("");
             event.preventDefault();
           } else if (event.key === "Escape" && title !== "") {
-            setTitle("");
-            setError("");
+            edit("");
             event.stopPropagation();
           }
         }}
@@ -131,12 +139,18 @@ function useCommitOnLeave<T extends HTMLInputElement | HTMLTextAreaElement>(
   field: TaskField,
   drafts: TaskDrafts,
   commit: (input: T) => void,
+  capture: (input: T) => void,
 ) {
   const focused = useRef<T | null>(null);
   const commitFocused = useEffectEvent(() => {
     const input = focused.current;
     if (input && input.ownerDocument.activeElement === input) commit(input);
   });
+  const captureFocused = useEffectEvent(() => {
+    const input = focused.current;
+    if (input && input.ownerDocument.activeElement === input && !input.readOnly) capture(input);
+  });
+  useLayoutEffect(() => drafts.watchInput(() => captureFocused()), [drafts]);
   useLayoutEffect(
     () => () => {
       commitFocused();
@@ -150,7 +164,7 @@ function useCommitOnLeave<T extends HTMLInputElement | HTMLTextAreaElement>(
     },
     onBlur: (event: FocusEvent<T>) => {
       focused.current = null;
-      commit(event.currentTarget);
+      if (!drafts.checkingClose) commit(event.currentTarget);
     },
   };
 }
@@ -163,7 +177,7 @@ function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps,
     if (title === "") input.value = drafts.reset(task, "title");
     else drafts.commit(task, "title", title);
   };
-  const focus = useCommitOnLeave(task.id, "title", drafts, commit);
+  const focus = useCommitOnLeave(task.id, "title", drafts, commit, (input) => drafts.type(task, "title", input.value));
   return (
     <>
       <input
@@ -193,9 +207,15 @@ function DraftTitle({ task, drafts, titleRef }: DraftProps & Pick<TaskPaneProps,
 
 function DraftNotes({ task, drafts }: DraftProps) {
   const draft = drafts.get(task.id, "notes");
-  const focus = useCommitOnLeave(task.id, "notes", drafts, (input: HTMLTextAreaElement) => {
-    if (!input.readOnly) drafts.commit(task, "notes", input.value);
-  });
+  const focus = useCommitOnLeave(
+    task.id,
+    "notes",
+    drafts,
+    (input: HTMLTextAreaElement) => {
+      if (!input.readOnly) drafts.commit(task, "notes", input.value);
+    },
+    (input) => drafts.type(task, "notes", input.value),
+  );
   return (
     <>
       <textarea
@@ -313,7 +333,13 @@ export function TaskPane(props: TaskPaneProps) {
       </dl>
       <Refused task={task} field="due" drafts={drafts} />
       {onNewSubtask && !task.readOnly && task.parentId === undefined && (
-        <NewSubtask key={task.id} inputRef={props.newSubtaskRef} onAdd={(title) => onNewSubtask(task.id, title)} />
+        <NewSubtask
+          key={task.id}
+          id={task.id}
+          drafts={drafts}
+          inputRef={props.newSubtaskRef}
+          onAdd={(title) => onNewSubtask(task.id, title)}
+        />
       )}
       <h3 className="mb-2 text-[12px] leading-4 text-secondary">Notes</h3>
       <DraftNotes key={`notes ${task.id}`} task={task} drafts={drafts} />

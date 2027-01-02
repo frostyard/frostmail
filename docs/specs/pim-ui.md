@@ -638,22 +638,33 @@ and draws its own 32-high title strip with a Close button.
     32 high):
     - **all-day**: a checkbox;
     - **starts** and **ends**: a date input, and a time input unless
-      all-day. Moving the start keeps the duration; an end before the
-      start marks the field invalid. A time that does not exist that day
-      (a clock change) marks its field invalid with "This time doesn't
-      exist on this day" and stays as typed. Times are read in the
-      event's own time zone;
+      all-day. A valid start value moves the end immediately, even if
+      the user is still typing. If the date or time input reports no
+      valid value, the start stays as typed and the end and repeat rule
+      do not move. Entering a valid start again keeps the prior duration;
+      a rule naming the old start's day follows it. A missing or invalid
+      start input shows no error until Save, which says "Enter a start
+      date" or "Enter a start time" instead of writing. Moving the start
+      does not fill an empty end or lengthen a zero-length timed event.
+      A timed end at or before the start is invalid. A time that does
+      not exist that day (a clock change) marks its field invalid with
+      "This time doesn't exist on this day" and stays as typed. Times
+      are read in the event's own time zone;
     - **time zone**: a select (timed events only), the app's zone first,
       then the event's own, then every IANA zone the webview knows, by
       name;
     - **repeat**: Never, Every Day, Every Weekday, Every Week, Every 2
-      Weeks, Every Month, Every Year, and Custom…, which opens the repeat
-      sheet. A rule the presets do not cover shows as its description
-      (`describeRecurrence`) and keeps its `RRULE` until changed;
+      Weeks, Every Month, Every Year, and Custom… (opens the repeat
+      sheet only with a valid start date). Without one, the presets can
+      still be selected, but a nonempty rule shows as its description
+      without matching it to the start date. A rule the presets do not
+      cover also shows as its description (`describeRecurrence`) and
+      keeps its `RRULE` until changed;
     - **end repeat** (when it repeats): Never, On Date (with a date
       input), or After (with a count field and "times"). Editing the
       repeat frequency or interval preserves an existing UNTIL timestamp;
-      choosing a new end date deliberately replaces it. Custom repeat
+      choosing a new end date deliberately replaces it. On Date leaves
+      the rule unchanged if its date is empty or invalid. Custom repeat
       keeps an explicit WKST and a last-weekday rule in a month with only
       four occurrences of that weekday;
     - **calendar**: a select of the writable calendars, grouped by
@@ -704,7 +715,9 @@ and draws its own 32-high title strip with a Close button.
 - **Footer:** for an existing event, **Delete Event** at the left
   (13/16 `--flag-1`); at the right **Cancel** and **Save** (primary,
   disabled while saving or while a field is invalid, an invalid invitee
-  included).
+  included). If the start date or time is empty or invalid, Save remains
+  available to show the start error unless invitees already disable it.
+  Enter in Title or Location submits the form.
 - **Save** sends `calendar.create`, or `calendar.update` with the fields
   that changed (an occurrence of a series asks the scope sheet first;
   `attendees` when the invitees changed), closes the window when it
@@ -946,6 +959,22 @@ in Mail.app's panes, with Outlook's keys.
 - **A flagged message** shows its subject as an `h2` 17/22 600, the
   sender and date 13/18 `--text-secondary`, and two text buttons:
   **Open in Mail** and **Clear Flag**.
+
+### Task drafts on Close and Quit
+
+When the main window is actually closing or the app is quitting, it asks
+`Discard the unsaved task changes?` with **Keep editing** and **Discard**.
+This covers typed new tasks (in Tasks or To-Do), new subtasks, unwritten
+Title or Notes edits and refused changes, including when another module
+is showing. Keep editing leaves the draft in the window and calls off
+Quit. An unchanged or just-saved field does not ask.
+
+Close and Quit do not send the text again. When a save is under way, the
+page gives maild up to one second to answer a ping following the write on
+the same stream. The answer confirms receipt, not a successful save. A
+handed-off write alone does not prompt or hold the window open for its
+result. Unconfirmed handoff or newer text still waiting to be sent asks
+before closing. See [ADR-0081](../adr/0081-refuse-a-save-over-a-value-the-editor-did-not-show.md).
 
 ### Tasks toolbar
 

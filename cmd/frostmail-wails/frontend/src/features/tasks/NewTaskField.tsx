@@ -43,10 +43,10 @@ export function NewTaskField({
 
   const add = (trimmed: string) => {
     const current = useNewTaskDrafts.getState()[placement];
-    if (current.pending) return;
+    if (current.sentRevision !== undefined) return;
     const revision = current.revision;
     const request = current.request + 1;
-    updateNewTaskDraft(placement, (state) => ({ ...state, pending: true, request, error: "" }));
+    updateNewTaskDraft(placement, (state) => ({ ...state, sentRevision: revision, request, error: "" }));
     const succeeded = () => {
       updateNewTaskDraft(placement, (state) => {
         if (state.request !== request) return state;
@@ -54,7 +54,7 @@ export function NewTaskField({
           ...state,
           // Compare editions, not strings: even retyping the same title is new text.
           title: state.revision === revision ? "" : state.title,
-          pending: false,
+          sentRevision: undefined,
           error: "",
         };
       });
@@ -62,7 +62,7 @@ export function NewTaskField({
     const failed = (err: unknown) => {
       const error = taskCreateError(err);
       updateNewTaskDraft(placement, (state) =>
-        state.request === request ? { ...state, pending: false, error } : state,
+        state.request === request ? { ...state, sentRevision: undefined, error } : state,
       );
     };
     try {
@@ -92,7 +92,7 @@ export function NewTaskField({
             ref={inputRef}
             aria-label="New Task"
             aria-invalid={draft.error !== ""}
-            aria-busy={draft.pending}
+            aria-busy={draft.sentRevision !== undefined}
             aria-describedby={draft.error === "" ? undefined : errorId}
             placeholder="New Task"
             disabled={disabled}
@@ -115,7 +115,7 @@ export function NewTaskField({
                 if (event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
                 const trimmed = draft.title.trim();
                 if (trimmed === "") {
-                  if (!draft.pending) {
+                  if (draft.sentRevision === undefined) {
                     updateNewTaskDraft(placement, (state) => ({ ...state, title: "" }));
                   }
                 } else add(trimmed);

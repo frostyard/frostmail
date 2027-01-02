@@ -2,8 +2,10 @@
 Type=Application
 Name=Frostmail Dev
 Comment=Read and send test mail
-Exec=frostmail-dev
+Exec=frostmail-dev %u
 Icon=org.frostyard.FrostmailDev
 Categories=Network;Email;
+MimeType=x-scheme-handler/mailto;
+Keywords=mail;email;calendar;contacts;tasks;
 Terminal=false
 StartupNotify=true

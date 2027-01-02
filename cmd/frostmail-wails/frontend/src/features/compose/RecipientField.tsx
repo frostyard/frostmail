@@ -4,7 +4,7 @@
 // Recipient field and Behavior: Recipients). The container owns the address
 // list and asks maild for suggestions through `suggest`.
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { isValidAddress, parseAddresses } from "../../lib/addressParse";
 import type { Address } from "../../rpc/gen/api";
@@ -63,6 +63,7 @@ export function RecipientField(props: RecipientFieldProps) {
   const { label, value, onChange, suggest, autoFocus, focusRequest } = props;
   const listId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (focusRequest !== undefined && focusRequest > 0) inputRef.current?.focus();
   }, [focusRequest]);
@@ -79,6 +80,51 @@ export function RecipientField(props: RecipientFieldProps) {
   const visible = suggestions.filter((addr) => !hasAddress(value, addr.address)).slice(0, MAX_SUGGESTIONS);
   const listShown = open && visible.length > 0;
   const active = listShown && highlight !== undefined ? visible[highlight] : undefined;
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    const list = listRef.current;
+    const field = input?.parentElement;
+    const header = input?.closest("[data-compose-header]");
+    if (!listShown || !input || !list || !field || !header) return;
+    // The compose header scrolls, but its suggestions open over the editor.
+    // Keep the list in the field's DOM so it still follows focus and inert.
+    const place = () => {
+      const anchor = input.getBoundingClientRect();
+      if (anchor.height === 0) return;
+      const clip = header.getBoundingClientRect();
+      if (anchor.bottom <= clip.top || anchor.top >= clip.bottom) {
+        setOpen(false);
+        return;
+      }
+      const { left, width } = field.getBoundingClientRect();
+      Object.assign(list.style, {
+        position: "fixed",
+        left: `${left}px`,
+        top: `${anchor.bottom}px`,
+        width: `${width}px`,
+        maxHeight: `${window.innerHeight - anchor.bottom}px`,
+      });
+    };
+    place();
+    header.addEventListener("scroll", place);
+    window.addEventListener("resize", place);
+    return () => {
+      header.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+    };
+  }, [listShown]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!listShown || highlight === undefined || !list) return;
+    const option = list.children[highlight];
+    if (!option) return;
+    const bounds = list.getBoundingClientRect();
+    const row = option.getBoundingClientRect();
+    if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
+    else if (row.top < bounds.top) list.scrollTop -= bounds.top - row.top;
+  }, [listShown, highlight]);
 
   function closeList() {
     // Results still on their way are for text that is gone.
@@ -234,12 +280,12 @@ export function RecipientField(props: RecipientFieldProps) {
             data-invalid={invalid ? "true" : undefined}
             title={tokenTitle(addr)}
             className={joinClasses(
-              "h-[22px] rounded px-1.5 text-[13px] leading-[18px]",
+              "min-h-[22px] max-w-full rounded px-1.5 py-0.5 text-left text-[13px] leading-[18px] wrap-anywhere",
               isSelected ? "bg-accent text-accent-contrast" : invalid ? "text-flag-1" : "text-accent",
             )}
             onMouseDown={(event) => {
               event.preventDefault();
-              inputRef.current?.focus();
+              inputRef.current?.focus({ preventScroll: true });
             }}
             onClick={() => setSelected(key)}
           >
@@ -269,6 +315,7 @@ export function RecipientField(props: RecipientFieldProps) {
       />
       {listShown && (
         <div
+          ref={listRef}
           role="listbox"
           id={listId}
           aria-label={`${label} suggestions`}

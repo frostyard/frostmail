@@ -1065,6 +1065,10 @@ Start a draft: a new message in the account (or the first account), or a reply, 
 | `accountId` | `int` (optional) |  |
 | `sourceId` | `int` (optional) | Required for reply, replyall and forward. |
 | `to` | `[]Address` (optional) | A new message's recipients, such as the person a contact card writes to. |
+| `cc` | `[]Address` (optional) | A new message's Cc recipients. |
+| `bcc` | `[]Address` (optional) | A new message's Bcc recipients. |
+| `subject` | `string` (optional) | A new message's subject. |
+| `body` | `string` (optional) | A new message's body as plain text, before the identity's signature. |
 | `quote` | `string` (optional) | Reply and replyall: the plain text the user selected in the source, quoted instead of the whole message. Empty or only white space quotes the whole message; with another kind, invalidParams. |
 
 Result: `Draft`.
@@ -1287,7 +1291,7 @@ How a new draft starts.
 
 | Value | Meaning |
 | --- | --- |
-| `new` | An empty message with the identity's signature. |
+| `new` | A new message with the identity's signature. |
 | `reply` | A reply to the source's sender. |
 | `replyall` | A reply to the sender and every other recipient but the account's own addresses. |
 | `forward` | The source as quoted text with its attachments. |

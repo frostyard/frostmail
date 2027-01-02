@@ -1,4 +1,4 @@
-import { addDays, dayStart, weekday, zoned } from "./calendarDates";
+import { addDays, dayStart, isCalendarDate, weekday, zoned } from "./calendarDates";
 
 /** Weekday is a day as RRULE names it. */
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
@@ -79,6 +79,7 @@ export function nthWeekday(start: string): string {
 
 /** repeatOf reads a rule as the repeat sheet shows it, or undefined when the sheet cannot. */
 export function repeatOf(rule: string, start: string): Repeat | undefined {
+  if (!isCalendarDate(start)) return undefined;
   const parts = ruleParts(rule);
   if (!parts) return undefined;
   const frequency = parts.get("FREQ");
@@ -196,6 +197,7 @@ export function endOf(rule: string, timeZone: string): RepeatEnd {
 
 /** withEnd is rule ending as end says: on a date (its last day, in timeZone for a timed event) or after a count. */
 export function withEnd(rule: string, end: RepeatEnd, allDay: boolean, timeZone: string): string {
+  if (end.kind === "date" && !isCalendarDate(end.date)) return rule;
   const parts = ruleParts(rule);
   if (!parts) return rule;
   parts.delete("COUNT");
