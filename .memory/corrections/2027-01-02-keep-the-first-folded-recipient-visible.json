@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail reader folded recipient lines in WebKitGTK",
+  "correction": "Truncate the first recipient's text inside its button rather than letting the enclosing folded line drop the button. Keep the more button outside the name preview without growing the preview to fill the row.",
+  "evidence": "TestFoldedRecipientButtonLayout found the more button hit-testable but not the first three characters of either first name at 800px on main in WebKitGTK 2.54.5. Both prefixes and more buttons are now hit-testable. The short-name control passed before and after.",
+  "promoted_to": "docs/specs/ui.md"
+}

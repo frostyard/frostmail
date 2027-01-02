@@ -21,6 +21,45 @@
   max-height: calc(100vh - 8px);
 }
 
+@media screen {
+  /* Ellipsize the first name inside its button: truncating only the
+     enclosing line can drop the whole button in WebKit. */
+  .recipient-preview,
+  .recipient-preview-names {
+    display: flex;
+    align-items: start;
+  }
+
+  .recipient-preview-label {
+    flex-shrink: 0;
+    white-space: pre;
+  }
+
+  .recipient-preview-names,
+  .recipient-preview-rest {
+    min-width: 0;
+  }
+
+  .recipient-preview-names > button {
+    flex-shrink: 0;
+  }
+
+  .recipient-preview-names:not(:has(:focus-visible)) > button,
+  .recipient-preview-rest {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Let the names wrap when an arrow moves focus to a clipped button. */
+  .recipient-preview-names:has(:focus-visible) {
+    display: block;
+  }
+
+  .recipient-preview-names:has(:focus-visible) > .recipient-preview-rest {
+    display: contents;
+  }
+}
+
 @media print {
   /* What is not printed takes no room: hidden panes as tall as the window
      would add a sheet with nothing on it. */
