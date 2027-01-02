@@ -30,7 +30,7 @@ export interface MessageHeaderProps {
     cc: Address[];
   };
   vip?: boolean;
-  onAddress?: (address: Address, at: { x: number; y: number }) => void;
+  onAddress?: (address: Address, at: { x: number; y: number }, keyboardOpener?: HTMLButtonElement) => void;
   onMore?: (at: { x: number; y: number }) => void;
 }
 
@@ -63,8 +63,11 @@ function AddressButton({
       className={className ? `text-left ${className}` : "max-w-full wrap-anywhere text-left"}
       onKeyDown={addressActivation}
       onClick={(event) => {
-        const rect = event.currentTarget.getBoundingClientRect();
-        onAddress(address, { x: rect.left, y: rect.bottom });
+        const opener = event.currentTarget;
+        const rect = opener.getBoundingClientRect();
+        const at = { x: rect.left, y: rect.bottom };
+        if (event.detail === 0 && document.activeElement === opener) onAddress(address, at, opener);
+        else onAddress(address, at);
       }}
     >
       {name}

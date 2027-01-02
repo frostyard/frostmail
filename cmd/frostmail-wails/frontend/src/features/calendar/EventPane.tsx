@@ -25,7 +25,7 @@ export interface EventPaneProps {
   timeZone: string;
   locale: string;
   /** Open the contact card for a person, anchored at their name. */
-  onPerson: (email: string, name: string, anchor: HTMLElement) => void;
+  onPerson: (email: string, name: string, anchor: HTMLElement, keyboard?: true) => void;
   onEdit?: () => void;
   onDelete?: () => void;
 }
@@ -60,7 +60,14 @@ function People({
               <button
                 type="button"
                 className="text-accent hover:underline"
-                onClick={(event) => onPerson(person.email, person.name, event.currentTarget)}
+                onClick={(event) => {
+                  const opener = event.currentTarget;
+                  if (event.detail === 0 && document.activeElement === opener) {
+                    onPerson(person.email, person.name, opener, true);
+                  } else {
+                    onPerson(person.email, person.name, opener);
+                  }
+                }}
               >
                 {person.name || person.email}
               </button>

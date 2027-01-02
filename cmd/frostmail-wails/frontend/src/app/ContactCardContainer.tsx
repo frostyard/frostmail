@@ -14,11 +14,12 @@ import { openOccurrence, useCalendarColors, useCalendarFrame } from "./useCalend
 export interface ContactCardContainerProps {
   address: Address;
   at: { x: number; y: number };
+  keyboardOpener?: HTMLElement;
   onClose: () => void;
 }
 
 /** ContactCardContainer loads a contact card and carries out its actions. */
-export function ContactCardContainer({ address, at, onClose }: ContactCardContainerProps) {
+export function ContactCardContainer({ address, at, keyboardOpener, onClose }: ContactCardContainerProps) {
   const frame = useCalendarFrame();
   const colors = useCalendarColors();
   const client = useClient();
@@ -116,6 +117,7 @@ export function ContactCardContainer({ address, at, onClose }: ContactCardContai
       card={card}
       photo={photo}
       at={at}
+      keyboardOpener={keyboardOpener}
       now={frame.now}
       upcoming={
         card &&

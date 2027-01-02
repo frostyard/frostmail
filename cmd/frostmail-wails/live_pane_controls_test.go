@@ -114,6 +114,7 @@ func TestReaderAddressKeys(t *testing.T) {
 		waitFor(t, "contact card for "+address, func() bool {
 			return ask(t, fmt.Sprintf(`return document.querySelector('[role="dialog"]')?.textContent.includes(%q);`, address)) == "true"
 		})
+		controlFocus(t, `[role="dialog"] button:first-child`, true)
 		press("Escape")
 		waitFor(t, "the card to close", func() bool { return ask(t, `return !document.querySelector('[role="dialog"]');`) == "true" })
 		controlFocus(t, selector, true)
@@ -346,7 +347,6 @@ func TestReaderHeaderScrollKeys(t *testing.T) {
 		{"Cc click", `button[aria-label="Show 1 more in Cc"]`, `button[aria-label="Show less in Cc"]`, false},
 		{"Cc Enter", `button[aria-label="Show 1 more in Cc"]`, `button[aria-label="Show less in Cc"]`, true},
 		{"card click", sender, card, false},
-		{"card Enter", sender, card, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ask(t, pane+`p.scrollTo(0,0);`)
@@ -514,6 +514,10 @@ func TestReaderHeaderSuppressesMailShortcuts(t *testing.T) {
 			waitFor(t, tc.name+" to open", func() bool {
 				return ask(t, fmt.Sprintf(`return !!document.querySelector(%q);`, tc.open)) == "true"
 			})
+			if tc.name == "keyboard card" {
+				controlFocus(t, card+` button:first-child`, true)
+				press("a", "j", "n", "r", "f", "u", "l", "ctrl+a")
+			}
 			press("ctrl+alt+a", "ctrl+shift+j", "ctrl+n", "ctrl+r", "ctrl+shift+r", "ctrl+shift+f", "ctrl+shift+l", "ctrl+shift+u", "Delete", "BackSpace")
 			after := summary(id)
 			if !slices.Contains(ids("inbox"), id) || !slices.Equal(before.MailboxIDs, after.MailboxIDs) ||

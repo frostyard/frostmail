@@ -318,6 +318,8 @@ does.
 - **Where:** the reader's sender name and each name in its To and Cc lines
   is a button (named by the address); clicking it opens the card anchored
   below it. Escape, a click outside, or opening another closes it.
+  See [Mail focus and keys](ui.md#keyboard-map) for navigating and activating
+  the card's buttons.
 - **Box:** 320 wide, `--bg-window`, 1px `--separator` border, rounded 10,
   a soft shadow, 16px padding, `role="dialog"` named by the card's name or
   address.
@@ -593,10 +595,11 @@ its toolbar has no room for one.
   by an hour). With the view focused, Enter opens the selected occurrence
   in the event editor, or with none selected shows the selected date's
   day. With a link focused in the event pane, Enter opens the link.
-  Escape clears the selected occurrence. Ctrl+Alt+F opens the search field (Calendar
-  search, above). Ctrl+N creates an event (the editor, below), and
+  Outside a contact card, Escape clears the selected occurrence. Ctrl+Alt+F
+  opens the search field (Calendar search, above). Ctrl+N creates an event (the editor, below), and
   Delete or Backspace deletes the selected occurrence as the pane's
-  Delete does. Tab and Shift+Tab move between sidebar, view and pane.
+  Delete does. Outside a contact card, Tab and Shift+Tab move between sidebar,
+  view and pane.
   On WebKitGTK, Shift+Tab from a focused notes link can instead focus
   Delete Event.
 - **Data:** the view's days come from `calendar.range` (the day; the

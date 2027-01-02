@@ -620,10 +620,10 @@ message list when it receives keyboard focus. Cached mail remains usable.
   With the reader pane focused, Right moves to the sender and then through
   the recipient and "more" buttons. Left moves in reverse. If the reader
   can scroll horizontally in the pressed direction, it scrolls instead.
-  Enter or Space opens the focused address's contact card; Escape closes
-  the card with focus on its address button. Enter or Space on "& N more"
-  opens that line. Escape from an open recipient line folds it and focuses
-  its "more" button. "Show less" does not print.
+  Enter or Space opens the focused address's contact card and focuses
+  **Message**. Escape closes the card with focus on its address button.
+  Enter or Space on "& N more" opens that line. Escape from an open
+  recipient line folds it and focuses its "more" button. "Show less" does not print.
 - **Sender check banner** (plan 0014 Phase 1,
   [ADR-0050](../adr/0050-warn-when-the-providers-sender-checks-fail.md);
   the first banner under the header, before the reminder banner, drawn as
@@ -1216,8 +1216,12 @@ desktop window has a larger minimum width.
   message actions, in that order. Within the actions, both Tab and the arrow
   keys move between the visible, enabled buttons; each button has an
   accessible name. In the one-pane layout, Tab moves between the visible
-  Mail pane and the message bar when it is shown. The focused pane shows its
-  selection in `--accent`.
+  Mail pane and the message bar when it is shown. With focus in a contact
+  card, Tab and Shift+Tab wrap through its enabled buttons instead of moving
+  between panes. The arrow keys also move between the card's buttons. A
+  click on an address opens the card without moving focus into it; Tab
+  from the address enters the card. The focused pane shows its selection
+  in `--accent`.
 - **Message action keys and clicks:** Space or Enter activates the focused
   message action on release, once; if the selection changes before release,
   it does nothing. Keyboard activation parks focus on the message actions
@@ -1376,10 +1380,12 @@ hold, since maild has finished that request.
 | Ctrl+Shift+N | get new mail | anywhere |
 | Ctrl+1 | All Inboxes | anywhere |
 | Ctrl+Alt+S | toggle sidebar | anywhere |
-| Tab / Shift+Tab | next / previous pane or enabled message action | main window |
+| Tab / Shift+Tab | next / previous pane or enabled message action | main window, except when navigating a contact card |
+| Tab / Shift+Tab | enter the card or move to the next / previous enabled button, wrapping at the ends | open contact card or its address button |
+| → / ↓ or ← / ↑ | next or previous enabled button, wrapping at the ends | contact card |
 | Arrow keys | next / previous enabled action | message actions |
 | ← / → | scroll the reader sideways if it can scroll that way; otherwise move to the previous / next address or recipient-list button | reader pane and message header address controls |
-| Space / Enter | activate the focused button (once on release for message actions) | toolbar and message header address controls |
+| Space / Enter | activate the focused button (once on release for message actions) | toolbar, message header address controls and contact cards |
 | Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | outside text fields and open Mail reader controls (see below) |
 | Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | see below; Ctrl+R: not in a text field |
@@ -1394,15 +1400,17 @@ hold, since maild has finished that request.
 | Ctrl+Alt+U | Raw Source… of the message selected (M5) | with one message selected (see below) |
 | Ctrl+Shift+H | show or hide all headers of the message selected (M5) | with one message selected (see below) |
 
-Plain Space and Enter activate toolbar and address buttons rather than running
-Mail commands. Other list and selection shortcuts are suspended while focus is
-on a toolbar button, the message actions group, or a menu. Window shortcuts
+Plain Space and Enter activate toolbar, address and contact card buttons
+rather than running Mail commands. Other list and selection shortcuts are
+suspended while focus is on a toolbar button, the message actions group,
+or a menu. Window shortcuts
 such as Search, the command palette, module switching and Undo still work from
 toolbar focus. An open native GTK menu has the keyboard.
 
 With focus in an expanded To or Cc line, or in the reader while a contact card
 is open, shortcuts that change mail or open Compose are suspended. Reader
-scrolling keys still work, including Up, Down, Page Up, Page Down, Home and End.
+scrolling keys still work from the reader pane and header controls. When a
+card button has focus, unmodified keys stay in the card.
 
 A press with AltGr is the press of the character it writes, and never a
 Ctrl+Alt binding. The map binds Ctrl+Alt with letters and digits even

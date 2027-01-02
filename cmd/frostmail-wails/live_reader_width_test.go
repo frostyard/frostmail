@@ -369,6 +369,11 @@ type readerFixture struct {
 
 func seedReader(t *testing.T, messages ...readerFixture) (*api.Client, []int64) {
 	t.Helper()
+	return seedReaderWith(t, nil, messages...)
+}
+
+func seedReaderWith(t *testing.T, setup func(*store.DB, int64, []int64), messages ...readerFixture) (*api.Client, []int64) {
+	t.Helper()
 	srv := rpctest.Start(t)
 	mail := srv.Dial(t)
 	ctx := t.Context()
@@ -410,6 +415,9 @@ func seedReader(t *testing.T, messages ...readerFixture) (*api.Client, []int64) 
 		return err
 	}); err != nil {
 		t.Fatal(err)
+	}
+	if setup != nil {
+		setup(srv.DB, account.ID, ids)
 	}
 	socket := live.host.getenv("FROSTMAIL_SOCKET")
 	if err := os.Symlink(srv.Socket, socket); err != nil {
