@@ -22,14 +22,23 @@ import (
 
 func controlFocus(t *testing.T, selector string, ring bool) {
 	t.Helper()
-	got := ask(t, fmt.Sprintf(`await new Promise(requestAnimationFrame);
+	// xdotool queues X11 input; even a WebKit animation frame can run
+	// before WebKit receives the key. Wait for its effect without resending it.
+	probe := fmt.Sprintf(`await new Promise(requestAnimationFrame);
 		const e=document.activeElement, r=e.getBoundingClientRect(), s=getComputedStyle(e);
 		const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
 		const visible=e.matches(':focus-visible') && s.outlineStyle!=='none' && parseFloat(s.outlineWidth)>=2 && e.contains(hit);
-		return e.matches(%q) && (!%t || visible) || [e.tagName,e.ariaLabel,e.title,s.outlineStyle,s.outlineWidth,hit?.outerHTML.slice(0,200),r.toJSON(),e.closest('section')?.scrollTop];`, selector, ring))
-	if got != "true" {
-		t.Fatalf("want focus on %s (ring required: %t), got %s", selector, ring, got)
-	}
+		return e.matches(%q) && (!%t || visible) || [e.tagName,e.ariaLabel,e.title,s.outlineStyle,s.outlineWidth,hit?.outerHTML.slice(0,200),r.toJSON(),e.closest('section')?.scrollTop];`, selector, ring)
+	var got string
+	defer func() {
+		if got != "true" {
+			t.Logf("last focus observation: %s", got)
+		}
+	}()
+	waitFor(t, fmt.Sprintf("focus on %s (ring required: %t)", selector, ring), func() bool {
+		got = ask(t, probe)
+		return got == "true"
+	})
 }
 
 func clickPaneControl(t *testing.T, wid, selector string) {
@@ -114,6 +123,7 @@ func TestReaderAddressKeys(t *testing.T) {
 		waitFor(t, "contact card for "+address, func() bool {
 			return ask(t, fmt.Sprintf(`return document.querySelector('[role="dialog"]')?.textContent.includes(%q);`, address)) == "true"
 		})
+		controlFocus(t, `[role="dialog"] button:first-child`, true)
 		press("Escape")
 		waitFor(t, "the card to close", func() bool { return ask(t, `return !document.querySelector('[role="dialog"]');`) == "true" })
 		controlFocus(t, selector, true)
@@ -222,9 +232,10 @@ func TestEventPaneLinkKeys(t *testing.T) {
 	press("Right")
 	for _, target := range []string{location, notes} {
 		controlFocus(t, fmt.Sprintf(`a[href=%q]`, target), true)
+		before := len(opened(t))
 		press("Return")
 		waitFor(t, "Enter to send "+target+" to the system opener", func() bool {
-			return slices.Contains(opened(t), target)
+			return slices.Contains(opened(t)[before:], target)
 		})
 		t.Logf("%s had a visible ring and Enter handed it to the system opener", target)
 		press("Right")
@@ -236,7 +247,9 @@ func TestEventPaneLinkKeys(t *testing.T) {
 	controlFocus(t, fmt.Sprintf(`a[href=%q]`, location), true)
 	press("Tab")
 	controlFocus(t, `fieldset[aria-label="Calendars"]`, false)
-	press("Tab", "Tab")
+	press("Tab")
+	controlFocus(t, view+", "+view+" *", false)
+	press("Tab")
 	controlFocus(t, pane, false)
 	press("shift+Tab")
 	controlFocus(t, view+", "+view+" *", false)
@@ -252,6 +265,29 @@ func TestEventPaneLinkKeys(t *testing.T) {
 	press("Left")
 	waitFor(t, "Left to move back to the original date", func() bool { return ask(t, selectedDate) == before })
 	t.Logf("Right then Left moved the date and returned to %s", before)
+}
+
+func TestReaderFindDone(t *testing.T) {
+	ready(t)
+	_, ids := seedReader(t, readerFixture{subject: "Find focus", mime: "text/plain", body: "Find this"})
+	_, wid := prepareReaderWindow(t)
+	xdotool(t, "windowactivate", "--sync", wid)
+	clickPaneControl(t, wid, fmt.Sprintf(`[role="option"][data-message-id="%d"]`, ids[0]))
+	const reader = `section[aria-label="Message"]`
+	const sender = `header button[title="notices@mailtest.test"]`
+	const field = `input[aria-label="Find in Message"]`
+	waitFor(t, "the selected message's header", func() bool {
+		return ask(t, fmt.Sprintf(`return !!document.querySelector(%q)`, reader+" "+sender)) == "true"
+	})
+	xdotool(t, "key", "ctrl+f")
+	controlFocus(t, field, false)
+	clickPaneControl(t, wid, `[data-find-skip] > button:last-child`)
+	waitFor(t, "Done to dismiss Find in Message", func() bool {
+		return ask(t, fmt.Sprintf(`return !document.querySelector(%q)`, field)) == "true"
+	})
+	controlFocus(t, reader, false)
+	xdotool(t, "key", "Right")
+	controlFocus(t, reader+" "+sender, true)
 }
 
 func TestReaderHorizontalArrowKeys(t *testing.T) {
@@ -346,7 +382,6 @@ func TestReaderHeaderScrollKeys(t *testing.T) {
 		{"Cc click", `button[aria-label="Show 1 more in Cc"]`, `button[aria-label="Show less in Cc"]`, false},
 		{"Cc Enter", `button[aria-label="Show 1 more in Cc"]`, `button[aria-label="Show less in Cc"]`, true},
 		{"card click", sender, card, false},
-		{"card Enter", sender, card, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ask(t, pane+`p.scrollTo(0,0);`)
@@ -514,6 +549,10 @@ func TestReaderHeaderSuppressesMailShortcuts(t *testing.T) {
 			waitFor(t, tc.name+" to open", func() bool {
 				return ask(t, fmt.Sprintf(`return !!document.querySelector(%q);`, tc.open)) == "true"
 			})
+			if tc.name == "keyboard card" {
+				controlFocus(t, card+` button:first-child`, true)
+				press("a", "j", "n", "r", "f", "u", "l", "ctrl+a")
+			}
 			press("ctrl+alt+a", "ctrl+shift+j", "ctrl+n", "ctrl+r", "ctrl+shift+r", "ctrl+shift+f", "ctrl+shift+l", "ctrl+shift+u", "Delete", "BackSpace")
 			after := summary(id)
 			if !slices.Contains(ids("inbox"), id) || !slices.Equal(before.MailboxIDs, after.MailboxIDs) ||

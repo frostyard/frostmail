@@ -416,8 +416,8 @@ Named pieces of text kept by maild
 - If Frostmail is the system's mail link handler, a readable `mailto:`
   link opens its own new compose window. It uses the same account as New
   Message and fills the To, Cc and Bcc fields, subject and plain-text
-  body. Scroll a long header to review its recipients. If the link fills
-  Bcc, the header includes a Bcc row and the toolbar shows the count.
+  body. Scroll within a long recipient field to review its addresses. If the
+  link fills Bcc, the header includes a Bcc row and the toolbar shows the count.
   The link supplies no attachments and sends nothing.
   Closing the fresh editor untouched discards this draft too.
 - Replies, forwards and mail links that start a draft show “Opening

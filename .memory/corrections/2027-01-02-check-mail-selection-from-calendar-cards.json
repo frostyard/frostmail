@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail Calendar contact card documentation",
+  "correction": "Check the selected message in Mail before describing the effects of a Calendar contact card's Recent Mail row. Staying in Calendar does not show whether the row changed Mail's selection.",
+  "evidence": "In the production GTK/WebKit window, clicking Earlier notice on a Calendar contact card dismissed the card and left Calendar visible. Clicking the Mail module then showed Earlier notice in place of Current notice. The overstated sentence was removed from the spec and the PR text.",
+  "promoted_to": "docs/specs/pim-ui.md"
+}

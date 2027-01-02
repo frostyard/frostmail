@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -46,7 +47,6 @@ import { movePaneControl } from "../lib/paneControls";
 import { readingFont as readingFontChoice } from "../lib/textSize";
 import { isVip, vipSet } from "../lib/vips";
 import type {
-  Address,
   Invitation,
   Message,
   MessageSource,
@@ -60,7 +60,7 @@ import type {
 import { ContextMenu, type MenuItem } from "../shell/ContextMenu";
 import { invoke, isDesktop } from "../shell/core";
 import { printPage } from "../shell/print";
-import { ContactCardContainer } from "./ContactCardContainer";
+import { ContactCardContainer, type ContactCardContainerProps } from "./ContactCardContainer";
 import { archiveOf, moveTargets, remindMessages } from "./commands";
 import { DRAFT_OUTBOX_HELP, openDraftMessage } from "./compose";
 import { messageTarget, runMailAction } from "./mailActions";
@@ -102,8 +102,11 @@ export function openLink(url: string): void {
 export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer(_props, ref) {
   const { selected, draftReader, setFocus } = useUI();
   const module = useUI((state) => state.module);
-  const [contact, setContact] = useState<{ address: Address; at: { x: number; y: number } } | null>(null);
-  const openContact = useCallback((address: Address, at: { x: number; y: number }) => setContact({ address, at }), []);
+  const [contact, setContact] = useState<Omit<ContactCardContainerProps, "onClose"> | null>(null);
+  const openContact = useCallback<NonNullable<MessageHeaderProps["onAddress"]>>(
+    (address, at, keyboardOpener) => setContact({ address, at, keyboardOpener }),
+    [],
+  );
   const closeContact = useCallback(() => setContact(null), []);
   const scroller = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -127,7 +130,9 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
     setFindShownFor(findKey);
     setFinding(false);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Focus on mount, before Done can return focus to the reader. A pending
+    // passive effect could otherwise focus the input just before it unmounts.
     if (!finding) return;
     findInput.current?.focus();
     findInput.current?.select();
@@ -145,7 +150,7 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
     focus: () => scroller.current?.focus(),
     blocksMailActionsAt: (target) =>
       target.closest("[data-expanded-recipients]") !== null ||
-      // The card leaves focus on its opener; a click on non-controls can leave it on the body.
+      // A pointer-opened card can leave focus on the opener or body.
       (contact !== null && (target === document.body || scroller.current?.contains(target) === true)),
     more: (action) => {
       if (id !== undefined) setMoreRequest((previous) => ({ id, action, count: (previous?.count ?? 0) + 1 }));
@@ -203,7 +208,14 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
             moreRequest={moreRequest}
           />
         )}
-        {contact && <ContactCardContainer key={contact.address.address} {...contact} onClose={closeContact} />}
+        {contact && (
+          <ContactCardContainer
+            key={contact.address.address}
+            {...contact}
+            focusRecentMail={() => scroller.current?.focus({ preventScroll: true })}
+            onClose={closeContact}
+          />
+        )}
       </section>
     </div>
   );

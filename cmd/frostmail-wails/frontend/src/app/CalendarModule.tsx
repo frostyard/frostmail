@@ -367,9 +367,13 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
       locale={data.locale}
       onEdit={writable ? edit : undefined}
       onDelete={writable && !invitation ? remove : undefined}
-      onPerson={(email, name, anchor) => {
+      onPerson={(email, name, anchor, keyboard) => {
         const rect = anchor.getBoundingClientRect();
-        setCard({ address: { address: email, name }, at: { x: rect.left, y: rect.bottom } });
+        setCard({
+          address: { address: email, name },
+          at: { x: rect.left, y: rect.bottom },
+          keyboardOpener: keyboard ? anchor : undefined,
+        });
       }}
     />
   );
