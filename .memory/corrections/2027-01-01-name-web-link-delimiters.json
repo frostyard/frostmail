@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Plain-text web links in mail bodies and calendar event details",
+  "correction": "List the exact web-link delimiters instead of naming punctuation categories. The marks 。、，．！？：；（）「」『』【】《》 and ” end a link even without a space; ’ and » are trimmed only at the end. This is the same in plain-text mail and calendar event details.",
+  "evidence": "Blocking review of 094c133b: the spec, changelog and PR summary generalized beyond links.tsx. An Xvfb run of the production-tagged app confirmed the exact linked text and browser handoff for the listed marks and for ］, 〉, 〕 and ～, which remain part of the address in both mail and event notes. The existing table in cmd/frostmail-wails/frontend/src/lib/links.test.tsx checks the listed marks and the difference between trailing and internal ’ and » on both surfaces.",
+  "promoted_to": "docs/specs/pim-ui.md"
+}
