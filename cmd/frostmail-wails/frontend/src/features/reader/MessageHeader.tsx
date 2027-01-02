@@ -127,7 +127,13 @@ function AddressLine({
         setOpen(false);
       }}
     >
-      <span className={open ? "contents" : "min-w-0 truncate has-[:focus-visible]:whitespace-normal"}>
+      <span
+        className={
+          open
+            ? "contents"
+            : `min-w-0 truncate has-[:focus-visible]:whitespace-normal ${hasMore ? "recipient-preview" : ""}`
+        }
+      >
         {`${label}: `}
         {keyed.map(({ address, key }, index) => {
           const comma = index < keyed.length - 1;

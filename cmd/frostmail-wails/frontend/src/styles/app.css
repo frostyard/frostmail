@@ -21,6 +21,25 @@
   max-height: calc(100vh - 8px);
 }
 
+@media screen {
+  /* Keep the label, names, and commas in one inline flow for copying.
+     Raise the cap to 6em where it fits. Reserve space for the ellipsis
+     and the label (To: is narrower than Cc:), or WebKit drops the button. */
+  .recipient-preview:not(:has(:focus-visible)) {
+    --label-and-ellipsis: 2.74em;
+
+    &:has(+ button[aria-label$=" in To"]) {
+      --label-and-ellipsis: 2.6em;
+    }
+
+    & > button:first-of-type {
+      max-width: clamp(100% - 3em, 6em, 100% - var(--label-and-ellipsis));
+      overflow: hidden;
+      vertical-align: top;
+    }
+  }
+}
+
 @media print {
   /* What is not printed takes no room: hidden panes as tall as the window
      would add a sheet with nothing on it. */

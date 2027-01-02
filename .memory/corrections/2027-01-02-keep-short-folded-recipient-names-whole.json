@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail reader folded recipient names in WebKitGTK",
+  "correction": "Do not shorten a first recipient name that fits beside the folded count. Give the first name up to 6em when room permits, without leaving too little room for the line label and ellipsis.",
+  "evidence": "Blocking review of 619e263b. At 800px TestFoldedRecipientButtonLayout found Alice clipped beside long names in To and Ari clipped beside & 197 more in Cc. Both names were whole on origin/main and are whole with the fix; the long Cc fixture also keeps a visible prefix with the fix.",
+  "promoted_to": "cmd/frostmail-wails/live_reader_recipients_test.go: TestFoldedRecipientButtonLayout"
+}
