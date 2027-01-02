@@ -28,6 +28,7 @@ const (
 // The events the shell sends a window's page (frontend/src/shell).
 const (
 	eventOpenMessage  = "open-message"
+	eventMailto       = "frostmail:mailto"
 	eventSettingsPane = "settings-pane"
 	eventFilesDropped = "frostmail:files-dropped"
 	eventCommand      = "frostmail:command"

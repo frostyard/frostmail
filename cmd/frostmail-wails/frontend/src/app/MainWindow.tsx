@@ -35,6 +35,7 @@ import { listTargets, runMailAction, runSpamAction, undoMailAction, useMailActio
 import { calendarPane, isNarrow, narrowPane, peoplePane, tasksPane, useNarrow } from "./narrow";
 import { UndoToasts } from "./OutboxContainer";
 import { newEventAt, openEvent } from "./openEvent";
+import { watchMailto } from "./openMailto";
 import { watchOpenRequests } from "./openMessage";
 import { PaletteContainer } from "./PaletteContainer";
 import { type PeopleHandle, PeopleModule, peopleCommand } from "./PeopleModule";
@@ -492,6 +493,7 @@ function useWindowEvents(
       }),
     [client, calendarHandle, taskHandle, calendarUndoPending],
   );
+  useEffect(() => watchMailto(client), [client]);
   useEffect(() => watchAnnouncements(client), [client]);
   const { people: peopleHandle } = handles;
   const { drafts } = tasks;

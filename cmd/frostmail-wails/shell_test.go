@@ -225,7 +225,7 @@ func TestOpenRequest(t *testing.T) {
 // The first launch's request waits for the main window, which takes it once.
 func TestStartupMessageOnce(t *testing.T) {
 	h := newHost(func(string) string { return "" }, nil)
-	h.launch = launch{Message: 5, Reply: true}
+	h.firstLaunch([]string{"--reply-message", "5"})
 	s := &Shell{h: h}
 	if got := s.StartupMessage(); got == nil || *got != (launch{Message: 5, Reply: true}) {
 		t.Errorf("the first ask: %+v", got)

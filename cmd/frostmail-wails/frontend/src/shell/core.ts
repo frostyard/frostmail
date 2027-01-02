@@ -35,6 +35,7 @@ const COMMANDS = {
   open_activity: () => ["OpenActivity"],
   activity_lines: (a: Args) => ["ActivityLines", a.entries, a.accounts, a.mailboxes, a.mailboxPaths],
   startup_message: () => ["StartupMessage"],
+  take_mailto: () => ["TakeMailto"],
   host_import_available: () => ["HostImportAvailable"],
   use_this_computer: () => ["UseThisComputer"],
   window_title: (a: Args) => ["SetWindowTitle", a.title],

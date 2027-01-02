@@ -7,7 +7,7 @@ enums:
   - name: DraftKind
     doc: How a new draft starts.
     values:
-      - {name: new, doc: "An empty message with the identity's signature."}
+      - {name: new, doc: "A new message with the identity's signature."}
       - {name: reply, doc: "A reply to the source's sender."}
       - {name: replyall, doc: "A reply to the sender and every other recipient but the account's own addresses."}
       - {name: forward, doc: "The source as quoted text with its attachments."}
@@ -57,6 +57,10 @@ methods:
       - {name: accountId, type: int, optional: true}
       - {name: sourceId, type: int, optional: true, doc: "Required for reply, replyall and forward."}
       - {name: to, type: "[]Address", optional: true, doc: "A new message's recipients, such as the person a contact card writes to."}
+      - {name: cc, type: "[]Address", optional: true, doc: "A new message's Cc recipients."}
+      - {name: bcc, type: "[]Address", optional: true, doc: "A new message's Bcc recipients."}
+      - {name: subject, type: string, optional: true, doc: "A new message's subject."}
+      - {name: body, type: string, optional: true, doc: "A new message's body as plain text, before the identity's signature."}
       - {name: quote, type: string, optional: true, doc: "Reply and replyall: the plain text the user selected in the source, quoted instead of the whole message. Empty or only white space quotes the whole message; with another kind, invalidParams."}
     result: Draft
     errors: [notFound, invalidParams]

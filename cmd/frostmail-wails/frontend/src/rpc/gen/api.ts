@@ -1235,6 +1235,14 @@ export interface DraftCreateParams {
    * A new message's recipients, such as the person a contact card writes to.
    */
   to?: Address[];
+  /** A new message's Cc recipients. */
+  cc?: Address[];
+  /** A new message's Bcc recipients. */
+  bcc?: Address[];
+  /** A new message's subject. */
+  subject?: string;
+  /** A new message's body as plain text, before the identity's signature. */
+  body?: string;
   /**
    * Reply and replyall: the plain text the user selected in the source,
    * quoted instead of the whole message. Empty or only white space quotes the

@@ -241,9 +241,9 @@ the desktop platform.
   A reply or forward draft quotes sanitized message HTML
   in the compose editor, in the app's own document. The frame inherits the app's CSP, which blocks network loads
   (`cmd/frostmail-wails/assets.go`; [ADR-0066](docs/adr/0066-draw-the-desktop-app-in-a-wails-window.md)).
-  Its links open in the system browser, after `internal/desktop/opener`'s
-  check, and never make a window. The proxy for every address in a Wails
-  web view is the shell's sink, which forwards nothing. No change takes
+  Its links go to the system's handler, after `internal/desktop/opener`'s
+  check, and are never loaded in the reader. The proxy for every address in
+  a Wails web view is the shell's sink, which forwards nothing. No change takes
   a web view off it or adds a host it leaves out. The proxy does not
   cover every DNS lookup (ADR-0071).
 - SQLite databases never live on `/mnt/host` (WAL needs shared memory).

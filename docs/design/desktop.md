@@ -572,11 +572,11 @@ The app is single-instance: a second launch passes its arguments to the
 running app of the same identity, which shows and focuses its window,
 and exits. Frostmail Dev has its own identity and never forwards to the
 release. Outside Frostmail Dev, `FROSTMAIL_INSTANCE` can suffix the
-identity for unbundled development and tests. The client reads
-`--open-message` and `--reply-message` from the arguments (`cmd/frostmail-wails/host.go`). `--open-message
-<id>` shows the window, selects the message's inbox (or All Inboxes)
-and the message, and focuses the window; with no running app it starts on
-that message. In a running window it switches to Mail only if the current
+identity for unbundled development and tests. For notifications, the
+client reads `--open-message <id>` and `--reply-message <id>` from the
+arguments (`cmd/frostmail-wails/host.go`). `--open-message <id>` shows the
+window, selects the message's inbox (or All Inboxes) and the message, and
+focuses the window; with no running app it starts on that message. In a running window it switches to Mail only if the current
 module has no unfinished edit or pending question and no editor window is
 open. `--reply-message <id>`, a notification's Reply, starts a reply to the
 message in the compose dialog instead. It waits for a
@@ -585,14 +585,23 @@ a draft each time, and one that ends with the connection may have made it,
 so the app never sends it again. A Reply lost that way starts nothing; the
 user replies from the app.
 
-A request waits for the connection to maild. The window drops its
-client while maild is away, but its `open-message` listener stays, so the
+A notification request waits for the connection to maild. The window drops
+its client while maild is away, but its `open-message` listener stays, so the
 window keeps the latest request until it is connected again. A request
 that fails because the connection broke is kept too; one that maild
 refuses is dropped. This matters after an update: a click on a
 notification of the old maild runs the new launcher, which replaces maild
 and runs the app while the window reconnects (issue #149). The message
 opens once the window has its new connection.
+
+The desktop entries register Frostmail and Frostmail Dev as possible
+`mailto:` handlers. If chosen, the launcher passes the URI as one argument.
+Both the first launch and a later launch filter it with `SanitizeMailto`
+([ADR-0056](../adr/0056-filter-mailto-links-before-opening-them.md)) before
+decoding the retained values. The Go shell queues the result until the
+connected main page takes it. The page uses the New Message account and
+opens a fresh draft; with no account, there is no draft. An unreadable
+link just opens or raises the main window.
 
 ## The Wails client
 
@@ -755,12 +764,12 @@ main window at it. A kept size under the window's least is not used. The
 window's place on the screen is not kept: a Wayland compositor tells no
 window where it is.
 
-A launch can ask the main window for a message: `--open-message <id>`
+A notification launch can ask the main window for a message: `--open-message <id>`
 selects it, switching to Mail when the current module is idle and no
 editor window is open. `--reply-message <id>`, which the Reply of maild's own
 notification runs, shows it and starts a reply. The first launch's
 request waits for the main window, which takes it once
-(`Shell.StartupMessage`); a later launch's reaches the running app
+(`Shell.StartupMessage`); a later request reaches the running app
 through the single instance and arrives as the `open-message` event
 (`host.go`, `openLaunch`; `frontend/src/app/openMessage.ts`).
 

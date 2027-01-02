@@ -43,6 +43,15 @@ function notFound(what: string): RPCError {
 const VALID = /^[^@\s]+@[^@\s.]+(\.[^@\s.]+)+$/;
 
 /** MockCompose serves drafts and the outbox for MockTransport. */
+function escapeText(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&#34;")
+    .replaceAll("'", "&#39;");
+}
+
 export class MockCompose {
   private readonly drafts = new Map<number, Draft>();
   /** Drafts opened from a stored message, which holds them: never unsaved. */
@@ -86,17 +95,13 @@ export class MockCompose {
   dispatch(method: string, p: Params): unknown {
     switch (method) {
       case "draft.create": {
-        const d = this.create(
+        return this.create(
           p.kind as DraftKind,
           typeof p.accountId === "number" ? p.accountId : undefined,
           p.sourceId,
           p.quote,
+          p,
         );
-        if (Array.isArray(p.to) && p.kind === "new") {
-          this.draft(d.id).content.to = p.to as Address[];
-          return structuredClone(this.draft(d.id));
-        }
-        return d;
       }
       case "draft.copyToAccount": {
         const d = this.draft(num(p.id));
@@ -311,7 +316,13 @@ export class MockCompose {
     this.emit({ event: "draft.changed", data: { id: d.id, accountId: d.accountId, deleted: false } });
   }
 
-  private create(kind: DraftKind, accountId: number | undefined, sourceId: unknown, quote?: unknown): Draft {
+  private create(
+    kind: DraftKind,
+    accountId: number | undefined,
+    sourceId: unknown,
+    quote?: unknown,
+    prefill?: Params,
+  ): Draft {
     if (quote !== undefined && (typeof quote !== "string" || (kind !== "reply" && kind !== "replyall")))
       throw new RPCError(ErrorCode.invalidParams, "quote requires reply or replyall");
     const selected = typeof quote === "string" ? quote.replaceAll("\r\n", "\n").replaceAll("\r", "\n").trim() : "";
@@ -323,14 +334,19 @@ export class MockCompose {
     if (kind === "new") {
       const identity = this.identityList.find((i) => i.accountId === acct && i.isDefault);
       content.html = newMessageBody(identity?.signatureHtml ?? "");
+      if (prefill) {
+        for (const field of ["to", "cc", "bcc"] as const) {
+          if (Array.isArray(prefill[field])) content[field] = prefill[field] as Address[];
+        }
+        if (typeof prefill.subject === "string") content.subject = prefill.subject;
+        if (typeof prefill.body === "string" && prefill.body !== "") {
+          const body = escapeText(prefill.body.replaceAll("\r\n", "\n").replaceAll("\r", "\n"));
+          content.html = `<p>${body.replaceAll("\n", "<br>")}</p>${content.html.slice("<p><br></p>".length)}`;
+        }
+      }
     }
     if (src) {
-      const escaped = selected
-        .replaceAll("&", "&amp;")
-        .replaceAll("<", "&lt;")
-        .replaceAll(">", "&gt;")
-        .replaceAll('"', "&#34;")
-        .replaceAll("'", "&#39;");
+      const escaped = escapeText(selected);
       const quoted = selected
         ? `<p>${escaped.replaceAll("\n", "<br>")}</p>`
         : src.html !== ""

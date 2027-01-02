@@ -49,6 +49,7 @@ export interface ComposeToolbarProps {
   canSend: boolean;
   formatBarShown: boolean;
   maximized: boolean;
+  bccCount?: number;
   laterChoices?: LaterChoice[];
   snippets?: { id: number; name: string }[];
   /** The sending identity has a signature: the Snippets menu offers to insert it. */
@@ -234,6 +235,7 @@ export function ComposeToolbar(props: ComposeToolbarProps) {
       <span data-drag-region className="min-w-0 flex-1 truncate px-2 text-toolbar-title">
         {title}
       </span>
+      {!!props.bccCount && <span className="shrink-0 px-1 text-[12px] text-secondary">Bcc: {props.bccCount}</span>}
       <SnippetsButton {...props} />
       <ComposeButton
         name="Attach Files"

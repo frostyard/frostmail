@@ -2070,7 +2070,7 @@ func (CalendarRefused) Durable() bool { return false }
 type DraftKind string
 
 const (
-	// An empty message with the identity's signature.
+	// A new message with the identity's signature.
 	DraftKindNew DraftKind = "new"
 	// A reply to the source's sender.
 	DraftKindReply DraftKind = "reply"
@@ -2149,6 +2149,14 @@ type DraftCreateParams struct {
 	SourceID *int64 `json:"sourceId,omitzero"`
 	// A new message's recipients, such as the person a contact card writes to.
 	To []Address `json:"to,omitzero"`
+	// A new message's Cc recipients.
+	Cc []Address `json:"cc,omitzero"`
+	// A new message's Bcc recipients.
+	Bcc []Address `json:"bcc,omitzero"`
+	// A new message's subject.
+	Subject *string `json:"subject,omitzero"`
+	// A new message's body as plain text, before the identity's signature.
+	Body *string `json:"body,omitzero"`
 	// Reply and replyall: the plain text the user selected in the source, quoted
 	// instead of the whole message. Empty or only white space quotes the whole
 	// message; with another kind, invalidParams.
