@@ -23,12 +23,20 @@
 
 @media screen {
   /* Keep the label, names, and commas in one inline flow for copying.
-     Reserve room for the label and the line’s ellipsis so WebKit clips
-     the first name inside its button instead of dropping the button. */
-  .recipient-preview:not(:has(:focus-visible)) > button:first-of-type {
-    max-width: calc(100% - 3em);
-    overflow: hidden;
-    vertical-align: top;
+     Raise the cap to 6em where it fits. Reserve space for the ellipsis
+     and the label (To: is narrower than Cc:), or WebKit drops the button. */
+  .recipient-preview:not(:has(:focus-visible)) {
+    --label-and-ellipsis: 2.74em;
+
+    &:has(+ button[aria-label$=" in To"]) {
+      --label-and-ellipsis: 2.6em;
+    }
+
+    & > button:first-of-type {
+      max-width: clamp(100% - 3em, 6em, 100% - var(--label-and-ellipsis));
+      overflow: hidden;
+      vertical-align: top;
+    }
   }
 }
 

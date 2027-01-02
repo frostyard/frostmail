@@ -23,36 +23,44 @@ func TestFoldedRecipientButtonLayout(t *testing.T) {
 	for i := len(many); i < 200; i++ {
 		many = append(many, store.Address{Name: "Pat", Addr: fmt.Sprintf("recipient%d@northwind.test", i+1)})
 	}
+	shortNames[0].Name = "Chris"
+	mixedNames := append([]store.Address{}, displayNames...)
+	mixedNames[0].Name = "Alice"
 	_, ids := seedReader(t,
 		readerFixture{subject: "Recipient layout: short names", mime: "text/plain", body: "Made-up mail for the reader.", to: shortNames, cc: many},
 		readerFixture{subject: "Recipient layout: bare addresses", mime: "text/plain", body: "Made-up mail for the reader.", to: bareAddresses, cc: bareAddresses},
 		readerFixture{subject: "Recipient layout: long names", mime: "text/plain", body: "Made-up mail for the reader.", to: displayNames, cc: displayNames},
+		readerFixture{subject: "Recipient layout: mixed names", mime: "text/plain", body: "Made-up mail for the reader.", to: mixedNames, cc: displayNames},
 	)
 	_, wid := prepareReaderWindow(t)
 	for _, tc := range []struct {
-		name       string
-		width      int
-		message    int
-		shortNames bool
+		name          string
+		width, height int
+		message       int
 	}{
-		{"short names", 1200, 0, true},
-		{"bare addresses", 1200, 1, false},
-		{"long names", 1000, 2, false},
-		{"long names", 800, 2, false},
+		{"short names", 1200, 670, 0},
+		{"short names", 800, 670, 0},
+		{"bare addresses", 1200, 670, 1},
+		{"long names", 1000, 670, 2},
+		{"long names", 800, 670, 2},
+		{"mixed names", 800, 670, 3},
+		{"mixed names", mainMinWidth, mainMinHeight, 3},
 	} {
-		t.Run(fmt.Sprintf("%s at %dpx", tc.name, tc.width), func(t *testing.T) {
-			xdotool(t, "windowsize", wid, fmt.Sprint(tc.width), "670")
-			waitFor(t, "the selected window width", func() bool {
-				return ask(t, fmt.Sprintf(`return Math.abs(innerWidth-%d)<=16;`, tc.width)) == "true"
+		t.Run(fmt.Sprintf("%s at %dx%d", tc.name, tc.width, tc.height), func(t *testing.T) {
+			xdotool(t, "windowsize", wid, fmt.Sprint(tc.width), fmt.Sprint(tc.height))
+			waitFor(t, "the selected window size", func() bool {
+				return ask(t, fmt.Sprintf(`return Math.abs(innerWidth-%d)<=16 && Math.abs(innerHeight-%d)<=16;`, tc.width, tc.height)) == "true"
 			})
 			subject := "Recipient layout: " + tc.name
-			openReaderFixture(t, ids[tc.message], subject)
+			clickPaneControl(t, wid, fmt.Sprintf(`[role="option"][data-message-id="%d"]`, ids[tc.message]))
 			waitFor(t, "the selected subject in the reader", func() bool {
 				return ask(t, fmt.Sprintf(`return document.querySelector('section[aria-label="Message"] article')?.ariaLabel===%q;`, subject)) == "true"
 			})
 			for _, label := range []string{"To", "Cc"} {
 				hidden := 2
-				if tc.shortNames && label == "Cc" {
+				allShort := tc.message == 0
+				wholeFirst := allShort || (tc.message == 3 && label == "To")
+				if allShort && label == "Cc" {
 					hidden = 197
 				}
 				find := fmt.Sprintf(`const more=document.querySelector('header button[aria-label="Show %d more in %s"][aria-expanded="false"]');`, hidden, label)
@@ -62,12 +70,16 @@ func TestFoldedRecipientButtonLayout(t *testing.T) {
 					const hit=(e,x,y)=>e.contains(document.elementFromPoint(x,y));
 					const range=document.createRange();
 					range.setStart(first.firstChild,0);
-					range.setEnd(first.firstChild,3);
-					const prefix=range.getBoundingClientRect(), button=more.getBoundingClientRect();
-					const firstVisible=prefix.width>2 && [prefix.left+1,prefix.right-1].every(x=>hit(first,x,prefix.top+prefix.height/2));
+					range.setEnd(first.firstChild,%t ? first.firstChild.length : 3);
+					const text=range.getBoundingClientRect(), preview=first.parentElement.getBoundingClientRect();
+					const button=more.getBoundingClientRect(), row=line.getBoundingClientRect();
+					const firstVisible=text.width>2 && text.right<=first.getBoundingClientRect().right+0.25 &&
+						[text.left+1,text.right-1].every(x=>hit(first,x,text.top+text.height/2));
 					const moreVisible=button.width>2 && [button.left+1,button.right-1].every(x=>hit(more,x,button.top+button.height/2));
-					const gap=button.left-last.getBoundingClientRect().right, spare=line.getBoundingClientRect().right-button.right;
-					return firstVisible && moreVisible && (!%t || (gap>=0 && gap<=8 && spare>40)) || {firstVisible, moreVisible, gap, spare};`, tc.shortNames))
+					const gap=button.left-last.getBoundingClientRect().right, spare=row.right-button.right;
+					const inLine=preview.right<=button.left && spare>=0 && button.bottom<=row.bottom;
+					return firstVisible && moreVisible && inLine && (!%t || (gap>=0 && gap<=8 && spare>40)) ||
+						{name:first.textContent, firstVisible, moreVisible, inLine, gap, spare, textWidth:text.width, firstWidth:first.offsetWidth, previewWidth:preview.width};`, wholeFirst, allShort && tc.width == 1200))
 				if got != "true" {
 					t.Errorf("unexpected folded %s layout: %s", label, got)
 				}
