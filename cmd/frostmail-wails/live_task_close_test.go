@@ -70,30 +70,51 @@ func editLiveTask(t *testing.T, name, value string) {
 	}
 }
 
-func expectTaskCloseDialog(t *testing.T, count int) {
+// Hold the question open until the test chooses a button. Answering Keep
+// editing immediately lets a repeated key start another Quit before the test
+// can observe the first question. Polling for exactly one can then time out.
+func watchLiveTaskQuestion(t *testing.T, w application.Window) func(string) {
 	t.Helper()
-	waitFor(t, "the task discard question", func() bool {
-		return ask(t, fmt.Sprintf(`return window.liveContactDialogs.length === %d`, count)) == "true"
+	if got := askIn(t, w, `const fetchRuntime = window.fetch;
+		const pending = window.liveTaskQuestions = [];
+		window.fetch = (url, init) => {
+			const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
+			if (body?.object !== 5 || body?.method !== 1) return fetchRuntime(url, init);
+			return new Promise(resolve => pending.push({ dialog: body.args, resolve }));
+		};
+		window.liveAnswerTaskQuestion = label => pending.shift().resolve(Response.json(label));
+		window.restoreLiveTaskQuestion = () => {
+			window.fetch = fetchRuntime;
+			for (const { resolve } of pending.splice(0)) resolve(Response.json('Keep editing'));
+		}; return true`); got != "true" {
+		t.Fatalf("could not hold the task discard question: %s", got)
+	}
+	t.Cleanup(func() {
+		if current, open := live.host.window(mainWindow); open && current == w {
+			askIn(t, w, `window.restoreLiveTaskQuestion(); return true`)
+		}
 	})
-	got := ask(t, `const dialog = window.liveContactDialogs.at(-1);
-		return [dialog.Title, ...dialog.Buttons.map(button => button.Label)]`)
-	if got != `["Discard Task Changes?","Keep editing","Discard"]` {
-		t.Fatalf("the task close question = %s", got)
+	return func(label string) {
+		t.Helper()
+		waitFor(t, "the task discard question", func() bool {
+			return askIn(t, w, `return window.liveTaskQuestions.length > 0`) == "true"
+		})
+		got := askIn(t, w, `return window.liveTaskQuestions.map(({ dialog }) =>
+			[dialog.Title, ...dialog.Buttons.map(button => button.Label)])`)
+		if got != `[["Discard Task Changes?","Keep editing","Discard"]]` {
+			t.Fatalf("pending task close questions = %s", got)
+		}
+		w.ExecJS(fmt.Sprintf(`window.liveAnswerTaskQuestion(%q)`, label))
 	}
 }
 
-// The desktop keystrokes, window close and Quit flow are real. The dialog
-// seam records the native question and supplies the clicked button's label.
+// The desktop keystrokes, window close and Quit flow are real. The test
+// answers the question where the native dialog would return a button label.
 func TestDesktopCloseAndQuitWithTypedTask(t *testing.T) {
 	fixture, id := serveLiveTask(t)
 	keepLiveMainAlive(t)
 	w := openLiveTask(t, id)
-	answerLiveContactDialog(t, "Keep editing")
-	t.Cleanup(func() {
-		if current, open := live.host.window(mainWindow); open {
-			askIn(t, current, `window.restoreLiveContactDialog?.(); return true`)
-		}
-	})
+	answer := watchLiveTaskQuestion(t, w)
 
 	editLiveTask(t, "Title", "Typing in Title")
 	kept := make(chan struct{}, 1)
@@ -107,7 +128,7 @@ func TestDesktopCloseAndQuitWithTypedTask(t *testing.T) {
 	})
 	t.Cleanup(off)
 	eventDesktopKey(t, w, "alt+F4")
-	expectTaskCloseDialog(t, 1)
+	answer("Keep editing")
 	select {
 	case <-kept:
 	case <-time.After(8 * time.Second):
@@ -116,8 +137,8 @@ func TestDesktopCloseAndQuitWithTypedTask(t *testing.T) {
 	if got := ask(t, `return document.querySelector('input[aria-label="Title"]').value`); got != `"Typing in Title"` {
 		t.Errorf("Keep editing changed Title to %s", got)
 	}
-	answerLiveContactDialog(t, "Discard")
 	eventDesktopKey(t, w, "alt+F4")
+	answer("Discard")
 	waitFor(t, "Discard to close the main window", func() bool { _, open := live.host.window(mainWindow); return !open })
 	task, err := fixture.client.Tasks().Get(t.Context(), &api.TasksGetParams{ID: id})
 	if err != nil || task.Title != "Saved task" {
@@ -129,7 +150,6 @@ func TestDesktopCloseAndQuitWithTypedTask(t *testing.T) {
 	editLiveTask(t, "New Subtask", "Unadded subtask")
 	ask(t, `document.querySelector('button[aria-label="Mail"]').click(); return true`)
 	liveQuitBindings(t, w)
-	answerLiveContactDialog(t, "Keep editing")
 	requests := make(chan struct{}, 1)
 	live.quitRequests.Store(&requests)
 	t.Cleanup(func() {
@@ -140,8 +160,9 @@ func TestDesktopCloseAndQuitWithTypedTask(t *testing.T) {
 				document.querySelector('button[aria-label="Mail"]')?.click(); return true`)
 		}
 	})
+	answer = watchLiveTaskQuestion(t, w)
 	eventDesktopKey(t, w, "ctrl+q")
-	expectTaskCloseDialog(t, 1)
+	answer("Keep editing")
 	waitFor(t, "Keep editing to call off Quit", func() bool {
 		live.host.mu.Lock()
 		defer live.host.mu.Unlock()
@@ -154,9 +175,8 @@ func TestDesktopCloseAndQuitWithTypedTask(t *testing.T) {
 	if got := ask(t, `return document.querySelector('[aria-label="New Subtask"]').value`); got != `"Unadded subtask"` {
 		t.Errorf("Keep editing lost the subtask: %s", got)
 	}
-	answerLiveContactDialog(t, "Discard")
 	eventDesktopKey(t, w, "ctrl+q")
-	expectTaskCloseDialog(t, 2)
+	answer("Discard")
 	select {
 	case <-requests:
 	case <-time.After(8 * time.Second):
