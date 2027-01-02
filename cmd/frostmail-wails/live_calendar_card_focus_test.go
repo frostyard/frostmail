@@ -191,6 +191,8 @@ func TestCalendarContactCardRowFocus(t *testing.T) {
 						t.Fatal("another Enter reopened the card or changed the event")
 					}
 					press("Right")
+					controlFocus(t, organizer, true)
+					press("Right")
 					controlFocus(t, pane+` a[href="`+link+`"]`, true)
 				}
 			}

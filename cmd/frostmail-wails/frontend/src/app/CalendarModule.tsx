@@ -357,7 +357,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
   );
   function eventPaneKey(event: KeyboardEvent<HTMLElement>) {
     ui.setCalendarFocus("reader");
-    movePaneControl(event, "a[href]");
+    movePaneControl(event, "a[href], [data-event-person-stop]");
   }
   const eventPane = (
     <EventPane

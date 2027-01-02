@@ -191,27 +191,97 @@ func TestEventPaneLinkKeys(t *testing.T) {
 	calendar := addLiveCalendar(t, fixture.db, fixture.accountID)
 	const location = "https://calendar.example.test/meet"
 	const notes = "https://calendar.example.test/agenda"
-	start := time.Now().UTC().Format(time.DateOnly)
-	end := time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)
-	_, err := fixture.client.Calendar().Create(t.Context(), &api.CalendarCreateParams{CalendarID: &calendar, Fields: api.EventFields{
-		Summary: new("Meeting links"), AllDay: new(true), StartDate: &start, EndDate: &end,
-		Location: new(location), Description: new(notes),
-	}})
-	if err != nil {
+	const organizer = "me@mailtest.test"
+	const ada = "ada@example.com"
+	const bea = "bea@mailtest.test"
+	start := time.Now().UTC().Truncate(24 * time.Hour)
+	end := start.AddDate(0, 0, 1)
+	ctx := t.Context()
+	if err := fixture.db.Tx(ctx, func(tx *store.Tx) error {
+		const uid = "meeting-links"
+		raw := fmt.Sprintf("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:%s\r\nSUMMARY:Meeting links\r\nDTSTART;VALUE=DATE:%s\r\nDTEND;VALUE=DATE:%s\r\nLOCATION:%s\r\nDESCRIPTION:%s\r\nORGANIZER;CN=Morgan:mailto:%s\r\nATTENDEE;CN=Ada:mailto:%s\r\nATTENDEE;CN=Bea:mailto:%s\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", uid, start.Format("20060102"), end.Format("20060102"), location, notes, organizer, ada, bea)
+		object, err := tx.PutObject(ctx, store.Object{CollectionID: calendar, Href: "/calendar/" + uid + ".ics", Kind: store.ObjectVEvent, UID: uid, Raw: []byte(raw)})
+		if err != nil {
+			return err
+		}
+		events, err := tx.IndexEvents(ctx, object, []store.EventRow{{
+			UID: uid, Summary: "Meeting links", AllDay: true, Start: start, End: end, Status: "confirmed",
+			Location: location, Description: notes, Organizer: organizer, OrganizerName: "Morgan",
+			Attendees: []store.AttendeeRow{
+				{Email: ada, Name: "Ada", Role: "required", PartStat: "needsaction"},
+				{Email: bea, Name: "Bea", Role: "required", PartStat: "needsaction"},
+			},
+		}})
+		if err != nil {
+			return err
+		}
+		return tx.ReplaceInstances(ctx, object, []store.InstanceRow{{EventID: events[0], RecurrenceID: start.Format(time.DateOnly), Start: start, End: end, AllDay: true}})
+	}); err != nil {
 		t.Fatal(err)
 	}
 	_, wid := prepareReaderWindow(t)
 	xdotool(t, "windowactivate", "--sync", wid)
-	press := func(keys ...string) { xdotool(t, append([]string{"key", "--delay", "60"}, keys...)...) }
-	press("ctrl+2", "ctrl+t", "ctrl+alt+3")
-	t.Cleanup(func() { ask(t, `document.querySelector('button[aria-label="Mail"]')?.click();`) })
-	// Wait for the month view, not the same occurrence in the grid it replaces.
-	clickPaneControl(t, wid, `table[role="grid"] button[aria-label="Meeting links, all day"]`)
-	const pane = `section[aria-label="Event details"]`
+	press := func(key string) { xdotool(t, "key", "--delay", "60", key) }
+	press("ctrl+2")
 	const view = `section[aria-label="Calendar view"]`
-	waitFor(t, "the selected event's links", func() bool {
-		return ask(t, `return document.querySelectorAll('section[aria-label="Event details"] a').length===2;`) == "true"
+	const sidebar = `fieldset[aria-label="Calendars"]`
+	waitFor(t, "the Calendar view", func() bool {
+		return ask(t, fmt.Sprintf(`return !!document.querySelector(%q);`, view)) == "true"
 	})
+	t.Cleanup(func() { ask(t, `document.querySelector('button[aria-label="Mail"]')?.click();`) })
+	if ask(t, fmt.Sprintf(`return !!document.querySelector(%q);`, sidebar)) == "false" {
+		press("ctrl+alt+s")
+		waitFor(t, "the calendar sidebar", func() bool {
+			return ask(t, fmt.Sprintf(`return !!document.querySelector(%q);`, sidebar)) == "true"
+		})
+	}
+	press("ctrl+t")
+	press("ctrl+alt+3")
+	// Wait for the month view, not the same occurrence in the grid it replaces.
+	const occurrence = `table[role="grid"] button[aria-label="Meeting links, all day"]`
+	clickPaneControl(t, wid, occurrence)
+	const pane = `section[aria-label="Event details"]`
+	const dialog = `[role="dialog"]`
+	waitFor(t, "the selected event's organizer, invitees and links", func() bool {
+		return ask(t, `const p=document.querySelector('section[aria-label="Event details"]');
+			return p.querySelector('ul[aria-label="Organizer"] button')?.textContent==='Morgan' &&
+			Array.from(p.querySelectorAll('ul[aria-label="Invitees"] button'), b=>b.textContent).join(',')==='Ada,Bea' &&
+			p.querySelectorAll('a').length===2;`) == "true"
+	})
+	type stop struct{ selector, link, email string }
+	stops := []stop{
+		{pane + ` a[href="` + location + `"]`, location, ""},
+		{pane + ` ul[aria-label="Organizer"] button`, "", organizer},
+		{pane + ` ul[aria-label="Invitees"] li:nth-child(1) button`, "", ada},
+		{pane + ` ul[aria-label="Invitees"] li:nth-child(2) button`, "", bea},
+		{pane + ` a[href="` + notes + `"]`, notes, ""},
+	}
+	waitCard := func(email string) {
+		t.Helper()
+		waitFor(t, "the card for "+email, func() bool {
+			return ask(t, fmt.Sprintf(`return document.querySelector('%s header')?.textContent.includes(%q);`, dialog, email)) == "true"
+		})
+	}
+	waitClosed := func() {
+		t.Helper()
+		waitFor(t, "the card to close", func() bool {
+			return ask(t, `return !document.querySelector('[role="dialog"]');`) == "true"
+		})
+	}
+	for _, stop := range stops {
+		if stop.email == "" {
+			continue
+		}
+		clickPaneControl(t, wid, stop.selector)
+		waitCard(stop.email)
+		if ask(t, `return document.activeElement.closest('[role="dialog"]') !== null;`) != "false" {
+			t.Fatalf("click on %s moved focus inside the card", stop.email)
+		}
+		clickPaneControl(t, wid, pane+` h2`)
+		waitClosed()
+		t.Logf("click opened %s without moving focus into the card; outside click dismissed it", stop.email)
+	}
+	clickPaneControl(t, wid, occurrence)
 	press("Tab")
 	controlFocus(t, pane, false)
 	press("shift+Tab")
@@ -229,24 +299,36 @@ func TestEventPaneLinkKeys(t *testing.T) {
 			return fetch(url, options);
 		};`, reflect.TypeFor[Shell]().PkgPath()+".Shell.OpenLink"))
 	t.Cleanup(func() { ask(t, `window.restorePaneLinkFetch(); delete window.restorePaneLinkFetch;`) })
-	press("Right")
-	for _, target := range []string{location, notes} {
-		controlFocus(t, fmt.Sprintf(`a[href=%q]`, target), true)
-		before := len(opened(t))
-		press("Return")
-		waitFor(t, "Enter to send "+target+" to the system opener", func() bool {
-			return slices.Contains(opened(t)[before:], target)
-		})
-		t.Logf("%s had a visible ring and Enter handed it to the system opener", target)
+	for _, stop := range stops {
 		press("Right")
+		controlFocus(t, stop.selector, true)
+		if stop.link != "" {
+			before := len(opened(t))
+			press("Return")
+			waitFor(t, "Enter to send "+stop.link+" to the system opener", func() bool {
+				return slices.Contains(opened(t)[before:], stop.link)
+			})
+			t.Logf("%s had a visible ring and Enter handed it to the system opener", stop.link)
+			continue
+		}
+		for _, key := range []string{"Return", "space"} {
+			press(key)
+			waitCard(stop.email)
+			controlFocus(t, dialog+` button:first-child`, true)
+			press("Escape")
+			waitClosed()
+			controlFocus(t, stop.selector, true)
+			t.Logf("%s opened %s and Escape returned focus to its name", key, stop.email)
+		}
 	}
+	press("Right")
 	controlFocus(t, pane, false)
-	press("Left")
-	controlFocus(t, fmt.Sprintf(`a[href=%q]`, notes), true)
-	press("Left")
-	controlFocus(t, fmt.Sprintf(`a[href=%q]`, location), true)
+	for _, stop := range slices.Backward(stops) {
+		press("Left")
+		controlFocus(t, stop.selector, true)
+	}
 	press("Tab")
-	controlFocus(t, `fieldset[aria-label="Calendars"]`, false)
+	controlFocus(t, sidebar, false)
 	press("Tab")
 	controlFocus(t, view+", "+view+" *", false)
 	press("Tab")
