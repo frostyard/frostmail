@@ -154,6 +154,18 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const [closing, setClosing] = useState(false);
   const [scopeAction, setScopeAction] = useState<"change" | "delete" | null>(null);
   const [timeWarning, setTimeWarning] = useState<{ fields: EventFields; times: string } | null>(null);
+  const modal = closing || scopeAction !== null || timeWarning !== null || busy;
+  // Remember the editor field before the first sheet, not a control in a sheet it replaces.
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const rememberFocus = useCallback(() => {
+    const active = document.activeElement;
+    returnFocus.current = active instanceof HTMLElement ? active : null;
+  }, []);
+  useLayoutEffect(() => {
+    if (modal) return;
+    returnFocus.current?.focus();
+    returnFocus.current = null;
+  }, [modal]);
   const title = draft.summary || "New Event";
   const errors = validate(draft);
   const missingStart = startInputError(draft);
@@ -190,6 +202,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const close = useCallback(() => {
     if (finished.current) return false;
     if (writing.current || dirty) {
+      if (!modal) rememberFocus();
       setScopeAction(null);
       setTimeWarning(null);
       setClosing(true);
@@ -197,7 +210,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
     }
     finish();
     return false;
-  }, [dirty, finish]);
+  }, [dirty, finish, modal, rememberFocus]);
 
   // Register once: an edit updates the decision without unwatching the window.
   const requestClose = useRef(close);
@@ -318,6 +331,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
       return;
     }
     if (action === "delete" && invited) return;
+    if (!modal) rememberFocus();
     setClosing(false);
     if (action === "change" && event && !dirty) {
       finish();
@@ -476,15 +490,16 @@ function CloseSheet({
 }) {
   const titleId = useId();
   const dialog = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    // A native Close or Quit can mount the question before passive effects
-    // run. Take focus at commit so the start field cannot keep the next key.
-    const previous = document.activeElement;
-    dialog.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-    return () => {
-      if (previous instanceof HTMLElement) previous.focus();
-    };
+  const takeFocus = useCallback(() => {
+    const root = dialog.current;
+    if (root && !root.contains(document.activeElement)) {
+      root.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    }
   }, []);
+  // Take the next key at commit, and take focus back if the replaced sheet
+  // restores its opener during passive cleanup.
+  useLayoutEffect(takeFocus, [takeFocus]);
+  useEffect(takeFocus, [takeFocus]);
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-window/60">
       <div

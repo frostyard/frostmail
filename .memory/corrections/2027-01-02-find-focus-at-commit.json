@@ -3,5 +3,5 @@
   "scope": "Frostmail Find in Message keyboard focus",
   "correction": "Focus the find field at commit. A pending passive focus effect must not take focus back from the reader after Done has already returned it.",
   "evidence": "Clicking Done from a mutation observer on the bar's first commit focused the reader and then the soon-to-be-removed find field on the old UI. The bar closed with focus on the body, failing the reader focus assertion.",
-  "promoted_to": "cmd/frostmail-wails/frontend/src/app/Find.test.tsx and cmd/frostmail-wails/live_pane_controls_test.go: TestReaderFindDone"
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/Find.test.tsx: closes the bar on Done, and the reader has the keys again"
 }
