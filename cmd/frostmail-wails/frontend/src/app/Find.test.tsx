@@ -89,11 +89,28 @@ describe("Ctrl+F", () => {
 
   it("closes the bar on Done, and the reader has the keys again", async () => {
     await setup();
-    press("f", { ctrlKey: true });
-    await screen.findByRole("searchbox", { name: "Find in Message" });
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    await waitFor(() => expect(findField()).toBeNull());
-    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Message" }));
+    const reader = screen.getByRole("region", { name: "Message" });
+    let clicked = false;
+    // Click on the first commit that shows Done, without waiting for the
+    // find field's focus effect to run on a later turn.
+    const onMount = new MutationObserver(() => {
+      const done = screen.queryByRole("button", { name: "Done" });
+      if (!done) return;
+      onMount.disconnect();
+      fireEvent.click(done);
+      clicked = true;
+    });
+    onMount.observe(document.body, { childList: true, subtree: true });
+    try {
+      expect(press("f", { ctrlKey: true })).toBe(true);
+      await waitFor(() => {
+        expect(clicked).toBe(true);
+        expect(findField()).toBeNull();
+      });
+      expect(document.activeElement).toBe(reader);
+    } finally {
+      onMount.disconnect();
+    }
   });
 
   it("keeps Enter on Done away from the window's open command", async () => {
