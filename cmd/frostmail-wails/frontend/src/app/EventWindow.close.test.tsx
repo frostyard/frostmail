@@ -42,7 +42,9 @@ beforeEach(() => {
 });
 
 async function setup(target: EditorTarget) {
-  const mock = new MockTransport(mockData({ inbox: 5, now: new Date("2026-10-08T12:00:00Z") }));
+  const data = mockData({ inbox: 5, now: new Date("2026-10-08T12:00:00Z") });
+  for (const col of data.pim?.collections ?? []) col.invites = col.kind === "calendar" && !col.readOnly;
+  const mock = new MockTransport(data);
   render(
     <Session connect={() => Promise.resolve(mock)} fallback={<div>Connecting</div>}>
       <EventWindow target={target} />
@@ -92,6 +94,66 @@ it.each(["Start date", "Start time"])("native Close protects a title edit after 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+it.each(["Cancel", "Escape"] as const)("Escape commits a typed invitee and returns focus after %s", async (answer) => {
+  await setup(fresh);
+  input("Add Invitee").focus();
+  edit("Add Invitee", "guest@example.test");
+  fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
+  expect(screen.getByRole("dialog", { name: 'Save changes to "New Event"?' })).toBeTruthy();
+  const dialog = screen.getByRole("dialog", { name: 'Save changes to "New Event"?' });
+  if (answer === "Cancel") fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  else fireEvent.keyDown(dialog, { key: "Escape" });
+  expect(screen.getByRole("button", { name: "Remove guest@example.test" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(input("Add Invitee"));
+});
+
+it("Escape closes only an open Add Invitee suggestion list", async () => {
+  await setup(fresh);
+  const field = input("Add Invitee");
+  field.focus();
+  edit("Add Invitee", "elif");
+  expect(await screen.findByRole("listbox", { name: "Add Invitee suggestions" })).toBeTruthy();
+  // Observe the key after React's handler, before the window listener can cancel it.
+  const beforeWindow = vi.fn();
+  const observeKey = (key: KeyboardEvent) => beforeWindow(key.defaultPrevented);
+  document.addEventListener("keydown", observeKey);
+  try {
+    fireEvent.keyDown(field, { key: "Escape" });
+  } finally {
+    document.removeEventListener("keydown", observeKey);
+  }
+  expect(beforeWindow).toHaveBeenCalledWith(true);
+  expect(screen.queryByRole("listbox", { name: "Add Invitee suggestions" })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(field.value).toBe("elif");
+  expect(document.activeElement).toBe(field);
+  expect(screen.queryByRole("button", { name: "Remove elif" })).toBeNull();
+  expect(shell.closeState).not.toHaveBeenCalledWith("finish");
+});
+
+it("Escape preserves invalid typed invitee text and asks without enabling Save", async () => {
+  await setup(fresh);
+  input("Add Invitee").focus();
+  edit("Add Invitee", "erin");
+  fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
+  if (screen.queryByRole("dialog") === null) fireEvent.keyDown(input("Add Invitee"), { key: "Escape" });
+  const dialog = within(screen.getByRole("dialog", { name: 'Save changes to "New Event"?' }));
+  expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Save" }).disabled).toBe(true);
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("button", { name: "Remove erin" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("Escape closes a clean event without asking", async () => {
+  await setup(fresh);
+  const field = input("Add Invitee");
+  field.focus();
+  fireEvent.keyDown(field, { key: "Escape" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(shell.closeState).toHaveBeenCalledWith("finish");
+});
+
 it.each([
   [existing, quit],
   [{ kind: "edit", id: 304, recurrenceId: "" }, nativeClose],
@@ -116,6 +178,9 @@ it("uses the existing save when Close and Quit arrive during a write", async () 
   try {
     edit("Title", "New appointment");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.keyDown(input("Title"), { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(shell.closeState).not.toHaveBeenCalledWith("finish");
     nativeClose(1);
     quit(2);
     expect(shell.closeState).toHaveBeenCalledWith(1);

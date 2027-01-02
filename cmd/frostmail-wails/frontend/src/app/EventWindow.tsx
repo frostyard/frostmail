@@ -203,16 +203,19 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   useLayoutEffect(() => {
     requestClose.current = close;
   }, [close]);
+  const settleClose = useCallback(() => {
+    // Add Invitee commits on blur; restore focus and read the close decision after React applies that edit.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) {
+      flushSync(() => active.blur());
+      if (active.isConnected) active.focus();
+    }
+    return requestClose.current();
+  }, []);
   useLayoutEffect(() => {
     if (!isDesktop()) return;
     let live = true;
     let lastQuit: number | null = null;
-    const settleClose = () => {
-      // Add Invitee commits on blur; read the close decision after React applies that edit.
-      const active = document.activeElement;
-      if (active instanceof HTMLElement) flushSync(() => active.blur());
-      return requestClose.current();
-    };
     const off = [
       listen<{ id: number }>(EVENT_CLOSE, ({ payload }) => {
         if (!live) return;
@@ -237,7 +240,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
       for (const cleanup of off) void cleanup.then((stop) => stop());
       void eventCloseState("unwatch").catch(closeError);
     };
-  }, []);
+  }, [settleClose]);
   useEffect(() => {
     const onKey = (key: KeyboardEvent) => {
       if (key.key !== "Escape" || key.defaultPrevented) return;
@@ -249,11 +252,11 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
         setScopeAction(null);
         keep();
       } else if (closing) keep();
-      else if (!writing.current) close();
+      else if (!writing.current) settleClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, closing, keep, scopeAction, timeWarning]);
+  }, [closing, keep, scopeAction, settleClose, timeWarning]);
 
   const perform = async (action: "change" | "delete", scope?: EventScope, confirmedFields?: EventFields) => {
     if (writing.current || finished.current || readOnly || (action === "change" && cannotSave)) return;
