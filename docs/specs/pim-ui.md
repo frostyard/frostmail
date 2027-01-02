@@ -655,11 +655,16 @@ and draws its own 32-high title strip with a Close button.
     32 high):
     - **all-day**: a checkbox;
     - **starts** and **ends**: a date input, and a time input unless
-      all-day. A valid start value moves the end immediately, even if
-      the user is still typing. If the date or time input reports no
-      valid value, the start stays as typed and the end and repeat rule
-      do not move. Entering a valid start again keeps the prior duration;
-      a rule naming the old start's day follows it. A missing or invalid
+      all-day. Each valid start value immediately moves the end and any
+      repeat rule that names the start's day, as if the value had been
+      entered in one step from when focus entered the input. Moving
+      between parts of that input or using its picker does not start a
+      new edit. Leaving it with a valid start ends the edit. An invalid
+      start leaves the end and repeat rule where they are. Returning to
+      finish an invalid start resumes the same edit. Each end field
+      (date or time) changed before that edit ends stays where the user
+      put it, even if checking All-day temporarily made the start valid.
+      Each untouched field follows the start. A missing or invalid
       start input shows no error until Save, which says "Enter a start
       date" or "Enter a start time" instead of writing. Moving the start
       does not fill an empty end or lengthen a zero-length timed event.
@@ -725,12 +730,16 @@ and draws its own 32-high title strip with a Close button.
   either "on day N" or "on the first, second, third, fourth or last
   <weekday>". OK writes the rule. `lib/repeat.ts` turns the presets and
   the sheet into an `RRULE` and back.
+- **Escape:** an open sheet handles Escape. If the **Add Invitee** suggestion
+  list is open, Escape closes only the list and leaves the typed text in the
+  field. With neither open, Escape does nothing during a write; otherwise it
+  uses the desktop Close decision below.
 - **Footer:** for an existing event, **Delete Event** at the left
   (13/16 `--flag-1`); at the right **Cancel** and **Save** (primary,
-  disabled while saving or while a field is invalid). When Save is
-  blocked by an empty or invalid start date or time, the button remains
-  available to show that error unless invitees already disable it.
-  Enter in a text field saves; Escape cancels.
+  disabled while saving or while a field is invalid, an invalid invitee
+  included). If the start date or time is empty or invalid, Save remains
+  available to show the start error unless invitees already disable it.
+  Enter in Title or Location submits the form.
 - **Save** sends `calendar.create`, or `calendar.update` with the fields
   that changed (an occurrence of a series asks the scope sheet first;
   `attendees` when the invitees changed), closes the window when it
@@ -745,12 +754,18 @@ and draws its own 32-high title strip with a Close button.
   save and the window stays open with the draft. A save, or Delete Event,
   that would tell invitees asks first with the notify sheet; Cancel
   there leaves the editor open with the draft.
-- **Close and Quit:** with changes, the window asks `Save changes to "<title>"?`
-  with **Save**, **Don't Save** and **Cancel**. Desktop Close and Quit commit
-  the **Add Invitee** field before checking for changes. **Cancel** keeps
-  the edits in the window and calls off Quit. If a write is already in
-  progress, Close and Quit do not start another one. A desktop Close can
-  still close a page that does not acknowledge it.
+- **Close and Quit:** desktop Close, Quit and Escape (when it follows Close)
+  commit the **Add Invitee** field before checking for changes. Without
+  changes or a write in progress, the window closes without asking. With
+  changes, it asks `Save changes to "<title>"?` with **Save**, **Don't Save**
+  and **Cancel**. If the editor's **Save** would show a missing start date
+  or time error, **Save** in the question returns to the editor with that
+  error at the field, keeps the draft without writing, and calls off Quit.
+  **Cancel** (or Escape in the question) keeps the edits and calls off Quit.
+  If Escape opened the question from **Add Invitee**, Cancel
+  and Escape return focus to that field. Desktop Close and Quit still ask
+  during a write and do not start another one. Desktop Close can still close
+  a page that does not acknowledge it.
 - **Read-only and invited:** in a read-only calendar every field is
   disabled, a line "Read-only" with a 12px `Lock` sits under the title,
   and the footer is **Close**. For an event the user is invited to, only

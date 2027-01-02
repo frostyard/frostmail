@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail event editor start input",
+  "correction": "Take the start, end and repeat rule for a start edit on native focus. Use that base for every valid value in the edit, and keep an end changed while the start is invalid. Do not infer completion from digits or require focusin.",
+  "evidence": "In the GTK/WebKit tests, the first 1 of November can display January without moving an explicitly set end or changing a last-weekday rule into a fourth-weekday rule at the final date. The time test checks a manually set end across two real hour digits after Backspace.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/live_event_clear_test.go"
+}

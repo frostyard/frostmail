@@ -164,7 +164,7 @@ function validateTimes(d: EventDraft): DraftErrors {
 }
 
 /** moveStart moves a valid start, keeping the length and moving a rule naming the old start's day.
- *  previous is the last valid start when the current start is invalid. */
+ *  previous is the start to measure the duration and repeat change from. */
 export function moveStart(d: EventDraft, startDate: string, startTime = d.startTime, previous: Start = d): EventDraft {
   const moved = { ...d, startDate, startTime };
   if (!validStart(moved) || startInputError({ ...previous, allDay: d.allDay })) return moved;

@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail event editor start input",
+  "correction": "When the start is incomplete, an edit to only the end date or time must not freeze the other field. Compute the untouched field from the start edit's original duration.",
+  "evidence": "A live GTK/WebKit test edits only the end time and finishes the start in September and November, then in a separate case edits only the end date and finishes with a different start time. It checks both end fields.",
+  "promoted_to": "docs/specs/pim-ui.md and cmd/frostmail-wails/live_event_clear_test.go"
+}

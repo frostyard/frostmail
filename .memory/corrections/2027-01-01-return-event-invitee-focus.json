@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-01",
+  "scope": "Frostmail event Escape with a typed Add Invitee address",
+  "correction": "When Escape dismisses recipient suggestions, prevent the default at the field before the list unmounts. Otherwise event Escape follows the desktop Close decision when no sheet or write intervenes. Commit the typed invitee on blur and restore field focus before asking.",
+  "evidence": "On a60b97e2, the unit guard saw an unclaimed Escape before the window listener. In GTK/WebKit, TestEscapeOfEventEditorWithInviteeSuggestions saw one Escape clear the typed text, add ada and open the close question. With the fix, the first Escape leaves ada typed and focused with no added invitee or question; the second adds ada and asks. The typed-invitee tests also check that Cancel or Escape in the question returns focus to Add Invitee.",
+  "promoted_to": "cmd/frostmail-wails/frontend/src/app/EventWindow.close.test.tsx, cmd/frostmail-wails/live_event_close_test.go, docs/specs/pim-ui.md"
+}

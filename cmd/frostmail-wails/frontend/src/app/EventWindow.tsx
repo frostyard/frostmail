@@ -162,7 +162,8 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const original = event ? initial : null;
   const cannotInvite = sendsInvitees(original, draft) && !calendars.find((c) => c.id === draft.calendarId)?.invites;
   const cannotSave = invalid || cannotInvite;
-  const canReportMissingStart = missingStart && !errors.invitees && !cannotInvite;
+  const canReportMissingStart = missingStart !== undefined && !errors.invitees && !cannotInvite;
+  const saveDisabled = busy || (cannotSave && !canReportMissingStart);
   // An invalid draft still counts as an edit, but cannot be converted to RPC fields yet.
   const dirty = !readOnly && (invalid || Object.keys(changedFields(initial, draft)).length > 0);
   const zones = useMemo(
@@ -203,16 +204,19 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   useLayoutEffect(() => {
     requestClose.current = close;
   }, [close]);
+  const settleClose = useCallback(() => {
+    // Add Invitee commits on blur; restore focus and read the close decision after React applies that edit.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) {
+      flushSync(() => active.blur());
+      if (active.isConnected) active.focus();
+    }
+    return requestClose.current();
+  }, []);
   useLayoutEffect(() => {
     if (!isDesktop()) return;
     let live = true;
     let lastQuit: number | null = null;
-    const settleClose = () => {
-      // Add Invitee commits on blur; read the close decision after React applies that edit.
-      const active = document.activeElement;
-      if (active instanceof HTMLElement) flushSync(() => active.blur());
-      return requestClose.current();
-    };
     const off = [
       listen<{ id: number }>(EVENT_CLOSE, ({ payload }) => {
         if (!live) return;
@@ -237,7 +241,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
       for (const cleanup of off) void cleanup.then((stop) => stop());
       void eventCloseState("unwatch").catch(closeError);
     };
-  }, []);
+  }, [settleClose]);
   useEffect(() => {
     const onKey = (key: KeyboardEvent) => {
       if (key.key !== "Escape" || key.defaultPrevented) return;
@@ -249,11 +253,11 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
         setScopeAction(null);
         keep();
       } else if (closing) keep();
-      else if (!writing.current) close();
+      else if (!writing.current) settleClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [close, closing, keep, scopeAction, timeWarning]);
+  }, [closing, keep, scopeAction, settleClose, timeWarning]);
 
   const perform = async (action: "change" | "delete", scope?: EventScope, confirmedFields?: EventFields) => {
     if (writing.current || finished.current || readOnly || (action === "change" && cannotSave)) return;
@@ -307,7 +311,10 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
   const request = (action: "change" | "delete") => {
     if (timeWarning || writing.current || finished.current || readOnly) return;
     if (action === "change" && cannotSave) {
-      if (missingStart) setShowStartError(true);
+      if (canReportMissingStart) {
+        setShowStartError(true);
+        if (closing) keep();
+      }
       return;
     }
     if (action === "delete" && invited) return;
@@ -382,11 +389,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
                 <button type="button" className={BUTTON} disabled={busy} onClick={close}>
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className={PRIMARY_BUTTON}
-                  disabled={busy || (cannotSave && !canReportMissingStart)}
-                >
+                <button type="submit" className={PRIMARY_BUTTON} disabled={saveDisabled}>
                   Save
                 </button>
               </>
@@ -409,7 +412,7 @@ function LoadedEditor({ client, loaded, appZone }: { client: Client; loaded: Loa
         <CloseSheet
           title={title}
           busy={busy}
-          canSave={!busy && !cannotSave}
+          canSave={!saveDisabled}
           onSave={() => request("change")}
           onDiscard={() => !writing.current && finish()}
           onCancel={keep}
