@@ -62,7 +62,11 @@ func New(opts Options) *Server {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
 	return &Server{opts: opts, rpc: jsonrpc.NewServer[api.ErrorCode](jsonrpc.ServerOptions{
-		Hello: "rpc.hello", Logger: opts.Logger})}
+		Hello: "rpc.hello", Logger: opts.Logger,
+		FinishOnDisconnect: func(method string) bool {
+			return method == "tasks.create" || method == "tasks.update"
+		},
+	})}
 }
 
 var (

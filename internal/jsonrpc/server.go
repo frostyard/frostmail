@@ -28,6 +28,9 @@ type ServerOptions struct {
 	// MaxInFlight bounds each connection's concurrent requests:
 	// DefaultMaxInFlight when 0.
 	MaxInFlight int
+	// FinishOnDisconnect names methods whose admitted requests may finish
+	// after the caller disconnects, but are still cancelled on server shutdown.
+	FinishOnDisconnect func(method string) bool
 	// Logger receives panics, failed requests and dropped replies. Nil
 	// discards them.
 	Logger *slog.Logger
@@ -94,7 +97,7 @@ func (s *Server[C]) Serve(ctx context.Context, ln net.Listener, d Dispatcher, co
 func (s *Server[C]) ServeConn(ctx context.Context, nc net.Conn, d Dispatcher) {
 	c := &Conn{nc: nc, d: d, hello: s.opts.Hello, log: s.log, wire: s.wire,
 		sem: make(chan struct{}, s.opts.MaxInFlight)}
-	c.serve(ctx)
+	c.serve(ctx, s.opts.FinishOnDisconnect)
 }
 
 // wire returns err's error object, if it is an *Error[C].
@@ -165,8 +168,9 @@ func ConnFrom(ctx context.Context) *Conn {
 	return c
 }
 
-func (c *Conn) serve(parent context.Context) {
-	c.ctx, c.cancel = context.WithCancel(context.WithValue(parent, connKey{}, c))
+func (c *Conn) serve(parent context.Context, finishOnDisconnect func(string) bool) {
+	parent = context.WithValue(parent, connKey{}, c)
+	c.ctx, c.cancel = context.WithCancel(parent)
 	stop := context.AfterFunc(c.ctx, func() { _ = c.nc.Close() })
 	defer func() {
 		c.cancel()
@@ -203,13 +207,17 @@ func (c *Conn) serve(parent context.Context) {
 				c.reply(m.ID, nil, &wireError{Code: CodeNotReady, Message: "call " + c.hello + " first"})
 				continue
 			}
-			c.dispatch(m) // inline, so a pipelined call after hello sees the connection ready
+			c.dispatch(c.ctx, m) // inline, so a pipelined call after hello sees the connection ready
 			continue
 		}
 		c.sem <- struct{}{}
+		ctx := c.ctx
+		if finishOnDisconnect != nil && finishOnDisconnect(m.Method) {
+			ctx = parent
+		}
 		c.wg.Go(func() {
 			defer func() { <-c.sem }()
-			c.dispatch(m)
+			c.dispatch(ctx, m)
 		})
 	}
 	if err := sc.Err(); err != nil && c.ctx.Err() == nil {
@@ -239,9 +247,9 @@ func AfterReply(ctx context.Context, fn func()) {
 	p.fns = append(p.fns, fn)
 }
 
-func (c *Conn) dispatch(m request) {
+func (c *Conn) dispatch(ctx context.Context, m request) {
 	p := &pending{}
-	ctx := context.WithValue(c.ctx, pendingKey{}, p)
+	ctx = context.WithValue(ctx, pendingKey{}, p)
 	res, err := c.call(ctx, m)
 	var we *wireError
 	if pe, ok := err.(*internalError); ok {

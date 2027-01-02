@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { resetNewTaskDrafts } from "../data/newTaskDrafts";
 import { Session } from "../data/session";
 import { useUI } from "../data/stores";
+import { ErrorCode } from "../rpc/gen/api";
 import { mockData } from "../rpc/mock/fixture";
 import { MockTransport } from "../rpc/mock/mock";
+import { RPCError } from "../rpc/transport";
 import { MainWindow } from "./MainWindow";
 
 const shell = vi.hoisted(() => ({
@@ -56,6 +59,7 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 
 beforeEach(() => {
   useUI.setState(useUI.getInitialState());
+  resetNewTaskDrafts();
   shell.handlers.clear();
   shell.states.length = 0;
   shell.invoke.mockClear();
@@ -282,4 +286,210 @@ describe("closing the main window with a contact editor", () => {
     );
     await waitFor(() => expect(screen.queryByRole("form", { name: "Contact editor" })).toBeNull());
   });
+});
+
+const taskInput = (name: string) => screen.getByRole<HTMLInputElement | HTMLTextAreaElement>("textbox", { name });
+const switchModule = (module: "tasks" | "mail") => act(() => useUI.getState().setModule(module));
+async function openTask() {
+  switchModule("tasks");
+  fireEvent.click(await screen.findByRole("option", { name: /Renew the passport/ }));
+}
+function typeTask(name: string, value: string) {
+  const input = taskInput(name);
+  act(() => input.focus());
+  fireEvent.change(input, { target: { value } });
+  return input;
+}
+
+async function expectTaskQuestion() {
+  await waitFor(() =>
+    expect(shell.ask).toHaveBeenCalledWith("Discard the unsaved task changes?", {
+      title: "Discard Task Changes?",
+      kind: "warning",
+      okLabel: "Discard",
+      cancelLabel: "Keep editing",
+    }),
+  );
+}
+
+it.each(["Title", "Notes"])("asks about focused task %s without committing it on Close", async (name) => {
+  const mock = await setup();
+  await openTask();
+  const input = taskInput(name);
+  act(() => input.focus());
+  // The input can hold newer text than React has received.
+  input.value = "Still typing";
+  await close(1);
+  await expectTaskQuestion();
+  expect(shell.states).toContain("keep");
+  expect(input.value).toBe("Still typing");
+  shell.ask.mockResolvedValue(true);
+  await close(2);
+  expect(shell.states.at(-1)).toBe("finish");
+  expect(mock.calls.filter(({ method }) => method === "tasks.update")).toHaveLength(0);
+});
+
+it.each(["New Task", "New Subtask"])("protects %s after the user switches out of Tasks", async (name) => {
+  await setup();
+  await openTask();
+  typeTask(name, "Not added");
+  await close(1);
+  await expectTaskQuestion();
+  expect(shell.states.at(-1)).toBe("keep");
+  switchModule("mail");
+  await quit(1);
+  await expectTaskQuestion();
+  expect(quitStates().at(-1)).toEqual({ id: 1, state: "keep" });
+  switchModule("tasks");
+  expect(taskInput(name).value).toBe("Not added");
+  shell.ask.mockResolvedValue(true);
+  await quit(2);
+  expect(quitStates().at(-1)).toEqual({ id: 2, state: "finish" });
+});
+
+it("protects a To-Do draft even after its panel is hidden", async () => {
+  await setup();
+  act(() => useUI.setState({ todoBar: true }));
+  typeTask("New Task", "To-Do text");
+  await quit(1);
+  await expectTaskQuestion();
+  expect(quitStates().at(-1)).toEqual({ id: 1, state: "keep" });
+  act(() => useUI.setState({ todoBar: false }));
+  await close(1);
+  await expectTaskQuestion();
+  expect(shell.ask).toHaveBeenCalledTimes(2);
+  expect(shell.states.at(-1)).toBe("keep");
+  act(() => useUI.setState({ todoBar: true }));
+  expect(taskInput("New Task").value).toBe("To-Do text");
+});
+
+it("checks refused task edits while Mail shows, as well as the hidden contact editor", async () => {
+  const mock = await setup();
+  const call = mock.call.bind(mock);
+  vi.spyOn(mock, "call").mockImplementation(async <T,>(method: string, params: unknown) => {
+    if (method === "tasks.update") throw new RPCError(ErrorCode.conflict, "The task changed elsewhere");
+    return call<T>(method, params);
+  });
+  await openTask();
+  const input = typeTask("Notes", "Refused notes");
+  act(() => input.blur());
+  await screen.findByText(/Not saved: The task changed elsewhere/);
+  await editExisting();
+  fireEvent.change(field("Company"), { target: { value: "Contact draft" } });
+  switchModule("mail");
+  shell.ask.mockResolvedValueOnce(true);
+  await quit(1);
+  expect(shell.ask.mock.calls[0]?.[0]).toBe("Discard the unsaved changes to this contact?");
+  await expectTaskQuestion();
+  expect(quitStates().at(-1)).toEqual({ id: 1, state: "keep" });
+  switchModule("tasks");
+  expect(taskInput("Notes").value).toBe("Refused notes");
+});
+
+it("does not wait for the task update reply, but asks about newer text queued behind it", async () => {
+  const mock = await setup();
+  const call = mock.call.bind(mock);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const rpc = vi.spyOn(mock, "call").mockImplementation(async <T,>(method: string, params: unknown) => {
+    if (method === "tasks.update") await held;
+    return call<T>(method, params);
+  });
+  await openTask();
+  const input = typeTask("Notes", "In flight");
+  act(() => input.blur());
+  try {
+    await close(1);
+    expect(shell.states.at(-1)).toBe("finish");
+    expect(shell.ask).not.toHaveBeenCalled();
+    typeTask("Notes", "Newer text");
+    act(() => input.blur());
+    await quit(1);
+    await expectTaskQuestion();
+    expect(quitStates().at(-1)).toEqual({ id: 1, state: "keep" });
+    expect(rpc.mock.calls.filter(([method]) => method === "tasks.update")).toHaveLength(1);
+  } finally {
+    await act(async () => release());
+  }
+  await close(2);
+  expect(shell.states.at(-1)).toBe("finish");
+  expect(shell.ask).toHaveBeenCalledTimes(1);
+});
+
+it("checks a refused due date after the user leaves Tasks", async () => {
+  const mock = await setup();
+  const call = mock.call.bind(mock);
+  vi.spyOn(mock, "call").mockImplementation(async <T,>(method: string, params: unknown) => {
+    if (method === "tasks.update") throw new RPCError(ErrorCode.conflict, "Choose a later due date");
+    return call<T>(method, params);
+  });
+  await openTask();
+  fireEvent.change(screen.getByLabelText("Due"), { target: { value: "2027-01-08" } });
+  await screen.findByText(/Not saved: Choose a later due date/);
+  switchModule("mail");
+  await close(1);
+  await expectTaskQuestion();
+  expect(shell.states.at(-1)).toBe("keep");
+  switchModule("tasks");
+  expect(screen.getByLabelText("Due")).toHaveProperty("value", "2027-01-08");
+});
+
+it.each(["New Task", "New Subtask"])("only asks about newer %s text during a create", async (name) => {
+  const mock = await setup();
+  const call = mock.call.bind(mock);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const rpc = vi.spyOn(mock, "call").mockImplementation(async <T,>(method: string, params: unknown) => {
+    if (method === "tasks.create") await held;
+    return call<T>(method, params);
+  });
+  await openTask();
+  fireEvent.keyDown(typeTask(name, "One create"), { key: "Enter" });
+  try {
+    await close(1);
+    expect(shell.ask).not.toHaveBeenCalled();
+    expect(shell.states.at(-1)).toBe("finish");
+    typeTask(name, "Another title");
+    switchModule("mail");
+    await quit(1);
+    await expectTaskQuestion();
+    expect(quitStates().at(-1)).toEqual({ id: 1, state: "keep" });
+    expect(rpc.mock.calls.filter(([method]) => method === "tasks.create")).toHaveLength(1);
+  } finally {
+    await act(async () => release());
+  }
+  switchModule("tasks");
+  expect(taskInput(name).value).toBe("Another title");
+});
+
+it("offers an answer when the daemon does not confirm a pending write's handoff", async () => {
+  const mock = await setup();
+  const call = mock.call.bind(mock);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  vi.spyOn(mock, "call").mockImplementation(async <T,>(method: string, params: unknown) => {
+    if (method === "tasks.create" || method === "rpc.ping") await held;
+    return call<T>(method, params);
+  });
+  await openTask();
+  vi.useFakeTimers();
+  try {
+    fireEvent.keyDown(typeTask("New Task", "Unknown handoff"), { key: "Enter" });
+    await close(1);
+    expect(shell.states.at(-1)).toBe(1);
+    expect(shell.ask).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(shell.ask.mock.calls[0]?.[0]).toBe("Discard the unsaved task changes?");
+    expect(shell.states.at(-1)).toBe("keep");
+    expect(taskInput("New Task").value).toBe("Unknown handoff");
+  } finally {
+    vi.useRealTimers();
+    await act(async () => release());
+  }
 });

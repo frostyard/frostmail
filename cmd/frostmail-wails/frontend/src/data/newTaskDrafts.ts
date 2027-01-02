@@ -7,7 +7,8 @@ export type NewTaskPlacement = "tasks" | "todo";
 export interface NewTaskDraft {
   title: string;
   error: string;
-  pending: boolean;
+  /** Revision handed off by the pending request, if any. */
+  sentRevision?: number;
   /** Every edit increments this, so an old answer cannot clear newer text. */
   revision: number;
   /** Identifies the call whose answer may settle this draft. */
@@ -16,8 +17,12 @@ export interface NewTaskDraft {
 
 export type NewTaskDrafts = Record<NewTaskPlacement, NewTaskDraft>;
 
-const emptyDraft = (): NewTaskDraft => ({ title: "", error: "", pending: false, revision: 0, request: 0 });
-const initialDrafts = (): NewTaskDrafts => ({ tasks: emptyDraft(), todo: emptyDraft() });
+export const emptyNewTaskDraft = (): NewTaskDraft => ({ title: "", error: "", revision: 0, request: 0 });
+
+/** A title still in the field is not necessarily part of the pending create. */
+export const hasUnsentTitle = (draft: NewTaskDraft): boolean =>
+  draft.title !== "" && draft.revision !== draft.sentRevision;
+const initialDrafts = (): NewTaskDrafts => ({ tasks: emptyNewTaskDraft(), todo: emptyNewTaskDraft() });
 
 export const useNewTaskDrafts = create<NewTaskDrafts>(() => initialDrafts());
 

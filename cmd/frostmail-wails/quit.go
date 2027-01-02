@@ -19,10 +19,10 @@ const (
 	eventEventQuitting = "frostmail:event-quitting"
 )
 
-// quitWait waits for contact and event decisions and for compose windows
+// quitWait waits for main and event page decisions and for compose windows
 // to settle their drafts, including any edits queued behind a save.
 type quitWait struct {
-	id          int // identifies this Quit to the contact and event pages
+	id          int // identifies this Quit to the main and event pages
 	mu          sync.Mutex
 	waiting     map[string]bool // windows that have not given a final answer
 	failed      []string        // windows whose edits were not settled
@@ -57,7 +57,7 @@ func newQuitWait(names []string) *quitWait {
 	return q
 }
 
-// requestPage asks a contact or event page to acknowledge Quit. A later Quit
+// requestPage asks the main page or an event page to acknowledge Quit. A later Quit
 // starts a fresh deadline for pages that acknowledged but haven't decided.
 func (q *quitWait) requestPage(name string, w application.Window) {
 	q.mu.Lock()
@@ -248,7 +248,7 @@ func (h *host) quit() {
 		if eventsFirst {
 			ok, held = q.result(nil)
 			if ok {
-				// Do not take a contact or compose answer before an event
+				// Do not take a main page or compose answer before an event
 				// question that can be left open while those editors change.
 				h.mu.Lock()
 				names := slices.DeleteFunc(h.quitWindows(), eventLabel)
