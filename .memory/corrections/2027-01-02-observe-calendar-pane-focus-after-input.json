@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail Calendar event pane live keyboard test",
+  "correction": "Wait for the focus and ring expected from each real key before sending the next key. Neither xdotool returning nor one animation frame establishes that WebKit handled the input. Require an opener entry from the current activation.",
+  "evidence": "Under CPU load, the old assertion still saw the location link after Right. The page then received Right and focused the notes link without another key or a change to the app.",
+  "promoted_to": "cmd/frostmail-wails/live_pane_controls_test.go: TestEventPaneLinkKeys"
+}

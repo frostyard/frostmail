@@ -252,8 +252,23 @@ func TestEventCloseSaveWithIncompleteStart(t *testing.T) {
 					return askIn(t, w, `return `+field+`.value`) == `"2026-09-02"`
 				})
 			}
+			// Take the snapshot at the first commit, not after a passive
+			// focus effect has had a chance to hide a gap in keyboard ownership.
+			askIn(t, w, `window.liveQuestionFocus = new Promise(resolve => {
+				const observer = new MutationObserver(() => {
+					const question = document.querySelector('[role="dialog"]');
+					if (!question) return;
+					observer.disconnect();
+					const focused = document.activeElement;
+					resolve(question.contains(focused) || focused?.getAttribute('aria-label') || focused?.tagName);
+				});
+				observer.observe(document.body, {childList: true, subtree: true});
+			});`)
 			eventDesktopKey(t, w, "alt+F4")
 			eventQuestion(t, w, wantTitle)
+			if got := askIn(t, w, `return window.liveQuestionFocus`); got != "true" {
+				t.Fatalf("the question opened without taking keyboard focus from %s", got)
+			}
 			xdotool(t, "key", "Escape")
 			waitFor(t, "Escape to return to the previous field", func() bool {
 				return askIn(t, w, `return `+questionGone+` && document.activeElement === `+focus) == "true"
@@ -276,6 +291,178 @@ func TestEventCloseSaveWithIncompleteStart(t *testing.T) {
 				t.Fatalf("expected no saved event, got %d: %v", len(events), err)
 			}
 		})
+	}
+}
+
+func TestDesktopEventCloseWithSheet(t *testing.T) {
+	fixture := serveLiveContact(t)
+	ctx := t.Context()
+	account, err := fixture.client.Account().Create(ctx, &api.AccountCreateParams{
+		Kind: api.AccountKindICloud, Auth: api.AuthKindPassword, Email: "organizer@mailtest.test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calendarID := addLiveCalendar(t, fixture.db, account.ID)
+	main, _ := live.host.window(mainWindow)
+	liveQuitBindings(t, main)
+	t.Cleanup(func() { ask(t, `window.restoreLiveQuitBindings?.(); return true`) })
+	requests := make(chan struct{}, 1)
+	live.quitRequests.Store(&requests)
+	t.Cleanup(func() {
+		live.quitRequests.Store(nil)
+		live.host.stopped.Store(false)
+	})
+	quitSettled := func() bool {
+		live.host.mu.Lock()
+		defer live.host.mu.Unlock()
+		return live.host.quitting == nil
+	}
+
+	for _, sheet := range []struct{ name, heading, readyButton string }{
+		{"Scope", "Change Repeating Event", "This Event"},
+		{"Clock", "The clocks go back", "Back"},
+		{"Notify", "Send Invitations?", "Send"},
+	} {
+		for _, command := range []struct{ name, key string }{{"Close", "alt+F4"}, {"Quit", "ctrl+q"}} {
+			t.Run(sheet.name+"/"+command.name, func(t *testing.T) {
+				const location = `input[aria-label="Location"]`
+				title := "New Event"
+				var w application.Window
+				start := time.Date(2027, 10, 31, 1, 30, 0, 0, time.UTC)
+				end := start.Add(time.Hour)
+				if sheet.name == "Notify" {
+					w = openLiveEvent(t, "event-new-notify", map[string]any{
+						"kind": "new", "calendarId": calendarID, "allDay": false, "start": start, "end": end,
+					})
+				} else {
+					zone, allDay := "Europe/Paris", false
+					title = "Meeting"
+					fields := api.EventFields{Summary: &title, Start: &start, End: &end, TimeZone: &zone, AllDay: &allDay}
+					target := map[string]any{"kind": "edit"}
+					if sheet.name == "Scope" {
+						rrule := "FREQ=DAILY;COUNT=2"
+						zone, fields.Rrule = "UTC", &rrule
+						target["recurrenceId"] = start.Format("2006-01-02T15:04:05.000Z")
+					}
+					created, err := fixture.client.Calendar().Create(ctx, &api.CalendarCreateParams{CalendarID: &calendarID, Fields: fields})
+					if err != nil || created.Event == nil {
+						t.Fatalf("create the existing event: %v", err)
+					}
+					target["id"] = created.Event.ID
+					w = openLiveEvent(t, fmt.Sprintf("event-%d", created.Event.ID), target)
+				}
+				t.Cleanup(func() {
+					// A failure before Escape must not let the window cleanup approve Quit.
+					live.host.mu.Lock()
+					q := live.host.quitting
+					live.host.mu.Unlock()
+					if q != nil {
+						q.answer(w.Name(), false)
+						waitFor(t, "Quit to settle after cleanup", quitSettled)
+					}
+				})
+				wid := liveMenuWindow(t, w)
+				liveQuitBindings(t, w)
+				clickField := func(selector string) {
+					askIn(t, w, fmt.Sprintf(`document.querySelector(%q).scrollIntoView({block:'center'})`, selector))
+					liveMenuClick(t, w, wid, selector, "1")
+					waitFor(t, selector+" to take focus", func() bool {
+						return askIn(t, w, fmt.Sprintf(`return document.activeElement.matches(%q)`, selector)) == "true"
+					})
+				}
+				if sheet.name == "Clock" {
+					const endTime = `input[aria-label="End time"]`
+					clickField(endTime)
+					xdotool(t, "key", "Up")
+					waitFor(t, "an edited End time", func() bool {
+						return askIn(t, w, `return document.querySelector('`+endTime+`').value`) == `"04:30"`
+					})
+				} else if sheet.name == "Notify" {
+					clickField(`input[aria-label="Add Invitee"]`)
+					xdotool(t, "type", "guest@example.test")
+					xdotool(t, "key", "Return")
+					waitFor(t, "the committed invitee", func() bool {
+						return askIn(t, w, `return !!document.querySelector('[aria-label="Remove guest@example.test"]')`) == "true"
+					})
+				}
+				clickField(location)
+				xdotool(t, "type", "Desk")
+				const editorField = `document.querySelector('` + location + `')`
+				waitFor(t, "the typed Location", func() bool {
+					return askIn(t, w, `return `+editorField+`.value`) == `"Desk"`
+				})
+				xdotool(t, "key", "Return")
+				waitFor(t, sheet.heading+" to own focus", func() bool {
+					if _, open := live.host.window(w.Name()); !open {
+						t.Fatal("the event closed without its sheet")
+					}
+					if alert := askIn(t, w, `return document.querySelector('[role="alert"]')?.textContent`); alert != "null" {
+						t.Fatalf("instead of showing the sheet, Save reported %s", alert)
+					}
+					return askIn(t, w, fmt.Sprintf(`const active = document.activeElement;
+						return active.textContent === %q && active.closest('[aria-modal=true]')?.querySelector('h2')?.textContent === %q`,
+						sheet.readyButton, sheet.heading)) == "true"
+				})
+
+				ack := make(chan struct{}, 1)
+				t.Cleanup(live.app.Event.On(eventEventCloseState, func(e *application.CustomEvent) {
+					if _, ok := e.Data.(float64); ok && e.Sender == w.Name() {
+						select {
+						case ack <- struct{}{}:
+						default:
+						}
+					}
+				}))
+				eventDesktopKey(t, w, command.key)
+				wantQuestion := `Save changes to "` + title + `"?`
+				if sheet.name == "Notify" {
+					// The active write already has a question. Do not replace it or send anything.
+					wantQuestion = sheet.heading
+				} else {
+					eventQuestion(t, w, title)
+				}
+				if command.name == "Quit" {
+					waitFor(t, "the event to acknowledge Quit without finishing", func() bool {
+						live.host.mu.Lock()
+						q := live.host.quitting
+						live.host.mu.Unlock()
+						if q == nil {
+							return false
+						}
+						q.mu.Lock()
+						defer q.mu.Unlock()
+						return q.waiting[w.Name()] && q.deadlines[w.Name()] == nil
+					})
+				} else {
+					select {
+					case <-ack:
+					case <-time.After(8 * time.Second):
+						t.Fatal("the event did not acknowledge Close")
+					}
+				}
+				askIn(t, w, `window.addEventListener('keyup', event => {
+					if (event.key === 'z') window.liveEventTypingTarget = event.target.closest('[aria-modal=true]')?.querySelector('h2')?.textContent ?? event.target.tagName;
+				}, true);`)
+				xdotool(t, "key", "z")
+				waitFor(t, "WebKit to receive the typed key", func() bool {
+					return askIn(t, w, `return !!window.liveEventTypingTarget`) == "true"
+				})
+				if got := askIn(t, w, `return [window.liveEventTypingTarget, `+editorField+`.value]`); got != fmt.Sprintf(`[%q,"Desk"]`, wantQuestion) {
+					t.Fatalf("typing did not stay in %s: %s", wantQuestion, got)
+				}
+				xdotool(t, "key", "Escape")
+				waitFor(t, "Escape to dismiss the question and return focus to Location", func() bool {
+					return askIn(t, w, `return !document.querySelector('[aria-modal=true]') && document.activeElement === `+editorField) == "true"
+				})
+				waitFor(t, "Escape to call off Quit", quitSettled)
+				select {
+				case <-requests:
+					t.Fatal("Escape let Quit end the app")
+				default:
+				}
+			})
+		}
 	}
 }
 

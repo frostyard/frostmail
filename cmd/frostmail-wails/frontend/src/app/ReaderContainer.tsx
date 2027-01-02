@@ -7,6 +7,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -129,7 +130,9 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
     setFindShownFor(findKey);
     setFinding(false);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Focus on mount, before Done can return focus to the reader. A pending
+    // passive effect could otherwise focus the input just before it unmounts.
     if (!finding) return;
     findInput.current?.focus();
     findInput.current?.select();

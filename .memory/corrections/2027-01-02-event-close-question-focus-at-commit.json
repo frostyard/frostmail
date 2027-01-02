@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail event editor close question keyboard focus",
+  "correction": "Move focus into the question at commit, before native keyboard input can reach the editor underneath. Return focus to the previous field when the question closes.",
+  "evidence": "Under CPU load, the live Close case traced Escape reaching Start date after the Save changes question mounted but before its passive focus effect. The question remained open. With the old UI, the first-commit focus check sees Start date in the Close and Quit cases and Title in the Escape case.",
+  "promoted_to": "cmd/frostmail-wails/live_event_close_test.go: TestEventCloseSaveWithIncompleteStart"
+}
