@@ -14,10 +14,19 @@ export interface UpcomingListProps {
   locale: string;
   now: Date;
   onOpen: (occurrence: Occurrence) => void;
+  onKeyboardOpen?: () => void;
 }
 
 /** UpcomingList shows occurrences under an Upcoming heading, or nothing. */
-export function UpcomingList({ occurrences, colors, timeZone, locale, now, onOpen }: UpcomingListProps) {
+export function UpcomingList({
+  occurrences,
+  colors,
+  timeZone,
+  locale,
+  now,
+  onOpen,
+  onKeyboardOpen,
+}: UpcomingListProps) {
   const headingId = useId();
   if (occurrences.length === 0) return null;
   return (
@@ -35,7 +44,10 @@ export function UpcomingList({ occurrences, colors, timeZone, locale, now, onOpe
             aria-label={`${title}, ${when}`}
             style={eventStyle(occurrence, colors)}
             className="flex h-8 w-full items-center gap-3 text-left hover:bg-selection-inactive"
-            onClick={() => onOpen(occurrence)}
+            onClick={(event) => {
+              if (event.detail === 0) onKeyboardOpen?.();
+              onOpen(occurrence);
+            }}
           >
             <span aria-hidden="true" className="h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--event-color)]" />
             <span className="min-w-0 flex-1 truncate text-list-subject">{title}</span>{" "}

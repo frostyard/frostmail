@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail Calendar contact card row activation",
+  "correction": "When a keyboard activation closes the card and selects an upcoming occurrence, focus the event details pane, not a button in the old event. Keep pointer activation unchanged.",
+  "evidence": "In the production GTK/WebKit window, TestCalendarContactCardRowFocus with the origin/main UI found the active element was the body after Enter and Space on the upcoming event. With the fix the pane has a visible focus outline after both activations. Another Enter keeps that pane focused, and Right moves to the opened event's notes link. The Recent Mail and pointer activation cases passed on both builds.",
+  "promoted_to": "cmd/frostmail-wails/live_calendar_card_focus_test.go: TestCalendarContactCardRowFocus"
+}

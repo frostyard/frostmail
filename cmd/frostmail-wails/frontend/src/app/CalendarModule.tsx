@@ -377,9 +377,17 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
       }}
     />
   );
+  const focusEventDetails = () => reader.current?.focus({ focusVisible: true });
   const sheets = (
     <>
-      {card && <ContactCardContainer key={card.address.address} {...card} onClose={() => setCard(null)} />}
+      {card && (
+        <ContactCardContainer
+          key={card.address.address}
+          {...card}
+          focusUpcoming={focusEventDetails}
+          onClose={() => setCard(null)}
+        />
+      )}
       {deleting && (
         <ScopeSheet
           action="delete"
@@ -439,7 +447,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
             tabIndex={-1}
             onFocus={() => ui.setCalendarFocus("reader")}
             onKeyDown={eventPaneKey}
-            className="absolute inset-0 z-10 overflow-y-auto bg-window outline-none"
+            className="absolute inset-0 z-10 overflow-y-auto bg-window"
           >
             {eventPane}
           </section>
@@ -493,7 +501,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
         onFocus={() => ui.setCalendarFocus("reader")}
         onClick={() => ui.setCalendarFocus("reader")}
         onKeyDown={eventPaneKey}
-        className="h-full w-[320px] shrink-0 border-l border-separator outline-none"
+        className="h-full w-[320px] shrink-0 border-l border-separator"
       >
         {eventPane}
       </section>
