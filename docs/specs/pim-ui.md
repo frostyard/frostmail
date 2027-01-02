@@ -341,10 +341,13 @@ does.
   The VIP and block buttons keep keyboard focus during their updates and
   ignore further activation while the update is pending.
 - **Recent Mail** and **Upcoming** as in the person pane, at most 5 rows
-  each; a recent message opens in Mail and closes the card. In the Mail
-  reader, activating a Recent Mail row with the keyboard leaves focus in
-  the reader. Activating **Message** with the keyboard returns focus to
-  the address in the originating window.
+  each. In a card opened from the Mail reader, a Recent Mail row opens the
+  message and closes the card; keyboard activation leaves focus in the
+  reader. In a card opened from Calendar, a Recent Mail row only closes the
+  card without switching to Mail. Activating an Upcoming row there with the
+  keyboard closes the card without restoring focus.
+  Activating **Message** with the keyboard returns focus to the address in
+  the originating window.
 - The card asks `people.card` each time it opens; while the answer is
   pending it shows the name and address it was opened with.
 
