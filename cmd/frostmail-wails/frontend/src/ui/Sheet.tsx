@@ -18,6 +18,8 @@ export interface SheetBaseProps {
   description?: string;
   /** Escape, the close button if shown, or an overlay click if enabled. */
   onClose: () => void;
+  /** On Escape, restore the opener's focus ring if it was visible. */
+  preserveFocusRingOnEscape?: boolean;
   /** The close button's accessible name; "Close" by default. */
   closeLabel?: string;
   /** The frame's width: a number of pixels, or a CSS length; 480 by default. */
@@ -93,12 +95,14 @@ export function Sheet(props: SheetProps) {
   const titleId = useId();
   const descriptionId = useId();
   const frame = useRef<HTMLDivElement>(null);
+  const escaped = useRef(false);
 
   // The focus target is read once, when the sheet opens: a later change of
   // the prop does not move focus.
   const focusTarget = useRef(initialFocus);
   useEffect(() => {
     const before = document.activeElement;
+    const wasVisible = before?.matches(":focus-visible");
     const root = frame.current;
     const target = focusTarget.current;
     if (root !== null) {
@@ -107,7 +111,9 @@ export function Sheet(props: SheetProps) {
       else root.focus();
     }
     return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
+      if (before instanceof HTMLElement && before.isConnected) {
+        before.focus(escaped.current && wasVisible ? { focusVisible: true } : undefined);
+      }
     };
   }, []);
 
@@ -116,6 +122,7 @@ export function Sheet(props: SheetProps) {
     event.stopPropagation();
     if (event.key === "Escape") {
       event.preventDefault();
+      escaped.current = props.preserveFocusRingOnEscape === true;
       onClose();
     }
   };

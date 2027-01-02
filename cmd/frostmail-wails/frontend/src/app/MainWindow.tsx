@@ -170,18 +170,19 @@ function focusPane(handles: WindowHandles, direction: 1 | -1) {
     const active = document.activeElement;
     const buttons = messageActionButtons(actions);
     const inside = actions.contains(active);
+    // WebKit can retain pointer modality when Tab moves focus through script.
     if (inside) {
       const at = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
       const sibling = at === -1 ? undefined : buttons[at + direction];
       if (sibling) {
-        sibling.focus();
+        sibling.focus({ focusVisible: true });
         return;
       }
       next = narrow ? visibleMailPane() : direction === 1 ? (panes[0] ?? "list") : "reader";
     } else if (narrow || (direction === 1 ? focus === "reader" : focus === panes[0])) {
       const entry = direction === 1 ? buttons[0] : buttons.at(-1);
       if (entry) {
-        entry.focus();
+        entry.focus({ focusVisible: true });
         return;
       }
     }

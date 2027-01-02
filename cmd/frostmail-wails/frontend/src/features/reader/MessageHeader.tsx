@@ -120,7 +120,7 @@ function AddressLine({
           return;
         event.preventDefault();
         event.stopPropagation();
-        event.currentTarget.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
+        event.currentTarget.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus({ focusVisible: true });
         setOpen(false);
       }}
     >
