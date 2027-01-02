@@ -506,8 +506,10 @@ editor window (ADR-0020), changes in the views, and undo, below.
   `https://[::1]` keeps its host. The marks `。、，．！？：；（）「」『』【】《》` and `”`
   end a web link even without a space. `’` and `»` are trimmed only from the
   end of a link, not from inside an address. The same rule for these marks
-  applies to [plain-text mail bodies](ui.md#reader). Tab and Shift+Tab do not
-  reach the event links.
+  applies to [plain-text mail bodies](ui.md#reader).
+- **Link keys:** With the event pane focused, Right moves to the first
+  link and Left to the last. Use Left and Right to move between links,
+  and Enter to open the focused link.
 - **Edit and Delete** (M5.5): at the pane's top right, two 28 × 28 icon
   buttons, `Pencil` named "Edit Event" and `Trash2` named "Delete Event",
   for an event in a writable calendar. Edit opens the event editor for
@@ -588,9 +590,10 @@ its toolbar has no room for one.
   Ctrl+T selects today; Ctrl+← and Ctrl+→ page the view by its period;
   with the view focused, ← → move the selected date by a day and ↑ ↓ by a
   week in the month view (in the day and week views they scroll the grid
-  by an hour); Enter opens the selected occurrence in the event editor,
-  or with none selected shows the selected date's day; Escape clears the
-  selected occurrence. Ctrl+Alt+F opens the search field (Calendar
+  by an hour). With the view focused, Enter opens the selected occurrence
+  in the event editor, or with none selected shows the selected date's
+  day. With a link focused in the event pane, Enter opens the link.
+  Escape clears the selected occurrence. Ctrl+Alt+F opens the search field (Calendar
   search, above). Ctrl+N creates an event (the editor, below), and
   Delete or Backspace deletes the selected occurrence as the pane's
   Delete does. Tab and Shift+Tab move between sidebar, view and pane.
@@ -1238,9 +1241,7 @@ The reader shows an invitation as a card above the message's body
   props, no imports from `cmd/frostmail-wails/frontend/src/data/` or `cmd/frostmail-wails/frontend/src/rpc/` except types.
 - Tokens only; no literal colors. Photos are data: URLs from
   `people.photo`; nothing is fetched from the network.
-- Every control is reachable by keyboard and has an accessible name,
-  except the [event details' links](#event-pane-eventpane), which Tab and
-  Shift+Tab do not reach.
+- Give every control an accessible name and a keyboard path.
 
 ## References
 

@@ -1,6 +1,14 @@
 // Calendar panes share the main window's sidebar width.
 
-import { forwardRef, type RefObject, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  forwardRef,
+  type KeyboardEvent,
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { useClient } from "../data/session";
 import { type Pane, useUI } from "../data/stores";
 import { CalendarSidebar } from "../features/calendar/CalendarSidebar";
@@ -16,6 +24,7 @@ import { ModuleBar } from "../features/sidebar/ModuleBar";
 import { addDays, monthGrid, viewRange, zoned } from "../lib/calendarDates";
 import { canMove, dropFields, type Range, shiftedDays } from "../lib/eventDrag";
 import { withNotify } from "../lib/notify";
+import { movePaneControl } from "../lib/paneControls";
 import { panePercent } from "../lib/panes";
 import type {
   CalendarDeleteParams,
@@ -346,6 +355,10 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
       }}
     />
   );
+  function eventPaneKey(event: KeyboardEvent<HTMLElement>) {
+    ui.setCalendarFocus("reader");
+    movePaneControl(event, "a[href]");
+  }
   const eventPane = (
     <EventPane
       event={event}
@@ -421,6 +434,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
             aria-label="Event details"
             tabIndex={-1}
             onFocus={() => ui.setCalendarFocus("reader")}
+            onKeyDown={eventPaneKey}
             className="absolute inset-0 z-10 overflow-y-auto bg-window outline-none"
           >
             {eventPane}
@@ -474,7 +488,7 @@ export const CalendarModule = forwardRef<CalendarHandle, CalendarModuleProps>(fu
         tabIndex={-1}
         onFocus={() => ui.setCalendarFocus("reader")}
         onClick={() => ui.setCalendarFocus("reader")}
-        onKeyDown={() => ui.setCalendarFocus("reader")}
+        onKeyDown={eventPaneKey}
         className="h-full w-[320px] shrink-0 border-l border-separator outline-none"
       >
         {eventPane}

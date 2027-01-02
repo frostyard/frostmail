@@ -42,6 +42,7 @@ import { zoned } from "../lib/calendarDates";
 import { whenText } from "../lib/later";
 import { mailboxMenuEntries } from "../lib/mailboxTree";
 import { filterMailto } from "../lib/mailto";
+import { movePaneControl } from "../lib/paneControls";
 import { readingFont as readingFontChoice } from "../lib/textSize";
 import { isVip, vipSet } from "../lib/vips";
 import type {
@@ -164,9 +165,11 @@ export const ReaderContainer = forwardRef<ReaderHandle>(function ReaderContainer
         // biome-ignore lint/a11y/noNoninteractiveTabindex: the reader is a focusable, scrollable pane.
         tabIndex={0}
         aria-label="Message"
+        aria-keyshortcuts={id === undefined ? undefined : "ArrowLeft ArrowRight"}
         data-print-area
         onFocus={() => setFocus("reader")}
         onKeyDown={(event) => {
+          movePaneControl(event, "[data-address-stop]");
           // Tab normally moves across panes. Visit a wide body's controls
           // within this pane first, then let Tab move out as usual.
           if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;

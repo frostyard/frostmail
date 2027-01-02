@@ -617,8 +617,12 @@ message list when it receives keyboard focus. Cached mail remains usable.
   (`aria-expanded="true"`) that is the same button and folds it again.
   To and Cc open separately; another message starts folded and an update
   of the same message keeps it open.
-  Tab in the main window does not reach the recipient button.
-  "Show less" does not print.
+  With the reader pane focused, Right moves to the sender and then through
+  the recipient and "more" buttons. Left moves in reverse. Enter or Space
+  opens the focused address's contact card; Escape closes the card with
+  focus on its address button. Enter or Space on "& N more" opens that
+  line. Escape from an open recipient line folds it and focuses its "more"
+  button. "Show less" does not print.
 - **Sender check banner** (plan 0014 Phase 1,
   [ADR-0050](../adr/0050-warn-when-the-providers-sender-checks-fail.md);
   the first banner under the header, before the reminder banner, drawn as
@@ -1367,13 +1371,14 @@ hold, since maild has finished that request.
 | Ctrl+Alt+F | focus the search field | anywhere |
 | Ctrl+F | [find in the message](#find-in-the-message); with no message shown, focus the search field | anywhere |
 | Enter / Shift+Enter | next / previous match | the find bar |
-| Escape | clear search, close a menu or the find bar, or leave the message actions | search field, menus, find bar, message actions |
+| Escape | clear search; close a menu, the find bar or a contact card; leave the message actions; or fold an open recipient line | search field, menus, find bar, contact cards, message actions, open recipient lines |
 | Ctrl+Shift+N | get new mail | anywhere |
 | Ctrl+1 | All Inboxes | anywhere |
 | Ctrl+Alt+S | toggle sidebar | anywhere |
 | Tab / Shift+Tab | next / previous pane or enabled message action | main window |
 | Arrow keys | next / previous enabled action | message actions |
-| Space / Enter | activate the focused button (once on release for message actions) | toolbar buttons |
+| ← / → | previous / next address or recipient-list button | reader pane and message header address controls |
+| Space / Enter | activate the focused button (once on release for message actions) | toolbar and message header address controls |
 | Enter, double-click | open a saved or failed draft in Compose; if blocked, explain how to edit a queued send | Drafts rows |
 | Ctrl+N | new message | anywhere but a text field |
 | Ctrl+R / Ctrl+Shift+R | reply / reply all to the selection | see below; Ctrl+R: not in a text field |
@@ -1429,7 +1434,6 @@ name; the dialog names it:
 - The reader frame never has `allow-scripts`; the app never fetches remote
   content (ADR-0005).
 - Give every interactive element an accessible name and a keyboard path.
-  For the current recipient button limitation, see [Reader](#reader).
 - When the system asks for reduced motion (`prefers-reduced-motion:
   reduce`), no animation or transition runs (`cmd/frostmail-wails/frontend/src/styles/app.css`).
 

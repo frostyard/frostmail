@@ -4,7 +4,7 @@
 // attachments as chips; the banner reports remote content and trackers that
 // were held back and offers to load them.
 import { Download, Ellipsis, File, Star } from "lucide-react";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useState } from "react";
 
 import { avatarTone, displayName, formatAddressList, formatHeaderDate, formatSize, initials } from "../../lib/format";
 import type { Address, Message, Part, RemoteImagePolicy } from "../../rpc/gen/api";
@@ -34,6 +34,14 @@ export interface MessageHeaderProps {
   onMore?: (at: { x: number; y: number }) => void;
 }
 
+function addressActivation(event: KeyboardEvent<HTMLButtonElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key !== " " && event.key !== "Enter") return;
+  // Let the button activate instead of running the reader's Space shortcut.
+  event.stopPropagation();
+  if (event.repeat) event.preventDefault();
+}
+
 function AddressButton({
   address,
   onAddress,
@@ -51,7 +59,9 @@ function AddressButton({
       type="button"
       aria-label={name === address.address ? address.address : `${name}, ${address.address}`}
       title={address.address}
-      className={className ? `text-left ${className}` : "text-left"}
+      data-address-stop
+      className={className ? `text-left ${className}` : "max-w-full wrap-anywhere text-left"}
+      onKeyDown={addressActivation}
       onClick={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
         onAddress(address, { x: rect.left, y: rect.bottom });
@@ -93,8 +103,27 @@ function AddressLine({
     );
   }
   return (
-    <div className={`text-reader-meta text-secondary ${open ? "break-words wrap-anywhere" : "flex min-w-0"}`}>
-      <span className={open ? "contents" : "min-w-0 truncate"}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: delegate Escape from the buttons in this line.
+    <div
+      className={`text-reader-meta text-secondary ${open ? "break-words wrap-anywhere" : "flex min-w-0"}`}
+      onKeyDown={(event) => {
+        if (
+          !open ||
+          !hasMore ||
+          event.key !== "Escape" ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.currentTarget.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
+        setOpen(false);
+      }}
+    >
+      <span className={open ? "contents" : "min-w-0 truncate has-[:focus-visible]:whitespace-normal"}>
         {`${label}: `}
         {keyed.map(({ address, key }, index) => {
           const comma = index < keyed.length - 1;
@@ -111,14 +140,12 @@ function AddressLine({
           {" "}
           <button
             type="button"
+            data-address-stop
             aria-expanded={open}
             aria-label={open ? `Show less in ${label}` : `Show ${hidden} more in ${label}`}
             className={open ? "print:hidden" : "ml-1 shrink-0"}
             onClick={() => setOpen((value) => !value)}
-            onKeyDown={(event) => {
-              // Space pages the reader at window level. Here it clicks the button.
-              if (event.key === " " || event.key === "Enter") event.stopPropagation();
-            }}
+            onKeyDown={addressActivation}
           >
             {open ? "Show less" : `& ${hidden} more`}
           </button>
