@@ -175,6 +175,8 @@ svu-version-check:
 # and this target pushes a tag. The temporary worktree is a new path, so mise
 # would refuse its mise.toml (the candidate's own, from main) as untrusted:
 # MISE_TRUSTED_CONFIG_PATHS trusts that path for the verify run only.
+# Older candidates verify Flatpak exports relative to their checkout. Keep
+# their worktree off temporary storage, which the Flatpak refuses for exports.
 CANDIDATE ?=
 bump: ## Tag the candidate's commit as the release and push the tag (CANDIDATE=vX.Y.Z-rc.N)
 	@set -eu; \
@@ -199,13 +201,33 @@ bump: ## Tag the candidate's commit as the release and push the tag (CANDIDATE=v
 			echo "$$version is not newer than the newest release tag $$newest"; exit 1; \
 		fi; \
 	fi; \
-	dir=$$(mktemp -d); \
-	trap 'rm -rf "$$dir"; git worktree prune' EXIT; \
+	account_home=$$(getent passwd "$$(id -u)" | cut -d: -f6); \
+	runtime=$${XDG_RUNTIME_DIR:-}; \
+	case "$$runtime" in /*) runtime=$$(realpath -ms -- "$$runtime") ;; *) runtime= ;; esac; \
+	dir=; \
+	for base in "$${XDG_CACHE_HOME:-}" "$${HOME:+$$HOME/.cache}" "$${HOME:-}" \
+			"$${account_home:+$$account_home/.cache}" "$$account_home"; do \
+		case "$$base" in /*) ;; *) continue ;; esac; \
+		base=$$(realpath -e -- "$$base" 2>/dev/null) || continue; \
+		case "$$base" in /tmp|/tmp/*|/var/tmp|/var/tmp/*|*:*) continue ;; esac; \
+		if [ -n "$$runtime" ]; then \
+			case "$$base/" in "$${runtime%/}/"*) continue ;; esac; \
+		fi; \
+		fstype=$$(stat -f -c %T -- "$$base" 2>/dev/null) || continue; \
+		case "$$fstype" in tmpfs|ramfs) continue ;; esac; \
+		dir=$$(mktemp -d -- "$$base/frostmail-bump.XXXXXXXX" 2>/dev/null) && break; \
+	done; \
+	[ -n "$$dir" ] || { \
+		echo "make bump needs a writable cache or home directory on persistent storage" >&2; exit 1; }; \
+	trap '[ ! -d "$$dir" ] || rmdir -- "$$dir"' EXIT; \
 	git worktree add --detach "$$dir" "$$commit" >/dev/null; \
+	trap 'git worktree remove --force "$$dir"' EXIT; \
 	MISE_TRUSTED_CONFIG_PATHS="$$dir$${MISE_TRUSTED_CONFIG_PATHS:+:$$MISE_TRUSTED_CONFIG_PATHS}" \
 		make -C "$$dir" --no-print-directory verify; \
 	test -z "$$(git -C "$$dir" status --porcelain)" || { \
 		echo "make verify left the candidate's worktree unclean"; exit 1; }; \
+	git worktree remove --force "$$dir"; \
+	trap - EXIT; \
 	git tag -a "$$version" "$$commit" -m "Version $$version (candidate $$candidate)"; \
 	echo "Tagged $$version at $$commit (the candidate $$candidate); pushing it to origin..."; \
 	git push origin "refs/tags/$$version"
