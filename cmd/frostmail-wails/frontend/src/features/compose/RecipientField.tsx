@@ -19,6 +19,8 @@ export interface RecipientFieldProps {
   onChange: (next: Address[]) => void;
   /** Suggestions for typed text; the container asks maild. */
   suggest: (prefix: string) => Promise<Address[]>;
+  /** Cap this field's height and let the empty input's arrow keys move between tokens. */
+  scrollable?: boolean;
   autoFocus?: boolean;
   /** A change asks the input to take the cursor. */
   focusRequest?: number;
@@ -60,7 +62,7 @@ function tokenTitle(addr: Address): string {
 
 /** RecipientField is a token field for addresses. */
 export function RecipientField(props: RecipientFieldProps) {
-  const { label, value, onChange, suggest, autoFocus, focusRequest } = props;
+  const { label, value, onChange, suggest, scrollable, autoFocus, focusRequest } = props;
   const listId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -81,23 +83,37 @@ export function RecipientField(props: RecipientFieldProps) {
   const listShown = open && visible.length > 0;
   const active = listShown && highlight !== undefined ? visible[highlight] : undefined;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: token edits can move the input, and typing reveals the caret after manual scrolling.
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    const field = input?.parentElement;
+    if (!scrollable || !field || document.activeElement !== input) return;
+    // Token selection leaves focus on the input. Follow the selection, or
+    // the caret when editing resumes, moving only as far as needed.
+    const target = selected === undefined ? input : field.querySelector('button[aria-pressed="true"]');
+    target?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [scrollable, selected, text, value]);
+
   useLayoutEffect(() => {
     const input = inputRef.current;
     const list = listRef.current;
     const field = input?.parentElement;
     const header = input?.closest("[data-compose-header]");
     if (!listShown || !input || !list || !field || !header) return;
-    // The compose header scrolls, but its suggestions open over the editor.
-    // Keep the list in the field's DOM so it still follows focus and inert.
+    // Fixed positioning lets the suggestions escape both compose scrollports
+    // while staying in the field's DOM so the list still follows focus and inert.
     const place = () => {
       const anchor = input.getBoundingClientRect();
       if (anchor.height === 0) return;
       const clip = header.getBoundingClientRect();
-      if (anchor.bottom <= clip.top || anchor.top >= clip.bottom) {
+      const bounds = field.getBoundingClientRect();
+      const top = scrollable ? Math.max(bounds.top, clip.top) : clip.top;
+      const bottom = scrollable ? Math.min(bounds.bottom, clip.bottom) : clip.bottom;
+      if (anchor.bottom <= top || anchor.top >= bottom) {
         setOpen(false);
         return;
       }
-      const { left, width } = field.getBoundingClientRect();
+      const { left, width } = bounds;
       Object.assign(list.style, {
         position: "fixed",
         left: `${left}px`,
@@ -107,13 +123,15 @@ export function RecipientField(props: RecipientFieldProps) {
       });
     };
     place();
+    field.addEventListener("scroll", place);
     header.addEventListener("scroll", place);
     window.addEventListener("resize", place);
     return () => {
+      field.removeEventListener("scroll", place);
       header.removeEventListener("scroll", place);
       window.removeEventListener("resize", place);
     };
-  }, [listShown]);
+  }, [listShown, scrollable]);
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -204,6 +222,23 @@ export function RecipientField(props: RecipientFieldProps) {
       if (text.trim() !== "") commit(text);
       return;
     }
+    if (
+      scrollable &&
+      text === "" &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.shiftKey &&
+      (event.key === "ArrowLeft" || (event.key === "ArrowRight" && selected !== undefined))
+    ) {
+      const index = selected === undefined ? value.length : value.findIndex((addr) => keyOf(addr.address) === selected);
+      const next = value[Math.max(0, index + (event.key === "ArrowLeft" ? -1 : 1))];
+      if (index > -1 && value.length > 0) {
+        event.preventDefault();
+        setSelected(next === undefined ? undefined : keyOf(next.address));
+      }
+      return;
+    }
     if ((event.key === "Backspace" || event.key === "Delete") && text === "") {
       if (selected !== undefined) {
         event.preventDefault();
@@ -266,7 +301,13 @@ export function RecipientField(props: RecipientFieldProps) {
   }
 
   return (
-    <div className="relative flex min-w-0 flex-1 flex-wrap items-center gap-1 py-1">
+    <div
+      className={joinClasses(
+        "relative flex min-w-0 flex-1 flex-wrap items-center gap-1 py-1",
+        // Two ordinary token lines (22px each), a 4px gap and 8px padding.
+        scrollable && "max-h-[56px] overflow-y-auto",
+      )}
+    >
       {value.map((addr) => {
         const key = keyOf(addr.address);
         const invalid = !isValidAddress(addr.address);

@@ -51,11 +51,14 @@ alone.
   - Buttons are the main toolbar's: 28 × 28, 16px icons in
     `--text-secondary`, hover `--selection-inactive`, a tooltip naming the
     action and its shortcut.
-- **Header (`ComposeHeader`):** scrolls independently when its rows take
-  more than half the space below the toolbar. Scrolling it does not move
-  the toolbar or body. Rows in this order: To, Cc, Bcc (only
-  while Bcc is shown), Subject, From (when more than one identity is available; see
-  [Changing From](#changing-from)). Each row is at least 30 high with a 1px `--separator` bottom,
+- **Header (`ComposeHeader`):** To, Cc and Bcc each grow up to 56px
+  (two ordinary lines of address tokens with their gap and padding), then
+  scroll within their own row. Fields that fit keep their natural height.
+  If the rows still take more than half the space below the toolbar, the whole
+  header can scroll without moving the toolbar or body. Rows in this order:
+  To, Cc, Bcc (only while Bcc is shown), Subject, From (when more than one
+  identity is available; see [Changing From](#changing-from)). Each row is
+  at least 30 high with a 1px `--separator` bottom,
   16px left padding and 16px right padding; a 64px label column holds the
   label ("To:", "Cc:", "Bcc:", "Subject:", "From:") right-aligned in 13/18
   `--text-secondary` with 8px space after it.
@@ -79,8 +82,8 @@ alone.
     `--flag-1`.
   - **Suggestions:** a list below the field (`--bg-window`, 1px
     `--separator` border, rounded 6, shadow, at most 8 rows). In the
-    compose window it opens below the input, over the editor rather than
-    being clipped at the bottom of the header. Each row is 36 high with
+    compose window it opens below the input, outside the field and header
+    scroll areas. Each row is 36 high with
     8px padding: the name (13/18
     `--text-primary`) over the address (12/16 `--text-secondary`), or only
     the address. The highlighted row is `--accent` filled with
@@ -156,7 +159,10 @@ alone.
   text at once; other pastes insert normally.
 - Backspace in the empty input selects the last token; Backspace or Delete
   with a token selected removes it. Clicking a token selects it. Typing, or
-  the input losing focus, clears the selection.
+  the input losing focus, clears the selection. In compose, Left from the
+  empty input selects the last token. Left and Right move through the tokens;
+  Right after the last token returns to the text cursor. The field scrolls
+  to follow the selected token or the cursor when typing resumes.
 - While the trimmed text is not empty, the field asks for suggestions
   (`address.suggest`, through the container) and lists them, without the
   addresses already in the field. The list holds only results for the
@@ -410,8 +416,8 @@ Named pieces of text kept by maild
 - If Frostmail is the system's mail link handler, a readable `mailto:`
   link opens its own new compose window. It uses the same account as New
   Message and fills the To, Cc and Bcc fields, subject and plain-text
-  body. Scroll a long header to review its recipients. If the link fills
-  Bcc, the header includes a Bcc row and the toolbar shows the count.
+  body. Scroll within a long recipient field to review its addresses. If the
+  link fills Bcc, the header includes a Bcc row and the toolbar shows the count.
   The link supplies no attachments and sends nothing.
   Closing the fresh editor untouched discards this draft too.
 - Replies, forwards and mail links that start a draft show “Opening
