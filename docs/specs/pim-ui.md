@@ -767,9 +767,13 @@ and draws its own 32-high title strip with a Close button.
   error at the field, keeps the draft without writing, and calls off Quit.
   **Cancel** (or Escape in the question) keeps the edits and calls off Quit.
   If Escape opened the question from **Add Invitee**, Cancel
-  and Escape return focus to that field. Desktop Close and Quit still ask
-  during a write and do not start another one. Desktop Close can still close
-  a page that does not acknowledge it.
+  and Escape return focus to that field. When the close question replaces
+  the repeat scope sheet or clock warning, it takes keyboard focus; Escape
+  restores the editor's focus from before the questions. During a write,
+  desktop Close and Quit still ask without starting another write. If the
+  notify sheet is already asking, it keeps focus instead of opening a second
+  question, and Escape cancels the write and calls off Quit.
+  Desktop Close can still close a page that does not acknowledge it.
 - **Read-only and invited:** in a read-only calendar every field is
   disabled, a line "Read-only" with a 12px `Lock` sits under the title,
   and the footer is **Close**. For an event the user is invited to, only

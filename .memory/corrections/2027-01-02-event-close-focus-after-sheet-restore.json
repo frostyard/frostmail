@@ -1,0 +1,7 @@
+{
+  "date": "2027-01-02",
+  "scope": "Frostmail event editor Close and Quit with a sheet open",
+  "correction": "When the close question replaces an event sheet, take focus at commit and again after the outgoing sheet's passive cleanup. Remember the editor field before the first sheet so Escape can return to it.",
+  "evidence": "On 7712d1cb in GTK/WebKit, after Close or Quit replaced the repeating-event scope sheet or clock warning, a real z key reached Location and changed Desk to Deskz instead of staying in the question.",
+  "promoted_to": "cmd/frostmail-wails/live_event_close_test.go: TestDesktopEventCloseWithSheet (Scope and Clock)"
+}
